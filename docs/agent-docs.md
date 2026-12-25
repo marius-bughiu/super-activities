@@ -90,7 +90,7 @@ They come from [UiPath's list](https://docs.uipath.com/uipath-cli/standalone/lat
 
 Agents read reports too. So the table, the JSON and the SARIF file name the package, the file, the line and the kind of a finding. They never
 repeat the text. A name that is itself an instruction appears as `(hidden name 1a2b3c4d5e6f)`, the start of the SHA-256 of the name. This covers
-the names of files, packages, archives, projects and hosts, and the version of a package. One exception is the address of a skill file in SARIF, because GitHub
+the names of files, packages, archives, projects and hosts, and the version of a package, also in the JSON of `--diff`. One exception is the address of a skill file in SARIF, because GitHub
 needs the real path.
 
 `--show-text` and `--diff` print lines of the files. **This output is for a person. Do not give it to an agent.** Each line starts with a line number and `>`.
@@ -212,7 +212,7 @@ changed guide.md (118 bytes to 163 bytes)
 0 added, 0 removed, 1 changed and 12 equal files.
 ```
 
-Both versions must be in the package folder. The exit codes are those of [`super diff`](diff.md#run-it): 0 for no change, 1 for a change, 2
+A removed file is shown with all its lines. Both versions must be in the package folder. The exit codes are those of [`super diff`](diff.md#run-it): 0 for no change, 1 for a change, 2
 for a failure and 3 if a file could not be compared. The JSON has the hashes and the line numbers but no text. The command compares and does
 not check. Run it without `--diff` on the new version too.
 
@@ -222,7 +222,7 @@ A package or a folder can have 10,000 files, and a folder 16 levels. A file can 
 limit for the files that one report checks. The report has at most 50 findings of a kind per file and 20,000 in total. Everything beyond a limit is under
 **Not checked**, and the exit code is 3 unless a finding reaches `failOn`.
 
-An archive with a path that leaves it, with two files of the same path or with a damaged file also ends with 3.
+An archive with an absolute path or one that leaves it, with two files of the same path or with a damaged file also ends with 3.
 
 ## If you find something
 

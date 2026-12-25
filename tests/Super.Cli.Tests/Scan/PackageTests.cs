@@ -153,13 +153,42 @@ public sealed class PackageTests : IDisposable
         Assert.Equal((2, "The feed is no folder and no enabled source in the NuGet configuration.\n"), (code, error));
     }
 
+    // Studio writes the kind of the project. Without it, only the folder in the archive says that a package has its source files.
+    [Theory]
+    [InlineData("content/", "Legacy", "included")]
+    [InlineData("", "Legacy", "included")]
+    [InlineData("content/", "Windows", "none")]
+    public async Task ALegacyPackageWithoutItsWorkflowsIsNotCompiled(string folder, string target, string sources)
+    {
+        _fixture.Package("Orders", ".NETFramework4.6.1", Dependency, (folder + "project.json", ScanFixture.Manifest(target, dotNet: null)));
+        bool included = sources == "included";
+        var scan = await _fixture.ScanAsync(included ? 3 : 0, "--feed", Feed);
+        const string id = "feed/Orders.1.2.0.nupkg";
+        Assert.Equal(sources, scan.Process(id).GetProperty("sources").GetString());
+        Assert.Equal(included ? "unknown: missing" : "unavailable", scan.Fact(id, "superInitializeFirst"));
+        Assert.Equal(included ? "[]" : "unavailable", scan.Fact(id, "secrets/workflows"));
+        Assert.Equal(included ? ["Main.xaml: The entry point does not exist."] : [], Scan.Texts(scan.Process(id)));
+    }
+
+    // Nobody knows which of the two the Robot uses.
+    [Fact]
+    public async Task ARepeatedSettingsFileIsNoKnownSetting()
+    {
+        const string file = "content/.settings/Release/settings-0123456789abcdef.json";
+        _fixture.Package("Orders", "net8.0", Dependency, ("content/project.json", ScanFixture.Manifest()),
+            (file, """{ "Super.Extensions.FailureThreshold": "5" }"""), (file, """{ "Super.Extensions.FailureThreshold": "1" }"""));
+        Assert.Equal("unknown", (await _fixture.ScanAsync(3, "--feed", Feed)).Fact("feed/Orders.1.2.0.nupkg", "superSettings"));
+    }
+
     // An audit stops at 1000 packages. An estate has more, because libraries count too.
     [Theory]
     [InlineData(1200, 10_000, false)]
     [InlineData(1200, 300, true)] // Such as a server that refuses to skip more results.
-    public async Task ReadsALargeFeedOnAServer(int packages, int refused, bool more)
+    [InlineData(1200, 300, true, HttpStatusCode.NotFound)]
+    [InlineData(1200, 300, true, HttpStatusCode.OK)] // Without a list.
+    public async Task ReadsALargeFeedOnAServer(int packages, int refused, bool more, HttpStatusCode refusal = HttpStatusCode.BadRequest)
     {
-        using var large = new ScanFixture { Server = new Listing(packages, refused) };
+        using var large = new ScanFixture { Server = new Listing(packages, refused, refusal) };
         string configuration = Path.Combine(large.Root, "nuget.config");
         File.WriteAllText(configuration, """<configuration><packageSources><clear /><add key="estate" value="https://feed.contoso.com/index.json" /></packageSources></configuration>""");
         var scan = await large.ScanAsync(3, "--feed", "estate", "--configfile", configuration);
@@ -167,8 +196,20 @@ public sealed class PackageTests : IDisposable
         Assert.Equal(more ? [$"estate: The feed has more packages than the {refused} that it listed. The rest was not read."] : [], scan.Problems);
     }
 
+    // Without one page there is nothing to report.
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task AFeedThatListsNothingIsAFailure(HttpStatusCode refusal)
+    {
+        using var empty = new ScanFixture { Server = new Listing(1200, 0, refusal) };
+        string configuration = Path.Combine(empty.Root, "nuget.config");
+        File.WriteAllText(configuration, """<configuration><packageSources><clear /><add key="estate" value="https://feed.contoso.com/index.json" /></packageSources></configuration>""");
+        Assert.Equal((2, "", "feed.contoso.com gave an unexpected answer.\n"), await empty.RunAsync("--feed", "estate", "--configfile", configuration));
+    }
+
     // Lists packages and delivers none.
-    private sealed class Listing(int packages, int refused) : HttpMessageHandler
+    private sealed class Listing(int packages, int refused, HttpStatusCode refusal) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -180,7 +221,7 @@ public sealed class PackageTests : IDisposable
             });
             if (path != "/search") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             int skip = int.Parse(Regex.Match(request.RequestUri.Query, "skip=([0-9]+)").Groups[1].Value);
-            return skip >= refused ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest))
+            return skip >= refused ? Task.FromResult(new HttpResponseMessage(refusal) { Content = new StringContent("{}") })
                 : Answer(new { totalHits = packages, data = Enumerable.Range(skip, Math.Clamp(packages - skip, 0, 100)).Select(i => new { id = $"Process{i}", version = "1.0.0" }) });
         }
 

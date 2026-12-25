@@ -260,6 +260,18 @@ public sealed class RoundTripTests : Folder
         Fails("symbol of the enum", copy => { copy.Columns.Add("Status"); copy.Rows[0]["Status"] = "Lost"; });
     }
 
+    [Fact]
+    public void OnlyNamesOfTypesCanHaveANamespace()
+    {
+        static string Schema(string field) => $$"""{"type":"record","name":"sales.Order","fields":[{"name":"{{field}}","type":"int"}]}""";
+        Avro(Make.Column<int>("OrderId", 1), schema: Schema("OrderId"));
+        var old = File.ReadAllBytes(At("a.avro"));
+        // Other readers reject this name.
+        Assert.Contains("a field without a valid name", Assert.Throws<ArgumentException>(() =>
+            Avro(Make.Column<int>("Order.Id", 1), schema: Schema("Order.Id"))).Message);
+        Assert.Equal(old, File.ReadAllBytes(At("a.avro")));
+    }
+
     [Theory]
     [InlineData("Order Id", "Avro does not allow the column name")]
     [InlineData("1st", "Avro does not allow the column name")]

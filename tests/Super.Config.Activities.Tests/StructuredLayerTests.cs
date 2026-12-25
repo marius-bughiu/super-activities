@@ -69,6 +69,15 @@ public sealed class StructuredLayerTests
         Assert.Equal("[]", settings["Other"]);
     }
 
+    [Fact]
+    public void YamlHasThreeSpellingsForTrueAndFalse()
+    {
+        var settings = Read("A: [true, True, TRUE, tRuE]\nB: [false, False, FALSE, fAlSe]\nC: nUlL", yaml: true);
+        Assert.Equal("""[true,true,true,"tRuE"]""", settings["A"]);
+        Assert.Equal("""[false,false,false,"fAlSe"]""", settings["B"]);
+        Assert.Equal("nUlL", settings["C"]);
+    }
+
     [Theory]
     [InlineData(false, """{"Name":"München"}""")]
     [InlineData(true, "Name: München")]
@@ -126,6 +135,7 @@ public sealed class StructuredLayerTests
     [InlineData("Key: null")]
     [InlineData("Key: [other, ~]")]
     [InlineData("Key: NULL")]
+    [InlineData("Key: Null")]
     [InlineData("true: unexpected")]
     [InlineData("Private key: private-canary")]
     [InlineData("Key: \"private-canary")]

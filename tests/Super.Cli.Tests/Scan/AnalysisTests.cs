@@ -56,6 +56,83 @@ public sealed class AnalysisTests : IDisposable
         Assert.EndsWith(",\"0\",\"0\",\"0\",\"2\",\"\"\r\n", scan.Csv, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/home/runner/work/Orders/config/settings.json", "config/settings.json")]
+    [InlineData("C:\\work\\Orders\\config\\settings.json", "config/settings.json")]
+    [InlineData("C:\\work\\Orders\\config/settings.json", "config/settings.json")]
+    [InlineData("settings.json", "settings.json")]
+    [InlineData("C:\\work\\Orders", "")]
+    public async Task FindsTheFileOfAFindingFromAnySystem(string path, string file)
+    {
+        _fixture.Project("Orders");
+        _fixture.Write("Orders/config/settings.json", "{}");
+        _fixture.Write("Orders/settings.json", "{}");
+        Assert.Equal(file, await FileOfAsync(path));
+    }
+
+    [Fact]
+    public async Task ABackslashInAFileNameIsNoFolder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        _fixture.Project("Orders");
+        _fixture.Write("Orders/config\\settings.json", "{}");
+        const string path = "/home/runner/work/Orders/config\\settings.json";
+        Assert.Equal("config\\settings.json", await FileOfAsync(path));
+        // With both names, each finding stays at its own file.
+        _fixture.Write("Orders/config/settings.json", "{}");
+        Assert.Equal("config\\settings.json", await FileOfAsync(path));
+        Assert.Equal("config/settings.json", await FileOfAsync("/home/runner/work/Orders/config/settings.json"));
+    }
+
+    // Moves the recorded finding with a file to another path.
+    private async Task<string> FileOfAsync(string path)
+    {
+        string report = Regex.Replace(File.ReadAllText(Recorded), "\"FilePath\": \"[^\"]*Main.xaml\"", _ => "\"FilePath\": " + JsonSerializer.Serialize(path));
+        var scan = await _fixture.ScanAsync(1, _fixture.Estate, "--analysis", Analysis("estate/Orders.json", report));
+        return scan.Process("estate/Orders").GetProperty("analysis").GetProperty("value").GetProperty("findings").EnumerateArray()
+            .Single(finding => finding.GetProperty("rule").GetString() == "SUPER-001").GetProperty("file").GetString()!;
+    }
+
+    [Fact]
+    public async Task AReportWithoutPermissionIsNoMissingOne()
+    {
+        foreach (string project in new[] { "Open/Orders", "Open/Locked", "Closed/Stock", "New" }) _fixture.Project(project);
+        string recorded = File.ReadAllText(Recorded), folder = Analysis("estate/Open/Orders.json", recorded);
+        Analysis("estate/Open/Locked.json", recorded);
+        Analysis("estate/Closed/Stock.json", recorded);
+        if (!_fixture.Restrict(Path.Combine(folder, "estate", "Open", "Locked.json"), UnixFileMode.None)) return;
+        _fixture.Restrict(Path.Combine(folder, "estate", "Closed"), UnixFileMode.None);
+        var scan = await _fixture.ScanAsync(1, _fixture.Estate, "--analysis", folder);
+        Assert.Equal(2, Findings(scan, "estate/Open/Orders").Length);
+        Assert.Equal("absent", scan.Fact("estate/New", "analysis"));
+        foreach (string id in new[] { "estate/Open/Locked", "estate/Closed/Stock" })
+        {
+            Assert.Equal("unknown", scan.Fact(id, "analysis"));
+            Assert.Equal([": The analyzer report cannot be read."], Scan.Texts(scan.Process(id)));
+        }
+        Assert.Equal(["estate/Closed: The folder with analyzer reports cannot be read."], scan.Problems);
+
+        // Without any report, the rest of the scan still counts.
+        _fixture.Restrict(folder, UnixFileMode.None);
+        scan = await _fixture.ScanAsync(3, _fixture.Estate, "--analysis", folder);
+        Assert.Equal("windows", scan.Fact("estate/New", "compatibility"));
+        Assert.All(scan.Ids, id => Assert.Equal("unknown", scan.Fact(id, "analysis")));
+        Assert.Equal([": The folder with analyzer reports cannot be read."], scan.Problems);
+    }
+
+    [Fact]
+    public async Task AReportHasTheIdOfTheProcessInItsName()
+    {
+        foreach (string name in new[] { "a", "b", "b/Below" }) _fixture.Project(ReportTests.Secret(name));
+        bool windows = OperatingSystem.IsWindows(); // No file can have a colon in its name there.
+        string folder = Directory.CreateDirectory(Path.Combine(_fixture.Root, "analysis")).FullName;
+        if (!windows) Analysis("estate/(hidden: GitHub token)-2.json", File.ReadAllText(Recorded));
+        var scan = await _fixture.ScanAsync(windows ? 0 : 1, _fixture.Estate, "--analysis", folder);
+        Assert.Equal(["absent", "absent"], [scan.Fact("estate/(hidden: GitHub token)", "analysis"), scan.Fact("estate/(hidden: GitHub token)/Below", "analysis")]);
+        if (!windows) Assert.Equal(2, Findings(scan, "estate/(hidden: GitHub token)-2").Length);
+        Assert.True(scan.Report.GetProperty("complete").GetBoolean());
+    }
+
     // The stand-in does what the real program does to a project: it writes into the folder.
     private string Program(string output)
     {
