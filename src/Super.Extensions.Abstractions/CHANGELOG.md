@@ -12,6 +12,7 @@
 
 - Select single detectors by name with a new `RedactionDetectors` constructor.
   `RedactionDetectors.Names` lists them. Another constructor also sets the time limit for documents.
+- `RedactionDetectors.Find` takes a time limit for the whole search of a text.
 - `ISuppressArgumentCapture` now lives here, in the same namespace. An activity can opt out
   of argument capture without a reference to `M.Super.Extensions`.
 - `RedactionDetectors` now implements the experimental `IRedactionDetector`

@@ -143,6 +143,7 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.IRedactionDetector.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
+[SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text, System.TimeSpan timeLimit) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns = null) -> void
 [SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns, System.Collections.Generic.IEnumerable<string!>! names) -> void
 [SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns, System.Collections.Generic.IEnumerable<string!>? names, System.TimeSpan timeout) -> void

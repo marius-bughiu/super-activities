@@ -112,8 +112,8 @@ Some unusual passwords can stay readable, completely or in part:
 If your data has one of these forms, add the name of the argument or property to **More sensitive names**.
 
 Regex operations have a [50 ms timeout](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex).
-All searches in one captured value, such as an object or a JSON text, share one second. After that, `[redacted]` replaces
-every text in it that Super has not checked, and in the `drop` mode these texts are left out.
+All searches in one captured value or name, such as an object or a JSON text, share one second. After that, `[redacted]`
+replaces every text in it that Super has not checked, and in the `drop` mode these texts are left out.
 Use patterns from a trusted source. See [table, JSON and output limits](telemetry-capture.md#limits).
 Check [Studio's own controls](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information)
 separately. Super only controls data passed through its own APIs.

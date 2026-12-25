@@ -171,6 +171,24 @@ public sealed class RedactionDetectorTests
         Assert.Throws<ArgumentNullException>(() => detectors.Find(null!, stop.Token));
     }
 
+    // Each match alone is quick, so only a limit for all of them ends the search.
+    [Fact]
+    public void ManySlowMatchesEndWithTheTimeOfTheWholeSearch()
+    {
+        var detectors = new RedactionDetectors(["(a+)+b|x"]);
+        string text = string.Concat(Enumerable.Repeat(new string('a', 12) + "!x ", 250));
+        var limit = new RedactionMatch("limit", 0, text.Length);
+        Assert.Equal(250, detectors.Find(text, TimeSpan.MaxValue).Count);
+        Assert.Equal([limit], detectors.Find(text, TimeSpan.FromMilliseconds(5)));
+        Assert.Equal([limit], detectors.Find(text, TimeSpan.Zero));
+        Assert.Equal([limit], detectors.Find(text, TimeSpan.MinValue));
+        Assert.Equal([new RedactionMatch("limit", 0, 8)], detectors.Find("harmless", TimeSpan.Zero));
+        // A search that needs no expression is complete without any time.
+        Assert.Equal([new RedactionMatch("card", 0, 16)], RedactionDetectors.Default.Find("4111111111111111", TimeSpan.Zero));
+        Assert.Empty(RedactionDetectors.Default.Find("harmless", TimeSpan.Zero));
+        Assert.Throws<ArgumentNullException>(() => detectors.Find(null!, TimeSpan.Zero));
+    }
+
     [Fact]
     public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
         Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));

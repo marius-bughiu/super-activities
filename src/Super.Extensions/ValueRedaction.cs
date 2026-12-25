@@ -294,6 +294,7 @@ public sealed partial class ValueRedaction
 
     internal bool ExcludeName(string name)
     {
+        using var time = new SearchTime(this);
         if (!NameMayHideSecret(name)) return Redact(name) != name;
         Count("name");
         return true;
@@ -340,6 +341,7 @@ public sealed partial class ValueRedaction
         {
             return true;
         }
+        using var time = new SearchTime(this);
         try
         {
             return LabelHides(ToNode(label, 0, NewWalk()));
@@ -355,8 +357,7 @@ public sealed partial class ValueRedaction
 
     internal string? TryWrite(object? value, bool serializeObjects = false, ActivityContext? context = null)
     {
-        // A plain text or number needs only one search, which has a limit of its own. RedactJsonText does the same for a JSON text.
-        using var time = value is null or string || IsScalar(value) ? default : SearchTime.Share();
+        using var time = new SearchTime(this);
         string text;
         try
         {
@@ -1540,7 +1541,6 @@ public sealed partial class ValueRedaction
 
     private string RedactJsonText(string text, Type? strictFor, int nesting, out bool filtered)
     {
-        using var time = SearchTime.Share();
         filtered = false;
         if (AlreadyPrepared(text)) return text;
         if (text.Length > MaxJsonTextLength)

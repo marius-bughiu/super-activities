@@ -72,6 +72,52 @@ public sealed class RedactionPolicyTests
         Assert.Equal("""["[redacted]","harmless"]""", policy.Serialize(texts[^2..]));
     }
 
+    // Super searches a JSON text part by part and then as a whole. A name goes through several checks on top. None of them
+    // has a time of its own. Each search takes one second of the clock here.
+    [Theory]
+    [InlineData("mask", "text", 2)]
+    [InlineData("mask", "value", 2)]
+    [InlineData("mask", "object", 2)]
+    [InlineData("mask", "exception", 2)]
+    [InlineData("mask", "event", 2)]
+    [InlineData("drop", "event", 3)]
+    [InlineData("mask", "name", 3)]
+    [InlineData("drop", "name", 3)]
+    [InlineData("mask", "label", 1)]
+    public void AllChecksOfAValueOrNameShareItsTime(string mode, string place, int searches)
+    {
+        var policy = Create(Slow.Replace("mask", mode));
+        long now = 0;
+        policy.Clock = () => now += System.Diagnostics.Stopwatch.Frequency;
+        const string Json = """["harmless"]""";
+        bool IsKept() => place switch
+        {
+            "text" => policy.Redact(Json) == Json,
+            "value" => policy.TryWrite(Json) == Json,
+            "object" => policy.TryWrite(new[] { "harmless" }, serializeObjects: true) == Json,
+            "exception" => policy.TryWrite(new InvalidOperationException(Json))?.EndsWith(Json) == true,
+            "event" => policy.RedactEventName(Json) == Json,
+            "name" => !policy.ExcludeName(Json),
+            _ => !policy.PairWithholdsValue(new Dictionary<string, object?> { ["Name"] = Json, ["Value"] = "harmless" }),
+        };
+        policy.SearchLimit = TimeSpan.FromSeconds(searches);
+        Assert.True(IsKept());
+        // The next value or name begins with the whole time again.
+        Assert.True(IsKept());
+        policy.SearchLimit = TimeSpan.FromSeconds(searches - 1);
+        Assert.False(IsKept());
+    }
+
+    [Fact]
+    public void ManyMatchesInOneTextHaveTheSameLimit()
+    {
+        var policy = Create(Slow.Replace("^(a+)+$", "(a+)+b|x"));
+        string text = string.Concat(Enumerable.Repeat(new string('a', 12) + "!x ", 250));
+        Assert.Equal(text.Replace("x", "[redacted]"), policy.Redact(text));
+        policy.SearchLimit = TimeSpan.FromMilliseconds(5);
+        Assert.Equal("[redacted]", policy.Redact(text));
+    }
+
     // Super also reads names and keys that contain JSON, and the label of a value.
     [Theory]
     [InlineData("event")]
@@ -106,13 +152,15 @@ public sealed class RedactionPolicyTests
     public void AValueInsideAnotherOneHasNoTimeOfItsOwn()
     {
         var policy = Create(Slow);
-        Assert.DoesNotContain("harmless", policy.Serialize(new Outer(policy)));
+        Assert.DoesNotContain("harmless", policy.Serialize(new Outer(policy, 40)));
+        // It does not end the time of the outer one either.
+        Assert.Equal("""{"First":"first","Texts":[],"Last":"harmless"}""", policy.Serialize(new Outer(policy, 0)));
     }
 
-    private sealed class Outer(ValueRedaction policy)
+    private sealed class Outer(ValueRedaction policy, int texts)
     {
         public string First => policy.Format("first");
-        public string[] Texts => [.. Enumerable.Repeat(SlowText, 40)];
+        public string[] Texts => [.. Enumerable.Repeat(SlowText, texts)];
         public string Last => "harmless";
     }
 
