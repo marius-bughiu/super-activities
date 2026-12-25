@@ -11,7 +11,8 @@ directory and inspect every embedded DLL. It needs the .NET 10 SDK. The
 [GitHub Action and Azure Pipelines task](../.github/actions/super-sbom) run the
 same command.
 Use [`super deps audit`](dependency-audit.md) to check the packages of a project, a process package or a feed for
-known vulnerabilities, licenses, signatures and risky feeds.
+known vulnerabilities, licenses, signatures and risky feeds. [`super deps agent-docs`](agent-docs.md) checks what
+these packages and the skills in the project tell coding agents.
 Use [`super policy`](#sign-check-and-test-a-policy) to sign, check and test one policy for all robots.
 Use [`super trace`](trace-command.md) to see what a job did and where it failed, from your telemetry or its failure
 snapshots, and `super mcp` to offer this to a coding agent.

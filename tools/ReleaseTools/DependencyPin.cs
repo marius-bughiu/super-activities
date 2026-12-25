@@ -56,14 +56,14 @@ internal static class DependencyPin
                 scopes = ":(glob)src/Shared/Scopes/*.cs", chain = ":(glob)src/Shared/Chain/*.cs",
                 business = ":(glob)src/Shared/Business/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs",
                 files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs",
-                policy = ":(glob)src/Shared/Policy/*.cs";
+                policy = ":(glob)src/Shared/Policy/*.cs", guardrails = ":(glob)src/Shared/Guardrails/*.cs";
             string[] inputs = id switch
             {
                 "M.Super.Extensions" => [path, shared, analyzer, redaction, policy],
                 "M.Super.Extensions.Abstractions" => [path, formats],
                 "M.Super.DataProtection.Activities" => [path, redaction],
                 "M.Super.Governance.Activities" => [path, shared, analyzer, secrets],
-                "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
+                "M.Super.Guardrails.Activities" => [path, guardrails],
                 "M.Super.Activities" or "M.Super.Testing.Activities" => [path, business],
                 "M.Super.Json.Activities" => [path, business, files],
                 "M.Super.Config.Activities" => [path, yaml],
@@ -74,7 +74,7 @@ internal static class DependencyPin
                 "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
                 "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain,
-                    "src/Shared/Redaction/RedactedText.cs"],
+                    "src/Shared/Redaction/RedactedText.cs", guardrails],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))

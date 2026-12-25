@@ -90,10 +90,11 @@ every setting. An unknown name or a wrong value stops the audit with exit code 2
 | `confusion.reservedIds` | `UiPath.*` | On nuget.org, UiPath has [reserved this prefix](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation). |
 | `typosquats.similar` | `high` | The comparison is narrow, so a match deserves a look. |
 | `typosquats.knownIds` | empty | IDs of UiPath and Super packages are built in. Add your own. |
+| `agentDocs` | [Table](agent-docs.md#what-each-finding-means) | Only [`super deps agent-docs`](agent-docs.md) uses it. |
 | `accepted` | empty | Every exception needs a reason, and it should have an end date. |
 
 `feeds` and `confusion.publicFeeds` match the address of a feed. IDs and rules in `accepted` can use
-`*` and `?`, but not `*` alone. An accepted finding stays in the table and in the JSON report.
+`*` and `?`, but not `*` alone. Entries with `file` and `sha256` only apply to [`super deps agent-docs`](agent-docs.md#policy). An accepted finding stays in the table and in the JSON report.
 
 An entry that could never match also stops the audit. Examples are an empty text, an ID with a blank and a misspelled license in
 `licenses.deny`. That list takes identifiers from the [SPDX license list](https://spdx.org/licenses/) and names of your own that start

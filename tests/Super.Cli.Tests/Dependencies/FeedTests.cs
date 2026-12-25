@@ -161,7 +161,7 @@ public sealed class FeedTests : IDisposable
 
     private PackageSet Set(params (string Id, string? Feed)[] packages)
     {
-        var set = new PackageSet(_fixture.Root, null!, null!);
+        var set = new PackageSet(_fixture.Root, null!);
         foreach (var (id, feed) in packages)
             set.Packages.Add(new(new(id, "1.0.0", null, "unsigned", "MIT", null, [], []) { ArchiveFile = _fixture.Package(id, "1.0.0") })
                 { Feed = feed, Path = [id], Origin = "project.json" });

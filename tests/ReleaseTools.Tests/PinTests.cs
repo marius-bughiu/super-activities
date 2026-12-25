@@ -108,7 +108,7 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Guardrails.Activities-v", "Shared", false)]
     [InlineData("M.Super.Guardrails.Activities-v", "Shared/Analyzer", false)]
     [InlineData("M.Super.Extensions-v", "Shared/Guardrails", false)]
-    [InlineData("M.Super.Cli-v", "Shared/Guardrails", false)]
+    [InlineData("M.Super.Cli-v", "Shared/Guardrails", true)]
     [InlineData("M.Super.Extensions-v", "Shared/Redaction", true)]
     [InlineData("M.Super.DataProtection.Activities-v", "Shared/Redaction", true)]
     [InlineData("M.Super.DataProtection.Activities-v", "Shared", false)]

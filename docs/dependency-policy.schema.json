@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/dependency-policy.schema.json",
-  "title": "Policy of super deps audit",
+  "title": "Policy of super deps audit and super deps agent-docs",
   "description": "A policy names only what it changes. super deps policy prints the defaults.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
     },
     "failOn": {
       "$ref": "#/$defs/severity",
-      "description": "The lowest severity that ends the audit with exit code 1."
+      "description": "The lowest severity that ends the command with exit code 1."
     },
     "advisories": {
       "type": "object",
@@ -204,6 +204,50 @@
         }
       }
     },
+    "agentDocs": {
+      "type": "object",
+      "description": "Text and files that packages and skills give to coding agents. Only for super deps agent-docs.",
+      "additionalProperties": false,
+      "properties": {
+        "instructions": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of text aimed at an agent (SUPER-SUP-003)."
+        },
+        "hiddenText": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of invisible or misleading characters (SUPER-SUP-004)."
+        },
+        "encodedText": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of encoded text (SUPER-SUP-005)."
+        },
+        "links": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a link to a host that is not approved (SUPER-SUP-006)."
+        },
+        "scripts": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a script or program (SUPER-SUP-007)."
+        },
+        "permissions": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of hooks, tools and commands that need no question (SUPER-SUP-008)."
+        },
+        "agentFiles": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a file in a package that agents load on their own (SUPER-SUP-009)."
+        },
+        "approvedHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+          },
+          "uniqueItems": true,
+          "description": "Hosts that a link may lead to. *.example.com means every host below example.com."
+        }
+      }
+    },
     "accepted": {
       "type": "array",
       "description": "Reviewed findings. They stay in the report and do not fail the audit.",
@@ -219,12 +263,12 @@
           "rule": {
             "type": "string",
             "minLength": 1,
-            "description": "Advisory ID, CVE or name of a check. * and ? are wildcards."
+            "description": "Advisory ID, CVE or name of a check, or not-checked for a file of super deps agent-docs that is no text. * and ? are wildcards."
           },
           "package": {
             "type": "string",
             "minLength": 1,
-            "description": "Package ID. * and ? are wildcards."
+            "description": "Package ID, or the folder of a skill. * and ? are wildcards."
           },
           "reason": {
             "type": "string",
@@ -234,7 +278,25 @@
             "type": "string",
             "format": "date",
             "description": "Last day, in UTC."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path of the file in the documentation of the package or in the folder of the skill. * and ? are wildcards."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "SHA-256 of the reviewed file, as in the JSON report. A changed file is reported again."
           }
+        },
+        "dependentRequired": {
+          "file": [
+            "sha256"
+          ],
+          "sha256": [
+            "file"
+          ]
         }
       }
     }

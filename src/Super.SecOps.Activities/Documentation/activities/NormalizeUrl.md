@@ -12,7 +12,7 @@ valid. A single word needs a scheme, except for `localhost`.
 **Is valid** is False for text that is no URL, and the other outputs are then empty. The activity does not
 fail in this case.
 
-**Registrable domain** is `example.co.uk` for `www.example.co.uk`. For `shop.github.io` it is the full name,
+**Registrable domain** is `example.co.uk` for `shop.example.co.uk`. For `shop.github.io` it is the full name,
 because the Public Suffix List treats every customer of such a provider as a separate owner. It is empty for
 IP addresses and local names.
 

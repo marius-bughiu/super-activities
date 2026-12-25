@@ -7,7 +7,7 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, scan folders, repositories and packages for versions, Super coverage, hosts and secrets, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails, Super policies and the uip commands of coding agents and the reviews of their changes, inventory automation packages and DLLs as CycloneDX or SPDX, audit dependencies for vulnerabilities, licenses, signatures and feeds, and show job traces and failures in a terminal or to coding agents.</Description>
+    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, scan folders, repositories and packages for versions, Super coverage, hosts and secrets, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails, Super policies and the uip commands of coding agents and the reviews of their changes, inventory automation packages and DLLs as CycloneDX or SPDX, audit dependencies for vulnerabilities, licenses, signatures and feeds, check what packages and skills tell coding agents, and show job traces and failures in a terminal or to coding agents.</Description>
     <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review policy trace MCP provenance scan inventory secrets</PackageTags>
   </PropertyGroup>
   <ItemGroup>
@@ -27,6 +27,8 @@
     <EmbeddedResource Include="Dependencies/known-ids.txt" LogicalName="known-ids.txt" />
     <Compile Include="../Shared/Secrets/*.cs" Link="Shared/Secrets/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Provenance/known-agents.json" LogicalName="known-agents.json" />
+    <!-- The screening rules of the Guardrails package, for text that a dependency gives to coding agents. -->
+    <Compile Include="../Shared/Guardrails/*.cs" Link="Shared/Guardrails/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Guard/uip-commands.json" LogicalName="uip-commands.json" />
     <Compile Include="../Shared/Chain/*.cs" Link="Shared/Chain/%(Filename)%(Extension)" />
   </ItemGroup>
