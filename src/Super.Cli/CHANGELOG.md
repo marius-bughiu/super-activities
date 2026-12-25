@@ -21,6 +21,8 @@
 - Generate a CycloneDX or SPDX inventory of a UiPath project or process package with `super sbom`.
   Only SPDX reports use SHA-1, because the format requires it. If the operating system refuses
   SHA-1, the command says so and writes no report.
+- Sign, check and test one [policy for all robots](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) with
+  `super policy sign`, `lint` and `test`. The key can stay in a hardware module or a key service.
 - Audit the packages of a project, a process package or a feed with `super deps audit`. It checks advisories from OSV and
   nuget.org, licenses, signatures, versions, feeds and confusable IDs against a policy, lists assemblies with native calls or
   process starts, and writes a table, JSON or SARIF. `super deps snapshot` prepares an audit without a network.

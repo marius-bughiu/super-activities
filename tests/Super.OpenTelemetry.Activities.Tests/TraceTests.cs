@@ -3,6 +3,7 @@ using System.Activities.Statements;
 using System.Text.Json;
 using Super.Diagnostics.Activities;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using Super.TestFixtures;
 using Xunit;
 using static Super.OpenTelemetry.Activities.Tests.TestJob;
@@ -108,6 +109,20 @@ public sealed class TraceTests
         using var job = new TestJob(receiver.Address);
         AssertSampleJob(job, _ => receiver.Spans);
         Assert.All(receiver.Requests, request => Assert.Equal("/v1/traces", request.Path));
+    }
+
+    [Fact]
+    public void TheJobSpanNamesThePolicyOfTheOperator()
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new { }, version: 23);
+        policy.UseMachine();
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Run(Workflow(Work("Step")));
+        var root = AssertOneTrace(receiver.Spans);
+        Assert.Equal(("central", 23L), (root.Attributes[TelemetryConventions.PolicyId], root.Attributes[TelemetryConventions.PolicyVersion]));
+        Assert.Equal(64, Assert.IsType<string>(root.Attributes[TelemetryConventions.PolicySha256]).Length);
     }
 
     [Fact]

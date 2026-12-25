@@ -1,6 +1,8 @@
 using System.Activities;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Extensions.Tests;
+using Super.Shared;
 using Xunit;
 using static Super.Mcp.Activities.Tests.Make;
 
@@ -370,5 +372,68 @@ public sealed class PolicyTests
         Assert.DoesNotContain("synthetic", error.Message);
         scope.AllowUnpinnedPackage = true;
         Assert.DoesNotContain("--option=value", (await new Job(scope, allowed).Fails<McpConnectionException>()).Message);
+    }
+
+    /// <summary>Two lists together must allow what each of them allows alone, for servers, arguments, variables and tools.</summary>
+    [Fact]
+    public void ANarrowedListAllowsExactlyWhatBothListsAllow()
+    {
+        var random = new Random(49);
+        string[] arguments = ["-y", "a", "*"], variables = ["KEY", "MODE"], tools = ["*", "a", "a*", "ab", "ab*", "b"];
+        string[] Some(string[] from, int most) => [.. Enumerable.Range(0, random.Next(most + 1)).Select(_ => from[random.Next(from.Length)])];
+        object Entry() => random.Next(4) == 0
+            ? new { url = random.Next(2) == 0 ? "https://mcp.example.com/mcp" : "https://b.example/", tools = Some(tools, 3) }
+            : new { command = random.Next(4) == 0 ? "uvx" : "npx", arguments = Some(arguments, 3), variables = Some(variables, 2), tools = Some(tools, 3) };
+        string List() => JsonSerializer.Serialize(new { servers = Enumerable.Range(0, random.Next(4)).Select(_ => Entry()) });
+        McpTarget Target() => random.Next(4) == 0 ? Remote : Local("npx", Some(["-y", "a", "b"], 3)) with { Variables = Some(variables, 2) };
+        int both = 0;
+        for (int round = 0; round < 20_000; round++)
+        {
+            string own = List(), rule = List();
+            using var policy = JsonDocument.Parse(rule);
+            var narrowed = McpServerList.Narrow(policy.RootElement, own);
+            var (first, second, result) = (McpPolicy.Read(own), McpPolicy.Read(rule), McpPolicy.Read(narrowed.Text));
+            for (int probe = 0; probe < 5; probe++)
+            {
+                var target = Target();
+                string tool = new[] { "a", "ab", "abc", "b", "c" }[random.Next(5)];
+                bool expected = first.Allows(target, tool) && second.Allows(target, tool);
+                if (expected) both++;
+                Assert.True(expected == result.Allows(target, tool), $"{own} and {rule} became {narrowed.Text}. {target} {string.Join(' ', target.Arguments ?? [])} {tool}");
+                if (!narrowed.Overrides) Assert.Equal(first.Allows(target, tool), result.Allows(target, tool));
+                bool Starts(McpPolicy list) => Record.Exception(() => list.Demand(target)) == null;
+                Assert.Equal(Starts(first) && Starts(second), Starts(result));
+            }
+        }
+        Assert.InRange(both, 100, 100_000);
+    }
+
+    [Fact]
+    public async Task ASignedPolicyNarrowsTheListOfTheProjectAndSaysSo()
+    {
+        using var server = Server.Stdio();
+        using var fixture = new PolicyFixture();
+        using var allowed = JsonDocument.Parse(server.Allow("echo"));
+        fixture.Publish(new Dictionary<string, object> { [McpSettingKeys.AllowedServers] = allowed.RootElement });
+        fixture.UseMachine();
+        var job = new Job(server.Scope(new CallMcpTool { Tool = "fail", ArgumentsJson = """{"reason":"x"}""" }), server.Allow("*"));
+        Assert.Contains("signed policy", (await job.Fails<McpNotAllowedException>()).Message);
+        Assert.DoesNotContain("tools/call", server.Methods);
+        Assert.Contains(job.Log, line => line.Contains("SUPER-D038") && line.Contains(McpSettingKeys.AllowedServers));
+        await new Job(server.Scope(new CallMcpTool { Tool = "echo", ArgumentsJson = """{"message":"a"}""" }), server.Allow("*")).Succeeds();
+        // The policy is no permission. The project still has to name the server.
+        await new Job(server.Scope(new ListMcpTools()), null).Fails<McpNotAllowedException>();
+    }
+
+    [Fact]
+    public async Task WithoutTheRequiredPolicyNoServerStarts()
+    {
+        using var server = Server.Stdio();
+        using var fixture = new PolicyFixture();
+        fixture.Machine["Super.Policy.FailMode"] = "Closed";
+        fixture.UseMachine();
+        var error = await new Job(server.Scope(new ListMcpTools()), server.Allow(), initialize: false).Fails<McpException>();
+        Assert.Contains("no valid signed policy", error.Message);
+        Assert.Empty(server.Received);
     }
 }

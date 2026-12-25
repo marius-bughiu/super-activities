@@ -13,6 +13,7 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
     internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
     internal static readonly PrivateFiles AiUsage = new("super-ai-usage-", ".jsonl", "AI usage");
+    internal static readonly PrivateFiles Policy = new("super-policy-", ".jws", "Policy cache");
 
     private readonly string _prefix, _suffix, _label;
 
@@ -24,7 +25,7 @@ internal sealed class PrivateFiles
     private string Name(DateTime stamp, Guid id) =>
         _prefix + stamp.ToString(Timestamp, CultureInfo.InvariantCulture) + $"-{id:N}" + _suffix;
 
-    private const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
+    internal const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
     private const int StampLength = 23;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly object Gate = new();
@@ -307,16 +308,9 @@ internal sealed class PrivateFiles
         // Reserve a slot for this write even when clocks tie or move backwards.
         // The heap holds at most maxFiles entries regardless of the directory size.
         var keep = new PriorityQueue<FileInfo, DateTime>();
-        int start = _prefix.Length;
-        foreach (var file in folder.EnumerateFiles(Pattern))
+        foreach (var (file, stamp) in List(folder))
         {
-            var name = file.Name;
-            if (name == current || name.Length != start + StampLength + 1 + 32 + _suffix.Length ||
-                !DateTime.TryParseExact(name.AsSpan(start, StampLength), Timestamp,
-                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamp) ||
-                !Guid.TryParseExact(name.AsSpan(start + StampLength + 1, 32), "N", out var id) ||
-                id == Guid.Empty || Name(stamp, id) != name || (file.Attributes & FileAttributes.ReparsePoint) != 0)
-                continue;
+            if (file.Name == current) continue;
             if (now - stamp > age) Remove(file);
             else
             {
@@ -325,5 +319,21 @@ internal sealed class PrivateFiles
             }
         }
         return ok;
+    }
+
+    /// <summary>The ordinary files of this family with the time in their names, in no particular order.</summary>
+    internal IEnumerable<(FileInfo File, DateTime Stamp)> List(DirectoryInfo folder)
+    {
+        int start = _prefix.Length;
+        foreach (var file in folder.EnumerateFiles(_prefix + "*" + _suffix))
+        {
+            var name = file.Name;
+            if (name.Length == start + StampLength + 1 + 32 + _suffix.Length &&
+                DateTime.TryParseExact(name.AsSpan(start, StampLength), Timestamp,
+                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamp) &&
+                Guid.TryParseExact(name.AsSpan(start + StampLength + 1, 32), "N", out var id) &&
+                id != Guid.Empty && Name(stamp, id) == name && (file.Attributes & FileAttributes.ReparsePoint) == 0)
+                yield return (file, stamp);
+        }
     }
 }

@@ -11,6 +11,11 @@ namespace Super.Extensions;
 internal sealed class RunConfigurationState : IDisposable
 {
     internal RunHealth Health { get; } = new();
+    /// <summary>The operator's policy for all bindings of this workflow, and whether a Robot was known when it was read.</summary>
+    internal (CentralPolicy Central, bool Robot)? Policy { get; set; }
+    internal object PolicyGate { get; } = new();
+    /// <summary>A workflow initializes Super again after its policy blocked the first attempt.</summary>
+    internal bool RetryPolicy { get; set; }
     private RunConfiguration? _current;
     internal RunConfiguration? Current
     {
@@ -125,7 +130,7 @@ public static partial class SuperExtensions
             configuration.Health.Start(new(SuperAttachState.Disabled), context.GetExtension<IExecutorRuntime>(),
                 configuration, initialization: false);
         }
-        return configuration.IsDisabled(typeof(T));
+        return configuration.Excludes(typeof(T));
     }
 
     /// <summary>

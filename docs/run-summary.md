@@ -58,6 +58,8 @@ If necessary the lists lose their last entries and `truncated` is `true`. The co
 With more than 16 destinations, `health.sinks` keeps the ones that lost the most events, `health.otherSinks` adds up
 the rest and `truncated` is `true`.
 
+If the operator set a [signed policy](signed-policy.md), the record names its ID, version and hash under `policy`.
+
 ## Activities
 
 | Field | Counts |

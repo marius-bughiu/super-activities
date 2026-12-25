@@ -55,10 +55,11 @@ internal static class DependencyPin
                 oauth = ":(glob)src/Shared/OAuth/*.cs", oauthClient = ":(glob)src/Shared/OAuthClient/*.cs",
                 scopes = ":(glob)src/Shared/Scopes/*.cs", chain = ":(glob)src/Shared/Chain/*.cs",
                 business = ":(glob)src/Shared/Business/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs",
-                files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs";
+                files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs",
+                policy = ":(glob)src/Shared/Policy/*.cs";
             string[] inputs = id switch
             {
-                "M.Super.Extensions" => [path, shared, analyzer, redaction],
+                "M.Super.Extensions" => [path, shared, analyzer, redaction, policy],
                 "M.Super.Extensions.Abstractions" => [path, formats],
                 "M.Super.DataProtection.Activities" => [path, redaction],
                 "M.Super.Governance.Activities" => [path, shared, analyzer, secrets],
@@ -72,7 +73,7 @@ internal static class DependencyPin
                 "M.Super.Coordination.Activities" => [path, business, scopes],
                 "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
-                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain],
+                "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))

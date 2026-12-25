@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [One signed policy for all robots](docs/signed-policy.md). Publish it as an Orchestrator asset, a bucket file or a local file.
+  Every job applies it above its own settings, and it can only make them stricter. `super policy` signs, checks and tests it.
+  Reads from a real Orchestrator are [not verified yet](docs/robot-compatibility.md#verify-the-signed-policy).
 - [Presets for OpenTelemetry backends](docs/opentelemetry-backends.md) in M.Super.OpenTelemetry.Activities supply the paths
   and the header for the key. Select one for a Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic,
   Dynatrace, Elastic, Splunk Observability, Sentry or Prometheus, and enter the address and the key.

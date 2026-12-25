@@ -7,13 +7,14 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails, Super policies and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review policy</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />
     <ProjectReference Include="../Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Policy/*.cs" Link="Shared/Policy/%(Filename)%(Extension)" />
     <!-- NuGet's own configuration, version, license and signature formats. See docs/dependency-audit.md. -->
     <PackageReference Include="NuGet.Packaging" />
     <!-- NuGet.Packaging asks for a version with known vulnerabilities. super audit verify checks timestamps with it. -->

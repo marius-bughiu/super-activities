@@ -87,7 +87,7 @@ internal static class ExtensionDiscovery
     {
         var existing = supplied ?? SuperExtensions.Defaults;
         var registry = new ExtensionRegistry.Builder(configuration?.HasExclusions == true
-            ? existing.Where(e => !configuration.IsDisabled(ImplementationType(e))) : existing);
+            ? existing.Where(e => !configuration.Excludes(ImplementationType(e))) : existing);
         // The allow-list can come from the project, which must not remove a budget of the operator.
         bool keepBudget = allowed != null && configuration?.HasAiBudgetLimit == true;
         if (allowed is { Count: 0 } && !keepBudget) return registry.Seal();
@@ -112,9 +112,10 @@ internal static class ExtensionDiscovery
 
             foreach (var type in types)
             {
-                if (type.Assembly != assembly || !seen.Add(type) || configuration?.IsDisabled(type) == true ||
-                    (allowed != null && !allowed.Contains(type.FullName!) &&
-                    !(keepBudget && typeof(IAiUsageSource).IsAssignableFrom(type))) || registry.Contains(type)) continue;
+                // Excludes logs what it overrides, so ask it last.
+                if (type.Assembly != assembly || !seen.Add(type) || (allowed != null && !allowed.Contains(type.FullName!) &&
+                    !(keepBudget && typeof(IAiUsageSource).IsAssignableFrom(type))) ||
+                    configuration?.Excludes(type) == true || registry.Contains(type)) continue;
                 try
                 {
                     if (!type.IsVisible || !type.IsClass || type.IsAbstract || type.ContainsGenericParameters ||

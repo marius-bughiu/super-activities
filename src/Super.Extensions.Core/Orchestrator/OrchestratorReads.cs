@@ -111,7 +111,7 @@ public sealed partial class OrchestratorClient
     private static string Literal(string value)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length > 256 || value.Any(char.IsControl))
-            throw new ArgumentException("Supply an asset prefix or queue name.");
+            throw new ArgumentException("Supply a name of up to 256 characters.");
         return "'" + value.Replace("'", "''") + "'";
     }
 
@@ -149,6 +149,79 @@ public sealed partial class OrchestratorClient
         }
         while (seen < total);
         return total.Value;
+    }
+
+    /// <summary>
+    /// Read a text asset that has one value for all Robots. No Robot ID is necessary. An asset with a value for
+    /// each Robot, a credential and any other type are rejected.
+    /// </summary>
+    public async Task<RobotAsset> GetTextAssetAsync(OrchestratorFolder folder, string name, CancellationToken cancellationToken = default)
+    {
+        string? value = null;
+        await ReadPagesAsync("Assets", "Id,Name,ValueType,ValueScope,StringValue", folder, 2, 2, item =>
+        {
+            if (item.GetProperty("Name").GetString() == name && item.GetProperty("ValueType").GetString() == "Text" &&
+                item.GetProperty("ValueScope").GetString() == "Global")
+                value = item.GetProperty("StringValue").GetString();
+        }, cancellationToken, $"Name eq {Literal(name)}", 1).ConfigureAwait(false);
+        return new(value ?? throw new OrchestratorException("Expected one Text asset with a single value for all Robots."));
+    }
+
+    /// <summary>
+    /// Read one file of a storage bucket. Orchestrator returns a short-lived address, and the file comes from the store
+    /// behind it over HTTPS and without following redirects. The Robot token goes only to Orchestrator itself.
+    /// </summary>
+    /// <param name="folder">The folder of the bucket.</param>
+    /// <param name="bucket">Exact name of the bucket.</param>
+    /// <param name="path">Full path of the file in the bucket.</param>
+    /// <param name="maxBytes">Largest file that the caller accepts, up to 8 MiB.</param>
+    /// <param name="cancellationToken">Stops the lookup and the download.</param>
+    public async Task<byte[]> ReadBucketFileAsync(OrchestratorFolder folder, string bucket, string path, int maxBytes = 1024 * 1024,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.Any(char.IsControl))
+            throw new ArgumentException("Supply the path of a file in the bucket.");
+        if (maxBytes is < 1 or > 8 * 1024 * 1024) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        long id = 0;
+        await ReadPagesAsync("Buckets", "Id,Name", folder, 2, 2, item =>
+        {
+            id = item.GetProperty("Name").GetString() == bucket ? item.GetProperty("Id").GetInt64() : throw OrchestratorException.InvalidResponse();
+        }, cancellationToken, $"Name eq {Literal(bucket)}", 1).ConfigureAwait(false);
+        if (id <= 0) throw new OrchestratorException("The folder has no such storage bucket, or this identity cannot see it.");
+        using var link = await ReadAsync(FormattableString.Invariant(
+            $"Buckets({id})/UiPath.Server.Configuration.OData.GetReadUri?path={Uri.EscapeDataString(path)}"), folder, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var request = await RequestFor(link.RootElement, cancellationToken).ConfigureAwait(false);
+            return await _transport.DownloadAsync(request, maxBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OrchestratorException) { throw; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new OrchestratorException("Cannot read the bucket file. Check access, network and response format.");
+        }
+    }
+
+    private async Task<HttpRequestMessage> RequestFor(JsonElement link, CancellationToken cancellation)
+    {
+        if (link.GetProperty("Verb").GetString() is not (null or "GET") ||
+            !Uri.TryCreate(link.GetProperty("Uri").GetString(), UriKind.Absolute, out var address) ||
+            address.Scheme != Uri.UriSchemeHttps || address.UserInfo.Length > 0) throw OrchestratorException.InvalidResponse();
+        var request = new HttpRequestMessage(HttpMethod.Get, address);
+        // Two lists of the same length. The store checks them together with the signature in the address.
+        if (link.TryGetProperty("Headers", out var headers) && headers.ValueKind == JsonValueKind.Object &&
+            headers.GetProperty("Keys").EnumerateArray().Zip(headers.GetProperty("Values").EnumerateArray()) is var pairs)
+            foreach (var (name, value) in pairs)
+                if (name.GetString()!.ToLowerInvariant() is not ("authorization" or "host"))
+                    request.Headers.TryAddWithoutValidation(name.GetString()!, value.GetString());
+        if (!link.TryGetProperty("RequiresAuth", out var auth) || auth.ValueKind != JsonValueKind.True) return request;
+        // A bucket in Orchestrator's own store. The token must not follow an address to another server.
+        if (address.GetLeftPart(UriPartial.Authority) != _transport.Resource.GetLeftPart(UriPartial.Authority))
+            throw OrchestratorException.InvalidResponse();
+        var token = await _tokens.GetAsync(null, cancellation).ConfigureAwait(false);
+        request.Headers.Authorization = new("Bearer", token.Value);
+        return request;
     }
 
     /// <summary>

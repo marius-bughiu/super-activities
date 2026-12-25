@@ -96,6 +96,14 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SCRAM | Signs in to Kafka with SCRAM-SHA-256 or SCRAM-SHA-512, if you choose one | 256 or 512 bits | Password input of the activity | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
 | TLS | Connection to Kafka, on by default | Negotiated | TLS handshake | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
 | TLS | Connection to RabbitMQ, on by default | Negotiated | TLS handshake | Platform | Robot | [RabbitMqConnection.cs](../../src/Super.Messaging.RabbitMQ.Activities/RabbitMqConnection.cs) | #128 |
+| ECDSA | Checks the ES256 signature of a [signed policy](../signed-policy.md) | 256 bits, P-256 only | Public key in the document, accepted only if the operator pinned its SHA-256 | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| RSA | Checks the PS256 signature of a policy | 2048 to 8192 bits | Public key in the document, accepted only if the operator pinned its SHA-256 | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| SHA-256 | Hash that these signatures use, key pin, and hash of the policy in logs and events | None | None | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| ECDSA | Signs a policy with ES256 | 256 bits, P-256 only | PEM file or environment variable of the operator. A key in a KMS signs outside Super. | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| ECDSA | Names the algorithm for a signature that is made elsewhere. No cryptography runs. | 256 bits, P-256 only | Public key in a PEM file | Platform | CLI | [PolicyCommand.cs](../../src/Super.Cli/Policies/PolicyCommand.cs) | #49 |
+| PEM private key | Opens the signing key, which can be encrypted | Set by the file | PEM file or environment variable, with the password in another variable | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| RSA | Signs a policy with PS256 | 2048 to 8192 bits | PEM file or environment variable of the operator. A key in a KMS signs outside Super. | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| SHA-256 | Hash inside these signatures | None | None | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
 <!-- /CRYPTO -->
 
 A **SHA-1 thumbprint** is the name that Windows and .NET give a certificate in a store. Super
@@ -180,7 +188,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#18](https://github.com/marius-bughiu/super-activities/issues/18) | Keyed hashes of secret values, in memory only | Not decided | Platform | Robot |
 | [#35](https://github.com/marius-bughiu/super-activities/issues/35) | Signed statements about a package, named by its SHA-256 | Key in a KMS, or `actions/attest` on GitHub | The KMS or GitHub signs | CLI, KMS and GitHub |
 | [#36](https://github.com/marius-bughiu/super-activities/issues/36) | SHA-256 list of collected files, with an optional signature | Not decided | Platform for SHA-256. The signature is not decided | CLI |
-| [#49](https://github.com/marius-bughiu/super-activities/issues/49) | ES256 or X.509 signatures on policies | Pinned public keys or thumbprints. How a Robot gets them is not decided | Platform | Robot checks, CLI signs |
 | [#50](https://github.com/marius-bughiu/super-activities/issues/50) | JWT with RSA, ECDSA or HMAC, webhook HMAC and AWS request signing | SecureString, PFX file or Windows certificate store. Published keys to check a JWT | Platform, with the JWT code of #54 | Robot |
 | [#51](https://github.com/marius-bughiu/super-activities/issues/51) | Negotiate sign-in, which is Kerberos or NTLM | Not decided | Operating system | Robot |
 | [#52](https://github.com/marius-bughiu/super-activities/issues/52) | TLS for HL7 messages, which do not use HTTP. FHIR sign-in reuses the OAuth code of #54 | Not decided | Not decided | Robot |

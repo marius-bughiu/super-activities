@@ -1,3 +1,4 @@
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
@@ -115,7 +116,8 @@ internal static class SuperExtensionsSettings
 
     /// <summary>
     /// Null means the project has no allow-list. A supplied list must match a type's full name exactly.
-    /// An unreadable setting or a nonblank list containing no names allows no extensions.
+    /// An unreadable setting or a nonblank list containing no names allows no extensions. What the operator's
+    /// policy requires is always allowed.
     /// </summary>
     internal static IReadOnlySet<string>? ReadAllowedExtensionTypes(IActivitiesSettingsReader? reader)
     {
@@ -127,13 +129,20 @@ internal static class SuperExtensionsSettings
                 return null;
             }
 
-            return SplitList(text, typeNames: true).ToHashSet(StringComparer.Ordinal);
+            var allowed = SettingList.Split(text, typeNames: true).ToHashSet(StringComparer.Ordinal);
+            if (reader is RunConfiguration { Central: var policy } run &&
+                (allowed.Overlaps(policy.Forbidden) || !policy.Required.IsSubsetOf(allowed)))
+            {
+                run.ReportCapped(SuperExtensionsSettingKeys.AllowedExtensionTypes);
+                allowed.UnionWith(policy.Required);
+            }
+            return allowed;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             RunHealth.Warn("SUPER-D013", "Could not read Allowed extension types. Super will skip extension discovery for this run.",
                 System.Diagnostics.TraceEventType.Warning);
-            return new HashSet<string>(StringComparer.Ordinal);
+            return (reader as RunConfiguration)?.Central.Required ?? new(StringComparer.Ordinal);
         }
     }
 
@@ -211,7 +220,7 @@ internal static class SuperExtensionsSettings
         {
             if (reader.TryGetValue(key, out string text) && !string.IsNullOrWhiteSpace(text))
             {
-                return SplitList(text, typeNames);
+                return SettingList.Split(text, typeNames);
             }
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -219,71 +228,6 @@ internal static class SuperExtensionsSettings
             // Unreadable: the built-in names and types still apply.
         }
         return Array.Empty<string>();
-    }
-
-    /// <summary>
-    /// A list as typed in Studio: a JSON array of strings, or entries split at commas, semicolons, tabs and line
-    /// breaks, with quotes around an entry dropped. Type names aren't split inside square brackets, which hold a
-    /// generic type's arguments: <c>Ns.Envelope`1[[System.String, System.Private.CoreLib, ...]]</c> stays one
-    /// entry. Names have no brackets, so stray ones are dropped too.
-    /// </summary>
-    internal static IReadOnlyList<string> SplitList(string text, bool typeNames)
-    {
-        var items = new List<string>();
-        string trimmed = text.Trim();
-        if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
-        {
-            try
-            {
-                if (System.Text.Json.JsonSerializer.Deserialize<string?[]>(trimmed) is { } array)
-                {
-                    foreach (var entry in array)
-                    {
-                        Add(entry ?? string.Empty);
-                    }
-                    return items;
-                }
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                // Not a JSON array: split as text, below.
-            }
-        }
-
-        int depth = 0;
-        int start = 0;
-        for (int i = 0; i < text.Length; i++)
-        {
-            char c = text[i];
-            if (c == '[' && typeNames)
-            {
-                depth++;
-            }
-            else if (c == ']' && typeNames)
-            {
-                depth = Math.Max(0, depth - 1);
-            }
-            else if (depth == 0 && c is ',' or ';' or '\t' or '\n' or '\r')
-            {
-                Add(text.Substring(start, i - start));
-                start = i + 1;
-            }
-        }
-        Add(text.Substring(start));
-        return items;
-
-        void Add(string item)
-        {
-            item = item.Trim().Trim('"', '\'').Trim();
-            if (!typeNames)
-            {
-                item = item.Trim('[', ']', '"', '\'').Trim();
-            }
-            if (item.Length > 0)
-            {
-                items.Add(item);
-            }
-        }
     }
 
     /// <summary>Whether a failed attach should fail the job. False when the setting is missing or unreadable.</summary>

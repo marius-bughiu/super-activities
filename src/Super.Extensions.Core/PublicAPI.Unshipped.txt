@@ -5,7 +5,9 @@ Super.Orchestrator.JobList.Jobs.get -> System.Collections.Generic.IReadOnlyList<
 Super.Orchestrator.OrchestratorClient
 Super.Orchestrator.OrchestratorClient.Dispose() -> void
 Super.Orchestrator.OrchestratorClient.GetRobotAssetAsync(Super.Orchestrator.OrchestratorFolder! folder, long robotId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.RobotAsset!>!
+Super.Orchestrator.OrchestratorClient.GetTextAssetAsync(Super.Orchestrator.OrchestratorFolder! folder, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.RobotAsset!>!
 Super.Orchestrator.OrchestratorClient.ListJobsAsync(Super.Orchestrator.OrchestratorFolder! folder, int pageSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.JobList!>!
+Super.Orchestrator.OrchestratorClient.ReadBucketFileAsync(Super.Orchestrator.OrchestratorFolder! folder, string! bucket, string! path, int maxBytes = 1048576, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]!>!
 Super.Orchestrator.OrchestratorDeployment
 Super.Orchestrator.OrchestratorDeployment.BaseUrl.get -> System.Uri!
 Super.Orchestrator.OrchestratorDeployment.TokenEndpoint.get -> System.Uri!

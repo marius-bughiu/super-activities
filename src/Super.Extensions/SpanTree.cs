@@ -571,6 +571,12 @@ internal sealed class SpanTree
         // The trace had already started when this caller became known.
         if (trace.Late is { } late) PutFirst(late);
         if (trace.Previous is { } previous) PutFirst(previous);
+        if (run.Policy is { } policy)
+        {
+            attributes.Add(new(Names.PolicyId, policy.Id));
+            attributes.Add(new(Names.PolicyVersion, policy.Version));
+            attributes.Add(new(Names.PolicySha256, policy.Sha256));
+        }
         AddOwn(attributes, own);
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {

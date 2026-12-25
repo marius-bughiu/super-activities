@@ -52,6 +52,8 @@
     <Compile Include="../Super.Extensions.Tests/AnalyzerProxy.cs" Link="AnalyzerProxy.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
     <None Include="../../samples/opentelemetry/*" LinkBase="Sample" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/custom-spans/Main.xaml" Link="CustomSpans/Main.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />

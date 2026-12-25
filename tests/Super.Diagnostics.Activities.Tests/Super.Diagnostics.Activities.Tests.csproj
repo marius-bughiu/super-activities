@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
     <Compile Include="../Super.Extensions.Tests/FailureTestDoubles.cs" Link="FailureTestDoubles.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />

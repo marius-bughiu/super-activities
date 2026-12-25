@@ -1,5 +1,6 @@
 using System.Activities.Tracking;
 using System.Text.Json;
+using Super.Shared;
 using Names = Super.Extensions.TelemetryConventions;
 
 namespace Super.Extensions;
@@ -36,7 +37,7 @@ internal sealed record AiBudgetState(string Name, decimal Limit, decimal Used)
 internal sealed record AiUsage
 {
     /// <summary>Setting of the operator with the highest budget. The Governance package reads it.</summary>
-    internal const string LimitKey = "Super.Governance.AiBudgetLimit";
+    internal const string LimitKey = PolicySetting.BudgetLimit;
     internal const string Note = "Counted by Super. This is an estimate and not billing data.";
 
     internal long Calls { get; init; }

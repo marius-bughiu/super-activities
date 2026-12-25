@@ -2,7 +2,9 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using Super.Json.Activities;
+using Super.Shared;
 using Super.TestFixtures;
 using Xunit;
 using static Super.Governance.Activities.Tests.AiUsageJob;
@@ -89,6 +91,28 @@ public sealed class AiBudgetTests : IDisposable
         step = Ask(5);
         Assert.IsType<AiBudgetExceededException>(_job.Run(step));
         Assert.Equal(calls, step.Made);
+    }
+
+    [Theory]
+    [InlineData("""{"job":{"calls":9}}""", 2, true)]
+    [InlineData("""{"job":{"calls":1}}""", 1, false)]
+    [InlineData(null, 2, false)]
+    public void TheSignedPolicyLimitsTheProjectAndTheMachine(string? project, int calls, bool overrides)
+    {
+        using var fixture = new PolicyFixture();
+        fixture.Publish(new Dictionary<string, object> { [GovernanceSettingKeys.AiBudgetLimit] = new { job = new { calls = 2 } } });
+        foreach (var (key, value) in fixture.Machine) _job.Machine[key] = value;
+        _job.Machine[GovernanceSettingKeys.AiBudgetLimit] = """{"job":{"calls":7},"process":{"calls":90}}""";
+        _job.UseMachine();
+        if (project != null) _job.Settings[GovernanceSettingKeys.AiBudget] = project;
+        var step = Ask(5);
+        var invoker = new WorkflowInvoker(new Sequence { Activities = { new SuperInitialize(), step } });
+        invoker.Extensions.Add(_job.Host());
+        // The policy also brings the counter back.
+        _job.Settings[SuperExtensionsSettingKeys.AllowedExtensionTypes] = "Another.Extension";
+        Assert.IsType<AiBudgetExceededException>(Record.Exception(() => invoker.Invoke(Limit)));
+        Assert.Equal(calls, step.Made);
+        Assert.Equal(overrides, Warnings("SUPER-D038").Any(line => line.Contains(GovernanceSettingKeys.AiBudget + " ") || line.Contains(GovernanceSettingKeys.AiBudget + ".")));
     }
 
     [Theory]

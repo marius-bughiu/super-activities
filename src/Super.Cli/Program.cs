@@ -22,6 +22,7 @@ internal static class Program
         super guard --help   Check the uip commands of a coding agent from its hook.
         super audit --help   Verify signed audit chains and find jobs without one.
         super access --help  Compare the access of robot accounts with what their processes used.
+        super policy --help  Sign, check and try out the policy that operators set for Super.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
@@ -58,6 +59,7 @@ internal static class Program
 
     internal static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (args is ["policy", ..]) return Policies.PolicyCommand.Run(args, output, error, Environment.GetEnvironmentVariable);
         if (args is ["-h"] or ["--help"] or ["verify" or "inject", "--help"])
         {
             output.WriteLine(Usage);

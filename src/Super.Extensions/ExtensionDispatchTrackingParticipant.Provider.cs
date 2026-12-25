@@ -33,6 +33,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     private bool _bound;
     private bool _unloaded;
     internal bool Unloaded => _unloaded;
+    // A policy that blocks the run gets its event out before the binding, and nothing follows it.
+    private bool _announcing;
     private TimeSpan _hostTimeout;
     private RunConfiguration? _failedBinding;
 
@@ -46,7 +48,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
 
     internal WorkflowInstanceProxy? Instance { get; private set; }
     internal bool IsProvider { get; }
-    internal bool Ready => !_stopped && !_suspended && Configuration?.Failed != true && (!IsProvider || _bound);
+    internal bool Ready => !_stopped && !_suspended && Configuration?.Failed != true && (!IsProvider || _bound || _announcing);
 
     private WorkflowReload? _persistence;
     IEnumerable<object> IWorkflowInstanceExtension.GetAdditionalExtensions() => [_persistence ??= new WorkflowReload(this)];

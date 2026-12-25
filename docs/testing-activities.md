@@ -114,7 +114,7 @@ These rules make that visible and preventable:
 | Only Project Settings can turn it on | The change is in the source of the project, where a review sees it. |
 | Every run with the profile logs a warning | Search the Robot logs for `SUPER-D023`. The message says so if Studio did not start the run. |
 | Every fault logs a warning | `SUPER-D025` names the exception type. |
-| Any other source can turn it off | Set `Super.Extensions.TestProfile` to `false` in the [machine file](machine-configuration.md) of each production Robot, or set `SUPER_EXTENSIONS_TEST_PROFILE=false`. |
+| Any other source can turn it off | Set `Super.Extensions.TestProfile` to `false` in the [machine file](machine-configuration.md) of each production Robot, or set `SUPER_EXTENSIONS_TEST_PROFILE=false`. A [signed policy](signed-policy.md#what-a-policy-can-set) does it for all robots. |
 
 Studio keeps [separate settings for Run and Debug](https://docs.uipath.com/studio/standalone/latest/user-guide/configuring-activity-project-settings). UiPath does not document which one a test case or a
 published process uses. Turn both off before you publish.

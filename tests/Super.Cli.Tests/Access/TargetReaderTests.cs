@@ -155,6 +155,7 @@ public sealed class TargetReaderTests
         // Totals of a run name no system.
         Assert.Empty(Read("ai.usage"));
         Assert.Empty(Read("ai.budget"));
+        Assert.Empty(Read("policy.gap"));
     }
 
     [Theory]

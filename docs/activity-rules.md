@@ -53,7 +53,8 @@ to protect data, since a later, more general rule could match instead.
 | `Span+Arguments` | Emit completions with eligible listed arguments. Requires a nonempty `arguments` array. |
 
 A [capture level override](capture-level.md) or an enclosing **Set Capture Level** replaces the `level` of
-a rule. The other settings of the rule still apply. A machine limit can lower the result.
+a rule. The other settings of the rule still apply. A machine limit can lower the result, and so can
+the [activity rules of a signed policy](signed-policy.md#settings-with-their-own-rule).
 
 Levels determine which events and arguments are eligible. The [volume policy](volume-control.md)
 then selects automatic events for export. A milestone label alone does not guarantee delivery.

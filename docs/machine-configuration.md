@@ -39,6 +39,9 @@ See [capture levels](capture-level.md#set-a-limit-for-a-machine).
 `Super.Governance.AiBudgetLimit` works here and in the environment. The lower limit counts, so a variable
 cannot raise the one in this file. See [AI budgets](ai-usage.md#budgets-of-an-operator).
 
+Name a [signed policy](signed-policy.md#settings-of-the-operator) here too. If this file has any `Super.Policy.` key,
+Super ignores the variables for the policy.
+
 ## Permission checks
 
 An administrator should create the directory and file with their final

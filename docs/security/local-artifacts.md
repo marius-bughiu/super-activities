@@ -149,6 +149,20 @@ day in UTC. It writes files only if a `process` budget is set.
 
 Deleting a file starts the total of that day at zero. A file without a readable total counts as a used up budget instead.
 
+## Signed policy
+
+With an operator's [signed policy](../signed-policy.md), Super caches the last valid copy.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | `SuperActivities/Policy/<hash of the source>` in the local application data of the Robot account, or `Super.Policy.CacheDirectory` |
+| Protection | The same path checks and permissions as the flight recorder. Super checks the signature again on every read. |
+| Contents | The signed policy. It holds no secrets and no data of a job. |
+| Names | `super-policy-<UTC timestamp>-<32 lowercase hexadecimal digits>.jws` |
+| Size and retention | Up to four files of 256 KiB for each source. A new copy deletes older ones. |
+
+Deleting the folder is safe. The next job reads the policy again. It then cannot notice that somebody put an older version back.
+
 ## OAuth token cache
 
 The [HTTP activities](../oauth.md) normally use memory only. **Use Windows
