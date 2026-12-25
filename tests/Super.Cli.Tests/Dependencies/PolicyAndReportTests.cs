@@ -78,6 +78,9 @@ public sealed class PolicyAndReportTests
     [InlineData("confusion.publicFeeds", "[\"https://feed.example/index.json \"]", true)]
     [InlineData("confusion.reservedIds", "[null]", true)]
     [InlineData("confusion.reservedIds", "[\"Acme .*\"]", true)]
+    [InlineData("agentDocs.approvedHosts", "[null]", true)]
+    [InlineData("agentDocs.approvedHosts", "[\"*\"]", true)]
+    [InlineData("agentDocs.approvedHosts", "[\"https://docs.uipath.com\"]", true)]
     [InlineData("typosquats.knownIds", "[null]", true)]
     [InlineData("typosquats.knownIds", "[\"Acme.*\"]", false)]
     public void AnEntryThatCanNeverMatchIsRefused(string setting, string entries, bool shape)
@@ -136,6 +139,9 @@ public sealed class PolicyAndReportTests
         using var schema = Compile(File.ReadAllBytes(file), JsonSchemaDialect.Draft202012);
         Assert.True(schema.Evaluate(Policy.DefaultText));
         Assert.True(schema.Evaluate("""{"accepted":[{"rule":"GHSA-1","package":"A","reason":"x","until":"2027-01-01"}]}"""));
+        string hash = new('a', 64);
+        Assert.True(schema.Evaluate($$"""{"accepted":[{"rule":"SUPER-SUP-003","package":"A","reason":"x","file":"a.md","sha256":"{{hash}}"}]}"""));
+        Assert.False(schema.Evaluate("""{"accepted":[{"rule":"SUPER-SUP-003","package":"A","reason":"x","file":"a.md"}]}"""));
         foreach (string wrong in new[] { """{"unknown":1}""", """{"licenses":{"denny":[]}}""", """{"failOn":"severe"}""",
                      """{"accepted":[{"rule":"A","package":"A"}]}""", """{"signatures":{"mode":"always"}}""" })
             Assert.False(schema.Evaluate(wrong), wrong);

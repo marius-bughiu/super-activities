@@ -514,6 +514,20 @@ These checks need an account, a server or Windows. Use a test job with synthetic
 | Claude Code and Codex list the three tools with the configurations of the guide and answer a question about a failed job | Unverified |
 | `uip traces spans get --job-key` for a Robot 2026.10 job with activity tracing: does it return the activities | Unverified |
 
+## Agent documentation
+
+Tests of [`super deps agent-docs`](agent-docs.md) use packages and skills that they create. Record the Studio build, the versions of the packages
+and the `super` version with each result.
+
+| Check | State |
+| --- | --- |
+| In Studio 2026.10, a project with a UiPath package, a Super package and a package with an own dependency has the same files in `.local/docs/packages/<PackageId>/` as the `sources` of the JSON report. Compare names and SHA-256 | Unverified |
+| The same project shows whether Studio copies the files of indirect dependencies. If not, mark or leave them out in the report | Unverified |
+| A package with a nested folder, a script, a file of 5 MiB, a name with a blank and a file in `contentFiles/any/any/docs/` shows what Studio copies "as-is" | Unverified |
+| After an update of one package, `.local/docs` has the files that `--diff` names and no file of the old version, and `.local/docs/manifest.json` has the new version | Unverified |
+| `uip skills install` writes to the folders in the [table](agent-docs.md#skills) for each agent, and the report lists every installed skill. Repeat it with `--repo` and a test repository | Unverified |
+| GitHub code scanning accepts an uploaded report and shows a finding in a skill at its file and line | Unverified |
+
 ## Verify execution on a licensed test Robot
 
 For the numbered checkpoint comparison, set **Super Extensions → Volume policy** to

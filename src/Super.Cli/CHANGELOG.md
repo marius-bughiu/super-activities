@@ -37,6 +37,8 @@
   Microsoft Entra ID, Tempo, Jaeger or a folder of failure snapshots, and names the workflow file and IdRef of a fault with how
   certain they are. API keys are not accepted.
 - Offer the same views to coding agents with `super mcp`, a read-only MCP server. No tool group is on by default.
+- List and check what packages and skills tell coding agents with `super deps agent-docs`. It finds text aimed at an agent, hidden
+  characters, encoded text, links, scripts and tools that need no question. `--diff` compares two versions of a package.
 - List jobs in one Orchestrator folder with `super jobs`. Supply credentials through the process environment.
 - Git and the .NET SDK are started from the folders in `PATH` only, never from the current folder.
 - Check XAML entry points and test cases with `super verify`. Use `--json` for source locations.

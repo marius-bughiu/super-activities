@@ -116,6 +116,8 @@ an isolated project with `dotnet list package --deprecated`.
   server fails the job. Without one the same tests are skipped on your machine.
   The MCP suite starts [Super.Mcp.TestServer](tests/Super.Mcp.TestServer), a .NET 10 program with the MCP SDK, so
   the .NET 8 jobs need the .NET 10 runtime too.
+  After packing, both .NET 10 jobs run `super deps agent-docs` on all packages. Any finding against the
+  [content policy](docs/agent-docs-policy.md) fails the job.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
   [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
@@ -356,7 +358,7 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
 includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/Policy/*.cs`, which holds the
 [signed policy](docs/signed-policy.md). Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
-`src/Shared/Redaction/*.cs`, and the CLI only `RedactedText.cs` in it. Guardrails includes `src/Shared/Guardrails/*.cs`.
+`src/Shared/Redaction/*.cs`, and the CLI only `RedactedText.cs` in it. Guardrails and the CLI include `src/Shared/Guardrails/*.cs`.
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP

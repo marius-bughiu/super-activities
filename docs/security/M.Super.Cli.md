@@ -20,7 +20,7 @@ all [commands](../cli.md).
 | `super scan --repos` | The Git servers in your list | A request of your local `git` for the newest commit, with the sign-in from its credential helper |
 | `super scan --feed` with the name of a feed | This feed | Requests for the list and the newest version of each package, and the sign-in for this feed |
 | `super scan --uip` | The hosts that your UiPath CLI uses, such as its package feeds | What the UiPath CLI needs to restore the packages of each project. Super itself sends nothing. |
-| `super scan` of folders and packages, `super verify`, `super inject`, `super sarif`, `super diff`, `super digest`, `super provenance`, `super guard`, `super policy`, `super audit verify`, `super access usage-report` | None | Nothing |
+| `super scan` of folders and packages, `super verify`, `super inject`, `super sarif`, `super diff`, `super digest`, `super provenance`, `super deps agent-docs`, `super guard`, `super policy`, `super audit verify`, `super access usage-report` | None | Nothing |
 
 Links to `https://osv.dev` and `https://github.com` in a report are only text. No command requests them.
 
@@ -33,7 +33,7 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 - `super jobs`, `super deps`, `super access`, `super trace` and `super scan --feed` use the [proxy of the machine](M.Super.Extensions.Core.md#proxy) or the one in `SUPER_EXTENSIONS_OUTBOUND_HTTP`.
   A restore uses the proxy in the [NuGet settings](https://learn.microsoft.com/en-us/nuget/reference/nuget-config-file#config-section)
   or in the variable `http_proxy`, or else the proxy of the machine.
-- `super sbom` and `super deps audit` start `dotnet` and turn off its telemetry.
+- `super sbom`, `super deps audit` and `super deps agent-docs` start `dotnet` and turn off its telemetry. The last one gives it only a local folder.
 - `super verify` and `super inject` start the local `git` if you pass `--repos`. They never fetch or push. Your own Git hooks
   run on a commit.
 - `super diff` and `super provenance` start it to read commits. They turn off the network access of Git, so Git loads no missing file.
@@ -51,6 +51,8 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 - `scan` writes an inventory of your processes: hosts, package versions, Super settings, analyzer findings and the places of
   hardcoded secrets. It leaves out the secrets. **An attacker can use this report**, so [keep it confidential](../scan.md).
 - `deps audit` prints packages, licenses, signers and findings, and the names of internal packages.
+- `deps agent-docs` prints the names of documentation, skills and files such as `hooks.json` and `plugin.json`, and the rule of each finding.
+  It repeats their text only with `--show-text` and `--diff`. That output is for a person and not for an agent.
 - `access` writes who can use which folder and asset, and which systems a process used. It never reads the value of an asset.
 - `trace` prints activity names, faults and exception messages of a job. It [filters them again](../trace-command.md), but text in an
   unusual form can get through.
@@ -66,14 +68,14 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 
 | Command | Writes |
 | --- | --- |
-| `sbom`, `sarif`, `diff`, `digest`, `provenance check`, `deps audit`, `policy sign`, `access grants` | The files that you name |
+| `sbom`, `sarif`, `diff`, `digest`, `provenance check`, `deps audit`, `deps agent-docs`, `policy sign`, `access grants` | The files that you name |
 | `deps snapshot` | `snapshot.json`, `nuget-advisories.json` and `osv-nuget.zip` in the folder that you name |
 | `access usage-report` | `entitlements.csv`, `integration-map.csv`, `unused-access.csv`, `observed-inventory.json` and `report.json` in the folder that you name |
 | `scan` | The files that you name. On Linux and macOS only your account can read them. |
 | `guard` | [Audit records](local-artifacts.md#agent-audit-files) `super-agent-*.jsonl` |
 | `jobs`, `verify`, `trace`, `mcp`, `audit verify` | Nothing |
 
-`sbom` uses a temporary folder `super-sbom-*` and `deps audit` one named `super-deps-*`. Both delete it. `scan` keeps clones, downloaded packages and copies of projects in `super-scan-*` until it ends.
+`sbom` uses a temporary folder `super-sbom-*`, `deps audit` one named `super-deps-*` and `deps agent-docs` one named `super-agent-docs-*`. They delete it. `scan` keeps clones, downloaded packages and copies of projects in `super-scan-*` until it ends.
 The .NET SDK writes the list of resolved packages there, in
 `project.assets.json`. Super adds a `global.json`, so the SDK does not use one from a folder above.
 
@@ -124,7 +126,7 @@ It fails closed. The exit code is 0 for success, 1 if a check found something an
 before it changes the first file. If a write fails, it tries to undo the others and lists the files that it could not restore.
 
 - `super deps audit` has the exit code 3 if a source did not answer, so an incomplete audit never looks like a clean one.
-- `super scan` has the exit code 3 if it could not read everything.
+- `super scan` and `super deps agent-docs` have the exit code 3 if they could not read everything.
 - `super trace` has the exit code 3 if it found nothing or read only a part.
 - `super guard` denies a command that it does not know unless your policy says `ask`, and every command if it cannot write the audit record. **It sees only the
   commands that the agent runs through its shell tool.** Read [its limits](../agent-guard.md#limits).

@@ -198,9 +198,9 @@ class TrainTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No packages changed"):
             release.preview(self.root, packages)
         change("Guardrails", "PromptScreening.cs")
-        self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
+        self.assertEqual(dict.fromkeys((guardrails, CLI), ""), release.preview(self.root, packages))
         change("Scopes", "SuspendGuard.cs")
-        self.assertEqual(dict.fromkeys((guardrails, coordination, messaging), ""), release.preview(self.root, packages))
+        self.assertEqual(dict.fromkeys((guardrails, CLI, coordination, messaging), ""), release.preview(self.root, packages))
 
     def test_every_package_with_business_exceptions_previews_their_shared_source(self):
         others = [package for package in release.BUSINESS if package not in PACKAGES]
