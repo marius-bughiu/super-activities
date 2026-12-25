@@ -49,10 +49,12 @@ public sealed class PolicyRunTests : IDisposable
         public void OnActivityStarted(ExtensionExecutionContext context) { }
         public void OnActivityClosed(ExtensionExecutionContext context) { }
         internal bool Active { get; set; } = true;
+        internal Action? Offered { get; set; }
         bool ISecurityRecordSink.Enabled => true;
-        bool ISecurityRecordSink.IsActive => Active;
+        bool ISecurityRecordSink.IsActive(ExtensionDispatchTrackingParticipant owner) => Active;
         bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record)
         {
+            Offered?.Invoke();
             Records.Add(JsonSerializer.Deserialize<Dictionary<string, object?>>(record.Build()!.Properties["Record"])!);
             return true;
         }
@@ -123,6 +125,34 @@ public sealed class PolicyRunTests : IDisposable
         var record = Assert.Single(_sink.Records);
         Assert.Equal((CentralPolicy.UnavailableKind, "True"),
             (Field(record, SecurityRecord.Name), Field(record, SecurityRecord.Prefix + "policy_blocked")));
+    }
+
+    // The one event of a blocked run still goes to the destination that the project configured.
+    [Fact]
+    public void ABlockedRunReportsWithTheSettingsOfTheProject()
+    {
+        _fixture.Machine["Super.Policy.FailMode"] = "Closed";
+        _fixture.UseMachine();
+        const string Name = "Super.AppInsights.ConnectionString";
+        string? seen = null;
+        _sink.Offered = () => SuperExtensions.CurrentSettings!.TryGetValue(Name, out seen);
+        Assert.IsType<SuperAttachException>(Run(new() { [Name] = "of the project" }));
+        Assert.Equal(CentralPolicy.UnavailableKind, Field(Assert.Single(_sink.Records), SecurityRecord.Name));
+        Assert.Equal("of the project", seen);
+    }
+
+    // Settings of the project that nobody can read must not stop the event.
+    [Theory]
+    [InlineData(E + "RedactionPolicy", "{")]
+    [InlineData(E + "SensitiveNames", "asset:Missing")]
+    [InlineData(E + "VolumePolicy", "asset:Missing")]
+    public void ABlockedRunReportsDespiteOtherMistakes(string key, string value)
+    {
+        _fixture.Machine["Super.Policy.FailMode"] = "Closed";
+        _fixture.UseMachine();
+        var failure = Assert.IsType<SuperAttachException>(Run(new() { [key] = value }));
+        Assert.Contains("There is no valid policy (unreachable)", failure.Message);
+        Assert.Equal(CentralPolicy.UnavailableKind, Field(Assert.Single(_sink.Records), SecurityRecord.Name));
     }
 
     [Fact]

@@ -172,6 +172,7 @@ A small file can declare any size. The readers allocate memory only for data tha
 | Uncompressed Parquet page or Avro block | 128 MiB |
 | Pages and dictionaries of all columns at the same time | 1 GiB, and 64 MiB for converted dictionary values |
 | One text or binary value | 64 MiB |
+| JSON text of one nested value | 67,108,864 characters |
 | Items in one nested value | 1,000,000 |
 | Rows of Read Parquet and Read Avro | **Maximum rows**, 1,000,000 by default |
 | One table | 1 GiB of text and binary data, and 100,000,000 values (rows times columns) |

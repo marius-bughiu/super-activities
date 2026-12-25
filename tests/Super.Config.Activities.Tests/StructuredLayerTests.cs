@@ -163,6 +163,10 @@ public sealed class StructuredLayerTests
         Invalid(Keys(1025), yaml);
         Assert.Single(Read(ArrayOf(4094), yaml));
         Invalid(ArrayOf(4095), yaml);
+        // The document, 1,023 settings with three levels each and one array.
+        string Branches(int items) => "{" + string.Concat(Enumerable.Range(1, 1023).Select(i => $"\"Name{i}\": {{\"A\": {{\"B\": {{\"C\": 1}}}}}},")) + ArrayOf(items)[1..];
+        Assert.Equal(1024, Read(Branches(2), yaml).Count);
+        Invalid(Branches(3), yaml);
         Invalid("{\"A\": {\"" + new string('b', 159) + "\": 1}}", yaml);
     }
 
