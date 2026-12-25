@@ -85,8 +85,9 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
             text.Append(Plain(file.Path)).Append(": ").Append(DiffText.Count(tree.Nodes.Count, "activity")).Append('\n');
             foreach (var argument in tree.Arguments)
                 text.Append($" {argument.Direction.ToLowerInvariant()} {Plain(argument.Name)} {Plain(argument.Type)}{Note(argument.Annotation)}{Default(argument)}\n");
-            var invoked = tree.Nodes.Select(node => node.Source.Text("WorkflowFileName")?.Source).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-            if (invoked.Length > 0) text.Append(" invokes ").AppendJoin(", ", invoked.Select(Plain)).Append('\n');
+            var invoked = tree.Nodes.Where(node => node.Source.Text("WorkflowFileName") != null).SelectMany(node => values.Compare(null, node))
+                .Where(property => property is { Name: "WorkflowFileName", After: XamlText }).Select(property => Hidden(property) ?? Plain(((XamlText)property.After!).Source)).Distinct(StringComparer.Ordinal).ToArray();
+            if (invoked.Length > 0) text.Append(" invokes ").AppendJoin(", ", invoked).Append('\n');
             if (tree.Annotation != null) text.Append($"{Note(tree.Annotation)}\n");
             if (tree.Root != null) Node(tree.Root, 1);
         }
@@ -133,7 +134,9 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
 
     private static string Note(string? annotation) => annotation == null ? "" : " note " + Quote(annotation);
 
-    private static string Value(PropertyChange property) => SafeText.Secret(property, property.After) is { } secret ? $"(hidden: {secret})" : property.After switch
+    private static string? Hidden(PropertyChange property) => SafeText.Secret(property, property.After) is { } secret ? $"(hidden: {secret})" : null;
+
+    private static string Value(PropertyChange property) => Hidden(property) ?? property.After switch
     {
         // Brackets tell an expression from a text in both languages.
         XamlText { IsExpression: true } text => $"[{Short(text.Text)}]",

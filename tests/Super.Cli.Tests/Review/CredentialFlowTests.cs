@@ -80,6 +80,71 @@ public sealed class CredentialFlowTests : IDisposable
         await HiddenAsync(Workflow(argument + "<this:Main.kennwort><x:Reference>shared</x:Reference></this:Main.kennwort>" + Steps(use + Holder(Shared))));
     }
 
+    // A variable hides a function, a type or a keyword with the same name.
+    [Theory]
+    [InlineData("Text", "[Text]")]
+    [InlineData("Path", "[path.Trim]")]
+    [InlineData("Order", "[Decode(Order)]")]
+    [InlineData("Date", "[[Date].ToString]")]
+    [InlineData("Convert", "[Convert &amp; suffix]")]
+    public async Task ANameOfTheLanguageCanBeAVariable(string name, string read)
+    {
+        string variable = Kennwort.Replace("kennwort", name), use = $"""<ui:Login Password="{read}" />""";
+        await HiddenAsync(Workflow(Steps(variable.Replace("\" />", "\" Default=\"{0}\" />") + use)));
+        await HiddenAsync(Workflow(Steps(variable + Assign($"[{name}]", "{0}") + use)));
+        await HiddenAsync(Workflow($"""<x:Members><x:Property Name="{name}" Type="InArgument(x:String)" /></x:Members>""" + Steps(use), $"this:Main.{name}=\"{{0}}\""));
+        await HiddenAsync(Workflow(Steps(variable.Replace("\" />", "\" Default=\"{0}\" />") + $"""<ui:Login><ui:Login.Password><CSharpValue x:TypeArguments="x:String">Decode({name})</CSharpValue></ui:Login.Password></ui:Login>""")));
+    }
+
+    // The code around a variable can say what it is, as it does for a text.
+    [Theory]
+    [InlineData("""Connect(password:=kennwort)""", """Connect(password: kennwort)""")]
+    [InlineData("""Connect(user, password:=If(live, kennwort, &quot;&quot;))""", """Connect(user, password: live ? kennwort : &quot;&quot;)""")]
+    [InlineData("""New Account With {.Name = &quot;bob&quot;, .Password = Kennwort.Trim}""", """new Account { Name = &quot;bob&quot;, Password = kennwort.Trim() }""")]
+    [InlineData("""New NetworkCredential(&quot;bob&quot;, kennwort)""", """new NetworkCredential(&quot;bob&quot;, kennwort)""")]
+    [InlineData("""New Dictionary(Of String, String) From {{&quot;Password&quot;, kennwort}}""", """new Dictionary&lt;string, string&gt; { { &quot;Password&quot;, kennwort } }""")]
+    [InlineData("""&quot;Server=db1;User Id=sa;Password=&quot; &amp; kennwort &amp; &quot;;&quot;""", """&quot;Server=db1;User Id=sa;Password=&quot; + kennwort + &quot;;&quot;""")]
+    [InlineData("""$&quot;https://bob:{kennwort}@example.com&quot;""", """$&quot;https://bob:{kennwort}@example.com&quot;""")]
+    [InlineData("""&quot;Basic &quot; &amp; kennwort""", """&quot;Basic &quot; + kennwort""")]
+    [InlineData("""&quot;https://example.com/a?sv=1&amp;sig=&quot; &amp; kennwort""", """&quot;https://example.com/a?sv=1&amp;sig=&quot; + kennwort""")]
+    [InlineData("""Connect(password:=Prefix() &amp; kennwort)""", """Connect(password: Prefix() + kennwort)""")]
+    // The server is no password, although its text has one. Another secret in the text does not hide this one.
+    [InlineData("""&quot;Server=&quot; &amp; host &amp; &quot;;Password=&quot; &amp; kennwort &amp; &quot;;App=&quot; &amp; host""", """&quot;Server=&quot; + host + &quot;;Password=&quot; + kennwort + &quot;;App=&quot; + host""")]
+    [InlineData("""&quot;Server=&quot; &amp; host &amp; &quot;;Password=Wq5!windy-Fern;Pwd=&quot; &amp; kennwort""", """&quot;Server=&quot; + host + &quot;;Password=Wq5!windy-Fern;Pwd=&quot; + kennwort""")]
+    public async Task CodeCanSayThatAVariableIsAPassword(string basic, string csharp)
+    {
+        const string declared = """<x:Members><x:Property Name="other" Type="InArgument(x:String)" /></x:Members>""",
+            variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="host" Default="db1.example.com" /><Variable x:TypeArguments="x:String" Name="kennwort" /></Sequence.Variables>""";
+        foreach (string use in (string[])[$"""<ui:Custom Value="[{basic}]" />""", $"""<ui:Custom><ui:Custom.Value><CSharpValue x:TypeArguments="x:String">{csharp}</CSharpValue></ui:Custom.Value></ui:Custom>"""])
+        {
+            string value = variables.Replace("""Name="kennwort" """, """Name="kennwort" Default="{0}" """);
+            await HiddenAsync(Workflow(declared + Steps(value + use)));
+            await HiddenAsync(Workflow(declared + Steps(variables + use + Assign("[kennwort]", "[other]") + Assign("[other]", "{0}"))));
+            Assert.Contains("var host String = db1.example.com", await DigestAsync(0, _folder.Write("Main.xaml", Workflow(declared + Steps(value + use)))));
+        }
+    }
+
+    // As for a text, a token must be random.
+    [Fact]
+    public async Task ARandomValueBehindBearerIsHidden()
+    {
+        string Main(string value, string use) => Workflow(Steps(Kennwort.Replace("\" />", $"\" Default=\"{value}\" />") + $"""<ui:Custom Value="[{use}]" />"""));
+        const string Token = "a8f3Kd92mfl20dQf93jf0193kz";
+        Assert.Contains("var kennwort String = (hidden: token)", await DigestAsync(0, _folder.Write("Main.xaml", Main(Token, "&quot;Bearer &quot; &amp; kennwort"))));
+        Assert.Contains("var kennwort String = staging", await DigestAsync(0, _folder.Write("Main.xaml", Main("staging", "&quot;Bearer &quot; &amp; kennwort"))));
+        Assert.Contains($"var kennwort String = {Token}", await DigestAsync(0, _folder.Write("Main.xaml", Main(Token, "&quot;Order &quot; &amp; kennwort"))));
+    }
+
+    [Fact]
+    public void TheSampleIsASecretOnlyWhereATextWouldBeOne()
+    {
+        const string Sample = CredentialFlow.Sample;
+        Assert.Null(SafeText.Secret(Sample));
+        Assert.Null(SafeText.Secret("Order " + Sample + " is done.", names: "Message"));
+        foreach (string name in (string[])["Password", "ApiToken", "AccessKey", "ClientSecret"]) Assert.NotNull(SafeText.Secret(Sample, names: name));
+        foreach (string text in (string[])["Basic ", "Bearer ", "Server=a;Password=", "password=", "?access_token="]) Assert.NotNull(SafeText.Secret(text + Sample));
+    }
+
     // Other tools write objects instead of expressions.
     [Theory]
     [InlineData("""<VariableValue x:TypeArguments="x:String" Variable="{x:Reference v}" />""", """<VariableReference x:TypeArguments="x:String" Variable="{x:Reference v}" />""")]
@@ -121,6 +186,13 @@ public sealed class CredentialFlowTests : IDisposable
     [InlineData("""<ui:Login Password="[New String(&quot;x&quot;c, data.Length)]" />""")]
     [InlineData("""<ui:Login Password="data" User="[data]" PasswordLength="[data]" />""")]
     [InlineData("""<ui:Login User="{x:Reference shared}" />""")]
+    // In C# the name of a type is not the one of a variable with other letters. A server is no password, although the text has one.
+    [InlineData("""<ui:Login><ui:Login.Password><CSharpValue x:TypeArguments="x:String">Data.Read(Path.Combine("a", "b"))</CSharpValue></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Custom Value="[&quot;Server=&quot; &amp; data.ToString &amp; &quot;;Password=Wq5!windy-Fern&quot;]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password=Wq5!windy-Fern;Server=&quot; &amp; data.ToString]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password for &quot; &amp; data.ToString]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password=&quot; &amp; data(&quot;DbPassword&quot;).ToString]" />""")]
+    [InlineData("""<ui:Custom Value="[Connect(password:=code, user:=data)]" />""")]
     // The value of a case is a condition, and a reference to a step is a connection.
     [InlineData("""<Switch x:TypeArguments="x:String"><Assign x:Key="Password"><Assign.To><OutArgument x:TypeArguments="x:String">[data]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">[data]</InArgument></Assign.Value></Assign></Switch>""")]
     [InlineData("""<Flowchart StartNode="{x:Reference one}"><FlowSwitch x:TypeArguments="x:String" x:Name="one"><FlowStep x:Key="Password" x:Name="two"><Assign><Assign.To><OutArgument x:TypeArguments="x:String">[data]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">[data]</InArgument></Assign.Value></Assign></FlowStep><x:Reference x:Key="DbPassword">two</x:Reference></FlowSwitch></Flowchart>""")]
@@ -151,6 +223,17 @@ public sealed class CredentialFlowTests : IDisposable
         Assert.Contains("User=-> \"Settings\"", digest);
     }
 
+    // The list of invoked workflows shows nothing that the activity hides.
+    [Fact]
+    public async Task TheListOfInvokedWorkflowsHidesTheSameValues()
+    {
+        string Invoke(string file) => $"""<ui:InvokeWorkflowFile DisplayName="Invoke" WorkflowFileName="{file}" />""";
+        string digest = await DigestAsync(0, _folder.Write("Main.xaml", Workflow(Steps(
+            Invoke("One.xaml") + Assign("[password]", Invoke(First)) + Assign("[password]", Invoke(Second)) + Invoke("[folder + &quot;/Two.xaml&quot;]") + Invoke("Process Invoice.xaml") + Invoke("One.xaml")))));
+        Assert.Contains("\n invokes One.xaml, (hidden: password), [folder + \"/Two.xaml\"], Process Invoice.xaml\n", digest);
+        Assert.DoesNotContain("Tulip", digest);
+    }
+
     [Fact]
     public async Task ATextWithALabelIsNoActivity()
     {
@@ -165,14 +248,16 @@ public sealed class CredentialFlowTests : IDisposable
     {
         const int Count = 12_000;
         string chain = string.Concat(Enumerable.Range(0, Count).Select(i => $"""<Assign To="[v{i + 1}]" Value="[v{i}]" />""")), names = string.Join(" &amp; ", Enumerable.Range(0, Count + 1).Select(i => $"v{i}"));
-        string variables = "<Sequence.Variables>" + string.Concat(Enumerable.Range(0, Count + 1).Select(i => $"""<Variable x:TypeArguments="x:String" Name="v{i}" Default="{First}{i}" />""")) + "</Sequence.Variables>";
+        string variables = Variables(Count + 1), filler = new('x', 60), text = string.Join(" &amp; ", Enumerable.Range(0, 3_000).Select(i => $"v{i} &amp; &quot;{filler}&quot;"));
         string objects = string.Concat(Enumerable.Range(0, Count).Select(i => $$"""<ui:Settings x:Name="o{{i}}" Next="{x:Reference o{{i + 1}}}" Content="{{First}}" />"""));
         var time = new Stopwatch();
         foreach (string steps in (string[])[
             variables + chain + $"""<ui:Login Password="[v{Count}]" />""",
             // A target that names all variables, for as many assignments.
             variables + $"""<ui:Custom><ui:Custom.Other><OutArgument x:TypeArguments="x:String" x:Name="all">[{names}]</OutArgument></ui:Custom.Other></ui:Custom>""" + string.Concat(Enumerable.Repeat("""<Assign To="{x:Reference all}" Value="[v1]" />""", Count)) + $"""<ui:Login Password="[{names}]" />""",
-            Holder(objects + $"""<ui:Settings x:Name="o{Count}" Content="{First}" />""") + string.Concat(Enumerable.Repeat("""<ui:Login Password="{x:Reference o0}" />""", Count))])
+            Holder(objects + $"""<ui:Settings x:Name="o{Count}" Content="{First}" />""") + string.Concat(Enumerable.Repeat("""<ui:Login Password="{x:Reference o0}" />""", Count)),
+            // A long text with many variables behind the name of a password.
+            Variables(3_000) + $"""<ui:Custom Value="[&quot;Password=&quot; &amp; {text}]" />"""])
         {
             var tree = WorkflowTree.Parse(Workflow(Steps(steps)));
             time.Start();
@@ -181,6 +266,9 @@ public sealed class CredentialFlowTests : IDisposable
             Assert.DoesNotContain("Tulip", new Digest([], [new("Main.xaml", tree, null)]).Write(int.MaxValue));
         }
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"{time.Elapsed}");
+
+        static string Variables(int count) =>
+            "<Sequence.Variables>" + string.Concat(Enumerable.Range(0, count).Select(i => $"""<Variable x:TypeArguments="x:String" Name="v{i}" Default="{First}{i}" />""")) + "</Sequence.Variables>";
     }
 
     // content: {0} is the credential.

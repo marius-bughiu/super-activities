@@ -5,7 +5,8 @@ namespace Super.Cli.Review;
 
 /// <summary>
 /// The credentials that the users of a value name. A property such as Password can take its value from a variable, an argument or a
-/// shared object in another place of the file, and nothing there says what the value is.
+/// shared object in another place of the file, and nothing there says what the value is. Code can also name it, as in
+/// "Password=" &amp; code.
 /// </summary>
 internal sealed class CredentialFlow
 {
@@ -21,10 +22,17 @@ internal sealed class CredentialFlow
 
     // No useful target of an assignment names as many variables. Many assignments can share a target.
     private const int MaxVariables = 100;
+    // No secret alone, but one behind the name of a password or a key, and behind Basic and Bearer.
+    internal const string Sample = "bWU6VHVsaXAtNDgyMS1yYWlu";
+    // One text can join many variables. Above this number they are not told apart.
+    private const int MaxSamples = 20;
+    // Between the settings of a connection string, the parameters of an address and the properties in JSON.
+    private static readonly char[] Separators = [';', '&', '?', ','];
     private readonly List<Part> _parts = [];
     private readonly Dictionary<XamlObject, Part> _objects = [];
-    // Visual Basic ignores the case. Variables with the same name in several activities count as one.
+    // Visual Basic ignores the case, C# needs the exact name. Variables with the same name in several activities count as one.
     private readonly Dictionary<string, Part> _variables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _credentials = new(StringComparer.Ordinal);
     private readonly List<(string Argument, Part Value)> _defaults = [];
     private readonly List<(Part Part, XamlText[] Target)> _assignments = [];
@@ -50,6 +58,9 @@ internal sealed class CredentialFlow
                 else foreach (var variable in variables) variable.Others.Add(part);
             }
         }
+        var read = new HashSet<(TextKind, string)>();
+        foreach (var use in _parts.SelectMany(part => part.Uses).OfType<XamlText>())
+            if (use.IsExpression && read.Add((use.Kind, use.Text))) Samples(use);
         // One value can lead to the next one, also in a circle. There are only a few credentials, so this ends soon.
         var open = new Stack<Part>(_parts.Where(part => part.Names.Count > 0));
         while (open.TryPop(out var part))
@@ -112,6 +123,7 @@ internal sealed class CredentialFlow
         Part part;
         if (value.Type is { IsXaml: true, Text: "Property" } or { IsActivityType: true, Text: "Variable" } && value.Text("Name")?.Verbatim is { } name)
         {
+            _names.Add(name);
             if (!_variables.TryGetValue(name, out part!)) _variables[name] = part = New(Credential(name));
         }
         else
@@ -162,10 +174,52 @@ internal sealed class CredentialFlow
             if (_variables.TryGetValue(text.Text, out var named)) found.Add(named);
             return found;
         }
-        var code = new Expression(text.Text, text.Kind == TextKind.CSharp);
-        for (int i = 0; i < code.Tokens.Count; i++)
-            if (_variables.TryGetValue(code.At(i).Value, out var part) && code.IsReference(i) && (entries || !IsEntry(code, i + 1))) found.Add(part);
+        found.UnionWith(References(Code(text), entries).Select(reference => reference.Variable));
         return found;
+    }
+
+    // A variable can have the name of a function or a type, such as Text or Path.
+    private Expression Code(XamlText text) => new(text.Text, text.Kind == TextKind.CSharp, name => Variable(name, text.Kind == TextKind.CSharp) != null ? true : null);
+
+    private Part? Variable(string name, bool csharp) => !csharp || _names.Contains(name) ? _variables.GetValueOrDefault(name) : null;
+
+    private IEnumerable<(int Index, Part Variable)> References(Expression code, bool entries)
+    {
+        for (int i = 0; i < code.Tokens.Count; i++)
+            if (code.IsReference(i) && Variable(code.At(i).Value, code.CSharp) is { } part && (entries || !IsEntry(code, i + 1))) yield return (i, part);
+    }
+
+    // A variable is a credential where a text would be one, as in "Password=" & code or Connect(password:=code). So the check for texts
+    // decides, with a sample in the place of the variable.
+    private void Samples(XamlText text)
+    {
+        const char mark = '\u0001';
+        var code = Code(text);
+        // Nothing around the variable says what it is.
+        if (code.Tokens.Count == 1 || References(code, entries: false).ToArray() is not { Length: > 0 } references) return;
+        var marked = code.With(references.Select((reference, number) => (reference.Index, number)).ToDictionary(pair => pair.Index, pair => $"{mark}{pair.number}{mark}"));
+        foreach (var literal in marked.Literals)
+            foreach (string value in literal.Text.Split(SecretScanner.Hole))
+            {
+                // Every second part is the number of a variable.
+                string[] parts = value.Split(mark);
+                if (parts.Length < 3 || Secret(Join(0, parts.Length, Sample)) is not { } all) continue;
+                bool known = Secret(Join(0, parts.Length, "")) != null;
+                for (int i = 1; i < parts.Length; i += 2)
+                    if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret && int.TryParse(parts[i], out int number) && number < references.Length)
+                        references[number].Variable.Names.Add(Credential(secret) ?? "password");
+
+                string Join(int start, int end, string sample) => string.Concat(parts[start..end].Select((part, i) => (start + i) % 2 == 0 ? part : sample));
+                string? Secret(string joined) => SafeText.Secret(joined, names: literal.Name);
+
+                // known: The text has a secret of its own, as in "Server=" & host & ";Password=...". Then only the setting with this variable counts.
+                string Around(int index, bool known)
+                {
+                    string before = Join(0, index, ""), after = Join(index + 1, parts.Length, "");
+                    if (known) (before, after) = (before[(before.LastIndexOfAny(Separators) + 1)..], after.IndexOfAny(Separators) is >= 0 and var end ? after[..end] : after);
+                    return before + Sample + after;
+                }
+            }
     }
 
     // The first key can have any name, as in Config("Login"). Behind it only a credential says that the text is a key, as in

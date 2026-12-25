@@ -36,9 +36,11 @@ internal sealed class Expression
     // declares returns true for a declared name that can hold text, false for one that cannot and
     // null for any other word. typeOf returns the full type name of such a name.
     internal Expression(string source, bool csharp, Func<string, bool?>? declares = null, Func<string, string?>? typeOf = null)
+        : this(TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp), csharp, declares, typeOf) { }
+
+    private Expression(IReadOnlyList<Token> tokens, bool csharp, Func<string, bool?>? declares, Func<string, string?>? typeOf)
     {
         (_csharp, _declares, _typeOf) = (csharp, declares ?? (static _ => null), typeOf ?? (static _ => null));
-        var tokens = TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp);
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
         (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
@@ -57,6 +59,10 @@ internal sealed class Expression
     }
 
     internal static Expression FromLiteral(string text) => new(text);
+
+    // The same code with a text in the place of some tokens. Its literals then say what the code does with these values.
+    internal Expression With(IReadOnlyDictionary<int, string> texts) =>
+        new([.. Tokens.Select((token, index) => texts.TryGetValue(index, out string? text) ? new Token(TokenKind.Text, text) : token)], _csharp, _declares, _typeOf);
 
     // The value depends on text from a variable, an argument or an unknown function.
     internal bool IsDynamic { get; private set; }
