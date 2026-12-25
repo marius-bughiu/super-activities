@@ -1,0 +1,17 @@
+#nullable enable
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.ConnectionString.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.ConnectionString.set -> void
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.MaxProcessingTime.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.MaxProcessingTime.set -> void
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.ServiceBusConnection() -> void
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.UseWebSockets.get -> System.Activities.InArgument<bool>!
+Super.Messaging.ServiceBus.Activities.ServiceBusConnection.UseWebSockets.set -> void
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.ConnectionString.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.ConnectionString.set -> void
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.MaxProcessingTime.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.MaxProcessingTime.set -> void
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.ServiceBusConnectionViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.UseWebSockets.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel.UseWebSockets.set -> void

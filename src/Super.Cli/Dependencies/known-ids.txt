@@ -267,6 +267,10 @@ M.Super.Guardrails.Activities
 M.Super.Http.Activities
 M.Super.Json.Activities
 M.Super.Mcp.Activities
+M.Super.Messaging.Activities
+M.Super.Messaging.Kafka.Activities
+M.Super.Messaging.RabbitMQ.Activities
+M.Super.Messaging.ServiceBus.Activities
 M.Super.OpenTelemetry.Activities
 M.Super.SecOps.Activities
 M.Super.Siem.Activities

@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.Messaging.Kafka.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Messaging.Kafka.Activities.KafkaConnection",
+      "ShortName": "KafkaConnection",
+      "DisplayNameKey": "Kafka Connection",
+      "DescriptionKey": "Connects to a Kafka cluster and runs the messaging activities inside it.",
+      "CategoryKey": "Messaging",
+      "IconKey": "KafkaConnection.svg",
+      "ViewModelType": "Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel"
+    }
+  ]
+}

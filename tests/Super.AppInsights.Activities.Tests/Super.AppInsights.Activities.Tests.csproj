@@ -34,6 +34,11 @@
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Mcp.Activities\Super.Mcp.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Messaging.Activities\Super.Messaging.Activities.csproj" />
+    <!-- The metadata tests do not connect. Leave out 100 MB of native files. -->
+    <ProjectReference Include="..\..\src\Super.Messaging.Kafka.Activities\Super.Messaging.Kafka.Activities.csproj" ExcludeAssets="native" />
+    <ProjectReference Include="..\..\src\Super.Messaging.RabbitMQ.Activities\Super.Messaging.RabbitMQ.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Messaging.ServiceBus.Activities\Super.Messaging.ServiceBus.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.OpenTelemetry.Activities\Super.OpenTelemetry.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.SecOps.Activities\Super.SecOps.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Testing.Activities\Super.Testing.Activities.csproj" />

@@ -53,6 +53,15 @@ baseline. Release the matching Extensions package first. Review changes to the f
 the [supported protocol revisions](mcp-client.md#protocol-revisions) for compatibility. A change that lets a
 workflow reach more servers or tools with the same setting is a breaking change.
 
+The [messaging activities](messaging.md) use `M.Super.Messaging.Activities-v` tags. The broker packages use
+`M.Super.Messaging.Kafka.Activities-v`, `M.Super.Messaging.RabbitMQ.Activities-v` and
+`M.Super.Messaging.ServiceBus.Activities-v`. All four start at `1.0` without a validation baseline. Release the
+shared package before the broker packages. Packages from other authors can derive from `BrokerConnection` and
+`BrokerSession`, so a new member there must be virtual and work without an override. Review changes to
+capabilities, settlement, redelivery, dead-letter headers and error codes for compatibility. Before a release,
+check the CI job **Integration tests (Kafka and RabbitMQ)** and load the Kafka library on the
+[intended Robots](robot-compatibility.md#verify-messaging-on-a-licensed-test-robot).
+
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
 it supplies the span tree. Check setting names, their variables, the span fields and the

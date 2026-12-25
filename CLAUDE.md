@@ -27,6 +27,10 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Messaging.Activities` | `src/Super.Messaging.Activities` | [Messaging activities](docs/messaging.md) and the contract for brokers, without a dependency on another Super package. |
+| `M.Super.Messaging.Kafka.Activities` | `src/Super.Messaging.Kafka.Activities` | Kafka connection with a [native client](docs/kafka-client.md). **Depends on `M.Super.Messaging.Activities`.** |
+| `M.Super.Messaging.RabbitMQ.Activities` | `src/Super.Messaging.RabbitMQ.Activities` | RabbitMQ connection. **Depends on `M.Super.Messaging.Activities`.** |
+| `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
@@ -114,6 +118,13 @@ an isolated project with `dotnet list package --deprecated`.
   The `splunk` job does the same with a Splunk Enterprise container. It is skipped until the owner accepts Splunk's
   terms with the repository variable [`SUPER_SPLUNK_LICENSE`](tools/integration/README.md#splunk-enterprise).
   Report the skipped job as unverified.
+  The [messaging tests](docs/messaging.md#tests-with-real-brokers) use replaced clients and the simulated cluster
+  of the Kafka client in every job. The Windows jobs have one more step that loads librdkafka from the package folder.
+  The `brokers` job (Ubuntu) tests against Kafka and RabbitMQ in [containers](tools/integration/README.md#kafka-and-rabbitmq) and fails if a
+  test is skipped.
+  The `service-bus-emulator` job is skipped until the owner accepts Microsoft's terms with the repository variable
+  [`SUPER_SERVICE_BUS_EMULATOR_LICENSE`](tools/integration/README.md#azure-service-bus-emulator) and the value `accepted`.
+  No script accepts a license by itself. Report the skipped job as unverified.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -281,6 +292,11 @@ Check that the archive depends only on Extensions and the designer library. Call
 [local and a remote server](docs/robot-compatibility.md#check-the-mcp-activities) and confirm that a tool outside
 the allow-list is never called.
 
+Release **M.Super.Messaging.Activities** first, then **M.Super.Messaging.Kafka.Activities**,
+**M.Super.Messaging.RabbitMQ.Activities** and **M.Super.Messaging.ServiceBus.Activities**, which depend on it.
+None of them depends on **M.Super.Extensions**. Check that the `brokers` job passed for the commit. Before the Kafka
+release, load librdkafka on the [intended Robots](docs/robot-compatibility.md#verify-messaging-on-a-licensed-test-robot).
+
 Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
 Check that the archive depends only on Extensions and the designer library, send the
 [sample](samples/opentelemetry/README.md) and the [custom spans](samples/custom-spans/README.md)
@@ -329,7 +345,7 @@ includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/Se
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
-Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
+Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
@@ -539,8 +555,13 @@ NuGet.org's advisory data for all sources. High and critical advisories (NU1903/
 and unavailable audit data (NU1900/NU1905) fail CI. Review lower severities and deprecations
 in the job log. A package from another feed may lack public advisory data.
 
-Both checks share the SPDX list in the workflow. ViewModels has the sole package exception
-for its UiPath MSSA terms. For each new or changed `Manual review` entry, inspect the package,
+Both checks share the SPDX list and the package exceptions in the workflow. These packages have one:
+
+- `System.Activities.ViewModels` for its UiPath MSSA terms.
+- `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses). The entry names the
+  reviewed version, so an update needs a new review.
+
+For each new or changed `Manual review` entry, inspect the package,
 linked terms and feed agreement, then record the license and redistribution decision in the PR.
 Resolve unclear terms before merging. A missing license does not grant permission.
 

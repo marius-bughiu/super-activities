@@ -38,6 +38,10 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Http.Activities](src/Super.Http.Activities) | Unreleased |
 | [M.Super.Json.Activities](src/Super.Json.Activities) | Unreleased |
 | [M.Super.Mcp.Activities](src/Super.Mcp.Activities) | Unreleased |
+| [M.Super.Messaging.Activities](src/Super.Messaging.Activities) | Unreleased |
+| [M.Super.Messaging.Kafka.Activities](src/Super.Messaging.Kafka.Activities) | Unreleased |
+| [M.Super.Messaging.RabbitMQ.Activities](src/Super.Messaging.RabbitMQ.Activities) | Unreleased |
+| [M.Super.Messaging.ServiceBus.Activities](src/Super.Messaging.ServiceBus.Activities) | Unreleased |
 | [M.Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | Unreleased |
 | [M.Super.SecOps.Activities](src/Super.SecOps.Activities) | Unreleased |
 | [M.Super.Siem.Activities](src/Super.Siem.Activities) | Unreleased |

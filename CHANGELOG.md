@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Messaging.Activities](docs/messaging.md) publishes and receives messages through
+  Kafka, RabbitMQ and Azure Service Bus. Each broker has its own package and connection
+  scope. A message stays with the broker until the workflow acknowledges it. The
+  [dispatcher sample](samples/messaging-dispatcher/README.md) fills an Orchestrator queue.
 - [M.Super.Testing.Activities](docs/testing-activities.md) helps to test workflows. **Diff Data Tables** compares tables by
   key, **Verify Snapshot** compares text or JSON with a golden file, **Inject Fault** fails a step in test runs only
   and **Check Activity Runs** checks a flight recording. Try the [test cases](samples/test-cases/README.md).

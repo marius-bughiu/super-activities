@@ -21,6 +21,7 @@
     <InternalsVisibleTo Include="Super.Mcp.Activities" />
     <InternalsVisibleTo Include="Super.Mcp.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Http.Activities.Tests" />
+    <InternalsVisibleTo Include="Super.Messaging.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Cli" />
     <InternalsVisibleTo Include="Super.Extensions.Core.Tests" />
     <InternalsVisibleTo Include="Super.Extensions.Tests" />

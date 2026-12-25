@@ -119,7 +119,7 @@ has the expected values.
 A scope blocks persistence. A UiPath activity that waits for a suspension could then hang in the
 body and keep the lock. [SuspendGuard](../src/Shared/Scopes/SuspendGuard.cs)
 finds these activities by the full names of two attributes, so the package needs no reference
-to UiPath's activities.
+to UiPath's activities. The [connection scopes](messaging.md) for message brokers use the same file.
 
 We read the attributes from the metadata of the published packages on 2026-12-23. Those of
 `UiPath.System.Activities` are in its two runtime packages.

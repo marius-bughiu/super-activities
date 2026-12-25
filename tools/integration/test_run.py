@@ -75,24 +75,70 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("not ready within 1 seconds", result.stderr)
         self.assertNotIn("command ran", result.stdout)
 
-    def test_splunk_starts_only_for_somebody_who_accepted_its_terms(self):
-        # This docker prints its arguments and never becomes healthy.
-        docker = self.root / "docker"
-        docker.write_text('#!/bin/sh\n[ "$1" = run ] && echo "docker $*"\nexit 3\n', encoding="utf-8")
-        docker.chmod(0o755)
-        definition = Path(__file__).with_name("splunk").joinpath("service.sh").read_text(encoding="utf-8")
-        environment = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}"}
-        for answer in (None, "", "yes", "accepted"):
-            with self.subTest(answer=answer):
-                environment.pop("SUPER_SPLUNK_LICENSE", None)
-                if answer is not None:
-                    environment["SUPER_SPLUNK_LICENSE"] = answer
-                with patch.dict(os.environ, environment, clear=True):
-                    result = self.run_with(definition, "echo command ran")
-                self.assertEqual(result.returncode, 1)
-                self.assertEqual("--accept-license" in result.stdout, answer == "accepted", result.stdout)
-                self.assertEqual("Splunk was not started" in result.stderr, answer != "accepted")
-                self.assertNotIn("command ran", result.stdout)
+    def program(self, name, script):
+        """Put a small program in front of the real one."""
+        path = self.root / name
+        path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+        path.chmod(0o755)
+        return {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}"}
+
+    def test_a_licensed_service_starts_only_for_somebody_who_accepted_its_terms(self):
+        # This docker prints its arguments and never runs a container.
+        environment = self.program("docker", '[ "$1" = run ] || exit 0\necho "docker $*"\nexit 3')
+        for service, variable, consent, refusal in (
+                ("splunk", "SUPER_SPLUNK_LICENSE", "--accept-license", "Splunk was not started"),
+                ("service-bus", "SUPER_SERVICE_BUS_EMULATOR_LICENSE", "ACCEPT_EULA=Y", "The emulator was not started")):
+            definition = Path(__file__).with_name(service).joinpath("service.sh").read_text(encoding="utf-8")
+            for answer in (None, "", "yes", "ACCEPT_EULA=Y", "accepted"):
+                with self.subTest(service=service, answer=answer):
+                    environment.pop(variable, None)
+                    if answer is not None:
+                        environment[variable] = answer
+                    with patch.dict(os.environ, environment, clear=True):
+                        result = self.run_with(definition, "echo command ran")
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(consent in result.stdout, answer == "accepted", result.stdout)
+                    self.assertEqual(refusal in result.stderr, answer != "accepted")
+                    self.assertNotIn("command ran", result.stdout)
+
+    def test_both_containers_of_the_service_bus_emulator_are_removed(self):
+        calls = self.root / "calls"
+        self.program("curl", "exit 0")
+        environment = self.program("docker", f'echo "$*" >> "{calls}"\n[ "$1 $2" != "run --name" ] || exec sleep 60')
+        definition = Path(__file__).with_name("service-bus").joinpath("service.sh").read_text(encoding="utf-8")
+        with patch.dict(os.environ, {**environment, "SUPER_SERVICE_BUS_EMULATOR_LICENSE": "accepted"}):
+            result = self.run_with(definition, f'echo "$SUPER_SERVICE_BUS_EMULATOR"; until grep -qs "run --name" "{calls}"; do sleep 0.1; done')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "localhost\n", ""))
+        network, database, emulator, *cleanup = calls.read_text(encoding="utf-8").splitlines()
+        name = network.removeprefix("network create ")
+        self.assertIn(f"--name {name}-sql ", database)
+        self.assertIn(f"--name {name} ", emulator)
+        # The password is not an argument, where other users of the machine could read it.
+        self.assertNotIn("Aa1-", database + emulator)
+        self.assertEqual(cleanup[1:], [f"rm --force {name} {name}-sql", f"network rm {name}"])
+
+    def test_brokers_are_open_on_this_machine_only(self):
+        # Docker accepts connections before the broker does, so the first one gets no answer.
+        broker = self.root / "broker.py"
+        broker.write_text("""import re, socket, sys
+with socket.create_server(("127.0.0.1", int(re.search(r"127.0.0.1:([0-9]+):", " ".join(sys.argv))[1]))) as server:
+    for answer in (b"", b"\\1"):
+        with server.accept()[0] as client:
+            client.sendall(answer if client.recv(8) == b"AMQP\\0\\0\\x09\\x01" else b"unexpected")
+""", encoding="utf-8")
+        for service, variable, program in (("kafka", "SUPER_KAFKA_SERVERS", ""),
+                                           ("rabbitmq", "SUPER_RABBITMQ_PORT", f'python3 -I "{broker}" "$@"')):
+            with self.subTest(service=service):
+                calls = self.root / service
+                environment = self.program("docker", f'[ "$1" = run ] || exit 0\necho "$*" > "{calls}"\n{program}\nexec sleep 60')
+                definition = Path(__file__).with_name(service).joinpath("service.sh").read_text(encoding="utf-8")
+                with patch.dict(os.environ, environment):
+                    result = self.run_with(definition, f'echo "${variable}"; until [ -s "{calls}" ]; do sleep 0.1; done')
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                port = result.stdout.strip().split(":")[-1]
+                run = calls.read_text(encoding="utf-8")
+                self.assertIn(f"-p 127.0.0.1:{port}:", run)
+                self.assertRegex(run, r"@sha256:[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":
