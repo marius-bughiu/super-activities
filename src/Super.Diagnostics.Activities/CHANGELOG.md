@@ -23,6 +23,7 @@
   that accepts records receives one `job.summary` record with exact activity counts, the slowest
   activities, exceptions by type, transactions by status and delivery counters. **It is on by
   default.** Set `Super.Diagnostics.RunSummary.Enabled` to `false` to turn it off.
+- The run summary has the [AI usage](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of the run if M.Super.Governance.Activities is installed.
 - Add **Get Run Summary** to read the counts so far as JSON or as a DataTable.
 - Add **Set Capture Level** to change how much Super records about the steps in its body.
   See [capture levels](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md) for the order of precedence.

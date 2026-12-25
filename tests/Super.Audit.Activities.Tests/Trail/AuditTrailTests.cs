@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Super.Diagnostics.Activities;
 using Super.Extensions;
+using Super.Governance.Activities;
 using Super.OpenTelemetry.Activities;
 using Super.Shared;
 using Super.Siem.Activities;
@@ -570,6 +571,42 @@ public sealed class AuditTrailTests : IDisposable
         Assert.Contains(Canary, spans.Names);
         Assert.Equal(["process.start", "ai.call"], _job.Kinds.Where(kind => !kind.StartsWith("audit.") && !kind.StartsWith("run.")));
         Assert.DoesNotContain(_job.Store.Lines, line => line.Contains(Canary) || line.Contains("job.summary"));
+        Assert.Empty(_job.Verify().Findings);
+    }
+
+    /// <summary>The trail and the forwarder keep the same calls. The counter must see each of them once.</summary>
+    [Fact]
+    public void AnAiCallCountsOnceAndItsBudgetAndUsageAreInTheChain()
+    {
+        WriteAiAuditRecord Call() => new() { Outcome = AiCallOutcome.Completed, Model = "demo-model", InputTokens = new(400L), Cost = new(0.25m), CostCurrency = new("USD") };
+        _job.ProjectSettings[GovernanceSettingKeys.AiBudget] = """{"job":{"cost":{"USD":0.3}}}""";
+        string events = Path.Combine(Path.GetDirectoryName(_job.Folder)!, "events");
+        AiUsageExtension counter;
+        SecurityEventForwarder forwarder;
+        Environment.SetEnvironmentVariable("SUPER_SIEM_ENABLED", "true");
+        Environment.SetEnvironmentVariable("SUPER_SIEM_FILE_DIRECTORY", events);
+        try { using (new RuntimeScope(_job.Runtime, new RunConfiguration(_job.Runtime.Settings, runtime: _job.Runtime))) (counter, forwarder) = (new(), new()); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SUPER_SIEM_ENABLED", null);
+            Environment.SetEnvironmentVariable("SUPER_SIEM_FILE_DIRECTORY", null);
+        }
+        var root = new Sequence { Activities = { Call(), Call() } };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [new AuditTrailExtension(_job.Settings()), forwarder, counter],
+            projectSettings: new RunConfiguration(_job.Runtime.Settings, runtime: _job.Runtime));
+        invoker.Extensions.Add(_job.Runtime);
+        invoker.Invoke(TrailJob.Limit);
+
+        Assert.Equal([AuditChain.Started, "run.started", "ai.call", "ai.budget", "ai.call", "ai.usage", "run.completed", AuditChain.Sealed], _job.Kinds);
+        var budget = _job.Records.Single(record => record.Kind() == "ai.budget");
+        Assert.Equal((0.3m, 0.5m), (budget.GetProperty(SecurityRecord.Ai + "budget_limit").GetDecimal(), budget.GetProperty(SecurityRecord.Ai + "budget_used").GetDecimal()));
+        var usage = _job.Records.Single(record => record.Kind() == "ai.usage");
+        Assert.Equal((2, 800, 0.5m, true), (usage.GetProperty(RunAiCalls).GetInt32(), usage.GetProperty(RunAiInputTokens).GetInt32(),
+            usage.GetProperty(RunAiCostPrefix + "usd").GetDecimal(), usage.GetProperty(RunAiBudgetUsedUp).GetBoolean()));
+        // The forwarder has the same records under the same IDs.
+        var forwarded = Directory.GetFiles(events, "*.jsonl").SelectMany(File.ReadLines).Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+        static string[] Ids(IEnumerable<JsonElement> records) => [.. records.Where(record => record.Kind()!.StartsWith("ai.")).Select(record => record.Text(AuditChain.RecordId)!)];
+        Assert.Equal(Ids(_job.Records), Ids(forwarded));
         Assert.Empty(_job.Verify().Findings);
     }
 

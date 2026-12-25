@@ -35,6 +35,8 @@
     <InternalsVisibleTo Include="Super.AppInsights.Activities" />
     <InternalsVisibleTo Include="Super.AppInsights.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Audit.Activities" />
+    <InternalsVisibleTo Include="Super.Governance.Activities" />
+    <InternalsVisibleTo Include="Super.Governance.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Guardrails.Activities" />
     <InternalsVisibleTo Include="Super.Config.Activities" />
     <InternalsVisibleTo Include="Super.Config.Activities.Tests" />

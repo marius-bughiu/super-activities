@@ -11,7 +11,7 @@ public enum AiCallOutcome
     Failed,
     /// <summary>The job or a timeout canceled the call.</summary>
     Canceled,
-    /// <summary>A guardrail, an allow-list or a reviewer stopped the call. Nothing was sent, or the answer was not used.</summary>
+    /// <summary>A guardrail, an allow-list, a budget or a reviewer stopped the call. Nothing was sent, or the answer was not used.</summary>
     Blocked,
 }
 
@@ -29,6 +29,9 @@ public sealed class AiCall
     private readonly object _gate = new();
     private SecurityRecord? _refused;
     private bool _recorded;
+
+    /// <summary>Set by a step that reports the call of an earlier step, so that the counter can tell that it is not a second one.</summary>
+    internal bool OfEarlierStep { get; init; }
 
     /// <summary>How the call ended. Leave it unset until the call has a result.</summary>
     public AiCallOutcome Outcome { get; set; }

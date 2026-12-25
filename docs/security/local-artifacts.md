@@ -132,6 +132,22 @@ before they were sent appear as a missing part of their chain.
 | Retention | None. Delete old files with your own schedule. |
 
 If a record cannot be written, the guard denies the command.
+## AI usage of a process
+
+**M.Super.Governance.Activities** keeps the [AI usage of a process](../ai-usage.md#budgets-of-a-process) in a file for each
+day in UTC. It writes files only if a `process` budget is set.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | `SuperActivities/AiUsage` under the local application data folder of the executor's account. The operator can set another local folder in `Super.Governance.AiUsageDirectory`. |
+| Identity | The executor account creates, reads, appends to and deletes the files. It can also change them, so a budget is no protection against code that runs under this account. |
+| Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. |
+| Contents | Totals of calls, time, tokens, units and cost, one line for each update. No names of processes, folders, tenants or models. |
+| Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the organization, tenant, folder and process. Somebody who knows these names can recognize the file. |
+| Size | One short line for each AI call or group of calls. There is no limit for a day. |
+| Retention | The first file of a day for a process triggers cleanup. It deletes files older than seven days. No background cleanup runs. |
+
+Deleting a file starts the total of that day at zero.
 
 ## OAuth token cache
 

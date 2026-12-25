@@ -86,6 +86,12 @@ internal sealed class SecurityTrace : EventSource
     [Event(172, Level = EventLevel.Informational)]
     public void AiCall(string Message, string Record) => WriteEvent(172, Message, Record);
 
+    [Event(190, Level = EventLevel.Informational)]
+    public void AiBudget(string Message, string Record) => WriteEvent(190, Message, Record);
+
+    [Event(191, Level = EventLevel.Informational)]
+    public void AiUsage(string Message, string Record) => WriteEvent(191, Message, Record);
+
     [Event(200, Level = EventLevel.Informational)]
     public void Business(string Message, string Record) => WriteEvent(200, Message, Record);
 

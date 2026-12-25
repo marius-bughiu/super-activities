@@ -101,6 +101,20 @@ public static class TelemetryConventions
     public const string RunSinksDropped = TelemetrySchema.Prefix + "run.sinks.dropped";
     /// <summary>Events that the run's sinks failed to deliver before the summary was sent.</summary>
     public const string RunSinksFailed = TelemetrySchema.Prefix + "run.sinks.failed";
+    /// <summary>AI calls that Super counted. All <c>run.ai</c> values are estimates and not billing data.</summary>
+    public const string RunAiCalls = TelemetrySchema.Prefix + "run.ai.calls";
+    /// <summary>Total duration of the counted AI calls.</summary>
+    public const string RunAiDurationMs = TelemetrySchema.Prefix + "run.ai.duration_ms";
+    /// <summary>Input tokens that the providers reported.</summary>
+    public const string RunAiInputTokens = TelemetrySchema.Prefix + "run.ai.input_tokens";
+    /// <summary>Output tokens that the providers reported.</summary>
+    public const string RunAiOutputTokens = TelemetrySchema.Prefix + "run.ai.output_tokens";
+    /// <summary>Prefix before a UiPath unit code in lower case, for estimated consumption in that unit.</summary>
+    public const string RunAiUnitsPrefix = TelemetrySchema.Prefix + "run.ai.units.";
+    /// <summary>Prefix before a currency code in lower case, for the costs that the callers reported.</summary>
+    public const string RunAiCostPrefix = TelemetrySchema.Prefix + "run.ai.cost.";
+    /// <summary>Whether a budget was used up when the run ended. Absent without a budget.</summary>
+    public const string RunAiBudgetUsedUp = TelemetrySchema.Prefix + "run.ai.budget_used_up";
 
     /// <summary>Innermost CLR activity type name without namespace, generic arguments or arity.</summary>
     public const string ActivityType = TelemetrySchema.Prefix + "activity.type";

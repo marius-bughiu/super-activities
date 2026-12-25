@@ -21,6 +21,8 @@
   records business events too, also while the forwarder is off.
 - Write the [AI audit records](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
   of workflows and activities as `ai.call`, in the event log with the ID 172.
+- Write `ai.budget`, ID 190, when a [budget for AI calls](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) is used up,
+  and `ai.usage`, ID 191, with the AI calls, tokens, estimated units and cost of a run.
 - Add project settings for the activity map and the allowed business properties.
 - Publish version 1.2.0 of the [record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.2.0.md)
   with a JSON schema, a compatibility policy and reserved fields for hash chains, agent

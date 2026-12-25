@@ -1,4 +1,14 @@
 {
   "AssemblyRelativePath": "Super.Governance.Activities.dll",
-  "Activities": []
+  "Activities": [
+    {
+      "FullName": "Super.Governance.Activities.GetAiUsageSummary",
+      "ShortName": "GetAiUsageSummary",
+      "DisplayNameKey": "Get AI Usage Summary",
+      "DescriptionKey": "Reads the AI calls, tokens and estimated units of this run. Estimates, not billing data. Can fail if a budget is used up.",
+      "CategoryKey": "Governance",
+      "IconKey": "GetAiUsageSummary.svg",
+      "ViewModelType": "Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel"
+    }
+  ]
 }

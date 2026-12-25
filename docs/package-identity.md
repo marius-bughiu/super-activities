@@ -147,10 +147,11 @@ an explicit flush and after a failure. Check the destination and the data it con
 Check [**Set Capture Level**](capture-level.md) with a step inside and a step after the scope.
 Compare [**Get Run Summary**](run-summary.md) at the end of a workflow with the record that a sink receives.
 
-`M.Super.Governance.Activities` has no activities and no feature label. Verify that Studio
+For `M.Super.Governance.Activities`, verify that Studio
 lists its [ten rules](security-rules.md) with their parameters, that a finding opens the
 activity, and that a policy can change the severity. Check that Studio does not remove the
-package as unused.
+package as unused in a project with only the rules. Verify [**Get AI Usage Summary**](ai-usage.md) and the
+settings under **Super AI Usage** in Windows and cross-platform projects.
 
 For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md) with the
 network disabled. Check the project settings and confirm that the package restores without

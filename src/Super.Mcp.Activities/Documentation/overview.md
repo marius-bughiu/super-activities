@@ -30,5 +30,9 @@ for all that start with it.
 
 A tool that fails on its own terms throws nothing. Check **Is error**.
 
+With M.Super.Governance.Activities in the project each activity in the scope counts as an AI call. If the
+[AI budget](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of the job or the process is used up, it throws
+`Super.Extensions.AiBudgetExceededException` and sends nothing.
+
 Texts of a server are not trusted. The activities never log arguments or results. The
 [online guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/mcp.md) explains sign-in, limits and audit records.

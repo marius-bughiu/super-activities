@@ -187,8 +187,8 @@ def verify_archive(path, projects):
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
-                    # Governance rules also load from a folder or a policy, where nothing restores a dependency.
-                    "m.super.governance.activities": set(),
+                    # Governance rules also load from a folder or a policy. Every dependency makes that harder.
+                    "m.super.governance.activities": common,
                     # The activities work without a network, so nothing else belongs here.
                     "m.super.secops.activities": {"system.activities.viewmodels"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.

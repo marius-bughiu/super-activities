@@ -31,7 +31,7 @@
         "credential.read", "asset.read", "secret.read", "http.request", "mail.send",
         "file.write", "file.move", "file.delete", "process.start",
         "code.invoke", "powershell.invoke", "python.invoke", "database.execute",
-        "ui.target", "ai.invoke", "mcp.invoke", "ai.call",
+        "ui.target", "ai.invoke", "mcp.invoke", "ai.call", "ai.budget", "ai.usage",
         "agent.command", "run.started", "run.completed", "run.faulted", "business", "test",
         "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"
       ]
@@ -289,6 +289,22 @@
       "description": "Redacted beginning of the answer or the result. Only when the process turns previews on. Since 1.2.0.",
       "type": "string", "minLength": 1, "maxLength": 256
     },
+    "io.github.marius_bughiu.super.ai.budget_name": {
+      "description": "AI budget that was used up, such as job.calls or process.units.AIU.",
+      "type": "string",
+      "maxLength": 64
+    },
+    "io.github.marius_bughiu.super.ai.budget_limit": { "description": "Configured limit of that budget.", "type": "number", "minimum": 0 },
+    "io.github.marius_bughiu.super.ai.budget_used": { "description": "What Super had counted. An estimate, not billing data.", "type": "number", "minimum": 0 },
+    "io.github.marius_bughiu.super.ai.budget_action": {
+      "description": "refused if Super stopped a call. observed if a call that Super cannot stop went beyond the budget.",
+      "enum": ["refused", "observed"]
+    },
+    "io.github.marius_bughiu.super.run.ai.calls": { "description": "AI calls that Super counted in this part of the run. Every run.ai value is an estimate and not billing data. Since 1.2.0.", "type": "integer", "minimum": 0 },
+    "io.github.marius_bughiu.super.run.ai.duration_ms": { "description": "Time of these calls. Calls at the same time count in full. Since 1.2.0.", "type": "number", "minimum": 0 },
+    "io.github.marius_bughiu.super.run.ai.input_tokens": { "description": "Input tokens that the providers reported. Since 1.2.0.", "type": "integer", "minimum": 0 },
+    "io.github.marius_bughiu.super.run.ai.output_tokens": { "description": "Output tokens that the providers reported. Since 1.2.0.", "type": "integer", "minimum": 0 },
+    "io.github.marius_bughiu.super.run.ai.budget_used_up": { "description": "Whether a budget was used up or could not be read at the end of the run. Absent without a budget. Since 1.2.0.", "type": "boolean" },
     "io.github.marius_bughiu.super.ai.cost_amount": {
       "description": "Cost as the provider reports it. Since 1.2.0.",
       "type": "number", "minimum": 0
@@ -323,6 +339,10 @@
     }
   },
   "patternProperties": {
+    "^io\\.github\\.marius_bughiu\\.super\\.run\\.ai\\.(units|cost)\\.": {
+      "description": "Estimated consumption by UiPath unit code, or reported cost by currency. Since 1.2.0.",
+      "type": "number", "minimum": 0
+    },
     "^io\\.github\\.marius_bughiu\\.super\\.(activity\\.argument|property)\\.[A-Za-z][A-Za-z0-9_-]{0,63}$": {
       "description": "One allowed input or business property. The last part keeps the caller's spelling.",
       "type": "string",
@@ -374,6 +394,25 @@
     },
     "then": {
       "required": ["io.github.marius_bughiu.super.ai.outcome"]
+    },
+    "else": {
+      "if": {
+        "properties": { "io.github.marius_bughiu.super.security.event": { "const": "ai.budget" } }
+      },
+      "then": {
+        "required": [
+          "io.github.marius_bughiu.super.ai.budget_name", "io.github.marius_bughiu.super.ai.budget_limit",
+          "io.github.marius_bughiu.super.ai.budget_used", "io.github.marius_bughiu.super.ai.budget_action"
+        ]
+      },
+      "else": {
+        "if": {
+          "properties": { "io.github.marius_bughiu.super.security.event": { "const": "ai.usage" } }
+        },
+        "then": {
+          "required": ["io.github.marius_bughiu.super.workflow.instance.id", "io.github.marius_bughiu.super.run.ai.calls"]
+        }
+      }
     }
   },
   "$defs": {

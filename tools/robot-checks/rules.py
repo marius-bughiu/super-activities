@@ -66,12 +66,18 @@ def sources(output, feed):
 
 
 def write_policy(path, parameters=None):
-    """Adapt the documented sample. With parameters, every rule of the package blocks and is suppressed unless listed."""
+    """Adapt the documented sample to a team that only wants the rules of the package.
+
+    With parameters, each of them blocks and is suppressed unless listed.
+    """
     policy = json.loads(inject.POLICY.read_text(encoding="utf-8"))
     for rule in policy["Rules"]:
         if rule["Id"] == "ST-USG-027":
             rule["Parameters"] = [{"Name": "RequiredPackages", "Value": check.GOVERNANCE}]
-        elif parameters is not None and rule["Id"].startswith(RULES):
+        elif not rule["Id"].startswith(RULES):
+            # M.Super.Extensions comes along and brings its own rules for projects with Super Initialize.
+            rule["IsEnabled"] = False
+        elif parameters is not None:
             rule["ErrorLevel"] = "Error"
             values = parameters.get(rule["Id"], {"Suppressions": "*"})
             for parameter in rule["Parameters"]:
@@ -163,7 +169,7 @@ def main():
         parser.error("Install UiPath CLI and add uip to PATH.")
     feed, output = args.feed.resolve(), args.output.resolve()
     output.mkdir(parents=True)
-    hashes = check.package_hashes(feed, args.version, (check.GOVERNANCE,))
+    hashes = check.package_hashes(feed, args.version, check.closure(check.GOVERNANCE))
     config = sources(output, feed)
     problems = []
     for language in inject.LANGUAGES:

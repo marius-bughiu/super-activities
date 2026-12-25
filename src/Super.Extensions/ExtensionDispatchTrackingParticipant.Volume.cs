@@ -150,6 +150,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             DiscardVolume();
             _spans = null;
             _summarizer = null;
+            _usage = null;
         }
         List<(ActivityGroup Group, bool Root)>? unfinished = null;
         try { unfinished = Unfinished(); }

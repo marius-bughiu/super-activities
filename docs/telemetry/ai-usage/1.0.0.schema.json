@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/ai-usage/1.0.0.schema.json",
+  "title": "Super AI usage",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "schemaVersion",
+    "available",
+    "partial",
+    "workflowInstanceId",
+    "jobId",
+    "traceId",
+    "processName",
+    "segment",
+    "ai"
+  ],
+  "properties": {
+    "type": {
+      "const": "io.github.marius_bughiu.super.ai.usage"
+    },
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "available": {
+      "type": "boolean",
+      "description": "False if nothing counts this run. All numbers are zero then."
+    },
+    "partial": {
+      "type": "boolean",
+      "description": "True until this part of the run has ended."
+    },
+    "workflowInstanceId": {
+      "$ref": "#/$defs/guid"
+    },
+    "jobId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/guid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "traceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "processName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "segment": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Part of a suspended job, starting at one."
+    },
+    "ai": {
+      "$ref": "#/$defs/ai"
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "format": "uuid",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AI calls that Super counted. Estimates, not billing data.",
+      "required": [
+        "note",
+        "calls",
+        "durationMs",
+        "inputTokens",
+        "outputTokens",
+        "units",
+        "cost",
+        "groups",
+        "budgetReadable",
+        "budgets"
+      ],
+      "properties": {
+        "note": {
+          "const": "Counted by Super. This is an estimate and not billing data."
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "As reported by the providers. UiPath activities report none."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "units": {
+          "type": "object",
+          "description": "Estimated consumption by UiPath unit code. A plan charges one of the codes, so never add them up.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$"
+          }
+        },
+        "cost": {
+          "type": "object",
+          "description": "Cost by currency, as reported by the callers. XXX means that the currency is not known.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 11,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind",
+              "calls",
+              "durationMs"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Activity type, connector or host pattern from the catalog."
+              },
+              "kind": {
+                "enum": [
+                  "genai",
+                  "document",
+                  "model",
+                  "agent",
+                  "tool",
+                  "other"
+                ]
+              },
+              "calls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "budgetReadable": {
+          "type": "boolean",
+          "description": "False if a budget is invalid. It then counts as used up."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "Totals of the job or of the process. All other numbers belong to this run.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "limit",
+              "used",
+              "usedUp"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^(job|process)\\.(calls|tokens|(units|cost)\\.[A-Z][A-Z0-9_]{1,15})$"
+              },
+              "limit": {
+                "type": "number",
+                "minimum": 0
+              },
+              "used": {
+                "type": "number",
+                "minimum": 0
+              },
+              "usedUp": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -36,6 +36,8 @@ public sealed class EventLogContractTests
         (170, "ai.invoke", "AiInvoke", EventLevel.Informational),
         (171, "mcp.invoke", "McpInvoke", EventLevel.Informational),
         (172, "ai.call", "AiCall", EventLevel.Informational),
+        (190, "ai.budget", "AiBudget", EventLevel.Informational),
+        (191, "ai.usage", "AiUsage", EventLevel.Informational),
         (200, "business", "Business", EventLevel.Informational),
         (201, "test", "Test", EventLevel.Informational)
     ];

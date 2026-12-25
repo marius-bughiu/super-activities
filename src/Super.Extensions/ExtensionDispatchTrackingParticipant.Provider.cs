@@ -158,6 +158,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _faults = null;
         _handling = null;
         SummaryState = null;
+        AiUsageState = null;
         RetireBinding();
         try { Extensions.ReleaseOwned(); }
         finally

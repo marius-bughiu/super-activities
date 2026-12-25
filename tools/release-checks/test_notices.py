@@ -296,13 +296,8 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "Super.Extensions")
 
-    def test_governance_ships_only_its_assembly_and_has_no_dependencies(self):
-        self.verify_activity_dependencies("Governance", set(), set())
-        for extra in ("M.Super.Extensions", "M.Super.Extensions.Abstractions", "UiPath.Activities.Api"):
-            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Governance dependency"):
-                self.verify_activity_dependencies("Governance", set(), {extra})
-        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
-            self.verify_activity_dependencies("Governance", set(), set(), "Super.Extensions.Abstractions")
+    def test_governance_depends_on_extensions_without_bundling_other_exporters(self):
+        self.verify_observer("Governance")
 
     def test_http_references_extensions_and_protected_data_without_bundling_webapi(self):
         protected_data = "System.Security.Cryptography.ProtectedData"

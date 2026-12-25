@@ -10,3 +10,14 @@
   prerelease dependencies in production projects.
 - Set severity, credential names, the entropy threshold, approved hosts, approved feeds, production projects and suppressions in
   Studio or in an [Automation Ops policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md).
+- Count the [AI calls](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of each job with their duration, tokens and estimated UiPath units, and send them to
+  Application Insights, OpenTelemetry, the security event files and your own sinks. The numbers are estimates and not billing data. Counting is on by default. The package now depends on
+  M.Super.Extensions, which brings the rules SUPER-001 to SUPER-009 along.
+- Add budgets for a job and for a process and day. A used up budget is reported once. An operator can set a limit that
+  a project cannot raise.
+- Add **Get AI Usage Summary** to read the counts, and to stop a workflow before an AI step with
+  `AiBudgetExceededException`. The activities of M.Super.Mcp.Activities check the budget themselves.
+
+Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+before using production data.

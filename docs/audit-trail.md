@@ -178,6 +178,7 @@ for 30 seconds, so more checkpoints can lack a token.
   [AI records](ai-audit-records.md) that the workflow reports. They also arrive while the forwarder is off. The project
   setting **Business properties** lists the properties that may be recorded. Such a record has the same `security.id`
   here and in the forwarder's files.
+- `ai.budget` and `ai.usage` with the [AI usage](ai-usage.md) of the run, if M.Super.Governance.Activities is installed.
 - Each fault with the class of the exception and never its message, and the start and end of the run.
 - The [job provenance](job-provenance.md): package hash, signer and the loaded assemblies with their SHA-256.
 

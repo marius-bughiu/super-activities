@@ -55,7 +55,8 @@ internal static class SecurityTestData
         // The schema leaves room for later versions. This producer may write only what its version defines.
         Assert.All(record.EnumerateObject(), field => Assert.True(
             Declared[field.Name] is JsonObject known && known["description"]?.GetValue<string>().StartsWith("Reserved") != true ||
-            field.Name.StartsWith(ArgumentPrefix) || field.Name.StartsWith(PropertyPrefix), field.Name));
+            field.Name.StartsWith(ArgumentPrefix) || field.Name.StartsWith(PropertyPrefix) ||
+            field.Name.StartsWith(RunAiUnitsPrefix) || field.Name.StartsWith(RunAiCostPrefix), field.Name));
         Assert.Contains(record.Kind(), Declared[SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>()));
         // Only the audit trail writes these. A copy in a collector would look like a second chain.
         Assert.DoesNotContain(record.EnumerateObject(), field => field.Name.StartsWith(TelemetrySchema.Prefix + "audit."));

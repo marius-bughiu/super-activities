@@ -1,8 +1,8 @@
 # Find credentials and unsafe calls before publishing
 
 **M.Super.Governance.Activities** adds ten rules to Workflow Analyzer in Studio and in the
-UiPath CLI. They read Visual Basic and C# workflows. The package has no activities and no
-dependencies, and it changes nothing at run time. We have [not verified](#limits) the rules in Studio yet.
+UiPath CLI. They read Visual Basic and C# workflows. The rules change nothing at
+run time. The [AI budgets](ai-usage.md) in the same package need Super Initialize. The rules do not. We have [not verified](#limits) the rules in Studio yet.
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ dependencies, and it changes nothing at run time. We have [not verified](#limits
 A clean result does not prove that a project holds no credentials. Read the [limits](#limits)
 before you rely on it.
 
-No workflow uses an activity from this package. UiPath's [ST-USG-010](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-usg-010)
+The rules need no activity from this package in a workflow. UiPath's [ST-USG-010](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-usg-010)
 can therefore report the dependency as unused, and [Remove Unused](https://docs.uipath.com/studio/standalone/2026.10/user-guide/managing-dependencies)
 can delete it together with the rules. To keep the package in every project, add
 `M.Super.Governance.Activities` to the `RequiredPackages` of ST-USG-027 in your policy.

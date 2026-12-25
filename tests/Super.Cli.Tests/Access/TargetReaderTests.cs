@@ -81,6 +81,9 @@ public sealed class TargetReaderTests
         Assert.Equal(["mail.send|"], Read("mail.send"));
         Assert.Empty(Read("run.completed"));
         Assert.Empty(Read("business", ("property.Batch", "42")));
+        // Totals of a run name no system.
+        Assert.Empty(Read("ai.usage"));
+        Assert.Empty(Read("ai.budget"));
     }
 
     [Theory]

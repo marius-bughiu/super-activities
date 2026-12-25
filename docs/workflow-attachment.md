@@ -50,7 +50,7 @@ Delivery time can differ from execution time. A callback cannot prevent the acti
 A workflow in another executor has its own workflow instance, so Super Initialize in the caller does not
 cover it. Any activity of a package that uses Super Extensions is enough there. Examples are **Super Scope**,
 **Track Event** and **Get Config Value**. The packages M.Super.Activities, M.Super.Json.Activities,
-M.Super.Calendar.Activities, M.Super.Coordination.Activities and M.Super.Governance.Activities do not use
+M.Super.Calendar.Activities and M.Super.Coordination.Activities do not use
 Super Extensions, so their activities do not count. With only those, the workflow runs without tracking and logs
 nothing about it.
 
@@ -106,6 +106,7 @@ The dispatcher contributes a persistence participant. It saves a few plain value
 | `TraceParent` | Text | Trace ID and segment ID of that part |
 | `CallerTraceParent` | Text | The caller's span, only if the job has one |
 | `OpenSpans` | JSON text | IDs of each open activity and of the one around it, and the filtered name and kind of a [Start Span](custom-spans.md). Only if a destination takes spans |
+| `AiUsage` | Text | Counts of the [AI calls](ai-usage.md) so far, only if there are any. Numbers, codes of units and currencies, and the names of the budgets that were reported. |
 
 Workflows saved before their first successful initialization still need to execute Super Initialize. A
 snapshot of an earlier version has only the first value. Its next part has the number 2 and no link.

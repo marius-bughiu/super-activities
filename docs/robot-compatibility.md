@@ -212,10 +212,9 @@ outputs, save, reopen and run the [migration sample](../samples/reframework-conf
 against two folders. Compare workflow and sink values and verify the source
 names. Check failure reports and Robot logs with synthetic credentials only.
 
-**Governance** references only `M.Super.Governance.Activities`, which has no activities and no
-package dependencies. Restore checks that no other Super package enters the graph. The CLI
-must then analyze and pack 20 Write Line steps without an error. The
-[rule check](#security-rules-in-studio) covers the findings.
+**Governance** references only `M.Super.Governance.Activities`. Restore checks this package and its
+Extensions, Core and Abstractions dependencies. The CLI then analyzes and packs Super Initialize followed by
+[Get AI Usage Summary](ai-usage.md). The [rule check](#security-rules-in-studio) covers the security rules.
 
 **Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
 [all four offline activities](guardrails.md) after Super Initialize. The restore
@@ -441,6 +440,9 @@ The [rule check](../tools/robot-checks/rules.py) runs in CI and creates a Visual
 UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity whose name starts with a
 [rule ID](security-rules.md) must be reported by that rule, and no other activity may be.
 
+The policies turn SUPER-001 to SUPER-009 off, because the workflows have no Super Initialize. These rules come with
+the dependency on `M.Super.Extensions`.
+
 - With the sample policy, the CLI must exit 0 and list each finding with its level, file and activity.
 - With every rule at Error, one approved host and suppressions for all activities but one, it must exit 1
   with exactly that finding, an unapproved feed (SUPER-SUP-001) and the prerelease build of the package itself (SUPER-SUP-002).
@@ -449,7 +451,7 @@ UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
 run on Windows only.
 
-**State on 2026-12-24:** passed for both languages on Windows and Linux in
+**State on 2026-12-24:** passed for both languages on Windows and Linux, before the package depended on Extensions, in
 [this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
 analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
 That run is older than SUPER-SUP-001 and SUPER-SUP-002. Both are tested with a model of the project only, until CI runs the check again.
@@ -464,7 +466,7 @@ with the local feed enabled. For the last three rows use a test policy.
 | **Analyze Project** reports the marked activities, and a click on a finding opens the activity | Unverified | Unverified | Unverified |
 | A changed parameter and a suppression take effect and survive a restart | Unverified | Unverified | Unverified |
 | `UiPath.Studio.CommandLine.exe analyze` prints the same findings | Unverified | Unverified | Unverified |
-| The project publishes, although the package has no activities | Unverified | Unverified | Unverified |
+| The project publishes, although no workflow uses the package | Unverified | Unverified | Unverified |
 | The rules load from a package that the policy deploys | Unverified | Unverified | Unverified |
 | The rules load from the **Workflow Analyzer Rules Location** | Unverified | Unverified | Unverified |
 | Automation Ops sets severity, parameters and suppressions, and an Error [blocks publishing](governance.md#verify-the-publish-gate-in-studio) | Unverified | Unverified | Unverified |
@@ -893,6 +895,33 @@ the product versions.
 | Read an asset from another folder with **Get Asset**, once with and once without `FolderPath` in the activity rules | `used` with the rule. `possibly-used` without it. | Unverified |
 | Export the same events from Splunk as CSV and as JSON from Splunk Web and the export endpoint | All give the report of the original file | Unverified |
 | Import `entitlements.csv` into the identity governance tool that you use | Note the settings that it needs | Unverified |
+## Verify AI usage against UiPath's report
+
+**Needs a live check. Nothing below has been run.** Use a test tenant with units for GenAI Activities and synthetic text.
+The [guide](ai-usage.md#compare-with-uipaths-report) explains the steps in detail.
+
+1. **Counting.** Publish a process with Super Initialize, three GenAI activities and
+   [Get AI Usage Summary](../src/Super.Governance.Activities/Documentation/activities/GetAiUsageSummary.md). Expect 3 calls in the group
+   `uipath-uipath-airdk` and 3 `AIU` or 0.6 `PLTU`. If there is no group, record the type of the activity and the form of
+   its `Configuration`, without its content.
+2. **Other activities.** Add **HTTP Request** to a listed host, **Extract Document Data** with a one-page file and
+   **Run Job** for a process in `agents`. Expect one call each.
+3. **Budget.** Run the [sample](../samples/ai-budget/README.md) with a budget of 2 calls. Expect one `SUPER-D032` line, one
+   `ai.budget` event and `run.ai.budget_used_up` on the job span. Set the operator's limit in the machine file and
+   confirm that a higher project budget has no effect. Call the AI step from a coded workflow that starts another coded workflow
+   and from an Invoke Workflow File that is not isolated. All calls must count towards one `job` budget. Repeat with
+   **Isolated** on. The child then has a total of its own. With the same budget of 2 calls run **Call MCP Tool** three times. Expect
+   `AiBudgetExceededException` at the third, one `blocked` record and two calls in the log of the server.
+4. **Process budget.** Run two jobs of one process at the same time on one Robot account. Compare the total with the sum of
+   both jobs. Check the folder permissions. Repeat with a second account and confirm that it has its own total.
+5. **Suspended job.** Suspend a job after its first call and resume it on another Robot. The job budget must continue,
+   and the job must not send a second `ai.budget` event.
+6. **UiPath's report.** Run the process of step 1 ten times on a day in UTC on which nobody uses it in Studio. After at least 12 hours fetch
+   the consumption by process and compare it.
+
+| Date | Process | Package version | Super: jobs, calls, units | UiPath: runs, quantity, unit | Difference explained |
+| --- | --- | --- | --- | --- | --- |
+| Open | Open | Open | Open | Open | Open |
 
 ## Verify the event log on a licensed test Robot
 

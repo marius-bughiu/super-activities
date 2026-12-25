@@ -12,6 +12,7 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Failure = new("super-failure-", ".json", "Failure bundle");
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
     internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
+    internal static readonly PrivateFiles AiUsage = new("super-ai-usage-", ".jsonl", "AI usage");
 
     private readonly string _prefix, _suffix, _label;
 
@@ -77,6 +78,67 @@ internal sealed class PrivateFiles
                 throw;
             }
         });
+
+    // Read the end of a file that several executors share, and append a line to it. Only one of them can have it
+    // open, so two never build on the same total. An IOException means that it stayed busy. The stamp is the start of
+    // the period that the file covers. The callback gets the last lines and returns the new one, or null to only read.
+    internal void Update(string directory, DateTime stamp, Guid id, int days, TimeSpan patience, Func<string, string?> next)
+    {
+        var folder = Local(directory);
+        Prepare(folder);
+        string name = Name(stamp, id), path = Path.Combine(folder.FullName, name);
+        long start = Environment.TickCount64;
+        while (true)
+        {
+            try
+            {
+                if (!File.Exists(path) && CreateShared(folder, path))
+                {
+                    try { Prune(folder, name, maxFiles: 10000, TimeSpan.FromDays(days), stamp, DeleteUnlessOpen); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The next new file tries again. */ }
+                }
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException();
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                Append(stream, next);
+                return;
+            }
+            // Windows and .NET on Unix both report a file that somebody else has open as an IOException.
+            catch (IOException ex) when (ex is not (DirectoryNotFoundException or PathTooLongException) &&
+                Environment.TickCount64 - start < patience.TotalMilliseconds)
+            {
+                Thread.Sleep(5 + Random.Shared.Next(20));
+            }
+        }
+    }
+
+    private static void Append(FileStream stream, Func<string, string?> next)
+    {
+        const int tail = 8192;
+        stream.Seek(-Math.Min(stream.Length, tail), SeekOrigin.End);
+        var bytes = new byte[Math.Min(stream.Length, tail)];
+        int count = 0;
+        while (count < bytes.Length && stream.Read(bytes, count, bytes.Length - count) is > 0 and var read) count += read;
+        if (next(Encoding.UTF8.GetString(bytes, 0, count)) is not { } line) return;
+        // A line that a crash cut off must not swallow this one.
+        string text = count > 0 && bytes[count - 1] != '\n' ? "\n" + line + "\n" : line + "\n";
+        stream.Seek(0, SeekOrigin.End);
+        stream.Write(Utf8.GetBytes(text));
+    }
+
+    // Two executors can create the file at the same time. The second one uses the file of the first. File.Move cannot
+    // do that on Unix: it checks for the target first and can then replace a file that already has a total.
+    private bool CreateShared(DirectoryInfo folder, string path)
+    {
+        CreateTemporary(folder.FullName, _prefix, out string temporary).Dispose();
+        try
+        {
+            if (OperatingSystem.IsWindows()) File.Move(temporary, path, overwrite: false);
+            else if (Link(temporary, path) != 0) throw new IOException("Cannot publish a private file.");
+            return true;
+        }
+        catch (IOException) when (File.Exists(path)) { return false; }
+        finally { File.Delete(temporary); }
+    }
 
     private T Add<T>(string directory, int maxFiles, int days, DateTime utcNow, Action<FileInfo> delete, Func<string, T> create)
     {
@@ -180,6 +242,9 @@ internal sealed class PrivateFiles
 
     [DllImport("libc", EntryPoint = "mkdir", SetLastError = true)]
     private static extern int MakeDirectory([MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mode);
+
+    [DllImport("libc", EntryPoint = "link")]
+    private static extern int Link([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 
     [DllImport("libc", EntryPoint = "mkstemp")]
     private static extern int MakeTemporary([In, Out] byte[] template);

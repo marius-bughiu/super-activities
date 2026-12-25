@@ -195,7 +195,7 @@ name that your auditors know. Otherwise the record has the host or the program.
 | `completed` | The server answered. |
 | `failed` | An error of the server, the protocol or the network. A tool that reported an error has the error type `tool_error`. |
 | `canceled` | The job was canceled or the time ran out. The tool may still have done its work. |
-| `blocked` | The allow-list does not contain the tool. Nothing was sent. |
+| `blocked` | The allow-list does not contain the tool, or an [AI budget](#stay-within-an-ai-budget) is used up. The error type names the exception for a budget. Nothing was sent. |
 
 ### Check a hash
 
@@ -219,6 +219,13 @@ Super does not capture the inputs of the scope and of the activities in this pac
 passes the exception on without a message, so [Record Exception](custom-spans.md) after the scope adds only its type.
 Start the display name of the scope with `Private:` to hide the values and messages of its whole body.
 
+### Stay within an AI budget
+
+With **Super Initialize** and [M.Super.Governance.Activities](ai-usage.md) in the project, each activity in the scope counts as
+one AI call. It checks the [budgets](ai-usage.md#set-a-budget) first. If one is used up, it throws
+`Super.Extensions.AiBudgetExceededException` and sends nothing. The scope itself has no such check, so the server can still start.
+Catch the exception around the scope or inside it to go on without the tool.
+
 ### Continue the trace
 
 Each request carries the [trace context](trace-context.md) of the job in its `_meta` field. A server with
@@ -236,6 +243,8 @@ of another step in the body leaves the scope unchanged.
 | `McpTimeoutException` | No answer within **Connect timeout** or **Request timeout**. Both are one minute by default. |
 | `McpRequestException` | The server refused the request. **Code** says why, for example -32602 for wrong arguments or an unknown tool. |
 | `McpException` | A setting or an input is wrong, such as invalid JSON in **Arguments (JSON)**, or there is no scope around the activity. |
+
+An [AI budget](#stay-within-an-ai-budget) adds `Super.Extensions.AiBudgetExceededException`, which does not derive from `McpException`.
 
 The activities never repeat a call that a server may have run. Put **Call MCP Tool** into
 [Retry With Backoff](../src/Super.Activities/Documentation/activities/RetryWithBackoff.md) only if the tool can

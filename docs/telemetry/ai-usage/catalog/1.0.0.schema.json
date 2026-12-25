@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/ai-usage/catalog/1.0.0.schema.json",
+  "title": "Super AI catalog",
+  "description": "What Super counts as AI use. The lists in M.Super.Governance.Activities and the settings Super.Governance.AiCatalog and Super.Governance.AiCatalogOverride use this format.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "description": "Date of the list."
+    },
+    "activities": {
+      "type": "object",
+      "description": "Entries by full type name, such as Company.Activities.AskModel. Write a generic type as Name`1.",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "null",
+            "description": "Do not count this type."
+          },
+          {
+            "$ref": "#/$defs/activity"
+          }
+        ]
+      }
+    },
+    "connectors": {
+      "type": "object",
+      "description": "Entries by Integration Service connector key, or by the UiPathActivityTypeId of a step.",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/$defs/connector"
+          }
+        ]
+      }
+    },
+    "agents": {
+      "type": "array",
+      "description": "Names of the processes that are agents, as entered in Run Job.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "hosts": {
+      "type": "object",
+      "description": "Host names of model providers. An asterisk matches any text. A name can end in a port.",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/$defs/host"
+          }
+        ]
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9*]([A-Za-z0-9.*-]*[A-Za-z0-9])?(:[0-9]{1,5})?$"
+      }
+    }
+  },
+  "$defs": {
+    "activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "genai",
+            "document",
+            "model",
+            "agent",
+            "tool",
+            "connector"
+          ],
+          "description": "connector needs connectorIn."
+        },
+        "units": {
+          "type": "object",
+          "description": "Units for one call, by UiPath unit code.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{1,15}$"
+          }
+        },
+        "hostIn": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the input with a URL. Only calls to a listed host count."
+        },
+        "agentIn": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the input with a process name. Only listed agents count."
+        },
+        "connectorIn": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the property that names the connector. The entry of the connector then applies."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "In the lists of the package, true if a check read the name in a pinned UiPath package or in the documentation of the provider."
+        },
+        "source": {
+          "type": "string",
+          "description": "Package and version, or page, that the entry comes from."
+        }
+      }
+    },
+    "connector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "genai",
+            "document",
+            "model",
+            "agent",
+            "tool"
+          ]
+        },
+        "units": {
+          "type": "object",
+          "description": "Units for one call, by UiPath unit code.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{1,15}$"
+          }
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "In the lists of the package, true if a check read the name in a pinned UiPath package or in the documentation of the provider."
+        },
+        "source": {
+          "type": "string",
+          "description": "Package and version, or page, that the entry comes from."
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Name of the provider in the OpenTelemetry conventions, if they have one."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "In the lists of the package, true if a check read the name in a pinned UiPath package or in the documentation of the provider."
+        },
+        "source": {
+          "type": "string",
+          "description": "Package and version, or page, that the entry comes from."
+        }
+      }
+    }
+  }
+}

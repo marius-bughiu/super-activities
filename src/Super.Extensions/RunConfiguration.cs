@@ -224,6 +224,20 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return value;
     }
 
+    /// <summary>Whether the operator limits AI calls. A limit that cannot be read counts, because it refuses calls.</summary>
+    internal bool HasAiBudgetLimit
+    {
+        get
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(ResolveMachine(AiUsage.LimitKey)) ||
+                    !string.IsNullOrWhiteSpace(ResolveOperator(AiUsage.LimitKey));
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return true; }
+        }
+    }
+
     private CaptureLevels? _captureLevels;
     /// <summary>Read once per binding, so an unreadable override logs one warning.</summary>
     internal CaptureLevels CaptureLevels => _captureLevels ??= CaptureLevels.Read(this);

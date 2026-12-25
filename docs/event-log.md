@@ -94,6 +94,8 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | 170 | `ai.invoke` | Information | With all events |
 | 171 | `mcp.invoke` | Information | With all events |
 | 172 | `ai.call` | Information | With all events |
+| 190 | `ai.budget` | Information | With all events |
+| 191 | `ai.usage` | Information | With all events |
 | 200 | `business` | Information | With all events |
 | 201 | `test` | Information | Always |
 

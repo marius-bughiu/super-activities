@@ -13,6 +13,7 @@
   Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
   and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
   before exporting production data.
+- Each record of **Write AI Audit Record** also counts in the [AI usage](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of M.Super.Governance.Activities.
 - [Write AI Audit Record](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
   writes one record of a call to a model, a tool or an agent that another activity made. The
   record has a keyed hash of the prompt and the answer and never their text, unless the

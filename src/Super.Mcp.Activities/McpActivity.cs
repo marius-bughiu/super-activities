@@ -37,15 +37,19 @@ public abstract class McpActivity : NativeActivity, ISuppressArgumentCapture
         var connection = Connection(context);
         var call = Prepare(context, connection);
         call.Describe(connection.Target.Label);
-        if (call.Tool != null)
+        try
         {
-            try { connection.Policy.Demand(connection.Target, call.Tool); }
-            catch (McpNotAllowedException)
-            {
-                call.Record.Outcome = AiCallOutcome.Blocked;
-                SuperExtensions.TryRecordAiCall(context, this, call.Record);
-                throw;
-            }
+            if (call.Tool != null) connection.Policy.Demand(connection.Target, call.Tool);
+            // Each record counts as an AI call, so each activity asks before it.
+            SuperExtensions.EnsureAiBudget(context);
+        }
+        catch (Exception error) when (error is McpNotAllowedException or AiBudgetExceededException)
+        {
+            call.Record.Outcome = AiCallOutcome.Blocked;
+            // Without an error type the allow-list was the reason.
+            if (error is AiBudgetExceededException) call.Record.ErrorType = error.GetType().FullName;
+            SuperExtensions.TryRecordAiCall(context, this, call.Record);
+            throw;
         }
         _call.Set(context, call);
         var trace = SuperExtensions.TryDispatcherFor(context) is { Initialized: true } dispatcher
