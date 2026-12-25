@@ -10,6 +10,40 @@ namespace Super.Extensions;
 #pragma warning disable SUPEREXP001
 public sealed partial class ValueRedaction : IRedactionPolicy
 {
+    // A value can have thousands of texts, and a slow pattern can take its whole limit for each. All searches of one value share
+    // this time. The getters and formatters of the workflow in between do not count.
+    private readonly ref struct SearchTime
+    {
+        [ThreadStatic] private static long? _left;
+        private readonly bool _isOuter;
+
+        private SearchTime(bool isOuter) => _isOuter = isOuter;
+
+        // A value inside another one has no time of its own.
+        internal static SearchTime Share()
+        {
+            if (_left != null) return default;
+            _left = Stopwatch.Frequency; // one second
+            return new(true);
+        }
+
+        public void Dispose()
+        {
+            if (_isOuter) _left = null;
+        }
+
+        // Like the detectors, this withholds a text that it cannot check.
+        internal static IReadOnlyList<RedactionMatch> Find(RedactionDetectors detectors, string text)
+        {
+            if (_left is not { } left) return detectors.Find(text);
+            if (left <= 0) return text.Length == 0 ? Array.Empty<RedactionMatch>() : new RedactionMatch[] { new("limit", 0, text.Length) };
+            long start = Stopwatch.GetTimestamp();
+            var matches = detectors.Find(text);
+            _left = left - (Stopwatch.GetTimestamp() - start);
+            return matches;
+        }
+    }
+
     private RedactionSettings Rules { get; init; } = RedactionSettings.Default;
     private ConcurrentDictionary<string, long>? Totals { get; init; } = new(StringComparer.Ordinal);
     private int _reported;
@@ -124,7 +158,7 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         // names. Check before masking or clipping can split a credential.
         text = ScrubResolvedValue(text);
         if (AlreadyPrepared(text)) return text;
-        var matches = Rules.Detectors.Find(text);
+        var matches = SearchTime.Find(Rules.Detectors, text);
         if (matches.Count == 0) return text;
         for (int i = 0; i < matches.Count; i++) Count(matches[i].Detector);
         if (Rules.Mode == "drop") return null;

@@ -68,8 +68,9 @@ Array.Exists(findings, Function(f) f.Type = "limit")
 ```
 
 The usual causes are more than 1,000,000 characters or more than 256 candidates. Telemetry also gives up after
-50 ms. Redact Text allows five seconds for each search and 30 seconds for the whole text, so a busy computer
-does not change the result of an ordinary text. A pattern of your own can still run into these limits.
+50 ms in one search and one second in one value. Redact Text allows five seconds for each search and 30 seconds
+for the whole text, so a busy computer does not change the result of an ordinary text. A pattern of your own can
+still run into these limits.
 
 ### Clean a JSON text
 

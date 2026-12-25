@@ -100,7 +100,7 @@ can lose the summary.
 | `password` | The value after `Password=` or `Pwd=` with its quotes or braces, and the password in `://user:password@host`. A value without quotes or braces ends at a semicolon or the end of the line, so the mask can cover the rest of a form body. |
 | `regex-1` through `regex-8` | Additional culture-invariant .NET regular expressions in configuration order. Each must consume the text to protect, with at most 512 characters per pattern. |
 | `overlap` | Intersecting matches coalesce. A partial card mask cannot expose an overlapping match. |
-| `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match or a regex timeout. |
+| `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match, a regex timeout or after one second of searches in the same value. |
 
 Some unusual passwords can stay readable, completely or in part:
 
@@ -112,6 +112,8 @@ Some unusual passwords can stay readable, completely or in part:
 If your data has one of these forms, add the name of the argument or property to **More sensitive names**.
 
 Regex operations have a [50 ms timeout](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex).
+All searches in one captured value, such as an object or a JSON text, share one second. After that, `[redacted]` replaces
+every text in it that Super has not checked, and in the `drop` mode these texts are left out.
 Use patterns from a trusted source. See [table, JSON and output limits](telemetry-capture.md#limits).
 Check [Studio's own controls](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information)
 separately. Super only controls data passed through its own APIs.

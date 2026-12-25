@@ -54,6 +54,81 @@ public sealed class RedactionPolicyTests
         Assert.Empty(ValueRedaction.Default.Counts);
     }
 
+    // A search in one of these texts always takes its whole 50 ms.
+    private const string Slow = """{"id":"slow-v1","mode":"mask","patterns":["^(a+)+$"]}""";
+    private static readonly string SlowText = new string('a', 27) + "!";
+
+    [Fact]
+    public void AllSearchesOfAValueShareOneSecond()
+    {
+        var policy = Create(Slow);
+        string[] texts = [.. Enumerable.Repeat(SlowText, 40), "harmless"];
+        string json = JsonSerializer.Serialize(texts), withheld = JsonSerializer.Serialize(Enumerable.Repeat("[redacted]", texts.Length));
+        Assert.Equal(withheld, policy.Serialize(texts));
+        Assert.Equal(withheld, policy.Format(json));
+        Assert.Equal(withheld, policy.Redact(json));
+        // The next value has a second of its own.
+        Assert.Equal("harmless", policy.Redact("harmless"));
+        Assert.Equal("""["[redacted]","harmless"]""", policy.Serialize(texts[^2..]));
+    }
+
+    // Super also reads names and keys that contain JSON, and the label of a value.
+    [Theory]
+    [InlineData("event")]
+    [InlineData("name")]
+    [InlineData("label")]
+    [InlineData("keys")]
+    public void AlsoTheSearchesOfANameEndAfterASecond(string place)
+    {
+        var policy = Create(Slow.Replace("mask", "drop"));
+        // Super does not read a label or keys that are much longer than this.
+        string json = JsonSerializer.Serialize(Enumerable.Repeat(SlowText, 150));
+        var keys = Enumerable.Range(0, 150).ToDictionary(i => $"[{i},\"{SlowText}\"]");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (place == "event") Assert.Null(policy.RedactEventName(json));
+        else if (place == "name") Assert.True(policy.ExcludeName(json));
+        else if (place == "keys") Assert.DoesNotContain("aaa", policy.Serialize(keys));
+        else Assert.True(policy.PairWithholdsValue(new Dictionary<string, object?> { ["Name"] = json, ["Value"] = "harmless" }));
+        // With 50 ms for each of the texts it would be 7.5 seconds.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 1, 5);
+    }
+
+    [Fact]
+    public void TheTimeOfAGetterDoesNotCount()
+    {
+        string text = Create(Slow).Serialize(new SlowOrder());
+        Assert.Contains("first", text);
+        Assert.Contains("harmless", text);
+    }
+
+    // Reading a value can run code of the workflow, and that code can format another value.
+    [Fact]
+    public void AValueInsideAnotherOneHasNoTimeOfItsOwn()
+    {
+        var policy = Create(Slow);
+        Assert.DoesNotContain("harmless", policy.Serialize(new Outer(policy)));
+    }
+
+    private sealed class Outer(ValueRedaction policy)
+    {
+        public string First => policy.Format("first");
+        public string[] Texts => [.. Enumerable.Repeat(SlowText, 40)];
+        public string Last => "harmless";
+    }
+
+    private sealed class SlowOrder
+    {
+        public string First
+        {
+            get
+            {
+                Thread.Sleep(1_500);
+                return "first";
+            }
+        }
+        public string Second => "harmless";
+    }
+
     [Fact]
     public void FormattingPreparedJsonAndNestedNewtonsoftValuesKeepsTheOriginalToken()
     {
