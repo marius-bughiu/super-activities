@@ -320,6 +320,21 @@ public sealed class TableDiffTests
     }
 
     [Fact]
+    public void TheOrderOfTheRowsDoesNotDecideHowKeysAreRead()
+    {
+        var day = new DateTime(2026, 1, 2);
+        var moment = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        object[] values = [day, 1, moment], texts = ["2026-01-02", "1", "2026-01-02T03:04:05+02:00"];
+        foreach (int[] order in new int[][] { [0, 1, 2], [1, 2, 0], [2, 0, 1] })
+        {
+            var typed = Table("Id", [.. order.Select(i => new[] { values[i] })]);
+            // Each text needs a value of its kind somewhere in the column.
+            Assert.Equal(0, Compare(typed, Table("Id", [day], ["1"], [moment]), "Id", rules: new() { ConvertText = true }).Count);
+            Assert.Equal(0, Compare(typed, Table("Id", [.. texts.Take(2).Select(text => new object[] { text }), [moment]]), "Id", rules: new() { ConvertText = true }).Count);
+        }
+    }
+
+    [Fact]
     public void ConvertTextReadsTheSameWayInEveryCulture()
     {
         var before = CultureInfo.CurrentCulture;

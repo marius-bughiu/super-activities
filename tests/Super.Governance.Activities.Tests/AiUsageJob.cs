@@ -30,6 +30,7 @@ internal sealed class AiUsageJob : IDisposable
     internal Dictionary<string, string> Machine { get; } = [];
     internal string ProcessName { get; set; } = "Invoice import";
     internal Guid? JobId { get; set; }
+    internal Func<SuperInitialize> Initialize { get; set; } = () => new();
     internal List<string> Log => ((RecordingExecutorRuntime)_runtime).Messages;
     internal Sink Received { get; } = new();
 
@@ -96,7 +97,7 @@ internal sealed class AiUsageJob : IDisposable
 
     internal Exception? Run(Activity[] steps, IActivityExtension[] others, bool count = true)
     {
-        var root = new Sequence { DisplayName = "Main", Activities = { new SuperInitialize() } };
+        var root = new Sequence { DisplayName = "Main", Activities = { Initialize() } };
         foreach (var step in steps) root.Activities.Add(step);
         var invoker = new WorkflowInvoker(root);
         IActivityExtension[] extensions = [.. others, .. count ? [Extension()] : Array.Empty<IActivityExtension>(), Received];
@@ -123,7 +124,7 @@ internal sealed class AiUsageJob : IDisposable
         Exception? error = null;
         for (int part = 1; part <= parts; part++)
         {
-            var root = new Sequence { DisplayName = "Main", Activities = { new SuperInitialize() } };
+            var root = new Sequence { DisplayName = "Main", Activities = { Initialize() } };
             foreach (var step in steps()) root.Activities.Add(step);
             var app = new WorkflowApplication(root) { InstanceStore = store };
             app.UseSuperExtensions(root, [Extension(), Received], projectSettings: Configuration);
