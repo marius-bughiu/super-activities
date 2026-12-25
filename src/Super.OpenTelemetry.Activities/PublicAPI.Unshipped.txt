@@ -68,6 +68,7 @@ Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Kind.set -> void
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Name.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Name.set -> void
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.StartSpanViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ApiKey = "Super.OpenTelemetry.ApiKey" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureArguments = "Super.OpenTelemetry.CaptureArguments" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureExceptionMessages = "Super.OpenTelemetry.CaptureExceptionMessages" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Category = "Super.OpenTelemetry" -> string!
@@ -76,6 +77,7 @@ const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Enabled = "Super.O
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Endpoint = "Super.OpenTelemetry.Endpoint" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.FlushTimeoutSeconds = "Super.OpenTelemetry.FlushTimeoutSeconds" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Headers = "Super.OpenTelemetry.Headers" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Preset = "Super.OpenTelemetry.Preset" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ResourceAttributes = "Super.OpenTelemetry.ResourceAttributes" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ServiceName = "Super.OpenTelemetry.ServiceName" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.TimeoutMs = "Super.OpenTelemetry.TimeoutMs" -> string!

@@ -34,14 +34,28 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
             settings.AddSetting(category, setting);
         }
 
+        static string AssetOnly(string value) => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
+            ? string.Empty : "Enter only asset:Name.";
+
         Add(Keys.Enabled, "Enabled", "Whether traces are sent.", true);
+        settings.AddSetting(category, new SingleValueSelectorDescription
+        {
+            Key = Keys.Preset,
+            Label = "Preset",
+            Description = "Backend that receives the data. It supplies the paths, the header for the API key and the accepted signals. " +
+                "Most backends also need Endpoint and API key asset. Variables and the other settings here win over the preset.",
+            DefaultValue = OtlpPreset.Generic.Name,
+            Values = OtlpPreset.All.Select(static preset => preset.Name).ToArray(),
+        });
         Add(Keys.Endpoint, "Endpoint",
-            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces below it. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
+            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces below it unless the preset has another path. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
             string.Empty);
         Add(Keys.Headers, "Headers asset",
             "Enter only asset:Name. The credential asset holds name=value pairs separated by commas, usually with an API key. OTEL_EXPORTER_OTLP_HEADERS overrides this value.",
-            string.Empty, value => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
-                ? string.Empty : "Enter only asset:Name.");
+            string.Empty, AssetOnly);
+        Add(Keys.ApiKey, "API key asset",
+            "Enter only asset:Name. The credential asset holds the key or token alone. The preset adds the header's name and format. SUPER_OPENTELEMETRY_API_KEY overrides this value.",
+            string.Empty, AssetOnly);
         Add(Keys.Compression, "Compression", "Request compression, gzip or none.", "gzip",
             value => value?.Trim().ToLowerInvariant() is null or "" or "gzip" or "none" ? string.Empty : "Enter gzip or none.");
         Add(Keys.TimeoutMs, "Request timeout (ms)",

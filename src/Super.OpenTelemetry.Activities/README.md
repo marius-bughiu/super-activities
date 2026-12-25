@@ -34,6 +34,17 @@ OTEL_SERVICE_NAME=invoice-import
 OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test
 ```
 
+For a hosted backend, a [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md)
+supplies the path and the header. You enter the address that the backend shows and the key alone. There are presets for the
+OpenTelemetry Collector, Azure Monitor through a Collector, Datadog, Grafana Cloud, Honeycomb, New Relic, Dynatrace,
+Elastic, Splunk Observability, Sentry and Prometheus.
+
+```text
+SUPER_OPENTELEMETRY_PRESET=Honeycomb
+SUPER_OPENTELEMETRY_ENDPOINT=https://api.honeycomb.io
+SUPER_OPENTELEMETRY_API_KEY=%ASSETS/OtlpKey%
+```
+
 For an older Robot, see [how to use project settings or machine variables](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md#supply-an-api-key).
 
 `OTEL_SDK_DISABLED=true` and `SUPER_DISABLED=true` turn the exporter off. Use the collector's HTTP
@@ -76,7 +87,7 @@ A job continues the trace in its `TRACEPARENT` variable or in its `in_TraceParen
 [how to connect traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md).
 
 See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
-for every setting, delivery rules and notes on common backends. Runs on a Robot, in Studio and
+for every setting and the delivery rules. Runs on a Robot, in Studio and
 against hosted backends have not been verified yet. The package includes a settings reference
 under `content/docs`.
 

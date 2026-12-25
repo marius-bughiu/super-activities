@@ -40,6 +40,11 @@ Process name
 - The sequence **Import invoices** has no span. The [default volume policy](../../docs/volume-control.md)
   leaves out nested sequences, and their steps move up one level.
 
+## Send it to a hosted backend
+
+Select a [preset](../../docs/opentelemetry-backends.md) in the project settings and enter the address and the key of your
+test account.
+
 ## Use Application Insights instead
 
 Install `M.Super.AppInsights.Activities` in place of the OpenTelemetry package, or next to it, and set its
