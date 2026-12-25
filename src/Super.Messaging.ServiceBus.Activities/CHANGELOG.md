@@ -8,3 +8,5 @@
 - Read binary application properties as UTF-8 text.
 - Store the reason and description of a dead letter in the message.
 - Return open messages to the queue when the scope ends.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.ServiceBus.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

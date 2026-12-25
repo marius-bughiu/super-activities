@@ -124,6 +124,13 @@ also checks that the signed inventory matches the JSON asset and the Gallery DLL
 the original build byte for byte. See the [package signing decision](docs/package-signing.md).
 Stop installation if any check fails and [report discrepancies privately](#report-a-vulnerability-privately).
 
+## Security review pack
+
+The [security review pack](docs/security/README.md) has one page for each package. A page lists the connections, data,
+local files, secrets and permissions of the package and says what happens when something fails. The pack also contains a
+threat model, a [hardening checklist for Robot machines](docs/security/host-hardening.md) and a
+[control mapping](docs/security/control-mapping.md).
+
 ## Cryptography
 
 The [cryptography inventory](docs/security/cryptography.md) lists every algorithm in shipped code

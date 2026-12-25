@@ -48,3 +48,8 @@ use the package in a regulated environment.
 
 The automated tests run on Windows and Linux with a simulated cluster. Loading the library in Studio or
 on a live Robot has not been checked yet.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.Kafka.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

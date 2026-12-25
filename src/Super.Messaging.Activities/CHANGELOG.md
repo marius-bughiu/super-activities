@@ -11,3 +11,5 @@
 - Refuse further calls through a connection whose client does not stop a canceled call within 5 seconds.
 - Send the current W3C trace context with each published message.
 - Keep payloads and credentials out of Super's argument capture.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

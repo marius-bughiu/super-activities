@@ -53,3 +53,8 @@ how to use an Orchestrator calendar or calculated public holidays.
 
 The automated tests run in the workflow engine on Windows and Linux. Studio's designer and a
 licensed Robot are [not verified yet](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#verify-the-business-calendar-on-a-licensed-test-robot).
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Calendar.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

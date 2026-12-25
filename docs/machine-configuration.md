@@ -53,11 +53,17 @@ Validate the file with the same account used for unattended execution.
 TrustedInstaller. Grant the Robot read and traverse permissions. Restrict changes
 to the directory and file to those trusted owners. Check inherited grants too.
 Super rejects grants to other identities allowing writes, deletion, ownership or
-permission changes. Ancestors may allow creation of unrelated entries, provided
-they protect existing entries against replacement. A deny entry does not
-override a broad grant in this conservative check. See Microsoft's
+permission changes. Ancestors may allow users to create entries and to write the
+attributes of the folder, as `C:\ProgramData` [usually does](https://learn.microsoft.com/en-us/answers/questions/4328564/default-group-permissions-for-programdata-folder).
+They must protect existing entries against replacement. A new folder inherits
+these grants, so turn off inherited permissions on `SuperActivities`. A deny entry
+does not override a broad grant in this conservative check. See Microsoft's
 [file access rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants)
 and [access control list documentation](https://learn.microsoft.com/en-us/windows/win32/secauthz/dacls-and-aces).
+
+**Create the folder on every Windows machine, also if you do not use the file.** Otherwise a standard user can create it with a
+`settings.json` first. Super refuses that file, and then no extension attaches for any job on the machine. The
+[hardening checklist](security/host-hardening.md#super-h010) has the commands and what to do with an existing folder.
 
 **Linux** requires root ownership of the file and every ancestor. Group and
 other write bits must be clear, including the [POSIX ACL mask](https://man7.org/linux/man-pages/man5/acl.5.html).

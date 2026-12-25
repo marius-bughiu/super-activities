@@ -168,7 +168,7 @@ The check only reads names in source text. Review these yourself:
   the `Microsoft.CodeAnalysis` packages that it needs. They refer to MD5 and SHA-1.
 - **Azure Monitor's own connections.** The exporter sends statistics about itself, called Statsbeat,
   through its own HTTP clients. They use system defaults and ignore Super's proxy, `caBundle` and
-  `minimumTls`. You can [turn them off](../app-insights-exporter.md#http-transport) before the Robot starts.
+  `minimumTls`. You can [turn them off](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) before the Robot starts.
 - **Proxy sign-in.** The proxy chooses the method. .NET answers a Digest challenge
   [with MD5](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/AuthenticationHelper.Digest.cs)
   unless the proxy asks for SHA-256. NTLM uses

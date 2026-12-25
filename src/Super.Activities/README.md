@@ -92,6 +92,11 @@ guide and links to the activity reference. Studio versions that mirror package d
 [package compatibility checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
 for the distinction between CLI packaging and live Robot testing.
 
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
+
 ## Verify the package
 
 Use the [release verification guide](https://github.com/marius-bughiu/super-activities/blob/main/SECURITY.md#verify-a-release)

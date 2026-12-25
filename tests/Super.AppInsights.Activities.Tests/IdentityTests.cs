@@ -46,6 +46,48 @@ public sealed class IdentityTests
             uri.AbsolutePath == $"/{Tenant}/oauth2/v2.0/token");
     }
 
+    // The Secrets section of docs/security/M.Super.AppInsights.Activities.md lists these variables.
+    [Theory]
+    [InlineData("ServicePrincipal", "AZURE_AUTHORITY_HOST", "https://login.example/", "login.microsoftonline.com")]
+    [InlineData("ServicePrincipal", "AZURE_REGIONAL_AUTHORITY_NAME", "westeurope", "westeurope.login.microsoft.com")]
+    [InlineData("ServicePrincipal", "MSAL_FORCE_REGION", "westeurope", "westeurope.login.microsoft.com")]
+    [InlineData("ManagedIdentity", "AZURE_AUTHORITY_HOST", null, "login.microsoftonline.com")]
+    [InlineData("ManagedIdentity", "AZURE_AUTHORITY_HOST", "https://login.example/", "login.example")]
+    public async Task OnlyTheTokenOfAManagedIdentityCanLeaveMicrosoftsHosts(string mode, string variable, string? value,
+        string host)
+    {
+        var file = Path.GetTempFileName();
+        var variables = new Dictionary<string, string?> { [variable] = value };
+        if (mode == "ManagedIdentity")
+        {
+            // With these two, the SDK signs in with the token in the file instead of asking the metadata address.
+            variables["AZURE_FEDERATED_TOKEN_FILE"] = file;
+            variables["AZURE_TENANT_ID"] = Tenant;
+        }
+        var previous = variables.Keys.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        var handler = new TokenEndpoint();
+        try
+        {
+            File.WriteAllText(file, "synthetic-federated-token");
+            foreach (var (name, text) in variables) Environment.SetEnvironmentVariable(name, text);
+            var settings = new AppInsightsSettings { Authentication = mode, TenantId = Tenant, ClientId = Client };
+            using var transport = new HttpClientTransport(handler);
+            var credential = AppInsightsIdentity.Create(settings, Pair, _ => "synthetic-secret", transport)!;
+            using var timeout = new CancellationTokenSource(WorkflowTestHost.Timeout);
+            await credential.GetTokenAsync(new TokenRequestContext(["https://monitor.azure.com/.default"]), timeout.Token);
+        }
+        finally
+        {
+            foreach (var (name, text) in previous) Environment.SetEnvironmentVariable(name, text);
+            File.Delete(file);
+        }
+
+        var (uri, body) = Assert.Single(handler.Posts);
+        Assert.Equal($"https://{host}/{Tenant}/oauth2/v2.0/token", uri.AbsoluteUri);
+        Assert.Contains($"client_id={Client}", body);
+        Assert.Contains(mode == "ManagedIdentity" ? "client_assertion=synthetic-federated-token" : "client_secret=synthetic-secret", body);
+    }
+
     [Fact]
     public async Task TokenResponseReadTimesOutBeforeTheCallerCancels()
     {
@@ -99,18 +141,21 @@ public sealed class IdentityTests
     private sealed class TokenEndpoint : HttpMessageHandler
     {
         internal List<Uri> Requests { get; } = [];
+        internal List<(Uri Uri, string Body)> Posts { get; } = [];
         internal Stream? FirstBody { get; init; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request.RequestUri!);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            if (request.Content != null)
+                Posts.Add((request.RequestUri!, await request.Content.ReadAsStringAsync(cancellationToken)));
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 RequestMessage = request,
                 Content = Requests.Count == 1 && FirstBody != null ? new StreamContent(FirstBody) : new StringContent(
                     """{"access_token":"synthetic-token","token_type":"Bearer","expires_in":3600}""",
                     Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 

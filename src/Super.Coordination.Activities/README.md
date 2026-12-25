@@ -86,6 +86,11 @@ Open `content/docs/overview.md` in the package for the reference of each activit
 versions that mirror package docs also expose this file at
 `.local/docs/packages/M.Super.Coordination.Activities/overview.md`.
 
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Coordination.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
+
 ## Verify the package
 
 Use the [release verification guide](https://github.com/marius-bughiu/super-activities/blob/main/SECURITY.md#verify-a-release)

@@ -212,6 +212,8 @@ public sealed class FailureLifecycleTests : IDisposable
 
     [Theory]
     [InlineData("Enabled", "true")]
+    [InlineData("Enabled", "false")]
+    [InlineData("Enabled", "invalid")]
     [InlineData("Directory", "elsewhere")]
     [InlineData("MaxFiles", "50")]
     [InlineData("RetentionDays", "1")]
@@ -219,10 +221,10 @@ public sealed class FailureLifecycleTests : IDisposable
     [InlineData("IncludeStack", "true")]
     [InlineData("IncludeScreenshotReference", "true")]
     [InlineData("VariableNames", "InvoiceNumber")]
-    public void WorkflowInputsCannotAuthorizeOrChangeOperatorSettings(string field, string value)
+    public void WorkflowInputsCannotTurnOffOrChangeOperatorSettings(string field, string value)
     {
         var settings = new RunConfiguration(
-            inputs: new() { [FailureSettings.Prefix + field] = field == "Directory" ? _folder.FullName : value },
+            inputs: new() { [FailureSettings.Prefix + field] = value },
             machine: () => new Dictionary<string, string>
             {
                 [FailureSettings.Prefix + "Enabled"] = "true",
@@ -230,7 +232,33 @@ public sealed class FailureLifecycleTests : IDisposable
             },
             environment: _ => null);
 
-        Assert.Null(RecorderSettings.Read(settings).Failures);
+        var failures = Assert.IsType<FailureSettings>(RecorderSettings.Read(settings).Failures);
+        Assert.Equal((_folder.FullName, 10, 7, false), (failures.Directory, failures.Files, failures.Days, failures.Screenshot));
+        Assert.Equal((true, true), (failures.Details.Messages, failures.Details.Stack));
+        Assert.Empty(failures.Variables);
+    }
+
+    [Theory]
+    [InlineData("Enabled", "invalid")]
+    [InlineData("Targets", "invalid")]
+    [InlineData("MaxTransitions", "asset:Missing")]
+    public void AMistakeInTheProjectsRecorderSettingsKeepsTheSnapshotsOfTheOperator(string field, string value)
+    {
+        var environment = new Dictionary<string, string>
+        {
+            ["SUPER_FAILURE_SNAPSHOT"] = "true",
+            [DirectoryKey] = _folder.FullName
+        };
+        var run = new RunConfiguration(
+            inputs: new() { [RecorderSettings.Prefix + "Enabled"] = "true", [RecorderSettings.Prefix + field] = value },
+            environment: environment.GetValueOrDefault);
+
+        var settings = RecorderSettings.Read(run);
+
+        Assert.True(settings.Enabled);
+        Assert.Equal(FlightTarget.None, settings.Targets);
+        Assert.NotNull(settings.Failures);
+        Assert.False(run.Failed);
     }
 
     [Theory]

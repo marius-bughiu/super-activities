@@ -20,3 +20,5 @@
   writes one record of a call to a model, a tool or an agent that another activity made. The
   record has a keyed hash of the prompt and the answer and never their text, unless the
   project turns on redacted previews.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Audit.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

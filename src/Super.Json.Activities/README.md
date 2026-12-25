@@ -75,3 +75,8 @@ still apply when an item is submitted.
 From .NET, call `Super.Json.Activities.JsonSchemaValidator.Validate(data, schema)` to
 get a `JsonValidationError[]` or `JsonComparer.Compare(expected, actual)` to get a `JsonDifference[]`. Read the [engine decision and limits](https://github.com/marius-bughiu/super-activities/blob/main/docs/json-schema-engine.md).
 The NuGet archive includes local reference pages under `content/docs`.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Json.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

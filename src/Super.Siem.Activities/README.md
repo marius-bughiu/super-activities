@@ -60,3 +60,8 @@ quickly and compare them with the jobs in Orchestrator to find gaps.
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 before using production data.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Siem.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
