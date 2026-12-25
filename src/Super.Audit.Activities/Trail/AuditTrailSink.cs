@@ -11,7 +11,7 @@ internal sealed class AuditTrailSink : ISink, IDisposable
 {
     // With the 64 KiB limit of a record, a segment stays below the 4 MiB that every storage API version accepts.
     internal const int BatchSize = 32;
-    private const int SegmentBytes = 1024 * 1024;
+    internal const int SegmentBytes = 1024 * 1024;
 
     private readonly object _gate = new();
     private readonly AuditTrailSettings _settings;
@@ -25,6 +25,7 @@ internal sealed class AuditTrailSink : ISink, IDisposable
     private long _sequence, _reportedLoss;
     private int _checkpoint = 1, _records;
     private readonly HashSet<string> _warned = [];
+    private bool _lossReported;
     private volatile string _end = AuditChain.Released;
 
     internal AuditTrailSink(AuditTrailSettings settings, string opening, Action<string, TraceEventType>? log)
@@ -66,6 +67,7 @@ internal sealed class AuditTrailSink : ISink, IDisposable
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 Warn("The audit trail lost records because it could not write to its local folder. The chain will show a gap.");
+                _lossReported = true;
                 throw;
             }
             if (_records >= _settings.CheckpointRecords || _segment!.Length >= SegmentBytes) TryClose(AuditChain.Continued);
@@ -108,8 +110,13 @@ internal sealed class AuditTrailSink : ISink, IDisposable
             _age.Change(_settings.CheckpointAge, Timeout.InfiniteTimeSpan);
         }
         _segment.Append(lines.GetBuffer().AsSpan(0, (int)lines.Length));
+        bool gapAdded = lost > _reportedLoss;
         (_sequence, _previous, _reportedLoss) = (sequence, previous, lost);
         _records += count;
+        // A write error was already reported when it happened. Every other loss only shows up in this number.
+        if (!gapAdded || _lossReported) return;
+        _lossReported = true;
+        Warn("The audit trail lost records because its queue was full or a record was too large or invalid. The chain shows a gap.");
     }
 
     private bool TryClose(string end)
