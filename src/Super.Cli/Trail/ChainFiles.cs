@@ -102,12 +102,15 @@ internal static class ChainFiles
                 line.WriteByte((byte)value);
                 continue;
             }
-            if (line.Length > 0) yield return Parse(path, number, line.ToArray(), complete: value != -1) with { End = at };
+            if (line.Length > 0 && !(value == -1 && IsMark(line.ToArray()))) yield return Parse(path, number, line.ToArray(), complete: value != -1) with { End = at };
             if (value == -1) yield break;
             line.SetLength(0);
             number++;
         }
     }
+
+    // A segment on the robot can end with marks of the destinations that already have it.
+    private static bool IsMark(byte[] end) => end[0] == '#' && end.All(static b => b == '#' || char.IsAsciiHexDigitLower((char)b));
 
     private static ChainLine Parse(string path, int number, byte[] bytes, bool complete)
     {

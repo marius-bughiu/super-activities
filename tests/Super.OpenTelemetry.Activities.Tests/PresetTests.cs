@@ -145,6 +145,25 @@ public sealed class PresetTests
         });
     }
 
+    [Theory, InlineData("Grafana Cloud", "Basic "), InlineData("Generic OTLP", "basic ")]
+    public void AnExplicitBasicHeaderAlsoProtectsWhatItEncodes(string preset, string scheme)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.Preset] = preset;
+        job.Settings[Keys.CaptureArguments] = true;
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=" + Uri.EscapeDataString(scheme + Encoded(Pair))), ("SUPER_DIAGNOSTICS", "Verbose")))
+            job.Run(Workflow(Work("Step", "Sent " + Token)));
+
+        Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(Token));
+        Assert.Contains(receiver.Spans, span => span.Name == "Step");
+        Assert.All(receiver.Requests, request =>
+        {
+            Assert.Equal(scheme + Encoded(Pair), request.Headers["Authorization"]);
+            Assert.DoesNotContain(Token, Encoding.UTF8.GetString(request.Body));
+        });
+    }
+
     [Fact]
     public void ForEachSettingTheHigherSourceWins()
     {
@@ -245,6 +264,9 @@ public sealed class PresetTests
     [InlineData("Datadog", Site, "private-ä", "characters that a header cannot hold")]
     [InlineData("Grafana Cloud", Site, "glc_private", "the instance ID, a colon and the token")]
     [InlineData("Grafana Cloud", Site, "cHJpdmF0ZQ==", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, "private:", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, ":private", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, "cHJpdmF0ZTo=", "the instance ID, a colon and the token")]
     [InlineData("private", Site, "private", "The preset must be one of Generic OTLP, OpenTelemetry Collector, Azure Monitor,")]
     public void AnUnusableSettingIsReportedByItsKindOnly(string preset, string? address, string? key, string expected)
     {

@@ -385,9 +385,9 @@ public sealed class ActivityRunTests
     [InlineData("[]")]
     [InlineData("{}")]
     [InlineData("""{"type":"other","schemaVersion":"1.0.0","transitions":[],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"2.0.0","transitions":[],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"1.0.0","transitions":["Ada"],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"1.0.0","transitions":[],"dropped":"x"}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"2.0.0","transitions":[],"dropped":0}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"1.0.0","transitions":["Ada"],"dropped":0}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"1.0.0","transitions":[],"dropped":"x"}""")]
     public void OtherTextIsAnErrorWithoutItsContent(string json)
     {
         var error = Assert.Throws<ArgumentException>(() => ActivityRecording.Parse(json));

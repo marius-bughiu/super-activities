@@ -343,6 +343,30 @@ public sealed class AiBudgetTests : IDisposable
         Assert.Equal([5m, 5m], _job.Usage.GetProperty("budgets").EnumerateArray().Select(item => item.GetProperty("used").GetDecimal()));
     }
 
+    // A resumed workflow has no labels, and a project can change what redaction leaves of a name.
+    [Fact]
+    public async Task LabelsAndRedactionDoNotOpenAnotherTotal()
+    {
+        _job.Settings[GovernanceSettingKeys.AiBudget] = """{"process":{"calls":3}}""";
+        _job.Initialize = () => new() { FolderName = "Finance", TenantName = "Acme", OrganizationId = "org" };
+        var steps = new List<AskModel>();
+        AskModel Next(int times)
+        {
+            steps.Add(Ask(times));
+            return steps[^1];
+        }
+        Assert.Null(await _job.RunParts(2, () => [Next(2), new WaitForSignal(), Swallow(Next(5))]));
+        // The first part made two calls and the second one the last call.
+        Assert.Equal((2, 1), (steps[0].Made, steps[^1].Made));
+
+        _job.Initialize = () => new() { FolderName = "Sales" };
+        _job.Settings[SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"names","patterns":["Invoice"]}""";
+        var step = Ask();
+        Assert.Equal("process.calls", Assert.IsType<AiBudgetExceededException>(_job.Run(step)).Budget);
+        Assert.Equal(0, step.Made);
+        Assert.Single(Directory.GetFiles(_job.Directory));
+    }
+
     [Fact]
     public async Task ARefusalWithoutAnyCallIsNotReportedAgainAfterASuspension()
     {
