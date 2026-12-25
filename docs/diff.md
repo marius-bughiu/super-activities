@@ -79,7 +79,7 @@ A few details:
   takes them from the XML namespaces of the file. The report then lists every namespace that was added or removed. **Empty
   list** names one of the two lists that is in the file without any entry.
 - In `project.json` the kind of a value counts too. `["Private:*"]` is a list and not the same as `"Private:*"`.
-  Dependencies, entry points and test cases have names, so their order has no effect.
+  Dependencies, entry points and test cases have names, so their order has no effect. The order of any other list counts.
 - A type of .NET can have several assembly names, because .NET leads from an old name to the current one. `mscorlib` and
   `System.Private.CoreLib` both lead to `String`, and `System.Data` and `System.Data.Common` to `DataTable`. Migrating a
   project from Windows - Legacy therefore reports the changed references, but not each type. The .NET that runs the tool decides

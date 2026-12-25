@@ -610,6 +610,22 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("added, project settings", await DiffAsync(1, Directory.CreateDirectory(Path.Combine(_folder.Root, "e")).FullName, Path.Combine(_folder.Root, "c")));
     }
 
+    // These two lists belong to files. A list with the same objects in any other place can have an order that matters.
+    [Theory]
+    [InlineData("""{ "entryPoints": [ @ ] }""", false)]
+    [InlineData("""{ "designOptions": { "fileInfoCollection": [ @ ] } }""", false)]
+    [InlineData("""{ "designOptions": { "entryPoints": [ @ ] } }""", true)]
+    [InlineData("""{ "custom": { "fileInfoCollection": [ @ ] } }""", true)]
+    [InlineData("""{ "designOptions.fileInfoCollection": [ @ ] }""", true)]
+    [InlineData("""{ "entryPoints": [ { "filePath": "Main.xaml", "input": [ @ ] } ] }""", true)]
+    public async Task OnlyEntryPointsAndTestCasesHaveNoOrder(string project, bool counts)
+    {
+        string Write(string folder, params string[] files) => _folder.Write(folder + "/project.json",
+            project.Replace("@", string.Join(", ", files.Select(file => $$"""{ "filePath": "{{file}}", "fileName": "{{file}}" }"""))));
+        string report = await DiffAsync(counts ? 1 : 0, Write("a", "A.xaml", "B.xaml"), Write("b", "B.xaml", "A.xaml"));
+        Assert.Equal(counts, report.Contains("[0].fileName'\n  - Value: 'A.xaml' -> 'B.xaml'", StringComparison.Ordinal));
+    }
+
     // Studio refuses or ignores a setting of another kind, so a list is not the same as the text inside.
     [Theory]
     [InlineData("""["Private:*"]""", "\"Private:*\"", "Changed setting 'runtimeOptions.a'\n  - Value: (list) -> 'Private:*'\n- Removed setting 'runtimeOptions.a[0]'\n  - Value: 'Private:*'")]
@@ -648,12 +664,15 @@ public sealed class DiffCommandTests : IDisposable
     {
         string text = """
             { "name": "A", "main": "Main.xaml", "description": null, "dependencies": { "One": "[1.0.0]", "Two": "[2.0.0]" }, "empty": {}, "arguments": { "input": [], "output": [["a"], "b"] },
-              "entryPoints": [ { "filePath": "Main.xaml", "input": [ { "name": "in_A", "required": true } ] }, { "filePath": "Other.xaml", "input": [] } ],
+              "entryPoints": [ { "filePath": "Main.xaml", "input": [ { "name": "in_A", "required": true }, { "name": "in_B" } ] }, { "filePath": "Other.xaml", "input": [] } ],
               "runtimeOptions": { "isPausable": true, "retries": 3, "excludedLoggedData": [ "Private:*", "*password*", "Private:*" ] },
-              "fileInfoCollection": [ { "fileName": "Test.xaml", "testCaseType": "TestCase" }, { "fileName": "Data.xaml", "dataVariationFilePath": "" } ] }
+              "designOptions": {
+                "fileInfoCollection": [ { "fileName": "Test.xaml", "testCaseType": "TestCase" }, { "fileName": "Data.xaml", "dataVariationFilePath": "" } ],
+                "entryPoints": [ { "filePath": "A.xaml" }, { "filePath": "B.xaml" } ] },
+              "steps": { "fileInfoCollection": [ { "fileName": "A.xaml" }, { "fileName": "B.xaml", "steps": [ { "filePath": "C" }, { "filePath": "D" } ] } ] } }
             """;
         int count = Mutations(JsonNode.Parse(text)!).Count();
-        Assert.InRange(count, 150, 1000);
+        Assert.InRange(count, 300, 2000);
         var hidden = new List<string>();
         for (int i = 0; i < count; i++)
         {
@@ -686,8 +705,8 @@ public sealed class DiffCommandTests : IDisposable
                 yield return (value.GetPath() + " removed", () => list.RemoveAt(index));
                 yield return (value.GetPath() + " twice", () => list.Insert(index, value.DeepClone()));
                 foreach (var other in Values(value)) yield return ($"{value.GetPath()} {other?.ToJsonString() ?? "null"}", () => list[index] = other);
-                // The order of entry points and test cases has no effect.
-                if (index > 0 && value is JsonValue && list[index - 1]!.ToJsonString() != value.ToJsonString()) yield return (value.GetPath() + " order", () => { list.RemoveAt(index); list.Insert(index - 1, value); });
+                // The order of entry points and test cases has no effect. Any other list keeps its order, also one that looks like them.
+                if (index > 0 && list.GetPath() is not ("$.entryPoints" or "$.designOptions.fileInfoCollection") && list[index - 1]!.ToJsonString() != value.ToJsonString()) yield return (value.GetPath() + " order", () => { list.RemoveAt(index); list.Insert(index - 1, value); });
                 foreach (var inner in Mutations(value)) yield return inner;
             }
         }

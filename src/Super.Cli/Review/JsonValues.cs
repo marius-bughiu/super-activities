@@ -20,6 +20,13 @@ internal static class JsonValues
 
     internal static XamlObject NewObject() => new(Json);
 
+    /// <summary>Gives the objects in a list the name that one of their texts has. The order of the list then has no effect.</summary>
+    internal static void SetKeys(XamlObject parent, string list, string name)
+    {
+        if (parent.Member(list) is not { Items: [XamlObject value] } || value.Type != List) return;
+        foreach (var item in value.Members[0].Items.OfType<XamlObject>()) item.Key = item.Text(name);
+    }
+
     private static XamlObject Object(JsonElement element)
     {
         var result = NewObject();
@@ -36,12 +43,7 @@ internal static class JsonValues
                 // The list is a value too. Without it an empty list would be nothing, and a list with one text would be this text.
                 var list = new XamlObject(List);
                 var items = list.Add(XamlObject.Content, "", isDictionary: true).Items;
-                foreach (var value in element.EnumerateArray().Select(Value))
-                {
-                    // Entry points and test cases belong to a file. Their order has no effect.
-                    if (value is XamlObject item) item.Key = item.Text("filePath") ?? item.Text("fileName");
-                    items.Add(value);
-                }
+                items.AddRange(element.EnumerateArray().Select(Value));
                 return list;
             case JsonValueKind.Null: return new XamlText(TextKind.Null, "");
             case JsonValueKind.String: return new XamlText(TextKind.Literal, element.GetString()!, new("string", "string"));

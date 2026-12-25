@@ -9,8 +9,8 @@ internal static class ProjectDiff
     // before: Null for a new project, which only lists its dependencies.
     internal static List<ItemChange> Compare(string? before, string after)
     {
-        var old = before == null ? JsonValues.NewObject() : JsonValues.Read(before);
-        var now = JsonValues.Read(after);
+        var old = before == null ? JsonValues.NewObject() : Read(before);
+        var now = Read(after);
         var values = new ValueDiff(static (_, _) => false);
         var changes = values.Compare(Dependencies(old), Dependencies(now))
             .Select(change => new ItemChange(Kind(change), ItemKind.Dependency, change.Name) { Properties = [change with { Name = "Version", Targets = [.. change.Targets, .. Targets(change)] }] }).ToList();
@@ -26,6 +26,15 @@ internal static class ProjectDiff
         static ChangeKind Kind(PropertyChange change) => change.Before == null ? ChangeKind.Added : change.After == null ? ChangeKind.Removed : ChangeKind.Changed;
         static string[] Targets(PropertyChange change) =>
             new[] { change.Before, change.After }.All(value => value == null || value is XamlText { Verbatim: { } text } && IsVersion(text)) ? [] : [change.Name];
+    }
+
+    private static XamlObject Read(string text)
+    {
+        var project = JsonValues.Read(text);
+        // Entry points and test cases belong to a file. Any other list can have an order that matters.
+        JsonValues.SetKeys(project, "entryPoints", "filePath");
+        if (JsonValues.ObjectIn(project, "designOptions") is { } options) JsonValues.SetKeys(options, "fileInfoCollection", "fileName");
+        return project;
     }
 
     /// <summary>
