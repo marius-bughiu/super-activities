@@ -35,35 +35,86 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
 
     // The digests that a later line or a signature repeats. A line with such a digest is as the robot wrote it,
     // as far as a single change goes, so its position can order the files and tell a missing line from a changed one.
+    // This set has only the lines that another segment confirms. Most are confirmed by their own.
     private readonly HashSet<string> _confirmed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Guid> _ends = new(StringComparer.Ordinal);
 
-    internal void Verify(IEnumerable<ChainSegment> segments)
+    /// <summary>
+    /// What the order of the segments needs. A trail can be much larger than the memory, so its records stay in
+    /// their files and each segment is read again when its turn comes.
+    /// </summary>
+    private sealed class Entry
     {
-        var all = segments.ToList();
-        foreach (var segment in all)
+        internal ChainPlace Place { get; }
+        internal string Key { get; }
+        internal bool Signed { get; }
+        internal int Line { get; }
+        internal string? Problem { get; }
+        /// <summary>The records up to the first one that the segment confirms by itself.</summary>
+        internal List<(string Digest, Guid? Id, long? Sequence, bool Confirmed)> Start { get; } = [];
+        internal string? Previous { get; }
+        internal string Last { get; } = "";
+        internal long? FirstSequence { get; }
+        // The first readable value of any line.
+        internal Guid? Id { get; }
+        internal long? Sequence { get; }
+        internal Guid? Job { get; }
+        internal Guid? Workflow { get; }
+
+        internal Entry(ChainSegment segment)
         {
+            (Place, Key, Signed, Line) = (segment.Place, segment.Key, segment.Signature != null, segment.Signature?.Number ?? 0);
+            if (segment.Records.Count == 0) return;
+            var first = segment.First;
+            (Line, Problem, Previous, Last) = (first.Number, first.Problem, first.Text(AuditChain.Previous), segment.Last.Digest);
+            FirstSequence = first.Long(AuditChain.Sequence);
             foreach (var line in segment.Records)
-                if (line.Text(AuditChain.Previous) is { } digest) _confirmed.Add(digest);
-            if (segment.Signature is { } signed) _confirmed.Add(signed.Signature!.CheckpointSha256);
-            if (segment.Records.Count > 0 && segment.Last.Id(AuditChain.Id) is { } id) _ends.TryAdd(segment.Last.Digest, id);
+            {
+                var id = line.Id(AuditChain.Id);
+                var sequence = line.Long(AuditChain.Sequence);
+                bool confirmed = segment.Named.Contains(line.Digest);
+                // A log of something else has no chain fields. Do not keep a digest for each of its lines.
+                if ((confirmed || line.HasChainFields) && (Start.Count == 0 || !Start[^1].Confirmed)) Start.Add((line.Digest, id, sequence, confirmed));
+                Id ??= id;
+                Sequence ??= sequence;
+                Job ??= line.Id(AuditChain.JobKey);
+                Workflow ??= line.Id(AuditChain.Workflow);
+            }
         }
-        var files = all.Where(segment => segment.Records.Count > 0).GroupBy(segment => segment.First.File)
+    }
+
+    internal void Verify(IEnumerable<ChainSegment> segments, CancellationToken token = default)
+    {
+        var all = new List<Entry>();
+        var (open, named) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+        foreach (var segment in segments)
+        {
+            open.UnionWith(segment.Records.Where(line => line.HasChainFields && !segment.Named.Contains(line.Digest)).Select(line => line.Digest));
+            named.UnionWith(segment.Named.Except(segment.Records.Select(line => line.Digest)));
+            if (segment.Records.Count > 0 && segment.Last.Id(AuditChain.Id) is { } id) _ends.TryAdd(segment.Last.Digest, id);
+            all.Add(new(segment));
+        }
+        _confirmed.UnionWith(open.Where(named.Contains));
+        open.ExceptWith(_confirmed);
+        // Another copy of a line can still confirm the rest. Finding it takes one more read of every file. Only a trail
+        // with an open chain or with changes needs that.
+        if (open.Count > 0)
+            foreach (var entry in all) _confirmed.UnionWith(ChainFiles.Load(entry.Place, entry.Key, token).Named.Where(open.Contains));
+        var files = all.Where(entry => entry.Last.Length > 0).GroupBy(entry => entry.Place.File)
             .ToDictionary(file => file.Key, file => file.Select(Id).FirstOrDefault(value => value != null));
-        var groups = new Dictionary<Guid, List<ChainSegment>>();
+        var groups = new Dictionary<Guid, List<Entry>>();
         foreach (var segment in all)
         {
-            if (segment.Records.Count == 0)
+            if (segment.Last.Length == 0)
             {
-                Add("changed", "A signature has no records before it.", null, segment.Signature!);
+                Findings.Add(new("changed", "A signature has no records before it.", File: segment.Place.File, Line: segment.Line));
                 continue;
             }
             // Any line can carry the first problem. A signed segment without a readable line belongs to the chain of its file.
-            var id = Id(segment) ?? (segment.Signature == null ? null : files[segment.First.File]);
+            var id = Id(segment) ?? (segment.Signed ? files[segment.Place.File] : null);
             if (id is not { } chain)
             {
-                var line = segment.First;
-                Add("changed", $"Not part of a chain: {line.Problem ?? "the record has no chain fields"}.", null, line);
+                Findings.Add(new("changed", $"Not part of a chain: {segment.Problem ?? "the record has no chain fields"}.", File: segment.Place.File, Line: segment.Line));
                 continue;
             }
             if (!groups.TryGetValue(chain, out var list)) groups.Add(chain, list = []);
@@ -73,55 +124,59 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
         {
             var chain = new ChainSummary { Id = id };
             Chains.Add(chain);
-            chain.Broken = !Check(chain, Order(list));
+            chain.Broken = !Check(chain, Order(list), token);
             // A bad first record must not make its job look like one without a chain.
-            var lines = list.SelectMany(segment => segment.Records);
-            chain.Job ??= lines.Select(line => line.Id(AuditChain.JobKey)).FirstOrDefault(value => value != null);
-            chain.Workflow ??= lines.Select(line => line.Id(AuditChain.Workflow)).FirstOrDefault(value => value != null);
+            chain.Job ??= list.Select(segment => segment.Job).FirstOrDefault(value => value != null);
+            chain.Workflow ??= list.Select(segment => segment.Workflow).FirstOrDefault(value => value != null);
         }
         CheckEarlier();
         CheckParts();
     }
 
-    private bool Confirmed(ChainLine line) => line.Problem == null && _confirmed.Contains(line.Digest);
+    private bool Confirmed(ChainSegment segment, ChainLine line) => line.Problem == null &&
+        (segment.Named.Contains(line.Digest) || _confirmed.Contains(line.Digest));
+
+    private (Guid? Id, long? Sequence) FirstConfirmed(Entry segment)
+    {
+        foreach (var (digest, id, sequence, confirmed) in segment.Start)
+            if (confirmed || _confirmed.Contains(digest)) return (id, sequence);
+        return default;
+    }
 
     // A checkpoint can be alone in its segment, so nothing in it is confirmed. The record that it names then decides.
-    private Guid? Id(ChainSegment segment) => segment.Records.FirstOrDefault(Confirmed)?.Id(AuditChain.Id) ??
-        (segment.First.Text(AuditChain.Previous) is { } before && _ends.TryGetValue(before, out var chain) ? chain : (Guid?)null) ??
-        segment.Records.Select(line => line.Id(AuditChain.Id)).FirstOrDefault(value => value != null);
+    private Guid? Id(Entry segment) => FirstConfirmed(segment).Id ??
+        (segment.Previous is { } before && _ends.TryGetValue(before, out var chain) ? chain : (Guid?)null) ?? segment.Id;
 
     // A file can lie under any name, so the order comes from the records. One changed line must not move its segment.
-    private List<ChainSegment> Order(List<ChainSegment> segments)
+    private List<Entry> Order(List<Entry> segments)
     {
-        long? Position(ChainSegment segment) => segment.Records.FirstOrDefault(Confirmed)?.Long(AuditChain.Sequence) ??
-            (segment.Signature == null ? segment.Records.Select(line => line.Long(AuditChain.Sequence)).FirstOrDefault(value => value != null) : null);
+        long? Position(Entry segment) => FirstConfirmed(segment).Sequence ?? (segment.Signed ? null : segment.Sequence);
         var placed = segments.Select(segment => (Segment: segment, At: Position(segment))).ToLookup(item => item.At != null);
-        var ordered = placed[true].OrderBy(item => item.At).ThenBy(item => item.Segment.Signature == null).ToList();
+        var ordered = placed[true].OrderBy(item => item.At).ThenBy(item => !item.Segment.Signed).ToList();
         // Nothing confirms a line of these, for example a checkpoint alone in its file. Each one is bad for sure. Put it
         // after the segment that it names, or else after the one before it in its file.
         foreach (var (segment, _) in placed[false])
         {
-            string? previous = segment.First.Text(AuditChain.Previous);
-            int before = ordered.FindIndex(item => item.Segment.Last.Digest == previous);
-            if (before < 0) before = ordered.FindLastIndex(item => item.Segment.First.File == segment.First.File && item.Segment.First.Number < segment.First.Number);
-            if (before < 0) before = ordered.FindLastIndex(item => item.At < (segment.First.Long(AuditChain.Sequence) ?? long.MaxValue));
+            int before = ordered.FindIndex(item => item.Segment.Last == segment.Previous);
+            if (before < 0) before = ordered.FindLastIndex(item => item.Segment.Place.File == segment.Place.File && item.Segment.Line < segment.Line);
+            if (before < 0) before = ordered.FindLastIndex(item => item.At < (segment.FirstSequence ?? long.MaxValue));
             ordered.Insert(before + 1, (segment, before < 0 ? null : ordered[before].At));
         }
         return [.. ordered.Select(item => item.Segment)];
     }
 
     // Report the first bad record of a chain and stop there. Nothing after it can be trusted.
-    private bool Check(ChainSummary chain, List<ChainSegment> segments)
+    private bool Check(ChainSummary chain, List<Entry> segments, CancellationToken token)
     {
         var id = chain.Id;
         long next = 0;
         ChainLine? before = null, unsigned = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var segment in segments)
+        foreach (var entry in segments)
         {
+            var segment = ChainFiles.Load(entry.Place, entry.Key, token);
             // A repeated upload gives the same segment twice.
-            string key = string.Join('\n', segment.Records.Select(line => line.Digest));
-            if (!seen.Add(key))
+            if (!seen.Add(entry.Key))
             {
                 if (segment.Signature != null && !CheckSignature(id, segment)) return false;
                 continue;
@@ -180,14 +235,14 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             if (!Covered(segment, index + 1)) unlinked = $"it does not follow from record {next - 1} in {before.File}({before.Number}). At least one of the two was changed";
         }
         // Nothing follows the last line of an open chain that could confirm it.
-        bool sound = line.Id(AuditChain.Id) == id && sequence != null && (Confirmed(line) ||
+        bool sound = line.Id(AuditChain.Id) == id && sequence != null && (Confirmed(segment, line) ||
             segment.Signature == null && line == segment.Last && line.Text(AuditChain.Previous) != before?.Digest);
         long position = next;
         if (sound) position = sequence!.Value;
         else
         {
             // A changed line cannot say where it belongs. The next confirmed line of its segment can.
-            int after = segment.Records.FindIndex(index + 1, other => Confirmed(other) && other.Id(AuditChain.Id) == id);
+            int after = segment.Records.FindIndex(index + 1, other => Confirmed(segment, other) && other.Id(AuditChain.Id) == id);
             if (after > 0) position = Math.Max(next, (segment.Records[after].Long(AuditChain.Sequence) ?? 0) - (after - index));
         }
         string problem = position > next ? $"record {next}{(position - 1 > next ? $" to {position - 1}" : "")} is missing before it"

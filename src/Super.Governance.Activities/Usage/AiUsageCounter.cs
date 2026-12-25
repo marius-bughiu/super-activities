@@ -28,7 +28,8 @@ internal sealed class AiUsageCounter
     private TimeSpan _duration;
     private ProcessUsage? _store;
     private long _storeRetryAt = long.MinValue, _sentAt = long.MinValue;
-    private bool _storeWarned, _unsent;
+    private string? _storeProblem;
+    private bool _processLost, _unsent;
 
     internal AiUsageCounter(AiUsageSettings settings, string? earlier)
     {
@@ -63,12 +64,26 @@ internal sealed class AiUsageCounter
         Observe(owner);
     }
 
+    /// <summary>A listed step has ended and is no AI use, for example a request to another host.</summary>
+    internal void Skipped(string instance)
+    {
+        lock (_gate)
+        {
+            _reported.Remove(instance);
+            _stopped.Remove(instance);
+        }
+    }
+
+    /// <summary>Steps that reported themselves and have not ended yet.</summary>
+    internal int Waiting { get { lock (_gate) return _reported.Count; } }
+
     /// <summary>Count a call from an AI record, unless the counter has already seen the step that made it.</summary>
     internal void Reported(ExtensionDispatchTrackingParticipant owner, ActivityInfo step, AiCall call)
     {
         long input = Math.Max(0, call.InputTokens ?? 0), output = Math.Max(0, call.OutputTokens ?? 0);
         string type = step.TypeName is { } name ? name[..(name.IndexOf('[') is >= 0 and var end ? end : name.Length)] : Other;
-        bool listed = !call.OfEarlierStep && _settings.Catalog.Activities.ContainsKey(type);
+        // Only a step that the extension follows ends here too. An entry of null or another connector means that it does not.
+        bool listed = !call.OfEarlierStep && owner.DefinitionOf(step.Id) is { } definition && _settings.Catalog.Find(definition) != null;
         // A call that was stopped before it left has used nothing. A step can still make another one.
         if (call.Outcome == AiCallOutcome.Blocked && input == 0 && output == 0 && call.Cost is not > 0)
         {
@@ -213,12 +228,13 @@ internal sealed class AiUsageCounter
     {
         bool job = item.Key.StartsWith(AiBudgets.Job, StringComparison.Ordinal);
         string measure = item.Key[(job ? AiBudgets.Job : AiBudgets.Process).Length..];
-        return new AiBudgetState(item.Key, item.Value,
-            job ? Job(owner).Used(measure) : _process.Used(measure) + _pending.Used(measure));
+        decimal used = job ? Job(owner).Used(measure) : _process.Used(measure) + _pending.Used(measure);
+        // Nobody knows what the other jobs have used, so nothing is left.
+        return new AiBudgetState(item.Key, item.Value, !job && _processLost ? Math.Max(item.Value, used) : used);
     }).ToArray();
 
     // Add what this run used since the last time and read what all others used. If that fails, the calls stay
-    // pending. The budget then sees this run and the last known total.
+    // pending. The budget then sees this run and the last known total, or counts as used up if the file lost its total.
     private void Synchronize(ExtensionDispatchTrackingParticipant owner)
     {
         if (!_hasProcessBudget || Environment.TickCount64 < _storeRetryAt) return;
@@ -229,6 +245,7 @@ internal sealed class AiUsageCounter
             {
                 _process = (_store ??= new(_settings.Directory, run)).Add(_pending, DateTime.UtcNow, out bool damaged);
                 _pending.Clear();
+                _processLost = false;
                 if (!damaged) return;
                 problem = "a part of its file is damaged";
             }
@@ -236,13 +253,14 @@ internal sealed class AiUsageCounter
             {
                 // The message can contain the path and the name of the account.
                 _storeRetryAt = Environment.TickCount64 + RetryStoreAfterMs;
+                _processLost |= ex is InvalidDataException;
                 problem = $"its file cannot be used ({ex.GetType().Name})";
             }
         }
-        if (_storeWarned) return;
-        _storeWarned = true;
-        RunHealth.Warn("SUPER-D034", $"The AI total of this process may be too low, because {problem}. " +
-            "The budget of the job is not affected.");
+        if (_storeProblem == problem) return;
+        _storeProblem = problem;
+        RunHealth.Warn("SUPER-D034", (_processLost ? "The AI total of this process cannot be read, so its budget counts as used up"
+            : "The AI total of this process may be too low") + $", because {problem}. The budget of the job is not affected.");
     }
 
     internal AiUsage Read(ExtensionDispatchTrackingParticipant owner)
@@ -270,10 +288,14 @@ internal sealed class AiUsageCounter
 
     internal void Finish(ExtensionDispatchTrackingParticipant owner)
     {
-        bool send, used;
-        lock (_gate) (send, used) = (_unsent, !_part.IsEmpty);
-        if (send) Send(owner, partial: false);
-        if (!used || owner.CurrentRun is not { } run) return;
+        lock (_gate)
+        {
+            if (_part.IsEmpty) return;
+            // The last record of a run says that it is complete, also if its numbers were already sent.
+            _unsent = true;
+        }
+        Send(owner, partial: false);
+        if (owner.CurrentRun is not { } run) return;
         // The destinations for security events take no other records. All other sinks have the usage record.
         var record = new SecurityRecord(owner, run, DateTime.UtcNow, SecurityRecord.AiUsageKind, "Reported");
         record.Usage(Read(owner));

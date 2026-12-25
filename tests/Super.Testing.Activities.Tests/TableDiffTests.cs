@@ -130,7 +130,7 @@ public sealed class TableDiffTests
         Assert.False(Equal(1.0000000000000002, 1.0));
         Assert.False(Equal(0.1 + 0.2, 0.3));
         Assert.True(Equal(0.1 + 0.2, 0.30000000000000004m));
-        Assert.True(Equal(0.1 + 0.2, 0.3, new() { NumericTolerance = 1e-15m }));
+        Assert.True(Equal(0.1 + 0.2, 0.3, new() { NumericTolerance = 1e-15 }));
         Assert.False(Equal(0.1234567890123456789m, 0.12345678901234568));
         // Whole numbers near and beyond the largest decimal.
         double large = Math.Pow(2, 93);
@@ -142,7 +142,7 @@ public sealed class TableDiffTests
         Assert.False(Equal(Math.Pow(2, 96), BigInteger.Pow(2, 96) + 1));
         Assert.True(Equal(1e300, new BigInteger(1e300)));
         Assert.True(Equal(5, new BigInteger(5)));
-        Assert.True(Equal(BigInteger.Pow(2, 96), 1e28, new() { NumericTolerance = 7.9e28m }));
+        Assert.True(Equal(BigInteger.Pow(2, 96), 1e28, new() { NumericTolerance = 7.9e28 }));
         // Fractions near and below the smallest decimal.
         Assert.True(Equal(1e-28, 1e-28m));
         Assert.True(Equal(1.5e-30F, 1.5e-30));
@@ -151,6 +151,7 @@ public sealed class TableDiffTests
         Assert.True(Equal(float.NaN, double.NaN));
         Assert.True(Equal(float.PositiveInfinity, double.PositiveInfinity));
         Assert.False(Equal(double.PositiveInfinity, new BigInteger(double.MaxValue), new() { NumericTolerance = 1 }));
+        Assert.False(Equal(0.1234567890123456789012345678m, 0.1234567890123456789012345679m));
 
         Assert.Equal(2, Compare(Table("Id", [1.0000000000000002]), Table("Id", [1.0]), "Id").Count);
         Assert.Equal(0, Compare(Table("Id", [large]), Table("Id", [(decimal)new BigInteger(large)]), "Id").Count);
@@ -208,14 +209,14 @@ public sealed class TableDiffTests
     [Fact]
     public void TolerancesIncludeTheirLimit()
     {
-        var cent = new CellRules { NumericTolerance = 0.01m, DateTolerance = TimeSpan.FromSeconds(1) };
+        var cent = new CellRules { NumericTolerance = 0.01, DateTolerance = TimeSpan.FromSeconds(1) };
         Assert.True(Equal(10.00, 10.01, cent));
         Assert.False(Equal(10.00m, 10.0101m, cent));
         Assert.False(Equal(10.00, 10.01));
         Assert.False(Equal(decimal.MaxValue, decimal.MinValue, cent));
         Assert.True(Equal(0m, 1e-20, cent));
         Assert.False(Equal(0m, 1e-20));
-        Assert.False(Equal(1e30, 1.1e30, new() { NumericTolerance = 1e27m }));
+        Assert.False(Equal(1e30, 1.1e30, new() { NumericTolerance = 1e27 }));
         Assert.False(Equal(double.NaN, 1.0, cent));
         var noon = new DateTime(2026, 1, 2, 12, 0, 0);
         Assert.True(Equal(noon, noon.AddSeconds(1), cent));
@@ -225,6 +226,76 @@ public sealed class TableDiffTests
         Assert.True(Equal(new DateTimeOffset(noon, TimeSpan.Zero), new DateTimeOffset(noon.AddHours(1), TimeSpan.FromHours(1))));
         // A key inside the tolerance is still another key.
         Assert.Equal(2, Compare(Table("Id", [1.00]), Table("Id", [1.01]), "Id", rules: cent).Count);
+    }
+
+    [Fact]
+    public void AToleranceKeepsItsValueAndNoDigitIsLostBeforeIt()
+    {
+        static CellRules Within(double tolerance) => new() { NumericTolerance = tolerance };
+        Assert.True(Equal(0.0, 1e-30, Within(1e-30)));
+        Assert.False(Equal(0.0, 1e-30, Within(9e-31)));
+        Assert.True(Equal(double.Epsilon, 0, Within(double.Epsilon)));
+        Assert.True(Equal(0m, 1e30, Within(1e30)));
+        var large = BigInteger.Pow(2, 96);
+        Assert.False(Equal(large, large + 1000, Within(1)));
+        Assert.True(Equal(large, large + 1000, Within(1000)));
+        Assert.False(Equal(large, large + 1000, Within(999.5)));
+        // One below the first is the largest decimal, and the Double has the same value as the first.
+        Assert.True(Equal(large, decimal.MaxValue, Within(1)));
+        Assert.False(Equal(large + 1, decimal.MaxValue, Within(1)));
+        Assert.True(Equal(Math.Pow(2, 96), large + 1, Within(1)));
+        Assert.False(Equal(Math.Pow(2, 96), large + 2, Within(1)));
+        Assert.True(Equal(large, long.MaxValue, Within(1e29)));
+        // The difference has more digits than a decimal.
+        Assert.False(Equal((decimal)BigInteger.Pow(2, 89), -0.0001m, Within(Math.Pow(2, 89))));
+        Assert.True(Equal((decimal)BigInteger.Pow(2, 89), 0.0001m, Within(Math.Pow(2, 89))));
+    }
+
+    // The value is known from the start, so the expected answer needs nothing but whole numbers.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RandomNumbersAgreeWithWholeNumberArithmetic(bool text)
+    {
+        const int places = 40;
+        var random = new Random(292);
+        BigInteger Scaled(BigInteger digits, int power) => digits * BigInteger.Pow(10, places + power);
+        // The same number in one of the types that hold it, or as text.
+        object Cell(BigInteger digits, int power, bool asText)
+        {
+            string plain = power >= 0 ? digits.ToString(CultureInfo.InvariantCulture) + new string('0', digits.IsZero ? 0 : power)
+                : (digits.Sign < 0 ? "-" : "") + BigInteger.Abs(digits).ToString(CultureInfo.InvariantCulture).PadLeft(1 - power, '0').Insert(Math.Max(1, BigInteger.Abs(digits).ToString(CultureInfo.InvariantCulture).Length + power), ".");
+            if (asText) return plain;
+            var types = new List<object>();
+            if (power >= 0) types.Add(digits * BigInteger.Pow(10, power));
+            if (power >= -28 && BigInteger.Abs(Scaled(digits, power)) <= Scaled(new BigInteger(decimal.MaxValue), 0) && BigInteger.Abs(digits) < BigInteger.Pow(10, 28))
+                types.Add(decimal.Parse(plain, CultureInfo.InvariantCulture));
+            // A Double keeps 15 digits of a fraction. A whole number counts with its exact value.
+            double number = double.Parse(plain, CultureInfo.InvariantCulture);
+            if (Math.Truncate(number) == number ? power >= 0 && new BigInteger(number) == digits * BigInteger.Pow(10, power) : BigInteger.Abs(digits) < BigInteger.Pow(10, 15)) types.Add(number);
+            return types.Count > 0 ? types[random.Next(types.Count)] : plain;
+        }
+
+        var results = new int[2];
+        for (int i = 0; i < 20_000; i++)
+        {
+            int power = random.Next(-places, 12);
+            var first = new BigInteger(random.NextInt64()) * random.Next(-3, 4) * (random.Next(3) == 0 ? random.NextInt64() : 1) / BigInteger.Pow(10, random.Next(0, 19));
+            // The tolerance is a Double of a few digits. The other number lies at its limit or one unit beside it.
+            int limit = random.Next(1, 1000), limitPower = random.Next(Math.Max(power, -places), Math.Max(power, -places) + 12);
+            double tolerance = double.Parse($"{limit}E{limitPower}", CultureInfo.InvariantCulture);
+            if (Math.Truncate(tolerance) == tolerance && tolerance > 1e15) continue;
+            var second = first + random.Next(-1, 2) * (limit * BigInteger.Pow(10, limitPower - power) + random.Next(-1, 2));
+            // One side is a number of some type. Two texts are never read as numbers.
+            object left = Cell(first, power, asText: false), right = Cell(second, power, text);
+            if (left is string && right is string) continue;
+            var rules = new CellRules { ConvertText = true, NumericTolerance = random.Next(4) == 0 ? 0 : tolerance };
+            var difference = BigInteger.Abs(Scaled(first, power) - Scaled(second, power));
+            bool expected = difference.IsZero || rules.NumericTolerance > 0 && difference <= Scaled(limit, limitPower);
+            Assert.True(expected == Equal(left, right, rules), $"{left} ({left.GetType()}) and {right} ({right.GetType()}) with {rules.NumericTolerance}: {!expected}");
+            results[expected ? 1 : 0]++;
+        }
+        Assert.All(results, count => Assert.True(count > 2000, string.Join(" and ", results)));
     }
 
     [Fact]
@@ -263,6 +334,29 @@ public sealed class TableDiffTests
             Assert.True(Equal("1.2345678901234567E-15", 1.2345678901234567e-15, rules));
             Assert.True(Equal("0.1234567890123456789012345678", 0.1234567890123456789012345678m, rules));
             Assert.True(Equal("79228162514264337593543950335", decimal.MaxValue, rules));
+            // Text has all its digits, also those that no Double and no Decimal can hold.
+            var large = BigInteger.Pow(2, 96) + 1;
+            foreach (string spelling in new[] { "79228162514264337593543950337", " +79228162514264337593543950337.00 ", "7.9228162514264337593543950337E+28" })
+            {
+                Assert.True(Equal(spelling, large, rules));
+                Assert.False(Equal(spelling, large - 1, rules));
+                Assert.False(Equal(spelling, Math.Pow(2, 96), rules));
+                Assert.True(Equal(spelling, large - 1, new() { ConvertText = true, NumericTolerance = 1 }));
+                Assert.Equal(0, Compare(Table("Id", [spelling]), Table("Id", [large]), "Id", rules: rules).Count);
+                Assert.Equal(2, Compare(Table("Id", [spelling]), Table("Id", [large - 1]), "Id", rules: rules).Count);
+            }
+            Assert.False(Equal("79228162514264337593543950337.5", large, rules));
+            Assert.False(Equal("0.12345678901234567890123456789", 0.1234567890123456789012345679m, rules));
+            Assert.True(Equal("1" + new string('0', 400), BigInteger.Pow(10, 400), rules));
+            // A Decimal and a Double are written like this.
+            Assert.True(Equal("1E25", 10_000_000_000_000_000_000_000_000m, rules));
+            Assert.True(Equal("1.7976931348623157E+308", double.MaxValue, rules));
+            Assert.True(Equal("5E-324", double.Epsilon, rules));
+            Assert.True(Equal("0E9", 0, rules));
+            // Not a number, or none that a Double could be.
+            foreach (string word in new[] { "NaN", "Infinity", "1E400", "1E", ".", "-", "", "0x10", "1 0" }) Assert.False(Equal(word, 1, rules));
+            Assert.False(Equal("NaN", double.NaN, rules));
+            Assert.False(Equal("1.234567890123456789E-99999999999", 1, rules));
             Assert.False(Equal("10,50", 10.5, rules));
             Assert.False(Equal("1,050", 1050, rules));
             Assert.False(Equal("10.50", "10.5", rules));
@@ -374,7 +468,24 @@ public sealed class TableDiffTests
     }
 
     [Theory]
+    [InlineData(0, 1e-30, 1e-30, true)]
+    [InlineData(0, 1e-30, 9e-31, false)]
+    [InlineData(0, 1e-30, 0, false)]
+    [InlineData(1e30, 2e30, 1.1e30, true)]
+    [InlineData(1e30, 2e30, 9e29, false)]
+    public void TheActivityUsesTheWholeTolerance(double expected, double actual, double tolerance, bool equal)
+    {
+        var outputs = WorkflowInvoker.Invoke(new DiffDataTables
+        {
+            Expected = new InArgument<DataTable>(_ => Table("V", new object?[] { expected })),
+            Actual = new InArgument<DataTable>(_ => Table("V", new object?[] { actual })), NumericTolerance = tolerance
+        });
+        Assert.Equal(equal, outputs["AreEqual"]);
+    }
+
+    [Theory]
     [InlineData(-0.1, 0, 1, "NumericTolerance")]
+    [InlineData(double.PositiveInfinity, 0, 1, "NumericTolerance")]
     [InlineData(double.NaN, 0, 1, "NumericTolerance")]
     [InlineData(0, -1, 1, "DateTolerance")]
     [InlineData(0, 0, 0, "MaxDifferences")]
