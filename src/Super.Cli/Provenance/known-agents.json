@@ -1,0 +1,63 @@
+[
+  {
+    "id": "claude-code",
+    "emails": ["noreply@anthropic.com", "*+claude[bot]@users.noreply.github.com", "242468646+Claude@users.noreply.github.com"],
+    "names": ["Claude Code", "Claude Opus*", "Claude Sonnet*", "Claude Haiku*", "Claude Fable*", "claude[bot]", "anthropic-code-agent[bot]"],
+    "aliases": ["claude", "claude-*", "anthropic"],
+    "trailers": ["Claude-Session"],
+    "source": "https://code.claude.com/docs/en/settings-reference#attribution-commit",
+    "checked": "2026-12-24",
+    "note": "Co-Authored-By with the name of the model by default. Claude-Session in cloud and Remote Control sessions. The GitHub Action is the author claude[bot], see https://github.com/anthropics/claude-code-action/blob/main/action.yml. Claude inside GitHub is the app https://github.com/apps/anthropic-code-agent."
+  },
+  {
+    "id": "codex",
+    "emails": ["noreply@openai.com", "*+chatgpt-codex-connector[bot]@users.noreply.github.com", "242516109+Codex@users.noreply.github.com"],
+    "names": ["Codex", "OpenAI Codex", "Codex CLI", "chatgpt-codex-connector[bot]", "openai-code-agent[bot]"],
+    "aliases": ["openai", "chatgpt", "gpt-*"],
+    "trailers": [],
+    "source": "https://github.com/openai/codex/blob/main/codex-rs/ext/git-attribution/src/world_state.rs",
+    "checked": "2026-12-24",
+    "note": "Co-authored-by: Codex when attribution is on for the workspace. The cloud agent can be the author chatgpt-codex-connector[bot], as in public commits of openai/codex. Codex inside GitHub is the app https://github.com/apps/openai-code-agent."
+  },
+  {
+    "id": "copilot",
+    "emails": ["*+copilot@users.noreply.github.com", "copilot@github.com"],
+    "names": ["Copilot", "GitHub Copilot*", "copilot-swe-agent[bot]"],
+    "aliases": ["copilot-*"],
+    "trailers": ["Agent-Logs-Url", "Copilot-Session"],
+    "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+    "checked": "2026-12-24",
+    "note": "The CLI adds Co-authored-by by default. The cloud agent is the author and adds Agent-Logs-Url. The addresses come from public commits of microsoft/vscode and from the source of Visual Studio Code, which adds its trailer only on request."
+  },
+  {
+    "id": "cursor",
+    "emails": ["cursoragent@cursor.com", "*+cursor[bot]@users.noreply.github.com", "*+cursoragent@users.noreply.github.com"],
+    "names": ["Cursor", "Cursor Agent", "Grok Build", "cursor[bot]"],
+    "aliases": ["cursor-*", "grok", "grok-*"],
+    "trailers": ["Made-with: Cursor"],
+    "lines": ["Made with Cursor"],
+    "source": "https://docs.grok.com/build/agents-window/help/integrations/git",
+    "checked": "2026-12-24",
+    "note": "Cursor is now Grok Build. Its documentation names Made with Cursor, on by default. Co-authored-by and the address come from https://forum.cursor.com/t/168258, the cloud agent as author from https://forum.cursor.com/t/172036. Its GitHub app is https://github.com/apps/cursor."
+  },
+  {
+    "id": "gemini-cli",
+    "emails": ["*+gemini-cli[bot]@users.noreply.github.com", "*+gemini-code-assist[bot]@users.noreply.github.com"],
+    "names": ["Gemini CLI", "gemini-cli[bot]", "gemini-code-assist[bot]"],
+    "aliases": ["gemini", "gemini-*"],
+    "trailers": [],
+    "source": "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/prompts/snippets.ts",
+    "checked": "2026-12-24",
+    "note": "The prompt and the settings name no trailer, so its commits need Assisted-by. The addresses are those of the GitHub apps https://github.com/apps/gemini-cli and https://github.com/apps/gemini-code-assist. The second one is a co-author in public commits of google-gemini/gemini-cli."
+  },
+  {
+    "id": "antigravity",
+    "emails": ["antigravity@google.com"],
+    "names": ["Antigravity", "Google Antigravity"],
+    "aliases": ["antigravity-*"],
+    "trailers": [],
+    "source": "https://itnext.io/how-ai-invited-a-stranger-into-my-private-repository-82c0217abf9b",
+    "checked": "2026-12-24",
+    "note": "Reported by a user. We found no documentation, so do not rely on it and use Assisted-by."
+  }
+]

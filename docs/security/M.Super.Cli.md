@@ -17,7 +17,7 @@ all [commands](../cli.md).
 | `super trace` and `super mcp` | `https://api.applicationinsights.io` or `https://api.loganalytics.azure.com` | One query with the job key, and a token of [Entra ID](../trace-command.md#application-insights-and-log-analytics) |
 | `super trace` and `super mcp` | The Tempo or Jaeger server in `--source` | The job key as a trace ID or a search, and the header in `SUPER_TRACE_AUTHORIZATION` |
 | `super trace` and `super mcp` with an Azure source | The sign-in service of the identity: Entra ID, the metadata address of the machine, or the Azure CLI | What the [Azure library](M.Super.AppInsights.Activities.md#destinations) needs for a token |
-| `super verify`, `super inject`, `super sarif`, `super diff`, `super digest`, `super guard`, `super policy`, `super audit verify`, `super access usage-report` | None | Nothing |
+| `super verify`, `super inject`, `super sarif`, `super diff`, `super digest`, `super provenance`, `super guard`, `super policy`, `super audit verify`, `super access usage-report` | None | Nothing |
 
 Links to `https://osv.dev` and `https://github.com` in a report are only text. No command requests them.
 
@@ -33,7 +33,7 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 - `super sbom` and `super deps audit` start `dotnet` and turn off its telemetry.
 - `super verify` and `super inject` start the local `git` if you pass `--repos`. They never fetch or push. Your own Git hooks
   run on a commit.
-- `super diff` starts it to read commits. It turns off the network access of Git, so Git loads no missing file.
+- `super diff` and `super provenance` start it to read commits. They turn off the network access of Git, so Git loads no missing file.
 
 ## Data
 
@@ -43,6 +43,7 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
   workflow. Keep it out of shared logs.
 - `diff` and `digest` print names, properties and values of a workflow. They [hide a value that looks like a secret](../diff.md#untrusted-content-and-secrets),
   but no check finds every one.
+- `provenance check` prints the paths and hashes of files that a coding agent wrote, the names of these agents, and who reviewed the files.
 - `deps audit` prints packages, licenses, signers and findings, and the names of internal packages.
 - `access` writes who can use which folder and asset, and which systems a process used. It never reads the value of an asset.
 - `trace` prints activity names, faults and exception messages of a job. It [filters them again](../trace-command.md), but text in an
@@ -59,7 +60,7 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 
 | Command | Writes |
 | --- | --- |
-| `sbom`, `sarif`, `diff`, `digest`, `deps audit`, `policy sign`, `access grants` | The files that you name |
+| `sbom`, `sarif`, `diff`, `digest`, `provenance check`, `deps audit`, `policy sign`, `access grants` | The files that you name |
 | `deps snapshot` | `snapshot.json`, `nuget-advisories.json` and `osv-nuget.zip` in the folder that you name |
 | `access usage-report` | `entitlements.csv`, `integration-map.csv`, `unused-access.csv`, `observed-inventory.json` and `report.json` in the folder that you name |
 | `guard` | [Audit records](local-artifacts.md#agent-audit-files) `super-agent-*.jsonl` |
@@ -68,7 +69,7 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 `sbom` uses a temporary folder `super-sbom-*` and `deps audit` one named `super-deps-*`. Both delete it. The .NET SDK writes the list of resolved packages there, in
 `project.assets.json`. Super adds a `global.json`, so the SDK does not use one from a folder above.
 
-The tables `default-policy.json`, `known-ids.txt` and `uip-commands.json` are part of the tool and are never written.
+The tables `default-policy.json`, `known-agents.json`, `known-ids.txt` and `uip-commands.json` are part of the tool and are never written.
 
 ## Secrets
 

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/provenance.schema.json",
+  "title": "Provenance and reviews of files from coding agents",
+  "description": "The format of .super/provenance.json, version 1. A new optional property does not change the version, so accept unknown properties. Another version is refused.",
+  "type": "object",
+  "required": ["version", "files"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "files": {
+      "type": "array",
+      "description": "Any order. A path can have several entries, for example one per reviewed version.",
+      "items": { "$ref": "#/$defs/file" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "maxLength": 200, "pattern": "\\S" },
+    "file": {
+      "type": "object",
+      "required": ["path", "sha256", "agent"],
+      "properties": {
+        "path": { "type": "string", "maxLength": 4096, "pattern": "\\S", "description": "The path from the root of the repository with forward slashes, exactly as Git stores it." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the committed content of the file, in lower case. The working copy can have other line ends." },
+        "agent": { "$ref": "#/$defs/name", "description": "The agent that wrote or changed the file, for example claude-code." },
+        "model": { "$ref": "#/$defs/name", "description": "The model of the agent." },
+        "reviewer": { "$ref": "#/$defs/name", "description": "The person who reviewed this content. Personal data that stays in the history of the repository. Use an ID if the name must not stay there. Without this property the file has no review." },
+        "reviewed": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The day of the review." }
+      }
+    }
+  }
+}

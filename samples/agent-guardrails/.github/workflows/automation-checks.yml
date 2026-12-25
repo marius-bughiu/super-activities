@@ -1,0 +1,65 @@
+name: Automation checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  provenance:
+    name: Reviews of agent changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The check needs the complete history and stops without it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      # GitHub checks out a merge. Its first parent is the target branch, its second one the pull request.
+      - name: Check the reviews
+        run: |
+          dotnet tool restore --configfile checks/nuget.config
+          dotnet tool run super provenance check HEAD^1 HEAD^2
+
+  project:
+    name: Project checks
+    # Use windows-latest for a project with the Windows compatibility.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # 1 sends no telemetry to UiPath. See the hardening guide before you choose another value.
+      UIPATH_TELEMETRY_DISABLED: '1'
+      UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
+      UIPATH_CLI_DISABLE_AUTOINSTALL: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      # This installs UiPath software under UiPath's own licence terms. Read node_modules/@uipath/cli/LICENSE.txt and
+      # decide for your organization before you turn on this job. The template accepts nothing for you.
+      - name: Install the pinned tools
+        run: |
+          dotnet tool restore --configfile checks/nuget.config
+          npm ci --ignore-scripts --no-fund --no-audit
+      - name: Check the project
+        shell: bash
+        run: |
+          PATH="$PWD/node_modules/.bin:$PATH"
+          sh checks/check.sh Orders reports
+      - name: Keep the outline for the reviewer
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orders-digest
+          path: reports/digest.txt
