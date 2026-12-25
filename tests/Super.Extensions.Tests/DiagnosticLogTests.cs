@@ -170,6 +170,30 @@ public sealed class DiagnosticLogTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false, "SUPER-D016", " truncated=7 ")]
+    [InlineData(true, true, "SUPER-D016", null)]
+    [InlineData(false, false, "SUPER-D031", " truncated=7")]
+    [InlineData(false, true, null, null)]
+    public void TheEndOfARunWithoutARobotLogCountsShortenedValues(bool initialized, bool nothing, string? code, string? count)
+    {
+        using var listener = new Listener();
+        var health = new RunHealth();
+        if (initialized) health.Start(new(SuperAttachState.Attached), null, null);
+        listener.Events.Clear();
+        foreach (var (sink, fields) in new[] { (Private, 3), ("Other", 4) })
+            health.Sinks.Register(sink).Truncate(nothing ? 0 : fields);
+        health.Finish(null);
+        health.Finish(null);
+
+        var payload = listener.Events.SingleOrDefault()?.Payload;
+        Assert.Equal(code, payload?[0]);
+        var text = payload?[1] as string ?? "";
+        if (count == null) Assert.DoesNotContain("truncated", text);
+        else Assert.Contains(count, text);
+        Assert.DoesNotContain(Private, text);
+    }
+
     [Fact]
     public void RecursiveRobotAndEventListenerCallsAreContainedAndLaterWritesWork()
     {

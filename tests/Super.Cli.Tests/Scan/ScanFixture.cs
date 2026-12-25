@@ -127,7 +127,7 @@ internal sealed class ScanFixture : IDisposable
     public void Dispose()
     {
         if (!OperatingSystem.IsWindows())
-            foreach (var (path, mode) in _restricted) File.SetUnixFileMode(path, mode);
+            foreach (var (path, mode) in Enumerable.Reverse(_restricted)) File.SetUnixFileMode(path, mode);
         // Git writes its objects as read-only files, which Windows refuses to delete.
         foreach (var file in _root.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })) file.Attributes = FileAttributes.Normal;
         _root.Delete(recursive: true);
