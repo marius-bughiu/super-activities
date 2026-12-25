@@ -27,6 +27,8 @@ internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = 
     /// of the property says so. The same text is then another type if the prefix stands for another namespace.
     /// </summary>
     internal IReadOnlyList<string> Namespaces { get; init; } = [];
+    /// <summary>The property takes a string, so the text is certainly not the name of a type.</summary>
+    internal bool IsString { get; set; }
     /// <summary>
     /// The element that says the same, if it is an activity such as a CSharpValue. In a list of activities it is a step. Null for
     /// the value of an argument.
@@ -40,7 +42,7 @@ internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = 
     internal string Source => kind switch { TextKind.VisualBasic => $"[{text}]", TextKind.Null => "", _ => text };
     /// <summary>The value of a property that takes a text, where brackets are part of it. Null for null, a type or markup.</summary>
     internal string? Verbatim => kind is TextKind.Literal or TextKind.VisualBasic ? Canonical : null;
-    internal XamlText WithType(XamlTypeName? other, bool own = false) => new(kind, text, other, canonical) { Key = Key, Line = Line, IsList = IsList, HasOwnType = own, Namespaces = Namespaces };
+    internal XamlText WithType(XamlTypeName? other, bool own = false) => new(kind, text, other, canonical) { Key = Key, Line = Line, IsList = IsList, HasOwnType = own, Namespaces = Namespaces, IsString = IsString };
 }
 
 /// <summary>An x:Reference to an activity, a step or another object. Its name is only a label in the file, so the target counts.</summary>

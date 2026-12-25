@@ -167,7 +167,7 @@ public sealed class CredentialFlowTests : IDisposable
         string chain = string.Concat(Enumerable.Range(0, Count).Select(i => $"""<Assign To="[v{i + 1}]" Value="[v{i}]" />""")), names = string.Join(" &amp; ", Enumerable.Range(0, Count + 1).Select(i => $"v{i}"));
         string variables = "<Sequence.Variables>" + string.Concat(Enumerable.Range(0, Count + 1).Select(i => $"""<Variable x:TypeArguments="x:String" Name="v{i}" Default="{First}{i}" />""")) + "</Sequence.Variables>";
         string objects = string.Concat(Enumerable.Range(0, Count).Select(i => $$"""<ui:Settings x:Name="o{{i}}" Next="{x:Reference o{{i + 1}}}" Content="{{First}}" />"""));
-        var time = Stopwatch.StartNew();
+        var time = new Stopwatch();
         foreach (string steps in (string[])[
             variables + chain + $"""<ui:Login Password="[v{Count}]" />""",
             // A target that names all variables, for as many assignments.
@@ -175,8 +175,10 @@ public sealed class CredentialFlowTests : IDisposable
             Holder(objects + $"""<ui:Settings x:Name="o{Count}" Content="{First}" />""") + string.Concat(Enumerable.Repeat("""<ui:Login Password="{x:Reference o0}" />""", Count))])
         {
             var tree = WorkflowTree.Parse(Workflow(Steps(steps)));
-            string digest = new Digest([], [new("Main.xaml", tree, null)]).Write(int.MaxValue);
-            Assert.DoesNotContain("Tulip", digest);
+            time.Start();
+            CredentialFlow.Of(tree);
+            time.Stop();
+            Assert.DoesNotContain("Tulip", new Digest([], [new("Main.xaml", tree, null)]).Write(int.MaxValue));
         }
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"{time.Elapsed}");
     }

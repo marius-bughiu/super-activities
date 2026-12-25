@@ -181,7 +181,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         else if (before is XamlText first && after is XamlText second && first.Kind == second.Kind && first.Canonical == second.Canonical)
         {
             if (!SameType(first, second)) result.Add(new(path + " type", first.Type is { } from ? TypeText(from) : null, second.Type is { } to ? TypeText(to) : null));
-            if (!first.Namespaces.SequenceEqual(second.Namespaces)) result.Add(new(path + " namespace", Other(first, second), Other(second, first)));
+            if (!SameNamespaces(first, second)) result.Add(new(path + " namespace", Other(first, second), Other(second, first)));
 
             static XamlText? Other(XamlText one, XamlText other) => Text(one.Namespaces.Except(other.Namespaces, StringComparer.Ordinal).FirstOrDefault() ?? one.Namespaces.FirstOrDefault());
         }
@@ -204,6 +204,10 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     private static bool SameType(XamlText before, XamlText after) =>
         before.HasOwnType == after.HasOwnType && (before.Type == null || after.Type == null || before.Type.Key == after.Type.Key);
 
+    // Here too the side with a type says what the property takes. A markup extension has a type also in a string.
+    private static bool SameNamespaces(XamlText before, XamlText after) =>
+        before.Kind == TextKind.Literal && (before.IsString || after.IsString) || before.Namespaces.SequenceEqual(after.Namespaces);
+
     // A serializer defines an object where it meets it first, and writes a reference everywhere else. So one version can have
     // the definition where the other one has a reference.
     private bool IsSameObject(XamlValue? before, XamlValue? after) => before is XamlReference != after is XamlReference
@@ -217,7 +221,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         (null, _) or (_, null) => false,
         _ when !Same(before.Key, after.Key) => false,
         _ when IsSameObject(before, after) => true,
-        (XamlText first, XamlText second) => first.Kind == second.Kind && first.Canonical == second.Canonical && first.Namespaces.SequenceEqual(second.Namespaces) && SameType(first, second),
+        (XamlText first, XamlText second) => first.Kind == second.Kind && first.Canonical == second.Canonical && SameNamespaces(first, second) && SameType(first, second),
         (XamlReference first, XamlReference second) => same(first, second),
         (XamlObject first, XamlObject second) => first.Type.Key == second.Type.Key && first.Annotation == second.Annotation
             && Same(first.Members, second.Members),

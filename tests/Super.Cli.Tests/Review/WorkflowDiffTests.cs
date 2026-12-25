@@ -1190,6 +1190,54 @@ public sealed class WorkflowDiffTests
         foreach (string text in new[] { "Order", "in:Order", "o: Order", "o:1", ":Order", "[o:Order]" }) Assert.Empty(Diff(With("A", text), With("B", text)));
     }
 
+    // A string is no name of a type. Only .NET's activities and the elements around a text say that a property takes one.
+    [Theory]
+    [InlineData("""<WriteLine Text="o:Order" />""")]
+    [InlineData("""<WriteLine><WriteLine.Text>o:Order</WriteLine.Text></WriteLine>""")]
+    [InlineData("""<InvokeMethod TargetType="x:String" MethodName="o:Order" />""")]
+    [InlineData("""<Assign Value="o:Order" x:TypeArguments="x:String" To="[a]" />""")]
+    [InlineData("""<Sequence><Sequence.Variables><Variable Name="a" Default="o:Order" x:TypeArguments="x:String" /></Sequence.Variables></Sequence>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><InArgument x:TypeArguments="x:String">o:Order</InArgument></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><InArgument x:TypeArguments="x:String"><Literal x:TypeArguments="x:String" Value="o:Order" /></InArgument></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><Literal x:TypeArguments="x:String" Value="{}o:Order" /></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><InArgument x:TypeArguments="x:String"><Literal x:TypeArguments="x:String" Value="[o:Order]" /></InArgument></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><Literal x:TypeArguments="x:String" x:Name="b" Value="o:Order" /></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><x:String>o:Order</x:String></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><x:String x:Name="b">o:Order</x:String></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<Switch x:TypeArguments="x:String" Expression="o:Order"><WriteLine x:Key="o:Order" /></Switch>""")]
+    [InlineData("""<ui:InvokeWorkflowFile><ui:InvokeWorkflowFile.Arguments><InArgument x:TypeArguments="x:Int32" x:Key="o:Order">1</InArgument></ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile>""")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><scg:Dictionary x:TypeArguments="x:String, x:Object"><x:Int32 x:Key="o:Order">1</x:Int32></scg:Dictionary></ui:Custom.Kind></ui:Custom>""")]
+    [InlineData("""<x:Members><x:Property Name="in_Kind" Type="InArgument(x:String)" /></x:Members><this:Main.in_Kind>o:Order</this:Main.in_Kind>""")]
+    [InlineData("""<x:Members><x:Property Name="in_Kind" Type="x:String" /></x:Members><this:Main.in_Kind>o:Order</this:Main.in_Kind>""")]
+    // Here the type of the property decides what the text means.
+    [InlineData("""<ui:Custom Kind="o:Order" />""", "Kind namespace")]
+    [InlineData("""<WriteLine ui:Custom.Kind="o:Order" />""", "Custom.Kind namespace")]
+    [InlineData("""<WriteLine Text="{o:Order Kind=}" />""", "Text namespace")]
+    [InlineData("""<Assign Value="o:Order" x:TypeArguments="x:Object" To="[a]" />""", "Value namespace")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><InArgument x:TypeArguments="x:Object">o:Order</InArgument></ui:Custom.Kind></ui:Custom>""", "Kind namespace")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><Literal x:TypeArguments="sys:Type" Value="o:Order" /></ui:Custom.Kind></ui:Custom>""", "Kind namespace")]
+    [InlineData("""<Switch x:TypeArguments="sys:Type"><WriteLine x:Key="o:Order" /></Switch>""", "Key namespace")]
+    [InlineData("""<ui:Custom><ui:Custom.Kind><scg:Dictionary x:TypeArguments="sys:Type, x:String"><x:String x:Key="o:Order">1</x:String></scg:Dictionary></ui:Custom.Kind></ui:Custom>""", "Kind.content[\"o:Order\"] key namespace")]
+    [InlineData("""<x:Members><x:Property Name="in_Kind" Type="InArgument(x:Object)" /></x:Members><this:Main.in_Kind>o:Order</this:Main.in_Kind>""", "Default namespace")]
+    public void APrefixInAStringIsOnlyText(string content, string? expected = null)
+    {
+        string With(string library) => Header.Replace("x:Class", $"xmlns:this=\"clr-namespace:\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:scg=\"clr-namespace:System.Collections.Generic;assembly=mscorlib\" xmlns:o=\"clr-namespace:Orders;assembly={library}\" x:Class") + content + "</Activity>";
+        var changes = Diff(With("A"), With("B"));
+        if (expected == null) Assert.Empty(changes);
+        else Assert.Equal(expected, Assert.Single(Assert.Single(changes).Properties).Name);
+    }
+
+    // One version can have the value as an attribute, which does not say its type.
+    [Fact]
+    public void AnElementSaysThatTheAttributeIsAString()
+    {
+        static string With(string library, string activity) => Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:Orders;assembly={library}\" x:Class") + activity + "</Activity>";
+        const string attribute = """<ui:Custom Kind="o:Order" />""", element = """<ui:Custom><ui:Custom.Kind><InArgument x:TypeArguments="x:String">o:Order</InArgument></ui:Custom.Kind></ui:Custom>""";
+        Assert.Empty(Diff(With("A", attribute), With("B", element)));
+        Assert.Empty(Diff(With("A", element), With("B", attribute)));
+        Assert.NotEmpty(Diff(With("A", attribute), With("B", element.Replace("x:String", "x:Object"))));
+    }
+
     // Such a text can name types of .NET, which have several assemblies.
     [Theory]
     [InlineData("o:DataTable", "System.Data", "System.Data", "System.Data.Common", false)]

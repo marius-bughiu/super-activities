@@ -62,9 +62,10 @@ The [sample](../samples/workflow-review/README.md) has two versions of a project
 A few details:
 
 - White space inside an attribute counts, because XAML keeps it.
-- In the name of a type a prefix stands for its namespace, so another prefix is no change. In any other text, such as
-  the message of a Write Line, it is part of the text. The report cannot tell the two apart for the property of a custom
-  activity. If its text has a prefix that now stands for another namespace, both namespaces are listed.
+- In the name of a type a prefix stands for its namespace, so another prefix is no change. In a string, such as the
+  message of a Write Line, it is part of the text. The report cannot tell the two apart for the property of a custom
+  activity, unless the file also has the type, as in an `InArgument` for strings. If such a text has a prefix that now
+  stands for another namespace, both namespaces are listed.
 - An attribute can hold [markup](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/markup-extensions-overview)
   such as `{ui:Text Key=Title}`. Its spaces, quotes and the order of its named arguments are no change. The report names the
   argument that is another one, as in `Label.Key`. Braces that no reader accepts are compared as they are.

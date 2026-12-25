@@ -80,6 +80,7 @@ internal sealed class XamlObjectReader
             content.Items.Add(child == null ? Meaning(result.Type, content.Key, ParseContent(value!, LineOf(element))) : Simplify(ReadObject(child, preserve)));
         }
         MarkFaults(result, set);
+        MarkStrings(result);
         Close(element);
         return result;
     }
@@ -111,6 +112,20 @@ internal sealed class XamlObjectReader
             result.Add("set twice", "Set twice").Items.Add(new XamlText(TextKind.Literal, name) { Line = result.Line });
         if (result.Name != null && !_names.TryAdd(result.Name, result))
             result.Add("used name", "x:Name of another object").Items.Add(new XamlText(TextKind.Literal, result.Name) { Line = result.Line });
+    }
+
+    // Neither a String nor a type of .NET with strings only takes the name of a type here. The reader has read TargetType as one
+    // already. A property that a package attaches can still take one.
+    private static void MarkStrings(XamlObject value)
+    {
+        string? types = value.Text(XamlObject.TypeArguments)?.Canonical;
+        bool strings = value.Type.Key == XamlTypeName.String || value.Type.IsActivityType && types is null or XamlTypeName.String;
+        foreach (var member in value.Members.Where(member => !member.Key.StartsWith('{')))
+            foreach (var item in member.Items)
+            {
+                if (strings && item is XamlText text) text.IsString = true;
+                if (item.Key != null && (strings || member.IsDictionary && types?.StartsWith(XamlTypeName.String + ",", StringComparison.Ordinal) != false)) item.Key.IsString = true;
+            }
     }
 
     private static XamlMember ContentOf(XamlObject value) => value.Add(ContentMember(value.Type), ContentMember(value.Type) is { Length: > 0 } name ? name : "content");

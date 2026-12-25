@@ -136,19 +136,21 @@ internal sealed class WorkflowTree(XamlObject source)
             string? label = argument.Text("Name")?.Verbatim;
             string name = label ?? "";
             var type = argument.Text("Type");
-            string direction = "Property", display = type?.Text ?? "", key = type?.Canonical ?? "";
+            string direction = "Property", display = type?.Text ?? "", key = type?.Canonical ?? "", inner = key;
             foreach (string kind in (string[])["In", "Out", "InOut"])
             {
                 // A package can have a type with the same short name.
                 string wrapper = XamlTypeName.Of(XamlTypeName.Activities, kind + "Argument").Key;
                 if (key == wrapper) (direction, display) = (kind, "Object");
-                else if (key.StartsWith(wrapper + "(", StringComparison.Ordinal) && key.EndsWith(')')) (direction, display) = (kind, display[(kind.Length + 9)..^1]);
+                else if (key.StartsWith(wrapper + "(", StringComparison.Ordinal) && key.EndsWith(')')) (direction, display, inner) = (kind, display[(kind.Length + 9)..^1], key[(wrapper.Length + 1)..^1]);
             }
             var properties = Others(argument, label == null ? null : "Name", type == null ? null : "Type");
             if (defaults.Remove(name, out var value))
             {
                 var member = new XamlMember("default value", "Default"); // No member of a file has a space in its key.
                 member.Items.AddRange(value.Items);
+                if (inner == XamlTypeName.String)
+                    foreach (var content in value.Items.OfType<XamlText>()) content.IsString = true;
                 properties.Add(member);
             }
             Arguments.Add(new(argument, name, direction, display, key, properties));
