@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.Diagnostics;
+using System.Text.Json;
 using Super.Extensions;
 using Super.Shared;
 using Xunit;
@@ -242,6 +243,58 @@ public sealed class ProcessTests
         await new Job(scope, server.Allow("variable")).Succeeds();
         // The server itself still gets it.
         Assert.StartsWith(folder, path.Value);
+    }
+
+    /// <summary>Creates a script like npx, which passes everything on to dotnet. On Windows it is a batch file.</summary>
+    private static string Script(Server server, params string[] first)
+    {
+        var folder = Directory.CreateDirectory(server.File("R&D (new) tools"));
+        bool windows = OperatingSystem.IsWindows();
+        var file = Path.Combine(folder.FullName, windows ? "start server.cmd" : "start server");
+        string line = string.Join(' ', first.Select(argument => $"\"{argument}\"").Prepend("dotnet"));
+        File.WriteAllText(file, windows ? $"@echo off\r\n{line} %*\r\n" : $"#!/bin/sh\nexec {line} \"$@\"\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        return file;
+    }
+
+    // Windows starts cmd.exe for a batch file, which reads the command line in its own way.
+    [Fact]
+    public async Task AScriptPassesOnArgumentsAndStreams()
+    {
+        string[] arguments =
+        [
+            "-y", "@scope/server@1.2.3", "C:\\Program Files\\data", "C:\\Program Files\\data\\", "C:\\data\\", "", "--option=value", "--option=two  words",
+            "a,b;c", "(a)", "a) b", "it's", "*", "?", "~", "$HOME", "`a`", "[1]{2}", "#", "+", "/c", "/?", "-", "a\tb", "Grüße 日本"
+        ];
+        using var server = Server.Stdio();
+        var process = ChildProcess.Start(Script(server, Server.Program, "arguments"), arguments, ChildEnvironment.Create([]));
+        try
+        {
+            await process.Input.WriteAsync("first & second\n"u8.ToArray());
+            process.Input.Close();
+            using var output = new StreamReader(process.Output);
+            var received = JsonSerializer.Deserialize<JsonElement>(await output.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60)));
+            Assert.Equal(arguments, received.GetProperty("arguments").EnumerateArray().Select(item => item.GetString()!));
+            Assert.Equal("first & second\n", received.GetProperty("input").GetString());
+            // On Windows this is the exit code of the last command in the batch file.
+            Assert.Equal(5, await process.Exited.WaitAsync(TimeSpan.FromSeconds(60)));
+        }
+        finally { await process.CloseAsync(TimeSpan.FromSeconds(5)); }
+        Assert.Contains("on the error stream", process.Errors.Text);
+    }
+
+    [Fact]
+    public async Task AServerBehindAScriptWorksAndEndsWithTheScope()
+    {
+        using var server = Server.Stdio(null, "--child", "@ids");
+        var text = new Slot<string>();
+        var scope = server.Scope(new CallMcpTool { Tool = "echo", ArgumentsJson = """{"message":"a & b"}""", Text = text.Out });
+        string script = Script(server);
+        scope.Command = script;
+        var allowed = JsonSerializer.Serialize(new { servers = new[] { new { command = script, arguments = server.Arguments, tools = new[] { "echo" } } } });
+        await new Job(scope, allowed).Succeeds();
+        Assert.Equal("Echo: a & b", text.Value);
+        await HaveEnded(await Started(server), parentFirst: true);
     }
 
     [Theory]

@@ -62,8 +62,8 @@ internal sealed class AvroSchema
                 default: throw Fail("has an invalid type");
             }
             if (!json.TryGetProperty("type", out var type)) throw Fail("has a type without a name");
-            if (type.ValueKind != JsonValueKind.String) return Read(type, space);
-            string logical = Text(json, "logicalType");
+            // The C# library of Apache Avro puts a fixed type inside its logical type.
+            if (type.ValueKind != JsonValueKind.String) return WithLogicalType(Read(type, space), json);
             switch (type.GetString())
             {
                 case "record" or "error":
@@ -90,38 +90,37 @@ internal sealed class AvroSchema
                 case "fixed":
                     int size = Number(json, "size", -1);
                     Limits.Check(size, Limits.Value, "a fixed value");
-                    return Register(new()
-                    {
-                        Kind = AvroKind.Fixed,
-                        Name = NameOf(json, space).Full,
-                        Size = size,
-                        Type = logical == "decimal" && Decimal(json) is { } exact ? exact : new(logical == "uuid" && size == 16 ? ColumnKind.Uuid : ColumnKind.Binary)
-                    });
+                    return Register(WithLogicalType(new() { Kind = AvroKind.Fixed, Name = NameOf(json, space).Full, Size = size, Type = new(ColumnKind.Binary) }, json));
                 case "array" or "map":
                     string part = type.GetString() == "array" ? "items" : "values";
                     if (!json.TryGetProperty(part, out var item)) throw Fail("has an array or map without the type of its items");
                     return new() { Kind = part == "items" ? AvroKind.Array : AvroKind.Map, Item = Read(item, space) };
-                case var name:
-                    var basis = Read(type, space);
-                    // An unknown logical type, or one that does not fit, is ignored as the specification demands.
-                    var known = (basis.Kind, logical) switch
-                    {
-                        (AvroKind.Bytes, "decimal") => Decimal(json),
-                        (AvroKind.Bytes, "big-decimal") => new(ColumnKind.Decimal, Precision: 1),
-                        (AvroKind.String, "uuid") => new(ColumnKind.Uuid),
-                        (AvroKind.Int, "date") => new(ColumnKind.Date),
-                        (AvroKind.Int, "time-millis") => new(ColumnKind.Time, TimeUnit.Milliseconds),
-                        (AvroKind.Long, "time-micros") => new(ColumnKind.Time),
-                        (AvroKind.Long, "timestamp-millis") => new(ColumnKind.TimestampUtc, TimeUnit.Milliseconds),
-                        (AvroKind.Long, "timestamp-micros") => new(ColumnKind.TimestampUtc),
-                        (AvroKind.Long, "timestamp-nanos") => new(ColumnKind.TimestampUtc, TimeUnit.Nanoseconds),
-                        (AvroKind.Long, "local-timestamp-millis") => new(ColumnKind.Timestamp, TimeUnit.Milliseconds),
-                        (AvroKind.Long, "local-timestamp-micros") => new(ColumnKind.Timestamp),
-                        (AvroKind.Long, "local-timestamp-nanos") => new(ColumnKind.Timestamp, TimeUnit.Nanoseconds),
-                        _ => (ColumnType?)null
-                    };
-                    return known is null ? basis : new() { Kind = basis.Kind, Type = known, OwnScale = logical == "big-decimal" };
+                default: return WithLogicalType(Read(type, space), json);
             }
+        }
+
+        // An unknown logical type, or one that does not fit, is ignored as the specification demands.
+        private static AvroSchema WithLogicalType(AvroSchema basis, JsonElement json)
+        {
+            string logical = Text(json, "logicalType");
+            var known = (basis.Kind, logical) switch
+            {
+                (AvroKind.Bytes or AvroKind.Fixed, "decimal") => Decimal(json),
+                (AvroKind.Bytes, "big-decimal") => new(ColumnKind.Decimal, Precision: 1),
+                (AvroKind.String, "uuid") => new(ColumnKind.Uuid),
+                (AvroKind.Fixed, "uuid") when basis.Size == 16 => new(ColumnKind.Uuid),
+                (AvroKind.Int, "date") => new(ColumnKind.Date),
+                (AvroKind.Int, "time-millis") => new(ColumnKind.Time, TimeUnit.Milliseconds),
+                (AvroKind.Long, "time-micros") => new(ColumnKind.Time),
+                (AvroKind.Long, "timestamp-millis") => new(ColumnKind.TimestampUtc, TimeUnit.Milliseconds),
+                (AvroKind.Long, "timestamp-micros") => new(ColumnKind.TimestampUtc),
+                (AvroKind.Long, "timestamp-nanos") => new(ColumnKind.TimestampUtc, TimeUnit.Nanoseconds),
+                (AvroKind.Long, "local-timestamp-millis") => new(ColumnKind.Timestamp, TimeUnit.Milliseconds),
+                (AvroKind.Long, "local-timestamp-micros") => new(ColumnKind.Timestamp),
+                (AvroKind.Long, "local-timestamp-nanos") => new(ColumnKind.Timestamp, TimeUnit.Nanoseconds),
+                _ => (ColumnType?)null
+            };
+            return known is null ? basis : new() { Kind = basis.Kind, Name = basis.Name, Size = basis.Size, Type = known, OwnScale = logical == "big-decimal" };
         }
 
         private static AvroSchema? Primitive(string name) => name switch

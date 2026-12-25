@@ -57,7 +57,7 @@ public sealed class ActivityRecording
     public long Dropped { get; }
 
     /// <summary>
-    /// Whether the recording has every step from the start of the workflow until it was read. Only a recorder with the
+    /// Whether the recording has every step from the start of the workflow until it was read, with its full name. Only a recorder with the
     /// test profile can confirm that. Do not trust a count or an order otherwise.
     /// </summary>
     public bool IsComplete { get; }

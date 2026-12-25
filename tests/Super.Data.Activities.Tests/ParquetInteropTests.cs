@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Apache.Arrow;
 using Apache.Arrow.Types;
 using ParquetSharp;
@@ -155,8 +156,54 @@ public sealed class ParquetInteropTests : Folder
     [Fact]
     public void ReadsTheOldTimestampsOfSparkAndImpala()
     {
-        // Day and nanoseconds of the day: 2000-01-01 12:34:56.123456700 and 0001-01-01.
-        Int96[] times = [new(unchecked((int)(45296123456700 & 0xFFFFFFFF)), (int)(45296123456700 >> 32), 2451545), new(0, 0, 1721426)];
+        // Day and nanoseconds of the day.
+        WriteOld((2451545, 45296123456700), (1721426, 0));
+        Assert.Equal([new DateTime(2000, 1, 1, 12, 34, 56).AddTicks(1234567), DateTime.MinValue], Values(Read()));
+    }
+
+    [Fact]
+    public void OldTimestampsOfAllYearsKeepTheirFractions()
+    {
+        // 64-bit nanoseconds end in 1677 and 2262.
+        var times = Make.Times(new Random(11), 1);
+        WriteOld([.. times.Select(time => ((int)(time.Ticks / TimeSpan.TicksPerDay) + 1721426, time.TimeOfDay.Ticks * 100))]);
+        Assert.Equal(times.Cast<object?>(), Values(Read()));
+        Assert.Equal(times.Select(time => time.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)), Values(Read("Value")));
+        // Some writers count the nanoseconds from the wrong day.
+        WriteOld((1721427, -100), (1721425, 86_400_000_000_100));
+        Assert.Equal([new DateTime(TimeSpan.TicksPerDay - 1), new DateTime(1)], Values(Read()));
+    }
+
+    [Fact]
+    public void OldTimestampsThatNetCannotHoldAreReadAsText()
+    {
+        foreach (var (day, nanoseconds, problem, text) in new[]
+        {
+            (1721426, 123L, "has nanoseconds that .NET cannot keep", "0001-01-01T00:00:00.000000123"),
+            (5373484, 86_399_999_999_999L, "has nanoseconds that .NET cannot keep", "9999-12-31T23:59:59.999999999"),
+            (1721425, 86_399_999_999_900L, "is outside the range of a DateTime", "-62135596800000000100"),
+            (5373485, 0L, "is outside the range of a DateTime", "253402300800000000000"),
+            (int.MaxValue, long.MaxValue, "is outside the range of a DateTime", "185340943669636854775807")
+        })
+        {
+            WriteOld((day, nanoseconds));
+            Assert.Contains("Row 1: the file has a value in column 'Value' that " + problem, Assert.Throws<InvalidDataException>(() => Read()).Message);
+            Assert.Equal(text, Values(Read("Value"))[0]);
+            CsvConversion.FromParquet(At("a.parquet"), At("a.csv"), new(',', HasHeader: false), null, default);
+            Assert.Equal(text, File.ReadAllText(At("a.csv")).TrimEnd());
+        }
+    }
+
+    [Fact]
+    public void ADateThatNetCannotHoldIsReadAsText()
+    {
+        Write("Plain", [new ParquetSharp.Date(int.MaxValue)]);
+        Assert.Contains("is outside the range of a date", Assert.Throws<InvalidDataException>(() => Read()).Message);
+        Assert.Equal("2147483647", Values(Read("Value"))[0]);
+    }
+
+    private void WriteOld(params (int Day, long Nanoseconds)[] times)
+    {
         using var schema = new GroupNode("schema", Repetition.Required, [new PrimitiveNode("Value", Repetition.Required, LogicalType.None(), PhysicalType.Int96)]);
         using (var builder = new WriterPropertiesBuilder())
         using (var properties = builder.Build())
@@ -164,10 +211,84 @@ public sealed class ParquetInteropTests : Folder
         {
             using var group = file.AppendRowGroup();
             using var column = (ColumnWriter<Int96>)group.NextColumn();
-            column.WriteBatch(times);
+            column.WriteBatch([.. times.Select(time => new Int96(unchecked((int)time.Nanoseconds), (int)(time.Nanoseconds >> 32), time.Day))]);
             file.Close();
         }
-        Assert.Equal([new DateTime(2000, 1, 1, 12, 34, 56).AddTicks(1234567), DateTime.MinValue], Values(Read()));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Plain")]
+    public void ChangingABinaryValueLeavesTheOthersAlone(string? encoding)
+    {
+        Write(encoding, [.. Enumerable.Range(0, 6).Select(_ => new byte[] { 1, 2, 3 })]);
+        using var source = new ParquetSource(At("a.parquet"));
+        for (int batch = 0; batch < 3; batch++)
+        {
+            var table = source.ReadBatch(2, long.MaxValue, default)!;
+            var first = (byte[])table.Rows[0][0];
+            Assert.Equal([1, 2, 3], first);
+            first[0] = 99;
+            Assert.Equal([1, 2, 3], (byte[])table.Rows[1][0]);
+        }
+    }
+
+    private void WriteDecimals(IEnumerable<string> digits, int scale)
+    {
+        var values = new Decimal128Array.Builder(new Decimal128Type(38, scale));
+        foreach (var text in digits) values.Append(text);
+        using var column = values.Build();
+        using var file = new ParquetSharp.Arrow.FileWriter(At("a.parquet"), new Apache.Arrow.Schema([new Apache.Arrow.Field("Value", column.Data.DataType, true)], null));
+        using var batch = new RecordBatch(file.Schema, [column], column.Length);
+        file.WriteRecordBatch(batch);
+        file.Close();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(28)]
+    [InlineData(29)]
+    [InlineData(38)]
+    public async Task RandomDecimalsAreExactOrAnError(int scale)
+    {
+        var numbers = Make.Decimals(new Random(scale), scale);
+        WriteDecimals(numbers, scale);
+        Assert.Equal(numbers, Values(Read("Value")));
+        var exact = numbers.Where(text => Make.Exact(text) is not null).ToArray();
+        WriteDecimals(exact, scale);
+        Assert.Equal(exact.Select(text => (object?)Make.Exact(text)), Values(Read()));
+        var others = numbers.Where(text => Make.Exact(text) is null).Take(30).ToArray();
+        Assert.Equal(30, others.Length);
+        foreach (var text in others)
+        {
+            WriteDecimals([text], scale);
+            Assert.Contains("outside the range of a .NET decimal", Assert.Throws<InvalidDataException>(() => Read()).Message);
+        }
+        TableWriter.ToParquet(At("a.parquet"), Make.Column<string>("Value", numbers), Make.Types("Value", $"decimal(38,{scale})"), default, 100, default);
+        using var bytes = new MemoryStream(File.ReadAllBytes(At("a.parquet")));
+        using var arrow = new ParquetSharp.Arrow.FileReader(bytes);
+        using var batches = arrow.GetRecordBatchReader();
+        var written = new List<string>();
+        while (await batches.ReadNextRecordBatchAsync() is { } batch)
+            using (batch) written.AddRange(Enumerable.Range(0, batch.Length).Select(((Decimal128Array)batch.Column(0)).GetString));
+        Assert.Equal(numbers, written);
+    }
+
+    [Theory]
+    [InlineData(ParquetSharp.TimeUnit.Millis, 10_000, "ms")]
+    [InlineData(ParquetSharp.TimeUnit.Micros, 10, "us")]
+    public void RandomTimesAreExact(ParquetSharp.TimeUnit unit, long step, string name)
+    {
+        var times = Make.Times(new Random(5), step);
+        Write("Plain", times, type: LogicalType.Timestamp(false, unit));
+        Assert.Equal(times.Cast<object?>(), Values(Read()));
+        Assert.Equal(times.Select(time => time.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)), Values(Read("Value")));
+        TableWriter.ToParquet(At("a.parquet"), Make.Column<DateTime>("Value", [.. times.Cast<object?>()]), Make.Types("Value", $"timestamp({name})"), default, 1000, default);
+        using var file = new ParquetFileReader(At("a.parquet"));
+        using var group = file.RowGroup(0);
+        using var column = group.Column(0).LogicalReader<DateTime?>();
+        Assert.Equal(times.Cast<DateTime?>(), column.ReadAll(times.Length));
     }
 
     [Theory]

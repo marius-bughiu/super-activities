@@ -78,6 +78,17 @@ public sealed class TrailCommandTests : IDisposable
         File.WriteAllText(path, string.Concat(lines.Select(line => line + "\n")));
     }
 
+    // One file for each checkpoint. The names give no order.
+    private void WriteSegments(List<string> lines)
+    {
+        for (int start = 0, part = 9; start < lines.Count; part--)
+        {
+            int end = lines.FindIndex(start, line => line.Contains("audit.signature.")) + 1;
+            Write($"{part}.jsonl", lines[start..end]);
+            start = end;
+        }
+    }
+
     private async Task<(int Exit, string Output, string Error)> Run(string[]? more = null, Func<string[], CancellationToken, Task<JobList>>? list = null)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
@@ -129,9 +140,84 @@ public sealed class TrailCommandTests : IDisposable
         Write("chain.jsonl", lines);
         var (exit, output, _) = await Run();
         Assert.Equal(1, exit);
-        Assert.StartsWith($"{Path.Combine(Folder, "chain.jsonl")}(3) problem changed chain {id} record 2: The chain is broken at this record: it does not follow from the record before it.", output);
+        // The signature covers record 2 with the digest of the original record 1.
+        Assert.StartsWith($"{Path.Combine(Folder, "chain.jsonl")}(2) problem changed chain {id} record 1: This record was changed. The signature covers record 2,", output);
         // Nothing after the first bad record can be judged.
         Assert.Contains("1 problems.", output);
+    }
+
+    // The values change and the position does not, so the line itself still looks right.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AChangedValueIsNamedAtItsOwnRecord(bool single)
+    {
+        var original = Chain(ends: [AuditChain.Continued, AuditChain.Continued, AuditChain.Completed], bareEnd: true);
+        for (int at = 0, record = 0; at < original.Count; at++)
+        {
+            if (original[at].Contains("audit.signature.")) continue;
+            var lines = original.ToList();
+            lines[at] = lines[at].Replace("2026-03-19", "2026-03-18");
+            Assert.NotEqual(original[at], lines[at]);
+            foreach (string file in Directory.GetFiles(Folder)) File.Delete(file);
+            if (single) Write("chain.jsonl", lines);
+            else WriteSegments(lines);
+            var finding = Assert.Single(await Findings());
+            // The signature proves every record except its own checkpoint. There it can be the signature too.
+            bool checkpoint = original[at + 1].Contains("audit.signature.");
+            Assert.Equal((checkpoint ? "signature" : "changed", (long)record), (Kind(finding), finding.GetProperty("sequence").GetInt64()));
+            string[] place = File.ReadAllLines(finding.GetProperty("file").GetString()!);
+            Assert.Equal(lines[checkpoint ? at + 1 : at], place[finding.GetProperty("line").GetInt32() - 1]);
+            if (checkpoint) Assert.Contains($"This signature, record {record} or an earlier record", finding.GetProperty("message").GetString());
+            record++;
+        }
+    }
+
+    [Fact]
+    public async Task ARecordWithAnotherPredecessorIsNamedItself()
+    {
+        var lines = Chain(ends: [AuditChain.Continued, AuditChain.Completed]);
+        string Relinked(string line)
+        {
+            var record = JsonNode.Parse(line)!.AsObject();
+            record[AuditChain.Previous] = AuditChain.Digest("other"u8);
+            return Encoding.UTF8.GetString(CanonicalJson.From(record.ToJsonString()));
+        }
+        // The signature covers record 2, and that one has another digest for record 1.
+        Write("chain.jsonl", [lines[0], Relinked(lines[1]), .. lines[2..]]);
+        var finding = Assert.Single(await Findings());
+        Assert.Equal((1, 2), (finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+        Assert.DoesNotContain("At least one", finding.GetProperty("message").GetString());
+        // The first record after a signature. The one before it is safe, also while the rest has no signature yet.
+        foreach (var rest in new[] { lines[5..], [] })
+        {
+            Write("chain.jsonl", [.. lines[..4], Relinked(lines[4]), .. rest]);
+            finding = Assert.Single(await Findings());
+            Assert.Equal((3, 5), (finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+            Assert.DoesNotContain("At least one", finding.GetProperty("message").GetString());
+        }
+    }
+
+    // Anyone can calculate the digests again. Without a trusted signature nothing tells which record is the original.
+    [Theory]
+    [InlineData("none")]
+    [InlineData("untrusted")]
+    [InlineData("other checkpoint")]
+    public async Task WithoutACertainAnswerBothRecordsAreNamed(string signature)
+    {
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var lines = Chain(sign: signature != "untrusted" ? null : value =>
+        {
+            value.Value = other.SignHash(value.SigningDigest());
+            return value;
+        });
+        lines[1] = lines[1].Replace("10:15:31", "11:15:31");
+        if (signature == "none") lines.RemoveAt(3);
+        if (signature == "other checkpoint") lines[3] = Chain()[3];
+        Write("chain.jsonl", lines);
+        var finding = Assert.Single(await Findings());
+        Assert.Equal(("changed", 2, 3), (Kind(finding), finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+        Assert.EndsWith($"it does not follow from record 1 in {Path.Combine(Folder, "chain.jsonl")}(2). At least one of the two was changed.", finding.GetProperty("message").GetString());
     }
 
     // One changed line must not move its segment, whatever its position claims and however the files are cut.
@@ -166,16 +252,7 @@ public sealed class TrailCommandTests : IDisposable
                 lines[at] = changed;
                 foreach (string file in Directory.GetFiles(Folder)) File.Delete(file);
                 if (single) Write("chain.jsonl", lines);
-                else
-                {
-                    // The names give no order.
-                    for (int start = 0, part = 9; start < lines.Count; part--)
-                    {
-                        int end = lines.FindIndex(start, line => line.Contains("audit.signature.")) + 1;
-                        Write($"{part}.jsonl", lines[start..end]);
-                        start = end;
-                    }
-                }
+                else WriteSegments(lines);
                 var findings = await Findings("--jobs", jobs);
                 var finding = findings[0];
                 Assert.Equal("changed", Kind(finding));
@@ -385,10 +462,56 @@ public sealed class TrailCommandTests : IDisposable
         (exit, _, error) = await Run(["--orchestrator", "--deployment", "cloud"], (_, _) => throw new HttpRequestException("withheld-canary"));
         Assert.Equal(2, exit);
         Assert.DoesNotContain("withheld-canary", error);
-        (exit, _, error) = await Run(["--jobs", Jobs(3, (_job, "Successful"))]);
-        Assert.Equal((2, "The job list is incomplete. List the jobs again." + Environment.NewLine), (exit, error));
         File.WriteAllText(Path.Combine(_root.FullName, "jobs.json"), "[]");
         Assert.Equal(2, (await Run(["--jobs", Path.Combine(_root.FullName, "jobs.json")])).Exit);
+    }
+
+    // A list that leaves out a job would hide that its chain is missing.
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(0, 1)]
+    [InlineData(-1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(1, 2)]
+    public async Task AListThatIsIncompleteOrRepeatsAJobIsRefused(long count, int copies)
+    {
+        Write("chain.jsonl", Chain());
+        var jobs = Enumerable.Repeat(new OrchestratorJob(100, _job, "Successful"), copies).ToArray();
+        string file = Jobs(count, [.. jobs.Select(job => (job.Key, job.State))]);
+        string expected = "The job list is incomplete or repeats a job. List the jobs again." + Environment.NewLine;
+        Assert.Equal((2, "", expected), await Run(["--jobs", file]));
+        // The range does not hide it.
+        Assert.Equal((2, "", expected), await Run(["--jobs", file, "--to-job", "100"]));
+        Assert.Equal((2, "", expected), await Run(["--orchestrator", "x"], (_, _) => Task.FromResult(new JobList(count, jobs))));
+    }
+
+    [Fact]
+    public async Task ARangeWithoutAListedJobIsRefused()
+    {
+        Write("chain.jsonl", Chain());
+        string file = Jobs(1, (_job, "Successful"));
+        Assert.Empty(await Findings("--jobs", file, "--from-job", "100", "--to-job", "100"));
+        foreach (string[] range in new string[][] { ["--from-job", "101"], ["--to-job", "99"] })
+            Assert.Equal((2, "", "None of the listed jobs is in the range of --from-job and --to-job." + Environment.NewLine), await Run(["--jobs", file, .. range]));
+    }
+
+    [Fact]
+    public async Task AFolderWithoutAccessIsNotSkipped()
+    {
+        Write("chain.jsonl", Chain());
+        Write("closed/chain.jsonl", Chain());
+        if (OperatingSystem.IsWindows()) return;
+        string closed = Path.Combine(Folder, "closed");
+        var mode = File.GetUnixFileMode(closed);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        try
+        {
+            // An administrator can read it anyway.
+            if (Environment.UserName == "root") return;
+            var (exit, _, error) = await Run();
+            Assert.Equal((2, "Cannot read one of the files. Check its location and permissions." + Environment.NewLine), (exit, error));
+        }
+        finally { File.SetUnixFileMode(closed, mode); }
     }
 
     [Fact]
@@ -426,6 +549,8 @@ public sealed class TrailCommandTests : IDisposable
     [InlineData("audit", "verify", "folder", "--key", "file", "--from-job", "1")]
     [InlineData("audit", "verify", "folder", "--key", "file", "--to-job", "1")]
     [InlineData("audit", "verify", "folder", "--key", "file", "--jobs", "a", "--to-job", "x")]
+    [InlineData("audit", "verify", "folder", "--key", "file", "--jobs", "a", "--from-job", "200", "--to-job", "100")]
+    [InlineData("audit", "verify", "folder", "--key", "file", "--to-job", "0", "--from-job", "1", "--orchestrator", "x")]
     [InlineData("audit", "verify", "folder", "--key", "file", "--jobs", "a", "--orchestrator", "x")]
     [InlineData("audit", "verify", "folder", "--key", "file", "--orchestrator")]
     [InlineData("audit", "verify", "folder", "--key", "file", "--unknown")]

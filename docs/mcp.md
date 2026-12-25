@@ -112,8 +112,12 @@ such as `TEMP`, `HOME` and `SystemRoot`. A server that needs a proxy or a certif
 A pin fixes the package but not always its dependencies. npm resolves these at each installation. For a
 production robot, install the server once from a lock file and start it with its full path.
 **Allow unpinned package** turns the check off for one scope. The scope cannot see what a script, a shell or a
-requirements file starts. It can take the value of an uncommon option for the package. Write such an option as
-`--option=value`.
+requirements file starts.
+
+The version must belong to the package or image that runs. One in the value of an option or behind the image does not
+count. The scope knows the common options of each launcher. After another one in front of the package, the next word could
+be its value or the package, so the scope refuses the command. Write such an option and its value as one argument,
+for example `--option=value`. For `docker` and `podman`, an option without a value works as `--option=true`.
 
 ### Know when the server ends
 
@@ -128,6 +132,9 @@ then ends it, together with every process that it started. On Windows a
   executor. On Linux the server sees that its input is closed and has to end on its own.
 - A process on Linux that starts a session of its own leaves the group. The scope then finds it only while its parent
   runs.
+- A container is no process of the scope. The container service runs it, and `docker run` only passes the messages on. The
+  container ends when its server ends after its input is closed, which most servers do. If the scope has to end
+  `docker run` instead, the container can stay. Set `--rm` and leave out `--detach` and `--restart`.
 
 ### Read the errors of a server
 
@@ -259,4 +266,5 @@ run twice without harm.
 | A server or tool is refused although the project lists it | The [signed policy](signed-policy.md#settings-with-their-own-rule) of the operator does not. The message and `SUPER-D038` in the log say so. |
 | "There is no valid signed policy" | The operator permits [no run without the policy](signed-policy.md#cache-and-outages). |
 | The server supports none of the revisions | See [which ones work](mcp-client.md#protocol-revisions). |
-| An argument is refused on Windows | `npx` is a `.cmd` file there. `cmd.exe` could read characters such as `&` or `%` as a command, so the scope refuses them. Start `node.exe` with the script of the server instead. |
+| An argument is refused on Windows | `npx` is a `.cmd` file there. `cmd.exe` could read characters such as `&` or `%` as a command, so the scope refuses them. The path of a `.cmd` or `.bat` file must not contain `%` or `!`. Start `node.exe` with the script of the server instead. |
+| The server describes a tool with invalid rules for HTTP headers | [**List MCP Tools**](../src/Super.Mcp.Activities/Documentation/activities/ListMcpTools.md) leaves out such a tool, and **Call MCP Tool** does not run it. Ask the operator of the server to correct it. |
