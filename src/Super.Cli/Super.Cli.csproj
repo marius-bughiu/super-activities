@@ -7,8 +7,8 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, check signed audit trails and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/access/grants-1.0.0.schema.json",
+  "title": "Super access grants",
+  "description": "Who can work in which Orchestrator folder and which assets are there. super access grants writes this file. See ../access-report.md.",
+  "type": "object",
+  "required": [
+    "type",
+    "schemaVersion",
+    "collected",
+    "folders"
+  ],
+  "properties": {
+    "type": {
+      "const": "io.github.marius_bughiu.super.access.grants"
+    },
+    "schemaVersion": {
+      "description": "Every 1.x version keeps the fields of this one and can add others.",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$"
+    },
+    "collected": {
+      "description": "When the grants were read.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:?\\d{2})$"
+    },
+    "folders": {
+      "description": "Each path occurs once.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "unread",
+          "accounts",
+          "assets"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/name"
+          },
+          "unread": {
+            "description": "Lists that could not be read: accounts, assets, accountTypes if an account has no known type, or accountAssets for assets that only some accounts can read. An entry makes the report incomplete.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "accounts": {
+            "description": "Entries with the same name and type count as one account with all their roles.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "roles"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/name"
+                },
+                "type": {
+                  "description": "DirectoryRobot and Robot are robot accounts, and so is an account without a type. Unknown means that Orchestrator did not say it. Others are listed only if events name them.",
+                  "type": "string",
+                  "examples": [
+                    "DirectoryRobot",
+                    "Robot",
+                    "DirectoryUser",
+                    "User",
+                    "DirectoryGroup",
+                    "DirectoryExternalApplication",
+                    "Unknown"
+                  ]
+                },
+                "roles": {
+                  "description": "Roles in this folder, with the inherited ones.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/name"
+                  }
+                }
+              }
+            }
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/name"
+                },
+                "type": {
+                  "description": "Credential, Secret, or the type of a plain value.",
+                  "type": "string",
+                  "examples": [
+                    "Credential",
+                    "Secret",
+                    "Text",
+                    "Bool",
+                    "Integer"
+                  ]
+                },
+                "accounts": {
+                  "description": "The only accounts that can read this asset. Without this field every account of the folder can.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/name"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    }
+  }
+}

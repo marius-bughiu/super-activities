@@ -17,6 +17,8 @@ The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.
 Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other coding
 agents. It allows, asks or denies their `uip` commands and records each decision.
+Use [`super access`](access-report.md) to compare the access of robot accounts with the systems that their security
+events name.
 
 Use [`super diff`](diff.md) to compare two versions of workflows, `project.json` and the Object Repository without
 layout changes. The [GitHub action](../.github/actions/super-diff/README.md) comments the result on a pull request.

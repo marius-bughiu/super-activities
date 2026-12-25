@@ -117,6 +117,8 @@ recognize every secret. A value above 256 characters is left out.
 Capture is shared by the whole run. Other installed extensions can read the same
 filtered inputs, and exceptions passed as inputs are hidden from all of them.
 
+The [access report](access-report.md) uses these inputs to list the systems of each process.
+
 ## Change what counts as an event
 
 The first match in this order decides:

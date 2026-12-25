@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/access/observed-inventory-1.0.0.schema.json",
+  "title": "Super observed inventory",
+  "description": "The systems that each process reached in a window, as super access usage-report saw them in security events. See ../access-report.md.",
+  "type": "object",
+  "required": [
+    "type",
+    "schemaVersion",
+    "window",
+    "processes"
+  ],
+  "properties": {
+    "type": {
+      "const": "io.github.marius_bughiu.super.access.inventory"
+    },
+    "schemaVersion": {
+      "description": "Every 1.x version keeps the fields of this one and can add others.",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$"
+    },
+    "window": {
+      "$ref": "#/$defs/window"
+    },
+    "processes": {
+      "description": "Sorted by name. A process without a name comes first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/process"
+      }
+    }
+  },
+  "$defs": {
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "window": {
+      "description": "The end is not part of the window.",
+      "type": "object",
+      "required": [
+        "start",
+        "end",
+        "days",
+        "coveredDays",
+        "firstEvent",
+        "lastEvent",
+        "complete"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "$ref": "#/$defs/time"
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3660
+        },
+        "coveredDays": {
+          "description": "Days from the first to the last event, both included.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3660
+        },
+        "firstEvent": {
+          "$ref": "#/$defs/time"
+        },
+        "lastEvent": {
+          "$ref": "#/$defs/time"
+        },
+        "complete": {
+          "description": "False if a part of the input could not be read.",
+          "type": "boolean"
+        }
+      }
+    },
+    "process": {
+      "type": "object",
+      "required": [
+        "name",
+        "events",
+        "daysWithEvents",
+        "firstSeen",
+        "lastSeen",
+        "targets",
+        "withoutTarget"
+      ],
+      "properties": {
+        "name": {
+          "description": "Null if the events did not name their process.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "events": {
+          "$ref": "#/$defs/count"
+        },
+        "daysWithEvents": {
+          "$ref": "#/$defs/count"
+        },
+        "firstSeen": {
+          "$ref": "#/$defs/time"
+        },
+        "lastSeen": {
+          "$ref": "#/$defs/time"
+        },
+        "targets": {
+          "description": "Sorted by kind, folder and name.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          }
+        },
+        "withoutTarget": {
+          "description": "Events that did not say everything that they reached. The targets can be incomplete if this list has entries.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "event",
+              "count"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "count": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "folder",
+        "count",
+        "firstSeen",
+        "lastSeen"
+      ],
+      "properties": {
+        "kind": {
+          "description": "What the name stands for. A minor version can add kinds.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "examples": [
+            "ai",
+            "application",
+            "asset",
+            "bucket",
+            "credential",
+            "database",
+            "folder",
+            "host",
+            "model",
+            "queue",
+            "secret",
+            "share"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "folder": {
+          "description": "Orchestrator folder of an asset, a credential, a secret, a queue or a bucket, if known.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "firstSeen": {
+          "$ref": "#/$defs/time"
+        },
+        "lastSeen": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    }
+  }
+}

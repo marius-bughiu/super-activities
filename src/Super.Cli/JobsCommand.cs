@@ -85,22 +85,30 @@ internal sealed record JobsCommand(OrchestratorDeployment Deployment, Orchestrat
     }
 
 #pragma warning disable SUPEREXP001
-    internal OrchestratorClient Bind(JobsEnvironment settings) => Scope == null
-        ? OrchestratorClient.WithPersonalAccessToken(Deployment, settings)
-        : OrchestratorClient.WithExternalApplication(Deployment, settings, Scope);
+    internal OrchestratorClient Bind(JobsEnvironment settings) => Bind(Deployment, Scope, settings);
+
+    internal static OrchestratorClient Bind(OrchestratorDeployment deployment, string? scope, JobsEnvironment settings) => scope == null
+        ? OrchestratorClient.WithPersonalAccessToken(deployment, settings)
+        : OrchestratorClient.WithExternalApplication(deployment, settings, scope);
 #pragma warning restore SUPEREXP001
 
-    private static JobsCommand Parse(string[] args)
+    /// <summary>Pairs of an option and its value, from the given position on.</summary>
+    internal static Dictionary<string, string> Options(string[] args, int start)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (int i = 1; i < args.Length; i += 2)
+        for (int i = start; i < args.Length; i += 2)
         {
             if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith('-') ||
                 args[i + 1].Any(char.IsControl) || !options.TryAdd(args[i], args[i + 1]))
                 throw new ArgumentException();
         }
-        string? Take(string key) => options.Remove(key, out var value) ? value : null;
+        return options;
+    }
 
+    /// <summary>Takes the deployment and the authentication out of the options. The scope is null for a personal token.</summary>
+    internal static (OrchestratorDeployment Deployment, string? Scope) Connection(Dictionary<string, string> options)
+    {
+        string? Take(string key) => options.Remove(key, out var value) ? value : null;
         Uri? url = null;
         if (Take("--url") is { } address && !Uri.TryCreate(address, UriKind.Absolute, out url))
             throw new ArgumentException();
@@ -111,6 +119,19 @@ internal sealed record JobsCommand(OrchestratorDeployment Deployment, Orchestrat
             ("standalone", null, null, { } host) => OrchestratorDeployment.Standalone(host),
             _ => throw new ArgumentException()
         };
+        return (deployment, (Take("--auth"), Take("--scope")) switch
+        {
+            ("external", { } value) => value,
+            ("pat", null) => null,
+            _ => throw new ArgumentException()
+        });
+    }
+
+    private static JobsCommand Parse(string[] args)
+    {
+        var options = Options(args, 1);
+        string? Take(string key) => options.Remove(key, out var value) ? value : null;
+        var (deployment, scope) = Connection(options);
         var folder = (Take("--folder-id"), Take("--folder-key"), Take("--folder-path"), Take("--folder-path-encoded")) switch
         {
             ({ } id, null, null, null) when long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
@@ -118,12 +139,6 @@ internal sealed record JobsCommand(OrchestratorDeployment Deployment, Orchestrat
             (null, { } key, null, null) => OrchestratorFolder.ByKey(Guid.ParseExact(key, "D")),
             (null, null, { } path, null) => OrchestratorFolder.ByPath(path),
             (null, null, null, { } path) => OrchestratorFolder.ByPath(path, encoded: true),
-            _ => throw new ArgumentException()
-        };
-        var scope = (Take("--auth"), Take("--scope")) switch
-        {
-            ("external", { } value) => value,
-            ("pat", null) => null,
             _ => throw new ArgumentException()
         };
         int pageSize = 100;

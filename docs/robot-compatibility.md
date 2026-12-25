@@ -873,6 +873,27 @@ account and synthetic data, with retention times of one day.
 | Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
 | Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
 
+## Verify the access report on live systems
+
+None of these checks has been run. The automated tests use the [sample](../samples/access-report/README.md), exports written
+by hand after the documentation of Azure and Splunk, and a simulated Orchestrator. Use a test tenant and note
+the product versions.
+
+| Check | Expected result | Status |
+| --- | --- | --- |
+| Run `super access grants` against Automation Cloud, Automation Suite and standalone with the [three read scopes](access-report.md#collect-the-grants) | Exit code 0. Folders, accounts, inherited roles and asset names match Orchestrator, and the file has no value. | Unverified |
+| Compare the type of a robot account, a user, a group and an external application in the file with Orchestrator | `DirectoryRobot`, `DirectoryUser`, `DirectoryGroup` and `DirectoryExternalApplication`. Note any other name. If the answer has no `Type`, the file has `Unknown` and the exit code is 3. | Unverified |
+| Create a group with the name of a robot account in the same folder | Note whether Orchestrator allows it. The report then marks the access of both as `possibly-used`. | Unverified |
+| Add an asset with a value for one robot account and no shared value | The asset lists only this account. Note whether Orchestrator accepts the request without the values. | Unverified |
+| Remove Assets.View in one folder and Users.View in another | Exit code 3. `unread` names the list of each folder. | Unverified |
+| Remove the identity from a folder | The folder is missing from the file without a message | Unverified |
+| Run the [security events sample](../samples/security-events/README.md) as a robot account, then create the report from its file and the grants | The credential is `used` in its folder. Note the user name in the events and whether it needs a mapping. | Unverified |
+| Export the same events from Log Analytics as CSV in the portal, with `az monitor log-analytics query` and from the query API | All three give the report of the original file. Note the header and the format of the times. | Unverified |
+| Export more than 100 MiB of records from the Azure portal and with `az` | Note how each of them shows that the result was cut. The report cannot see it. | Unverified |
+| Read an asset from another folder with **Get Asset**, once with and once without `FolderPath` in the activity rules | `used` with the rule. `possibly-used` without it. | Unverified |
+| Export the same events from Splunk as CSV and as JSON from Splunk Web and the export endpoint | All give the report of the original file | Unverified |
+| Import `entitlements.csv` into the identity governance tool that you use | Note the settings that it needs | Unverified |
+
 ## Verify the event log on a licensed test Robot
 
 The Windows jobs of CI register the [event log](event-log.md) with the script on Windows Server 2025, write
