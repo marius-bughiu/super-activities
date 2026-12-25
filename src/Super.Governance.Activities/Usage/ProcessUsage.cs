@@ -20,18 +20,24 @@ internal sealed class ProcessUsage(string directory, RunContext run)
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuperActivities", "AiUsage");
 
     /// <summary>Add to the total of the day and return it. Without anything to add this only reads.</summary>
-    /// <param name="damaged">The last line cannot be read. The total then starts at the line before it, or at zero.</param>
+    /// <param name="damaged">The last line cannot be read, for example after a power failure. The line before it counts.</param>
+    /// <exception cref="InvalidDataException">The file has no line that can be read, so nobody knows the total. Nothing was added.</exception>
     /// <exception cref="Exception">The folder or the file cannot be used. Nothing was added.</exception>
     internal AiTotals Add(AiTotals added, DateTime utcNow, out bool damaged)
     {
         AiTotals total = new();
         bool broken = false;
-        PrivateFiles.AiUsage.Update(directory, utcNow.Date, _id, KeepDays, Patience, tail =>
+        PrivateFiles.AiUsage.Update(directory, utcNow.Date, _id, KeepDays, Patience, lines =>
         {
-            var lines = tail.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var last = Enumerable.Reverse(lines).Select(AiTotals.Read).ToArray();
-            broken = last.Length > 0 && last[0] == null;
-            total = Array.Find(last, static item => item != null) ?? new();
+            AiTotals? last = null;
+            broken = false;
+            foreach (string line in lines)
+            {
+                if ((last = AiTotals.Read(line)) != null) break;
+                broken = true;
+            }
+            if (last == null && broken) throw new InvalidDataException("No total can be read.");
+            total = last ?? new();
             if (added.IsEmpty) return null;
             total.Add(added);
             return total.Write();
