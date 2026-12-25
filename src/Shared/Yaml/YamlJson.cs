@@ -229,6 +229,7 @@ internal sealed class YamlJson
     {
         string tag = scalar.Tag.IsEmpty ? "" : scalar.Tag.Value;
         if (tag is "!" or Core + "str" || tag.Length == 0 && scalar.Style != ScalarStyle.Plain) return JsonValueKind.String;
+        // The core schema of YAML 1.2 allows these spellings only, so tRuE is text.
         // Text such as 007, 0x1F, 1_000 or .5 would change as a JSON number. It stays text.
         var kind = scalar.Value switch
         {
@@ -242,6 +243,7 @@ internal sealed class YamlJson
         {
             "null" => kind == JsonValueKind.Null,
             "bool" => kind is JsonValueKind.True or JsonValueKind.False,
+            "int" => kind == JsonValueKind.Number && scalar.Value.AsSpan().IndexOfAny('.', 'e', 'E') < 0,
             _ => kind == JsonValueKind.Number
         };
         return matches ? kind : throw Fail("has a value that does not match its tag", scalar.Start);

@@ -143,7 +143,7 @@ day in UTC. It writes files only if a `process` budget is set.
 | Identity | The executor account creates, reads, appends to and deletes the files. It can also change them, so a budget is no protection against code that runs under this account. |
 | Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. |
 | Contents | Totals of calls, time, tokens, units and cost, one line for each update. No names of processes, folders, tenants or models. |
-| Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the organization, tenant, folder and process. Somebody who knows these names can recognize the file. |
+| Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the process name. Somebody who knows the name can recognize the file. |
 | Size | One line for each AI call or group of calls. Its length grows with the number of unit and currency codes. There is no limit for a day. |
 | Retention | The first file of a day for a process triggers cleanup. It deletes files older than seven days. No background cleanup runs. |
 
