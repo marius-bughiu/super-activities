@@ -130,6 +130,39 @@ public sealed class HttpTests : IDisposable
         Assert.Contains("bad?1", Assert.Single(job.Log, line => line.Contains("SUPER-D028")));
     }
 
+    // The scope learns the rules from a list, or after the server missed a header.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task AToolWithInvalidHeaderRulesIsNotCalled(bool listed)
+    {
+        const string bad = """{"name":"echo","inputSchema":{"type":"object","properties":{"count":{"type":"number","x-mcp-header":"Count"}}}}""";
+        var steps = new Queue<(int, string, string)>([(200, "", Discovered)]);
+        if (!listed) steps.Enqueue((400, "", """{"jsonrpc":"2.0","id":2,"error":{"code":-32020,"message":"Header mismatch"}}"""));
+        steps.Enqueue((200, "", Answer(listed ? 2 : 3, $"{{\"resultType\":\"complete\",\"tools\":[{{\"name\":\"good\",\"inputSchema\":{{}}}},{bad}]}}")));
+        // Only the other tool may still get here.
+        steps.Enqueue((200, "", Text(listed ? 3 : 4, "fine")));
+        var requests = new List<(string[] Headers, string Body)>();
+        await using var server = new OutboundTestServer { Reply = Script(steps, requests) };
+        var (scope, allowed, text) = Call(server);
+        var call = (CallMcpTool)scope.Body!.Handler;
+        var body = new System.Activities.Statements.Sequence();
+        if (listed)
+        {
+            body.Activities.Add(new ListMcpTools());
+            body.Activities.Add(new CallMcpTool { Tool = "good", Text = text.Out });
+        }
+        call.Text = null;
+        body.Activities.Add(call);
+        scope.Body.Handler = body;
+        var job = new Job(scope, allowed);
+        var error = await job.Fails<McpConnectionException>();
+        Assert.Contains("'echo'", error.Message);
+        Assert.Contains("invalid rules for HTTP headers", error.Message);
+        string[] expected = listed ? ["server/discover", "tools/list", "tools/call good"] : ["server/discover", "tools/call echo", "tools/list"];
+        Assert.Equal(expected, requests.Select(request => $"{Header(request, "Mcp-Method")} {Header(request, "Mcp-Name")}".TrimEnd()));
+        Assert.Equal("failed", Job.Field(job.Records[^1], TelemetrySchema.Prefix + "ai.outcome"));
+        if (listed) Assert.Equal("fine", text.Value);
+    }
+
     [Fact]
     public async Task ClientCredentialsGetOneTokenForTheScopeAndANewOneAfter401()
     {
@@ -281,6 +314,26 @@ public sealed class HttpTests : IDisposable
         Assert.Equal("late", text.Value);
         // The client has no model to offer.
         Assert.Contains("-32601", requests[^1].Body);
+    }
+
+    // The server keeps the connection open, so the answer must not wait for what follows its last line break.
+    [Theory, InlineData("\r"), InlineData("\n"), InlineData("\r\n")]
+    public async Task AStreamCanUseEveryLineBreak(string end)
+    {
+        string events = $": hello{end}data: {{\"jsonrpc\":\"2.0\",\"id\":2,{end}data: \"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"a\"}}]}}}}{end}{end}";
+        int requests = 0;
+        await using var server = new OutboundTestServer { Reply = async (stream, headers, token) =>
+        {
+            var length = headers.First(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+            await stream.ReadExactlyAsync(new byte[int.Parse(length.Split(':')[1])], token);
+            bool first = requests++ == 0;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\n" + (first
+                ? $"Content-Type: application/json\r\nContent-Length: {Discovered.Length}\r\n\r\n{Discovered}" : $"Content-Type: text/event-stream\r\n\r\n{events}")), token);
+            if (!first) await Task.Delay(Timeout.Infinite, token);
+        } };
+        var (scope, allowed, text) = Call(server);
+        await new Job(scope, allowed).Succeeds();
+        Assert.Equal("a", text.Value);
     }
 
     public static TheoryData<int, string, string, string> Broken => new()
