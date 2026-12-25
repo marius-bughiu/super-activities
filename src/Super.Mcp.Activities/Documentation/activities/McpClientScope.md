@@ -16,7 +16,8 @@ and refuses the command.
 
 The server gets only the variables that you name and those that programs need to start. **Allowed servers and tools**
 must contain each name that you set in **Environment variables** and **Secret environment variables**. It ends with the scope, together
-with the processes that it started.
+with the processes that it started. A container ends only if its server ends after its input is closed. Use `--rm` for it, and
+not `--detach` or `--restart`.
 
 ## Remote server
 

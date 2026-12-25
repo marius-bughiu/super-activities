@@ -131,6 +131,9 @@ then ends it, together with every process that it started. On Windows a
   executor. On Linux the server sees that its input is closed and has to end on its own.
 - A process on Linux that starts a session of its own leaves the group. The scope then finds it only while its parent
   runs.
+- A container is no process of the scope. The container service runs it, and `docker run` only passes the messages on. The
+  container ends when its server ends after its input is closed, which most servers do. If the scope has to end
+  `docker run` instead, the container can stay. Set `--rm` and leave out `--detach` and `--restart`.
 
 ### Read the errors of a server
 
