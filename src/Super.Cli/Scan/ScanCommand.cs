@@ -132,6 +132,6 @@ internal sealed record ScanCommand(IReadOnlyList<string> Paths, string? Reposito
                 }
             }
         }
-        return inputs.Report();
+        return inputs.Report(token);
     }
 }

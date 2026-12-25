@@ -84,14 +84,10 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
         {
             string query = $"q=&skip={seen}&take={PageSize}&prerelease=true&semVerLevel=2.0.0";
             var page = new UriBuilder(search) { Query = search.Query.Length > 1 ? search.Query[1..] + "&" + query : query }.Uri;
-            JsonDocument? answer;
-            // A server can refuse to skip many results. The packages up to there still count.
-            try { answer = await web.JsonAsync(page, credential, token); }
-            catch (UnavailableException) when (packages.Count > 0) { return (Sorted(), true); }
-            using var result = answer ?? throw Invalid();
             int before = packages.Count;
             try
             {
+                using var result = await web.JsonAsync(page, credential, token) ?? throw Invalid();
                 if (result.RootElement.TryGetProperty("totalHits", out var hits)) total = hits.GetInt32();
                 foreach (var item in result.RootElement.GetProperty("data").EnumerateArray())
                 {
@@ -102,7 +98,12 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
                     packages.TryAdd(id, number.ToNormalizedString());
                 }
             }
-            catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException or ArgumentNullException or FormatException) { throw Invalid(); }
+            // A server can refuse to skip many results. The packages up to there still count.
+            catch (UnavailableException) when (before > 0) { return (Sorted(), true); }
+            catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException or ArgumentNullException or FormatException)
+            {
+                return before > 0 ? (Sorted(), true) : throw Invalid();
+            }
             // A static feed answers every page with the same full list.
             if (packages.Count == before) return (Sorted(), packages.Count < total);
         }

@@ -16,7 +16,8 @@ internal sealed class HostReader
     private static readonly Regex Authority = Create(@"\A(?<host>\[[0-9a-f:.]+\]|[\w.-]*\w)(?::(?<port>[0-9]{1,5}))?(?=\z|[,;)}\]])");
     // Send Mail, FTP and database activities have the host without a scheme in a property such as Server.
     private static readonly Regex HostName = Create(@"(?:host|server|hostname|servername)\z");
-    private static readonly Regex Name = Create(@"\A\s*(?<host>(?:[\w-]+\.)+[\w-]+)(?::(?<port>[0-9]{1,5}))?\s*\z");
+    // A name without a dot needs a letter, because a number or a switch is no host.
+    private static readonly Regex Name = Create(@"\A\s*(?<host>(?:[\w-]+\.)+[\w-]+|(?!(?:true|false)\s*\z)(?=[\w-]*\p{L})[\w-]{1,63})(?::(?<port>[0-9]{1,5}))?\s*\z");
     private static readonly Regex Connection = Create(
         @"(?:\A|;)\s*(?:server|data\s+source|host|addr(?:ess)?)\s*=\s*(?:tcp:)?(?<host>[\w.-]*\w)(?:[,:](?<port>[0-9]{1,5}))?\s*(?=[;\\]|\z)");
 
