@@ -482,10 +482,13 @@ class RobotCheckTests(unittest.TestCase):
         crash = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 3221225477"}
         fatal = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\nInternal CLR error. (0x80131506)"}
         memory = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\n0xC0000005"}
+        named = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\nSystem.AccessViolationException: Attempted to read or write protected memory."}
+        stopped = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 2147483651"}
         failure = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 1"}
         success = {"Result": "Success", "Data": {"Success": True}}
         for responses, calls, passes in (([crash, success], 2, True), ([fatal, success], 2, True), ([memory, success], 2, True),
-                                         ([crash, fatal], 2, False), ([failure], 1, False)):
+                                         ([named, success], 2, True), ([stopped, success], 2, True), ([crash, fatal], 2, False),
+                                         ([failure], 1, False)):
             with self.subTest(responses=responses), contextlib.redirect_stdout(io.StringIO()) as output, \
                     patch("subprocess.run", side_effect=[
                         subprocess.CompletedProcess([], 0, json.dumps(item)) for item in responses]) as run:
