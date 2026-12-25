@@ -54,7 +54,8 @@ The kinds are `ChangedCell`, `MissingRow`, `ExtraRow`, `MovedRow`, `MissingColum
 | Duplicate keys | Rows with the same key are compared in their order. The key gets a number, such as `OrderId=2 [2]`. **Duplicate keys** counts them. |
 | Row order | Ignored with key columns. **Check row order** reports the smallest number of rows that moved. |
 | Column order and column types | Never a difference. Only values count. |
-| Numbers | An Int32, a Double and a Decimal with the same value are equal. **Numeric tolerance** includes its limit. |
+| Column names | The same name goes first. A column without such a partner takes one whose name differs only in upper and lower case. |
+| Numbers | An Int32, a Double and a Decimal with the same value are equal, and all their digits count. The Double `0.1` is equal to the Decimal `0.1`. The Double result of `0.1 + 0.2` is `0.30000000000000004` and differs from `0.3` without a tolerance. **Numeric tolerance** includes its limit. |
 | Dates | **Date tolerance** includes its limit. |
 | Text | Exact by default. **Ignore case** and **Trim text** apply to key columns too. |
 | Text and numbers | `"10.5"` and `10.5` differ. **Convert text** compares them by value with a decimal point and ISO 8601 dates, whatever the language of the Robot. |
@@ -79,7 +80,8 @@ When the result changes on purpose, repeat steps 2 to 4 and review the change in
 code `SUPER-D024` and the name of the file.
 
 A name that ends in `.json` compares values with the rules of [Compare JSON](../src/Super.Json.Activities/Documentation/activities/CompareJson.md).
-**Ignored paths** leaves out values such as `/createdAt`. Every other name compares text line by line. **Scrub patterns** replaces
+**Ignored paths** leaves out values such as `/createdAt`. Numbers keep up to 28 digits here, so two long IDs that differ
+only in the last digit are a difference. Every other name compares text line by line. **Scrub patterns** replaces
 changing text, such as a date, with `{scrubbed}` in both texts before the comparison.
 
 A pattern may also match the word `scrubbed`. It leaves an earlier replacement as it is.
@@ -97,8 +99,8 @@ A name cannot leave the snapshot folder. Drives, `..` and links are errors.
 
 ## Turn on the test profile
 
-Inject Fault does nothing by default, so it can stay in a workflow. **Project Settings > Super Extensions > Test
-profile** turns on two things for a run:
+Inject Fault does nothing by default. It does not even evaluate its inputs, so it can stay in a workflow.
+**Project Settings > Super Extensions > Test profile** turns on two things for a run:
 
 - Inject Fault throws its exceptions.
 - The [flight recorder](flight-recorder.md#record-a-test) keeps the whole run if `M.Super.Diagnostics.Activities` is
@@ -161,6 +163,7 @@ A check never passes with an empty or incomplete recording. **Message** gives th
 | A [capture level](capture-level.md) hides a step. | Raise the level for the test. |
 | Too many steps ran before **Super Initialize**. | Put it first. |
 | The recorder ran without the test profile, or it started in the middle of the run. | Turn on the profile and put **Super Initialize** first. |
+| The display name of any step has more than 256 characters, or its designer ID more than 128. The recorder cuts it. | Shorten the name. |
 | The [redaction rules](telemetry-capture.md) change the name of a step, for example an email address in it. | Give the step another display name. |
 
 A step whose input cannot be evaluated is in the recording as a failed run, although its own work never began. The

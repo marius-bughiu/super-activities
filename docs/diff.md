@@ -157,8 +157,9 @@ there are hidden too, whatever their own name is. This also works over several s
 an **Assign** of `[text]` to `[code]`, but only within one file, and neither through the items of a **For Each** nor
 through the source in **Invoke Code**. Variables with the same name count as one. An expression can say the same about a
 variable or a text, as in `Connect(password:=code)` or `"Password=" & code`. A call can return each value that it gets,
-so in `"Password=" & Decode(first, second)` both count. The other values of `Config` or `rows` stay visible if only one
-entry is read, as in `Config("DbPassword")` or `rows(0)("Password")`.
+so in `"Password=" & Decode(first, second)` both count. The text in `Decode("...")` counts too, and so does the key in
+`Config("Login")`, because Visual Basic writes both in the same way. The other values of `Config` or `rows` stay visible
+if only one entry is read, as in `Config("DbPassword")` or `rows(0)("Password")`.
 
 The check also looks at names, annotations, paths and the source in **Invoke Code**. No check finds every secret. Treat
 a report like the workflow itself and keep it out of public logs if the workflow is private.

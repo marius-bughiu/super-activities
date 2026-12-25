@@ -231,12 +231,17 @@ the server's time, calculates the new one and writes it with `Swap`. The server 
 still the one that was read. Otherwise the job starts again after a short random pause. One change at a time therefore
 wins, which also selects the one job that tests a half-open circuit.
 
+- The lease of a test is counted as for a lock, from the time before the job read the state. Half of it must be left when
+  the answer arrives, because the first renewal can take as long. Then the body starts.
 - A closed circuit without a failure costs one request. Successes are not counted, so there is no failure ratio.
   [Polly](https://www.pollydocs.org/strategies/circuit-breaker.html) needs at least 100 calls in 30 seconds by default to
   judge a ratio. Robots make fewer calls, so a number of failures is easier to choose.
 - The names closed, open and half-open and the property `RetryAfter` are the same as in Polly.
 - The text of a circuit is `open until|tester|lease until|failure times`. Newer releases must still read it, because
   jobs with different versions share one server.
+
+**Memory of one job.** Each operation checks its own key and looks at two other records in turn to remove expired
+ones. The time per operation therefore does not grow with the number of names.
 
 **Azure Blob** cannot take part. It has a compare-and-swap with ETags, but the token would need read permission too,
 its clock is only in response headers with whole seconds, and old state would stay forever.

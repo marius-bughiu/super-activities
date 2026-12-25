@@ -29,7 +29,9 @@ internal static class ChainFiles
     private const int MaxLine = 1024 * 1024;
 
     internal static IEnumerable<string> Find(string path) => File.Exists(path) ? [path] : Directory.Exists(path)
-        ? Directory.EnumerateFiles(path, "*.jsonl", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+        ? Directory.EnumerateFiles(path, "*.jsonl", new EnumerationOptions
+            // A folder without access must not look like one without chains.
+            { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint })
             .Order(StringComparer.Ordinal)
         : throw new FileNotFoundException(null, path);
 

@@ -58,13 +58,13 @@ public abstract class CircuitActivity : AsyncCodeActivity
     /// <inheritdoc />
     protected sealed override void EndExecute(AsyncCodeActivityContext context, IAsyncResult result)
     {
-        var done = (Task<(Circuit Before, Circuit? After, long Now)>)result;
+        var done = (Task<(Circuit Before, Circuit? After, long Now, TimeSpan Asked)>)result;
         if (done.IsCanceled)
         {
             context.MarkCanceled();
             return;
         }
-        var (before, _, now) = done.GetAwaiter().GetResult();
+        var (before, _, now, _) = done.GetAwaiter().GetResult();
         Finish(context, State(context).Target, before, now);
     }
 

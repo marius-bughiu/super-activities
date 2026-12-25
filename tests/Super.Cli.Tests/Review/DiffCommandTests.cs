@@ -266,6 +266,7 @@ public sealed class DiffCommandTests : IDisposable
     [Theory]
     [InlineData(".git")]
     [InlineData("project.json")]
+    [InlineData("Project.JSON")]
     [InlineData(null)]
     public async Task APathThroughALinkInTheProjectIsRefused(string? marker)
     {

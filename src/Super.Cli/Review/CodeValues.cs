@@ -78,14 +78,14 @@ internal sealed partial class CodeValues
         Credentials = found;
     }
 
-    // Config("Login") reads an entry, and an unknown word with a text in brackets is mostly a variable in Visual Basic.
+    // rows(0)("Login") and row.Item("Login") read an entry. An unknown word with a text in brackets can be a variable or a function in
+    // Visual Basic, as in Config("Login") and Decode("..."). So its text counts, as it does for a property such as Password.
     private static bool IsName(Expression code, int index)
     {
         int open = code.Enclosing(index);
         if (open < 0 || open != index - 1 || code.After(open) != index + 2) return false;
         Token owner = code.At(open - 1);
-        return code.At(open).Is("[") || !code.CSharp && owner.Is(")")
-            || owner.Kind == TokenKind.Word && (owner.Member ? Names.Contains(owner.Value, csharp: false) : !code.CSharp && !Vocabulary.Known.Contains(owner.Value, csharp: false));
+        return code.At(open).Is("[") || !code.CSharp && owner.Is(")") || owner is { Kind: TokenKind.Word, Member: true } && Names.Contains(owner.Value, csharp: false);
     }
 
     // A bracket around a joined text is only a group. Every other one gives a value of its own, also a condition.

@@ -27,8 +27,9 @@ internal sealed class SnapshotCheck
 
     private static SnapshotCheck Json(SnapshotFile file, object actual, string[] ignoredPaths, bool ignoreArrayOrder)
     {
-        var token = JsonComparer.ToToken(actual);
-        string text = Write(token);
+        string text = Write(JsonComparer.ToToken(actual));
+        // Compare what the file would hold. A value must match the snapshot that an update made of it.
+        var token = JsonComparer.ToToken(text);
         if (file.Read() is not { } golden) return Missing(file, text);
         JToken expected;
         try { expected = JsonComparer.ToToken(golden); }
