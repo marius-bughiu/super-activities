@@ -212,7 +212,7 @@ public sealed class AiBudgetTests : IDisposable
     }
 
     [Fact]
-    public void ADamagedFileIsRepairedByTheNextJob()
+    public void AFileThatACrashCutOffStillHasTheTotalBeforeIt()
     {
         _job.Settings[GovernanceSettingKeys.AiBudget] = """{"process":{"calls":100}}""";
         decimal Used() => _job.Usage.GetProperty("budgets")[0].GetProperty("used").GetDecimal();
@@ -223,12 +223,62 @@ public sealed class AiBudgetTests : IDisposable
         Assert.Null(_job.Run(Ask(1)));
         Assert.Equal(3, Used());
         Assert.Single(Warnings("SUPER-D034"));
+        // The next job has a whole line again.
+        Assert.Null(_job.Run(Ask(1)));
+        Assert.Equal(4, Used());
+        Assert.Single(Warnings("SUPER-D034"));
+        // Windows can leave zeros at the end after a power failure.
+        File.AppendAllText(file, new string('\0', 20000));
+        Assert.Null(_job.Run(Ask(1)));
+        Assert.Equal(5, Used());
+    }
 
-        File.WriteAllBytes(file, [0xff, 0x00, 0x7b, .. new byte[20000]]);
-        Assert.Null(_job.Run(Ask(1)));
-        Assert.Equal(1, Used());
-        Assert.Null(_job.Run(Ask(1)));
-        Assert.Equal(2, Used());
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"Calls\":2,\"Inp")]
+    [InlineData("\0\0\0\n{}\n")]
+    [InlineData(null)]
+    public void AFileWithoutAnyTotalLeavesNothingOfTheBudget(string? text)
+    {
+        _job.Settings[GovernanceSettingKeys.AiBudget] = """{"process":{"calls":100},"job":{"calls":100}}""";
+        Assert.Null(_job.Run(Ask(2)));
+        string file = Assert.Single(Directory.GetFiles(_job.Directory));
+        // Longer than anything that Super reads.
+        File.WriteAllText(file, text ?? new string('x', 3 * 1024 * 1024));
+        for (int i = 0; i < 2; i++)
+        {
+            _job.Log.Clear();
+            var step = Ask();
+            // UiPath's own step still runs.
+            var error = Assert.IsType<AiBudgetExceededException>(_job.Run(GenAi(), step));
+            Assert.Equal(("process.calls", 100m, 100m, 0), (error.Budget, error.Limit, error.Used, step.Made));
+            Assert.Contains("counts as used up", Assert.Single(Warnings("SUPER-D034")));
+            Assert.Equal([("process.calls", true), ("job.calls", false)], _job.Usage.GetProperty("budgets").EnumerateArray()
+                .Select(item => (item.GetProperty("name").GetString()!, item.GetProperty("usedUp").GetBoolean())).OrderDescending());
+        }
+        // The operator can start again.
+        File.Delete(file);
+        Assert.Null(_job.Run(Ask()));
+        Assert.Equal(1, _job.Usage.GetProperty("budgets").EnumerateArray().Last().GetProperty("used").GetInt64());
+    }
+
+    [Fact]
+    public void ALongTotalIsReadAsAWhole()
+    {
+        // Each unit code is in every line, and nothing limits their number.
+        string units = string.Join(',', Enumerable.Range(0, 1500).Select(i => $"\"UNIT_{i:0000}\":0.25"));
+        _job.Settings[GovernanceSettingKeys.AiCatalog] = """{"activities":{"TYPE":{"kind":"model","units":{UNITS}}}}"""
+            .Replace("TYPE", typeof(AskModel).FullName).Replace("UNITS", units);
+        _job.Settings[GovernanceSettingKeys.AiBudget] = """{"process":{"calls":3}}""";
+        Assert.Null(_job.Run(Ask()));
+        string file = Assert.Single(Directory.GetFiles(_job.Directory));
+        Assert.InRange(new FileInfo(file).Length, 16 * 1024, 1024 * 1024);
+        Assert.Null(_job.Run(Ask()));
+        // A crash cut off a line that is just as long.
+        File.AppendAllText(file, File.ReadAllLines(file)[^1][..^20]);
+        var step = Ask(3);
+        Assert.Equal(3, Assert.IsType<AiBudgetExceededException>(_job.Run(step)).Used);
+        Assert.Equal(1, step.Made);
     }
 
     [Fact]
