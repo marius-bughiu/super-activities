@@ -22,6 +22,7 @@ HTTP = "M.Super.Http.Activities"
 MCP = "M.Super.Mcp.Activities"
 SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
           "Scopes": ("M.Super.Coordination.Activities", MCP), "Processes": (MCP,)}
+BUSINESS = ("M.Super.Activities", "M.Super.Json.Activities", "M.Super.Testing.Activities")
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 
@@ -43,7 +44,7 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/Redaction/*.cs")
     if package == "M.Super.Guardrails.Activities":
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
-    if package in ("M.Super.Activities", "M.Super.Json.Activities"):
+    if package in BUSINESS:
         paths.append(":(glob)src/Shared/Business/*.cs")
     for folder, packages in SHARED.items():
         if package in packages:

@@ -190,10 +190,11 @@ class TrainTests(unittest.TestCase):
         self.git("commit", "-m", "Shared screening change")
         self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
 
-    def test_both_validation_packages_preview_shared_business_exception_changes(self):
-        json_activities = "M.Super.Json.Activities"
-        self.git("tag", json_activities + "-v1.0.1")
-        packages = {**PACKAGES, json_activities: []}
+    def test_every_package_with_business_exceptions_previews_their_shared_source(self):
+        others = [package for package in release.BUSINESS if package not in PACKAGES]
+        for package in others:
+            self.git("tag", package + "-v1.0.1")
+        packages = {**PACKAGES, **{package: [] for package in others}}
         for package in packages:
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
@@ -203,7 +204,11 @@ class TrainTests(unittest.TestCase):
         (self.root / shared).write_text("// change")
         self.git("add", shared)
         self.git("commit", "-m", "Shared business exception change")
-        self.assertEqual({OTHER: "", json_activities: ""}, release.preview(self.root, packages))
+        self.assertEqual({package: "" for package in release.BUSINESS}, release.preview(self.root, packages))
+        # The list must match the projects.
+        links = {"M." + project.stem for project in (release.ROOT / "src").glob("*/*.csproj")
+                 if "Shared/Business/" in project.read_text(encoding="utf-8")}
+        self.assertEqual(set(release.BUSINESS), links)
 
     def test_linked_folders_preview_every_package_that_compiles_them(self):
         packages = {**PACKAGES, **{package: [] for users in release.SHARED.values() for package in users}}

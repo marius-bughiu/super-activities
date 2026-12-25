@@ -150,7 +150,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
     if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
-                "OpenTelemetry", "Siem", "Mcp"):
+                "OpenTelemetry", "Siem", "Mcp", "Testing"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         # App Insights and OpenTelemetry warn at every attach without these events.
@@ -240,6 +240,17 @@ def project(output, kind, target, platform, version):
                 ("BuildStixBundle", {"Indicators": "[found]", "Tlp": "Amber", "Bundle": "[bundle]"}),
                 ("ParseStixBundle", {"Bundle": "[bundle]"})):
             ET.SubElement(steps, f"secops:{activity}", inputs)
+    elif kind == "Testing":
+        main.set("xmlns:testing", "clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities")
+        main.set("xmlns:data", "clr-namespace:System.Data;assembly=System.Data.Common")
+        steps = compile_only(main, root, table="data:DataTable", text="x:String", passed="x:Boolean")
+        reference_assemblies(main, "System.Data.Common", "Super.Testing.Activities")
+        ET.SubElement(steps, "testing:DiffDataTables", Expected="[table]", Actual="[table]", AreEqual="[passed]",
+                      KeyColumns='[New String() {"Id"}]', Differences="[table]")
+        ET.SubElement(steps, "testing:VerifySnapshot", Actual="[CObj(text)]", SnapshotName="order.json", Diff="[text]")
+        ET.SubElement(steps, "testing:InjectFault", ExceptionType="System.TimeoutException", Times="2")
+        ET.SubElement(steps, "testing:CheckActivityRuns", Recording="[text]", Activity="Send order",
+                      Check="NeverRan", Passed="[passed]", Message="[text]")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")

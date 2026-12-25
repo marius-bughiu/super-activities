@@ -10,6 +10,9 @@
   Super sinks.
 - Add **Get Flight Recorder** to read the current snapshot and counts.
 - Add **Flush Flight Recorder** to request a write without clearing the history.
+- Keep the whole run while the project setting **Test profile** is on. A recording for a test counts steps that a
+  capture level hides as dropped, and `complete` in the JSON tells whether it has the whole run.
+  **Check Activity Runs** in M.Super.Testing.Activities reads it.
 - Add opt-in [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
   for unhandled failures. Each local JSON file combines recent transitions,
   runtime details and available activity and exception information.

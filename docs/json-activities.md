@@ -138,7 +138,7 @@ order** if the order has no meaning. It applies to all arrays. Repeated items co
 item without an equal partner is then reported as a whole, once as removed and once as added.
 
 From .NET, call `JsonComparer.Compare(expected, actual, options)`. The method is public because
-[test packages](https://github.com/marius-bughiu/super-activities/issues/33) use the same engine. A
+[Verify Snapshot](testing-activities.md#compare-with-a-snapshot) uses the same engine. A
 package reference keeps one implementation and one `JsonDifference` type. Shared source would give each package its own
 type with the same name. [Validation](json-schema-engine.md) is shared the same way.
 

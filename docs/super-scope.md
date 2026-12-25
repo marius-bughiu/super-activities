@@ -125,6 +125,11 @@ where individual checks are needed. See the [XAML example](../src/Super.Extensio
   If the host permits exception persistence, a typed Catch can unload at a
   bookmark and still read the denied `ChildId` after reload.
 
+## Test the failure path
+
+[Inject Fault](testing-activities.md#test-a-failure) throws an exception inside a scope in test runs. It is an ordinary
+step, so Catch blocks, retries and extensions see the failure like a real one.
+
 ## Find the enclosing scope
 
 In an activity, call `SuperExtensions.ScopeForRun(context)`. Follow `Parent` to
