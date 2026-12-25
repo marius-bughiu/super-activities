@@ -19,6 +19,8 @@ internal sealed class LiveConnection
     private readonly Dictionary<BrokerMessage, BrokerDelivery> _unsettled = new();
     private BrokerSession? _session;
     private bool _closed;
+    // A provider call did not end. Another one would run at the same time.
+    private volatile bool _stuck;
 
     internal LiveConnection(Func<CancellationToken, Task<BrokerSession>> open, TimeSpan timeout) =>
         (_open, _timeout) = (open, timeout);
@@ -139,6 +141,13 @@ internal sealed class LiveConnection
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, _closing.Token);
         var stopping = stop.Token;
         await _turn.WaitAsync(stopping).ConfigureAwait(false);
+        if (_stuck)
+        {
+            _turn.Release();
+            throw new BrokerException("An earlier call was canceled or ran out of time, but the broker client has not stopped it. " +
+                "Its outcome is unknown and this connection cannot be used any more. Repeat the work in a new connection scope. " +
+                "The broker delivers unsettled messages again.");
+        }
         var limit = _timeout + extra;
         stop.CancelAfter(limit);
         var running = Observe(Task.Run(() => work(stopping)));
@@ -160,9 +169,15 @@ internal sealed class LiveConnection
         finally
         {
             if (running.IsCompleted) _turn.Release();
-            // Let a canceled call clean up before the next one starts, but do not wait for a stuck client.
-            else _ = Task.WhenAny(running, Task.Delay(CloseLimit)).ContinueWith(_ => _turn.Release(), TaskScheduler.Default);
+            else _ = ReleaseAsync(running);
         }
+    }
+
+    // Lets a canceled call clean up before the next one starts, but does not wait for a stuck client.
+    private async Task ReleaseAsync(Task running)
+    {
+        _stuck = await Task.WhenAny(running, Task.Delay(CloseLimit)).ConfigureAwait(false) != running;
+        _turn.Release();
     }
 
     // A late failure would otherwise reach the host's unobserved exception handler with client details.

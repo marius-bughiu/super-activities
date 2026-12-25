@@ -28,6 +28,9 @@ internal abstract class StateRun(SharedState state)
     /// <summary>Tells the server how the body ended. It never throws.</summary>
     internal virtual Task LeaveAsync() => Task.CompletedTask;
 
+    /// <summary>Shortens a running <see cref="LeaveAsync"/>, because the job was canceled after its body had ended.</summary>
+    internal virtual void Hurry() { }
+
     internal Task AskAsync(CancellationToken cancellation) => TryAsync(EnterAsync(cancellation), cancellation);
 
     /// <summary>Asks the circuits around a scope that has waited whether its body may still run.</summary>

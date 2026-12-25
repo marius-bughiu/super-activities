@@ -199,6 +199,23 @@ public sealed class FieldLimitTests
             .Data.GetProperty("properties").EnumerateObject()).Name.Length);
     }
 
+    [Theory]
+    [InlineData(143, null)]
+    [InlineData(144, "9aa7080cf05a4d4e")]
+    [InlineData(150, "7e45a795c2c44678")]
+    [InlineData(151, "182bab42a611ba61")]
+    public void TheLengthIsFoundForEveryLengthOfAKey(int characters, string? hash)
+    {
+        var key = Text(160)[..characters];
+        var shortForm = hash == null ? key : $"{Text(120)}01...[{hash}]";
+        // Azure accepts a key of up to 150 characters, so it stays as it is. Its length has the suffix that queries look for.
+        var sent = characters <= FieldLimits.Key ? key : shortForm;
+        var item = SendEvent("Placed", new() { [key] = Text(9000) }, characters <= FieldLimits.Key ? 1 : 2);
+        Assert.Equal(new[] { sent, shortForm + ".length" }.Order(), item.Data.GetProperty("properties").EnumerateObject().Select(pair => pair.Name).Order());
+        Assert.InRange(shortForm.Length + ".length".Length, 1, FieldLimits.Key);
+        Assert.Equal((8192, "9000"), (item[sent]!.Length, item[shortForm + ".length"]));
+    }
+
     [Fact]
     public void TheLengthNeverReplacesADimensionOfTheUser()
     {
@@ -214,6 +231,10 @@ public sealed class FieldLimitTests
     [InlineData("[redacted]", 5)]
     [InlineData("[redacted:SecureString]", 12)]
     [InlineData("[redacted:Byte[]]", 15)]
+    [InlineData("[redacted:Byte[]]", 16)]
+    [InlineData("[redacted:Byte[][,]]", 16)]
+    [InlineData("[redacted:Byte[][,]]", 19)]
+    [InlineData("[unformattable:Order[]]", 22)]
     public void ACutNeverSplitsACharacterOrAReplacement(string unit, int inside)
     {
         int room = FieldLimits.Value - Marker(10_000).Length;
@@ -221,6 +242,10 @@ public sealed class FieldLimitTests
         text += new string('x', 10_000 - text.Length);
         var item = SendEvent("Placed", new() { ["Body"] = text }, 1);
         Assert.Equal(new string('x', room - inside) + Marker(10_000), item["Body"]);
+        // A replacement that ends right before the cut stays.
+        text = new string('x', room - unit.Length) + unit;
+        text += new string('x', 10_000 - text.Length);
+        Assert.Equal(text[..room] + Marker(10_000), SendEvent("Placed", new() { ["Body"] = text }, 1)["Body"]);
     }
 
     [Fact]

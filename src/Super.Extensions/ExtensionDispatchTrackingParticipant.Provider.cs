@@ -25,6 +25,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     /// recording that claims to have the whole run has to add them.
     /// </summary>
     internal long LostStates { get; private set; }
+    /// <summary>
+    /// False if the host tracks only a part of the workflow. LostStates leaves out the activities outside it. A run in
+    /// code has no workflow instance.
+    /// </summary>
+    internal bool SeesWholeWorkflow => Instance == null || ReferenceEquals(_root, Instance.WorkflowDefinition);
     private bool _bound;
     private bool _unloaded;
     internal bool Unloaded => _unloaded;

@@ -18,7 +18,7 @@ internal sealed class AuditSealer
     private readonly CancellationTokenSource _stop = new(), _stopRecovery = new();
     private readonly Task _work;
     private volatile bool _closing;
-    private int _warned;
+    private readonly HashSet<string> _warned = [];
     private long _stampAfter;
 
     private sealed class Pending(Segment segment)
@@ -41,12 +41,16 @@ internal sealed class AuditSealer
     /// <summary>Take ownership of a segment that ends with a checkpoint.</summary>
     internal void Add(Segment segment)
     {
+        bool full;
         lock (_waiting)
         {
             // Keep the number of open files small during a long outage. The next recovery finds this one again.
-            if (_waiting.Count < MaxWaiting) _waiting.Enqueue(new(segment));
-            else segment.Dispose();
+            full = _waiting.Count >= MaxWaiting;
+            if (full) segment.Dispose();
+            else _waiting.Enqueue(new(segment));
         }
+        // The queue can still empty itself before the run ends, and then nothing else would say that this one is left.
+        if (full) Warn();
         _signal.Release();
     }
 
@@ -218,6 +222,8 @@ internal sealed class AuditSealer
 
     private void Warn(string message = "The audit trail could not sign or send every checkpoint yet. They stay in the local folder for a later run.")
     {
-        if (Interlocked.Exchange(ref _warned, 1) == 0) _log?.Invoke(message, TraceEventType.Warning);
+        // Once for each problem. A missing timestamp must not hide that checkpoints are left on the disk.
+        lock (_warned) if (!_warned.Add(message)) return;
+        _log?.Invoke(message, TraceEventType.Warning);
     }
 }
