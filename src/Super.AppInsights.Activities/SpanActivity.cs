@@ -70,8 +70,13 @@ internal static class SpanActivity
 
         var dimensions = Dimensions(span);
         var all = new List<KeyValuePair<string, object?>>(dimensions);
-        if (span.IsJob) all.AddRange(Identity(span.Run));
-        // A request names its own operation. The name of the other items has to match it.
+        if (span.IsJob)
+        {
+            all.AddRange(Identity(span.Run));
+            // The exporter repeats the shortened name of a request as its operation.
+            fields.Column("operation_Name", span.Name, FieldLimits.Name);
+        }
+        // The name of the other items has to match it.
         else if (span.Run.ProcessName is { } process)
             activity.SetTag(OperationName, fields.Column("operation_Name", process, FieldLimits.Name));
         // The portal lists failures by this code. An HTTP status does not exist here.

@@ -30,7 +30,12 @@ internal sealed class JsonText : IDisposable
         else _json.WriteValue(text);
     }
 
-    internal string Finish() => _text.ToString();
+    internal string Finish()
+    {
+        // An escaped character takes up to six, so the last text can still be too long here.
+        Limits.Check(_text.Length, Limits.Value, "a nested value");
+        return _text.ToString();
+    }
 
     private void Count(int length = 0)
     {
