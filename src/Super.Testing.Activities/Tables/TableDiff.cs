@@ -182,13 +182,14 @@ internal sealed class TableDiff
     private Func<DataRow, bool, object?> KeyReader((DataColumn Expected, DataColumn Actual) pair,
         List<(DataRow Row, int Index)> left, List<(DataRow Row, int Index)> right)
     {
-        object? kind = null;
+        object?[] kinds = [];
         if (_options.Rules.ConvertText)
         {
-            kind = left.Select(item => item.Row[pair.Expected]).Concat(right.Select(item => item.Row[pair.Actual]))
-                .Select(_cells.Normalize).FirstOrDefault(value => value is ExactNumber or double or DateTime or DateTimeOffset);
+            var values = left.Select(item => item.Row[pair.Expected]).Concat(right.Select(item => item.Row[pair.Actual])).Select(_cells.Normalize).ToList();
+            // A column of any type can have several kinds. Their order must not depend on the order of the rows.
+            kinds = [values.Find(value => value is ExactNumber or double), values.Find(value => value is DateTime), values.Find(value => value is DateTimeOffset)];
         }
-        return (row, expected) => CellComparer.Convert(_cells.Normalize(row[expected ? pair.Expected : pair.Actual]), kind);
+        return (row, expected) => kinds.Aggregate(_cells.Normalize(row[expected ? pair.Expected : pair.Actual]), CellComparer.Convert);
     }
 
     private void Cells((DataRow Row, int Index) expected, (DataRow Row, int Index) actual, string key)

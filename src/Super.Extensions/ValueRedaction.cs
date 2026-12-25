@@ -1896,6 +1896,9 @@ public sealed partial class ValueRedaction
 
     private static readonly string[] Replacements = ["[redacted", "[hmac:", "[unformattable:", TruncatedValue[..^1]];
 
+    // .NET allows a type name of 1,023 characters. The rest is for the text around it.
+    private const int LongestReplacement = 1100;
+
     /// <summary>
     /// Where to cut a longer text, at <paramref name="end"/> or a little before. Half a surrogate pair is no
     /// character, and half a replacement such as <c>[hmac:...]</c> would look like the value itself.
@@ -1903,7 +1906,7 @@ public sealed partial class ValueRedaction
     internal static int CutAt(string text, int end)
     {
         if (end <= 0) return 0;
-        for (int i = end - 1; i >= Math.Max(0, end - 256); i--)
+        for (int i = end - 1; i >= Math.Max(0, end - LongestReplacement); i--)
         {
             if (text[i] == '[' && Array.Exists(Replacements, name => string.CompareOrdinal(text, i, name, 0, name.Length) == 0) &&
                 !ClosesBefore(text, i, end)) return i;
