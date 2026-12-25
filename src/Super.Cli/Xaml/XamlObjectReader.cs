@@ -77,7 +77,7 @@ internal sealed class XamlObjectReader
             // Content behind another property sets it again.
             if (!isContent) set.Add((content.Key, content.Name));
             isContent = true;
-            content.Items.Add(child == null ? ParseContent(value!, LineOf(element)) : Simplify(ReadObject(child, preserve)));
+            content.Items.Add(child == null ? Meaning(result.Type, content.Key, ParseContent(value!, LineOf(element))) : Simplify(ReadObject(child, preserve)));
         }
         MarkFaults(result, set);
         Close(element);
@@ -162,21 +162,26 @@ internal sealed class XamlObjectReader
     private static IEnumerable<(string? Text, XElement? Child)> Content(XElement element, bool preserve)
     {
         var text = new StringBuilder();
+        bool begun = false;
         foreach (var node in element.Nodes())
         {
             if (node is XText part) text.Append(part.Value);
             if (node is not XElement child) continue;
-            if (Take() is { } before) yield return (before, null);
+            if (Take(end: IsMember(child.Name)) is { } before) yield return (before, null);
             yield return (null, child);
+            begun |= !IsMember(child.Name);
         }
-        if (Take() is { } after) yield return (after, null);
+        if (Take(end: true) is { } after) yield return (after, null);
 
-        string? Take()
+        // Between a text and an object one space stays.
+        string? Take(bool end)
         {
             string value = text.ToString();
             text.Clear();
             if (value.AsSpan().Trim(" \t\r\n").IsEmpty && !(preserve && value.Length > 0 && !element.HasElements)) return null;
-            return preserve ? value : string.Join(' ', value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+            if (preserve) return value;
+            string words = string.Join(' ', value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+            return $"{(begun && value[0] != words[0] ? " " : "")}{words}{(!end && value[^1] != words[^1] ? " " : "")}";
         }
     }
 
@@ -218,15 +223,17 @@ internal sealed class XamlObjectReader
             Count(key);
             var member = owner.Add(key, display);
             set.Add((key, display));
-            foreach (var item in items) member.Items.Add(item as XamlValue ?? (HoldsType(owner.Type, key) ? TypeText((string)item, line) : null) ?? Parse((string)item));
+            foreach (var item in items) member.Items.Add(item as XamlValue ?? (HoldsType(owner.Type, key, (string)item) ? TypeText((string)item, line) : null) ?? Meaning(owner.Type, key, Parse((string)item)));
         }
         XamlValue Parse(string text) => attribute ? ParseAttribute(text, line) : ParseContent(text, line);
         static string? Text(object[] items) => items is [string text] ? text : items is [XamlText value] ? value.Text : null;
     }
 
     // Members whose text is the name of a type or of its member, such as the signature of an argument. The prefix then
-    // stands for a namespace. In any other text, such as a message, it is only text.
-    private static bool HoldsType(XamlTypeName owner, string member) => owner.IsXaml ? member is "Type" or "TypeName" or "Member" or "MemberType"
+    // stands for a namespace. In any other text, such as a message, it is only text. The loader skips spaces around the name of
+    // a type, but it finds no member with a space in its name.
+    private static bool HoldsType(XamlTypeName owner, string member, string text) => owner.IsXaml
+        ? member is "Type" or "TypeName" or "MemberType" || member == "Member" && text.AsSpan(text.LastIndexOf('.') + 1).IndexOfAny(" \t\r\n") < 0
         : owner is { IsActivityType: true, Text: "InvokeMethod" } && member == "TargetType";
 
     /// <summary>Whether a property of a UI target only serves the designer.</summary>
@@ -302,8 +309,22 @@ internal sealed class XamlObjectReader
         "WriteLine" => "Text",
         "Delay" => "Duration",
         "Literal" => "Value",
+        // A text inside a VisualBasicValue is no code. It means the same as the text of an argument.
+        "CSharpValue" or "CSharpReference" => "ExpressionText",
         _ => XamlObject.Content
     };
+
+    /// <summary>Whether an activity only computes a value. It can stand in an argument, in a property and also between other activities.</summary>
+    internal static bool IsExpression(XamlTypeName type) =>
+        type is { IsActivityType: true, Text: "Literal" or "VisualBasicValue" or "VisualBasicReference" or "CSharpValue" or "CSharpReference" };
+
+    // Only the owner says that a text is code, or that brackets are a part of it.
+    private static XamlValue Meaning(XamlTypeName owner, string member, XamlValue item)
+    {
+        if (!IsExpression(owner) || member is not ("ExpressionText" or "Value") || item is not XamlText { Verbatim: { } plain } text) return item;
+        var kind = owner.Text[0] switch { 'V' => TextKind.VisualBasic, 'C' => TextKind.CSharp, _ => TextKind.Literal };
+        return kind == text.Kind && kind == TextKind.Literal ? item : new XamlText(kind, plain) { Line = text.Line, Namespaces = text.Namespaces };
+    }
 
     private string? Namespace(string prefix) => _prefixes.TryGetValue(prefix, out var scope) && scope.TryPeek(out string? ns) ? ns : null;
 
@@ -430,6 +451,7 @@ internal sealed class XamlObjectReader
         var simple = Unwrap(value);
         if (simple == null) return value;
         simple.Key = value.Key;
+        if (simple is XamlText text && IsExpression(value.Type)) text.Element = value;
         return simple;
     }
 
@@ -459,10 +481,9 @@ internal sealed class XamlObjectReader
         var full = type.With([argument]);
         if (type.Text is "VisualBasicValue" or "VisualBasicReference" or "CSharpValue" or "CSharpReference")
         {
-            if (others is not ([] or [{ Key: XamlObject.Content or "ExpressionText", Items: [XamlText { Verbatim: not null }] }])) return null;
-            var code = others is [{ Items: [XamlText { } source] }] ? source : null;
+            if (others is not ([] or [{ Key: "ExpressionText", Items: [XamlText { IsExpression: true }] }])) return null;
             // A reference is a place to write to. Outside of an output argument no attribute means one.
-            return new XamlText(type.Text[0] == 'V' ? TextKind.VisualBasic : TextKind.CSharp, code?.Canonical ?? "", full)
+            return new XamlText(type.Text[0] == 'V' ? TextKind.VisualBasic : TextKind.CSharp, others is [{ Items: [XamlText code] }] ? code.Text : "", full)
             {
                 Line = value.Line, HasOwnType = type.Text.EndsWith("Reference", StringComparison.Ordinal)
             };

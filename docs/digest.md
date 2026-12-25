@@ -23,9 +23,10 @@ Main.xaml: 6 activities
    Then: LogMessage "Log approval" @39 Level=Warn Message=["Invoice " & in_InvoiceNumber & " needs an approval."]
 ```
 
-One line stands for one activity. The number behind `@` is its line in the file. Expressions are in brackets. `->` is a connection of a
-flowchart or a state machine. A project starts with its settings and dependencies, then its main workflow and the
-other entry points. The [sample](../samples/workflow-review/README.md) shows a complete outline.
+One line stands for one activity. The number behind `@` is its line in the file. Expressions are in brackets. `->` is
+a connection of a flowchart or a state machine, or a link to another activity. A project starts with its settings and
+dependencies, then its main workflow and the other entry points. The [sample](../samples/workflow-review/README.md)
+shows a complete outline.
 
 Layout, `IdRef` values, namespaces and values that are not set are missing. A value ends after 120 characters. Use the
 line number to read the file for more.

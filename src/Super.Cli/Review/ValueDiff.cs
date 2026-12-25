@@ -10,6 +10,8 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
     /// both versions count, because one edit can change the target and the value.
     /// </summary>
     internal IReadOnlyCollection<string> Targets { get; init; } = [];
+    /// <summary>The kind of credential that the value is together with the others, although it can be too short alone.</summary>
+    internal string? PartOf { get; init; }
     /// <summary>The languages of both versions if the value is the source in Invoke Code. The file has it as a plain text.</summary>
     internal IReadOnlyCollection<TextKind> Languages { get; init; } = [];
 }
@@ -28,8 +30,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     /// <summary>The properties of an activity. Null for an activity that one version does not have.</summary>
     internal List<PropertyChange> Compare(WorkflowNode? before, WorkflowNode? after)
     {
-        var result = new List<PropertyChange>();
-        Members("", before?.Properties ?? [], after?.Properties ?? [], result, [.. Targets(before).Union(Targets(after))]);
+        var result = Compare(before?.Properties ?? [], after?.Properties ?? [], [.. Targets(before).Union(Targets(after))]);
         if (Languages(before).Union(Languages(after)).ToArray() is { Length: > 0 } languages && result.FindIndex(property => property.Name == "Code") is >= 0 and var code)
             result[code] = result[code] with { Languages = languages };
         return result;
@@ -38,11 +39,20 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     private static TextKind[] Languages(WorkflowNode? node) => node?.Type != "InvokeCode" ? []
         : [node.Properties.Any(member => member.Name == "Language" && member.Items is [XamlText { Text: "CSharp" }]) ? TextKind.CSharp : TextKind.VisualBasic];
 
-    internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
+    // targets: Names of what all the values are assigned to, such as their variable.
+    internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, params string[] targets)
     {
-        var result = new List<PropertyChange>();
-        Members("", before, after, result, []);
-        return result;
+        var result = List(before, after);
+        // The other parts of a credential can be equal in both versions. The result does not have them.
+        return result.Exists(change => change.Targets.Count > 0) && (SafeText.Joined(List(before, [])) ?? SafeText.Joined(List([], after))) is { } credential
+            ? result.ConvertAll(change => change with { PartOf = change.Targets.Count > 0 ? credential : null }) : result;
+
+        List<PropertyChange> List(IReadOnlyList<XamlMember> first, IReadOnlyList<XamlMember> second)
+        {
+            var values = new List<PropertyChange>();
+            Members("", first, second, values, targets);
+            return values;
+        }
     }
 
     internal List<PropertyChange> Compare(string name, XamlValue? before, XamlValue? after)
@@ -101,6 +111,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         while (start < shorter && Same(before[start], after[start])) start++;
         while (end < shorter - start && Same(before[^(end + 1)], after[^(end + 1)])) end++;
         bool list = before.Count > 1 || after.Count > 1;
+        if (list && SafeText.Credential(path) is { } credential) targets = [.. targets.Union([credential])];
         for (int i = start; i < Math.Max(before.Count, after.Count) - end; i++)
             Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, targets);
     }

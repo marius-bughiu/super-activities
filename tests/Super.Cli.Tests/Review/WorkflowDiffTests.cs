@@ -716,9 +716,126 @@ public sealed class WorkflowDiffTests
         string single = Handlers(a, b).Replace($"<ActivityAction>{b}</ActivityAction>", "");
         change = Assert.Single(Diff(single, Handlers(a, b)), change => change.Name != "Custom");
         Assert.Equal((ChangeKind.Added, "B"), (change.Kind, change.Name));
-        // Next to the handler and not inside.
-        change = Assert.Single(Diff(Handlers(a, ""), Handlers("", "").Replace("</ui:Custom.Handlers>", a + "</ui:Custom.Handlers>")));
-        Assert.Equal((ChangeKind.Moved, "Custom (Handlers[])"), (change.Kind, change.Container[^1]));
+        // Next to an activity a handler is an item of the same list.
+        string beside = Handlers("", "").Replace("</ui:Custom.Handlers>", a + "</ui:Custom.Handlers>");
+        Assert.Equal(2, Diff(Handlers(a, ""), beside).Count(change => change is { Kind: ChangeKind.Added, Name: "ActivityAction" }));
+        change = Assert.Single(Diff(beside, Handlers("", "").Replace("<ui:Custom.Handlers>", "<ui:Custom.Handlers>" + a)));
+        Assert.Equal((ChangeKind.Moved, "A"), (change.Kind, change.Name));
+    }
+
+    // An activity that computes a value can also be a step. "10 / divisor" fails or not, depending on the step before it.
+    [Theory]
+    [InlineData("""<CSharpValue x:TypeArguments="x:Int32">10 / divisor</CSharpValue>""")]
+    [InlineData("""<CSharpValue x:TypeArguments="x:Int32" DisplayName="Divide">10 / divisor</CSharpValue>""")]
+    [InlineData("""<VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="10 / divisor" />""")]
+    [InlineData("""<VisualBasicReference x:TypeArguments="x:Int32" ExpressionText="Next(list)" />""")]
+    [InlineData("""<Literal x:TypeArguments="x:Int32" Value="1" />""")]
+    [InlineData("""<x:Reference>shared</x:Reference>""")]
+    [InlineData("""<x:Static Member="ui:Steps.Common" />""")]
+    [InlineData("""<x:String>text</x:String>""")]
+    public void AnythingBetweenActivitiesHasItsPlace(string step)
+    {
+        string assign = """<Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:Int32">[divisor]</OutArgument></Assign.To></Assign>""", log = Log("A", "LogMessage_1");
+        foreach (var (start, end) in new[] { ("<Sequence>", "</Sequence>"), ("<Parallel>", "</Parallel>"), ("<Sequence><Sequence.Activities>", "</Sequence.Activities></Sequence>"), ("<ui:Steps>", "</ui:Steps>") })
+        {
+            string Steps(params string[] steps) => Workflow(start + string.Concat(steps) + end);
+            Assert.Empty(Diff(Steps(step, assign, log), Steps(step, assign, log)));
+            Assert.Equal(ChangeKind.Moved, Assert.Single(Diff(Steps(step, assign, log), Steps(assign, step, log))).Kind);
+            Assert.Equal(ChangeKind.Moved, Assert.Single(Diff(Steps(assign, step, log), Steps(assign, log, step))).Kind);
+            Assert.Equal(ChangeKind.Added, Assert.Single(Diff(Steps(assign, log), Steps(assign, step, log))).Kind);
+            if (start != "<ui:Steps>") Assert.Equal(ChangeKind.Added, Assert.Single(Diff(Steps(step), Steps(step, assign))).Kind);
+        }
+    }
+
+    // Both references have the same type. Only what they lead to tells them apart.
+    [Theory]
+    [InlineData("Sequence")]
+    [InlineData("Parallel")]
+    public void TwoReferencesInAnotherOrderAreAChange(string list)
+    {
+        string Steps(string first, string second) => Workflow($"""
+            <Sequence DisplayName="Main"><WriteLine x:Name="one" DisplayName="One" Text="1" /><WriteLine x:Name="two" DisplayName="Two" Text="2" />
+            <{list} DisplayName="Again"><x:Reference>{first}</x:Reference><x:Reference>{second}</x:Reference></{list}></Sequence>
+            """);
+        Assert.Empty(Diff(Steps("one", "two"), Steps("one", "two")));
+        var changes = Diff(Steps("one", "two"), Steps("two", "one"));
+        Assert.NotEmpty(changes);
+        Assert.All(changes, change => Assert.Equal("Reference", change.Type));
+    }
+
+    [Fact]
+    public void AStepWithAKeyShowsItOnce()
+    {
+        static string Map(string values) => Workflow($"""<ui:Custom DisplayName="Map"><ui:Custom.Map><WriteLine x:Key="a" DisplayName="A" />{values}</ui:Custom.Map></ui:Custom>""");
+        var change = Assert.Single(Diff(Map(""), Map("""<x:String x:Key="b">one</x:String>""")));
+        Assert.Equal((ChangeKind.Added, "Value"), (change.Kind, change.Type));
+        Assert.Equal(["Key", "Value"], change.Properties.Select(property => property.Name).Order());
+    }
+
+    [Fact]
+    public void AnExpressionAsAStepIsShownLikeOneInAnArgument()
+    {
+        static string Steps(string code, string name = "") => Workflow($"""<Sequence DisplayName="Main"><CSharpValue x:TypeArguments="x:Int32"{name}>{code}</CSharpValue><VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="{code}" /></Sequence>""");
+        var values = Diff(Steps("10 / divisor"), Steps("20 / divisor")).Select(change => Assert.Single(change.Properties)).ToArray();
+        Assert.All(values, value => Assert.Equal("ExpressionText", value.Name));
+        Assert.Equal([(TextKind.CSharp, "10 / divisor"), (TextKind.VisualBasic, "10 / divisor")], values.Select(value => Assert.IsType<XamlText>(value.Before)).Select(value => (value.Kind, value.Text)));
+        string text = new DiffText(markdown: false).Write(Report([.. Diff(Steps("a"), Steps("[a]"))]), null);
+        Assert.Contains("ExpressionText: 'a' -> '[a]'", text);
+        // The name is the only change then.
+        var change = Assert.Single(Diff(Steps("1"), Steps("1", " DisplayName=\"One\"")));
+        Assert.Equal("DisplayName", Assert.Single(change.Properties).Name);
+        // Alone in a property it is the value of this property.
+        static string Then(string code) => Workflow($"""<If DisplayName="Check"><If.Then><CSharpValue x:TypeArguments="x:Int32">{code}</CSharpValue></If.Then></If>""");
+        change = Assert.Single(Diff(Then("1"), Then("2")));
+        Assert.Equal(("Check", "Then"), (change.Name, Assert.Single(change.Properties).Name));
+    }
+
+    // The loader turns the text inside the element into a value, as for an argument. Only the attribute holds code.
+    [Fact]
+    public void TheTextInAVisualBasicElementIsNoCode()
+    {
+        static string Value(string content) => Workflow($"""<Assign DisplayName="Set"><Assign.Value><InArgument x:TypeArguments="x:String">{content}</InArgument></Assign.Value></Assign>""");
+        const string text = """<VisualBasicValue x:TypeArguments="x:String">a + b</VisualBasicValue>""", code = """<VisualBasicValue x:TypeArguments="x:String" ExpressionText="a + b" />""";
+        Assert.NotEmpty(Diff(Value(text), Value(code)));
+        Assert.Empty(Diff(Value("[a + b]"), Value(code)));
+        Assert.Empty(Diff(Value(code), Value("""<VisualBasicValue x:TypeArguments="x:String"><VisualBasicValue.ExpressionText>a + b</VisualBasicValue.ExpressionText></VisualBasicValue>""")));
+    }
+
+    // A list of objects can also hold texts. A reader of XAML keeps one space between a text and an object.
+    [Fact]
+    public void ASpaceBetweenATextAndAnObjectStays()
+    {
+        static string Rich(string content) => Workflow($"""<ui:Rich DisplayName="Rich">{content}</ui:Rich>""");
+        const string line = """<WriteLine Text="a" />""";
+        Assert.Empty(Diff(Rich($"one  two \n{line} three"), Rich($"\n  one two\n{line}\n three  ")));
+        Assert.NotEmpty(Diff(Rich($"one {line}three"), Rich($"one{line}three")));
+        Assert.NotEmpty(Diff(Rich($"one{line} three"), Rich($"one{line}three")));
+        // Next to a property there is none.
+        const string title = "<ui:Rich.Title>b</ui:Rich.Title>";
+        Assert.Empty(Diff(Rich($"{title} one"), Rich($"{title}one")));
+        Assert.Empty(Diff(Rich($"one {title}"), Rich($"one{title}")));
+    }
+
+    // Every activity can have imports of its own, and not only the workflow.
+    [Fact]
+    public void AListInAStandardActivityIsNoStep()
+    {
+        static string Delay(string import) => Workflow($"""
+            <Delay DisplayName="Wait" Duration="00:00:01"><TextExpression.Namespaces><sco:Collection x:TypeArguments="x:String" xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"><x:String>System</x:String><x:String>{import}</x:String></sco:Collection></TextExpression.Namespaces></Delay>
+            """);
+        var change = Assert.Single(Diff(Delay("System.IO"), Delay("System.Linq")));
+        Assert.Equal((ChangeKind.Changed, "Wait"), (change.Kind, change.Name));
+        Assert.EndsWith("TextExpression.Namespaces.content[1]", Assert.Single(change.Properties).Name);
+    }
+
+    // Two kinds of blocks of a library, and only one of them holds an activity.
+    [Fact]
+    public void ABlockWithoutActivitiesKeepsItsPlaceBetweenOthers()
+    {
+        static string Blocks(params string[] blocks) => Workflow($"""<ui:Blocks DisplayName="Blocks"><ui:Blocks.Items>{string.Concat(blocks)}</ui:Blocks.Items></ui:Blocks>""");
+        string steps = $"<ui:Block>{Log("A", "LogMessage_1")}</ui:Block>", stop = "<ui:Stop When=\"[a]\" />", other = $"<ui:Block>{Log("B", "LogMessage_2")}</ui:Block>";
+        var change = Assert.Single(Diff(Blocks(steps, stop, other), Blocks(stop, steps, other)));
+        Assert.Equal(ChangeKind.Moved, change.Kind);
     }
 
     // A container of a library that nobody knows. The step in the middle has neither an ID nor a name.
@@ -1029,6 +1146,18 @@ public sealed class WorkflowDiffTests
         // A member has the value of a field and not its name.
         Assert.Equal("Kind", Assert.Single(Assert.Single(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("Kind=\"{x:Type ui:Level.Info}\""))).Properties).Name);
         Assert.Empty(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("", "<ui:Custom.Kind><x:Static Member=\"ui:Level.Info\" /></ui:Custom.Kind>")));
+    }
+
+    // The loader skips spaces around the name of a type. It finds no member with a space in its name.
+    [Fact]
+    public void SpacesAroundTheNameOfATypeHaveNoMeaning()
+    {
+        static string Kind(string value) => Workflow($"""<ui:Custom DisplayName="Custom"><ui:Custom.Kind>{value}</ui:Custom.Kind></ui:Custom>""");
+        Assert.Empty(Diff(Kind("""<x:Static Member="ui:Level.Info" />"""), Kind("""<x:Static Member=" ui:Level.Info" />""")));
+        foreach (string other in new[] { "ui:Level.Info ", "ui:Level. Info", "ui:Level.In fo" })
+            Assert.NotEmpty(Diff(Kind("""<x:Static Member="ui:Level.Info" />"""), Kind($"""<x:Static Member="{other}" />""")));
+        foreach (string same in new[] { " ui:Level", "ui:Level ", " ui:Level " })
+            Assert.Empty(Diff(Kind("""<x:Type TypeName="ui:Level" />"""), Kind($"""<x:Type TypeName="{same}" />""")));
     }
 
     [Theory]

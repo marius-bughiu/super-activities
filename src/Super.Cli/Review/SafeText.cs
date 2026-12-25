@@ -40,8 +40,24 @@ internal static class SafeText
             if (token.Kind is TokenKind.Text or TokenKind.Comment && Literal(token.Value, names) is { } found) return found;
         // "password=" & "..." is one text, and the code can say what a text is, as in Connect(password:="...").
         foreach (var literal in new Expression(source, csharp).Literals)
+        {
             foreach (string part in literal.Text.Split(SecretScanner.Hole))
                 if (Literal(part, [literal.Name]) is { } found) return found;
+            if (Parts(literal.Text.Replace($"{SecretScanner.Hole}", ""), [literal.Name, .. names]) is { } joined) return joined;
+        }
+        return Parts(Texts(source, csharp), names);
+    }
+
+    // The texts in an expression. Most numbers are a place or a length, as in text.Substring(4, 16).
+    private static string Texts(string source, bool csharp) =>
+        string.Concat(TokenReader.Read(source, csharp).Where(token => token.Kind == TokenKind.Text && !token.IsNumber).Select(token => token.Value));
+
+    // Each part of a credential can be too short to look like one, as in "..." & "..." or String.Concat("...", "..."). Only a
+    // name says that they belong together.
+    private static string? Parts(string text, ReadOnlySpan<string?> names)
+    {
+        foreach (string? name in names)
+            if (Scanner.IsCredentialName(name) && Scanner.Find(text, name) is [var kind, ..]) return kind;
         return null;
     }
 
@@ -68,7 +84,26 @@ internal static class SafeText
     /// <summary>The part of a name that says whether it means a credential. A name can be a long expression.</summary>
     internal static string End(string name) => name.Length > 200 ? name[^200..] : name;
 
-    internal static string? Secret(PropertyChange property, XamlValue? value) => value switch
+    /// <summary>The credential in the joined texts of values with a target, such as the characters of an array for a password. Null for any others.</summary>
+    internal static string? Joined(IEnumerable<PropertyChange> properties)
+    {
+        var assigned = properties.Where(property => property.Targets.Count > 0).ToArray();
+        return Secret(string.Concat(assigned.Select(property => Part(property, property.Before) + Part(property, property.After))), names: [.. assigned.SelectMany(property => property.Targets).Distinct()]);
+    }
+
+    // The text that a value adds to a credential.
+    private static string Part(PropertyChange property, XamlValue? value) => value switch
+    {
+        _ when LastName(property) is "To" or "Result" || IsName(property) => "",
+        XamlText { IsExpression: true } code => Texts(code.Text, code.Kind == TextKind.CSharp),
+        XamlText { Kind: TextKind.Literal } text => text.Text,
+        _ => ""
+    };
+
+    internal static string? Secret(PropertyChange property, XamlValue? value) =>
+        Alone(property, value) ?? (property.PartOf != null && Part(property, value).Length > 0 ? property.PartOf : null);
+
+    private static string? Alone(PropertyChange property, XamlValue? value) => value switch
     {
         XamlText { Kind: TextKind.Null } => null,
         // The name of a type is no value, so the name of its property says nothing about it.
@@ -81,10 +116,12 @@ internal static class SafeText
         _ => null
     };
 
+    private static string?[] Names(PropertyChange property) => IsName(property) ? [property.Name] : [property.Name, .. property.Targets];
+
     // System.Activities names a member or an argument with these, for example as the target of an assignment. A name is no credential.
-    private static string?[] Names(PropertyChange property) =>
-        property.Name[(property.Name.LastIndexOf('.') + 1)..] is "ArgumentName" or "FieldName" or "MethodName" or "PropertyName"
-            ? [property.Name] : [property.Name, .. property.Targets];
+    private static bool IsName(PropertyChange property) => LastName(property) is "ArgumentName" or "FieldName" or "MethodName" or "PropertyName";
+
+    private static string LastName(PropertyChange property) => property.Name[(property.Name.LastIndexOf('.') + 1)..];
 
     /// <summary>
     /// The text on one line with each invisible character as its code. Escape sequences, line breaks and marks

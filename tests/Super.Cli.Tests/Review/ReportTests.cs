@@ -127,6 +127,14 @@ public sealed class ReportTests : IDisposable
             Assert.Contains("[4.7,5.0)", report);
         }
         Assert.DoesNotContain("hidden", await DigestAsync(0, a));
+
+        // Any other setting can also have a list for one text.
+        _folder.Write("d/project.json", """{ "login": { "password": ["Kx7", "!q4"], "users": ["bob", "alice"] } }""");
+        _folder.Write("e/project.json", """{ "login": { "password": ["Kx7", "?r5"], "users": ["bob", "eve"] } }""");
+        string list = await DiffAsync(1, Path.Combine(_folder.Root, "d"), Path.Combine(_folder.Root, "e"));
+        Assert.DoesNotContain("r5", list);
+        Assert.Contains("hidden", list);
+        Assert.Contains("'alice' -> 'eve'", list);
     }
 
     // Anybody can write a file in which an identifier is a secret. Names of types, members, keys and objects come from the file too.
@@ -251,6 +259,61 @@ public sealed class ReportTests : IDisposable
             await HiddenAsync(value, text => activity.Replace("{0}", text));
     }
 
+    // Each part is too short for a credential. The Assign writes all of them to its target.
+    [Theory]
+    [InlineData("""[&quot;Kx7&quot; &amp; &quot;!q4&quot; &amp; &quot;Lz8&quot;]""")]
+    [InlineData("""<CSharpValue x:TypeArguments="x:String">"Kx7" + "!q4" + "Lz8"</CSharpValue>""")]
+    public async Task ASecretInShortPartsIsHidden(string value)
+    {
+        string File(string name, string text) => _folder.Write(name, Workflow($"""
+            <Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String">[password]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{text}</InArgument></Assign.Value></Assign>
+            """));
+        string a = File("a.xaml", value), b = File("b.xaml", value.Replace("!q4", "?r5"));
+        foreach (string report in new[] { await DiffAsync(1, a, b), await DiffAsync(1, b, a, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), await DigestAsync(0, a) })
+        {
+            Assert.Contains("hidden", report);
+            foreach (string part in new[] { "Kx7", "!q4", "?r5", "Lz8" }) Assert.DoesNotContain(part, report);
+        }
+    }
+
+    // The parts can also be separate values, and an edit can change only one of them.
+    [Theory]
+    [InlineData("""<Assign><Assign.To><OutArgument x:TypeArguments="x:String">[password]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String"><Add x:TypeArguments="x:String, x:String, x:String" Left="Kx7" Right="{0}" /></InArgument></Assign.Value></Assign>""")]
+    [InlineData("""<InvokeMethod MethodName="Concat"><InvokeMethod.Result><OutArgument x:TypeArguments="x:String">[password]</OutArgument></InvokeMethod.Result><InArgument x:TypeArguments="x:String">Kx7</InArgument><InArgument x:TypeArguments="x:String">[&quot;{0}&quot; &amp; suffix]</InArgument></InvokeMethod>""")]
+    [InlineData("""<ui:Login><ui:Login.Password><x:Array Type="x:String"><x:String>Kx7</x:String><x:String>{0}</x:String></x:Array></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login><ui:Login.Password><x:String>Kx7</x:String><x:String>{0}</x:String></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Object" Name="password"><Variable.Default><ui:Text First="Kx7" Second="{0}" /></Variable.Default></Variable></Sequence.Variables></Sequence>""")]
+    public async Task ASecretInSeveralValuesIsHidden(string activity)
+    {
+        string File(string name, string part) => _folder.Write(name, Workflow(activity.Replace("{0}", part), "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\""));
+        string a = File("a.xaml", "!q4"), b = File("b.xaml", "?r5");
+        foreach (string report in new[] { await DiffAsync(1, a, b), await DiffAsync(1, b, a, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), await DigestAsync(0, a), await DigestAsync(0, b) })
+        {
+            Assert.True(report.Contains("hidden"), report);
+            foreach (string part in new[] { "Kx7", "!q4", "?r5" }) Assert.DoesNotContain(part, report);
+        }
+        // Here the only change is a part that is too short alone, and the report does not show the other one.
+        string rest = File("rest.xaml", "");
+        foreach (string report in new[] { await DiffAsync(1, a, rest), await DiffAsync(1, rest, a, "--format", "markdown"), (await JsonAsync(1, a, rest)).ToString() })
+        {
+            Assert.True(report.Contains("hidden"), report);
+            Assert.DoesNotContain("!q4", report);
+        }
+    }
+
+    // Three characters are too short for a credential, also next to the name of a method. The name of the target is no part of it.
+    [Theory]
+    [InlineData("""<Assign><Assign.To>{target}</Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">S/4</InArgument></Assign.Value></Assign>""", "Value=S/4")]
+    [InlineData("""<InvokeMethod MethodName="ReadFromVault"><InvokeMethod.Result>{target}</InvokeMethod.Result><InArgument x:TypeArguments="x:String">S/4</InArgument></InvokeMethod>""", "Parameters=S/4")]
+    [InlineData("""<Assign><Assign.To>{target}</Assign.To><Assign.Value><InArgument x:TypeArguments="x:String"><InvokeMethod x:TypeArguments="x:String" MethodName="ReadFromVault"><InArgument x:TypeArguments="x:String">SAP</InArgument></InvokeMethod></InArgument></Assign.Value></Assign>""", "MethodName=ReadFromVault Parameters=SAP")]
+    public async Task AShortValueForACredentialStaysVisible(string activity, string expected)
+    {
+        string file = _folder.Write("Main.xaml", Workflow(activity.Replace("{target}", """<OutArgument x:TypeArguments="x:String">[row("Password")]</OutArgument>""")));
+        string digest = await DigestAsync(0, file);
+        Assert.Contains(expected, digest);
+        Assert.DoesNotContain("hidden", digest);
+    }
+
     private async Task HiddenAsync(string value, Func<string, string> activity)
     {
         const string attributes = "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\"";
@@ -324,6 +387,11 @@ public sealed class ReportTests : IDisposable
     [InlineData("VB", " \u201CKx7!rainy-Tulip\u201D & suffix ")]
     [InlineData("VB", """ "Kx7!rainy-Tulip & suffix """)]
     [InlineData("VB", """ suffix & 20260724 """)]
+    [InlineData("VB", """ "Kx7" & "!q4" & "Lz8" """)]
+    [InlineData("VB", """ "Kx7" & suffix & "!q4" """)]
+    [InlineData("VB", """ "Kx" & 74 & "!" """)]
+    [InlineData("VB", """ String.Join("", {"Kx7", suffix, "!q4"}) """)]
+    [InlineData("VB", """ If(test, "Kx7", "!q4") """)]
     [InlineData("C#", """ "Kx7!rainy-Tulip" + suffix """)]
     [InlineData("C#", """ test ? "Kx7!rainy-Tulip" : other """)]
     [InlineData("C#", """ "say \"Kx7!rainy\"" + suffix """)]
@@ -331,6 +399,9 @@ public sealed class ReportTests : IDisposable
     [InlineData("C#", """ @"Kx7!rainy-Tulip\" + suffix """)]
     [InlineData("C#", """ $"{prefix}Kx7!rainy-Tulip" """)]
     [InlineData("C#", """" """Kx7!rainy-Tulip""" + suffix """")]
+    [InlineData("C#", """ "Kx7" + "!q4" + "Lz8" """)]
+    [InlineData("C#", """ $"Kx7{suffix}!q4" """)]
+    [InlineData("C#", """ new string(new[] { 'K', 'x', '7', '!' }) """)]
     public void ATextInTheExpressionForACredentialIsHidden(string language, string expression)
     {
         Assert.Equal("password", SafeText.Secret(expression, Kind(language), "userName", "password"));
@@ -342,6 +413,7 @@ public sealed class ReportTests : IDisposable
     [InlineData("VB", """ "password=" & "Kx7!rainy-Tulip" & suffix """)]
     [InlineData("VB", """ New NetworkCredential("bob", "Kx7!rainy-Tulip" & suffix).SecurePassword """)]
     [InlineData("VB", """ Connect(password:="Kx7!rainy-Tulip") """)]
+    [InlineData("VB", """ Connect(password:="Kx7" & suffix & "!q4") """)]
     [InlineData("VB", """ "{ ""password"": ""Kx7!rainy-Tulip"" }" """)]
     [InlineData("C#", """ Connect(password: "Kx7!rainy-Tulip") """)]
     [InlineData("C#", """ "{ \"password\": \"Kx7!rainy-Tulip\" }" """)]
@@ -352,6 +424,9 @@ public sealed class ReportTests : IDisposable
     [Theory]
     [InlineData("VB", """ Config("DbPassword").ToString """)]
     [InlineData("VB", """ row!Password.ToString.Trim """)]
+    [InlineData("VB", """ Config("Db" & "Password").ToString """)]
+    [InlineData("VB", """ Split(line, ";")(3).Substring(4, 16) """)]
+    [InlineData("C#", """ row["id"].ToString().Substring(10, 20) """)]
     [InlineData("VB", """ in_Password.Length > 8 """)]
     [InlineData("VB", """ "The password is wrong." """)]
     [InlineData("VB", """ prefix & in_Password & suffix """)]
@@ -369,6 +444,7 @@ public sealed class ReportTests : IDisposable
     [Theory]
     [InlineData(true, "", "Dim password As String = \"Kx7!rainy-Tulip\"")]
     [InlineData(true, "", "Dim user = \"bob\"\r\npassword &= \"Kx7!rainy-Tulip\"\r\n")]
+    [InlineData(true, "", "Dim password = \"Kx7\" & suffix & \"!q4\"")]
     [InlineData(true, "Language=\"VBNet\"", "Dim login = New NetworkCredential(\"bob\", \"Kx7!rainy-Tulip\")")]
     [InlineData(true, "Language=\"VBNet\"", "Dim sql = \"DELETE FROM Orders;\r\nSELECT 1;\"\r\nDim password As String = \"Kx7!rainy-Tulip\"")]
     [InlineData(true, "Language=\"VBNet\"", "connection.Open(\"Password=Kx7 rainy Tulip\")")]

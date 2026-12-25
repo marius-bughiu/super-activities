@@ -125,8 +125,8 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
 
     private static int CountAll(WorkflowNode node) => 1 + node.Children.Sum(CountAll);
 
-    private string Default(IReadOnlyList<XamlMember> properties, string name) => string.Concat(_values.Compare([], properties)
-        .Select(property => property with { Targets = [.. property.Targets, name] }).Where(property => property.After is not XamlText { Kind: TextKind.Null })
+    private string Default(IReadOnlyList<XamlMember> properties, string name) => string.Concat(_values.Compare([], properties, name)
+        .Where(property => property.After is not XamlText { Kind: TextKind.Null })
         .Select(property => property.Name == "Default" ? " = " + Value(property) : $" {Plain(property.Name)}={Value(property)}"));
 
     private static string Note(string? annotation) => annotation == null ? "" : " note " + Quote(annotation);
@@ -135,7 +135,7 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
     {
         // Brackets tell an expression from a text in both languages.
         XamlText { IsExpression: true } text => $"[{Short(text.Text)}]",
-        XamlText text when text.Text.Contains(' ') || text.Text.Length == 0 => $"\"{Short(text.Text)}\"",
+        XamlText text when text.Text.Contains(' ') || text.Text.StartsWith('[') || text.Text.Length == 0 => $"\"{Short(text.Text)}\"",
         XamlText text => Short(text.Text),
         XamlReference reference => "-> " + Quote(reference.Label),
         _ => "(object)"

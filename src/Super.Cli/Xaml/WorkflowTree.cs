@@ -239,11 +239,9 @@ internal sealed class WorkflowTree(XamlObject source)
         bool steps = node.IsGraph && member.Key is "Nodes" or "States";
         var objects = member.Items.OfType<XamlObject>().ToArray();
         // An empty branch still has its place between the others, because its condition can keep them from running.
-        var branches = objects.Where(value => !IsWrapper(value) && HoldsActivity(value)).Select(value => value.Type.Key).ToHashSet(StringComparer.Ordinal);
-        // What stands in a list between activities is one of them, also without a name.
-        bool activities = objects.Any(value => IsActivity(value, owner));
-        // Next to a delegate or a list, and not inside. Such a file does not load.
-        string beside = objects.Any(IsWrapper) ? $"{(slot.Length == 0 ? Slot(member) : slot)}[]" : slot;
+        // Then everything in the list has a place, also an expression, a reference to an activity or an object without a name.
+        bool activities = objects.Any(value => IsActivity(value, owner) || !IsWrapper(value) && HoldsActivity(value))
+            || member.Key is "Activities" or "Branches" && owner.Type is { IsActivityType: true, Text: "Sequence" or "Parallel" };
         int index = 0;
         foreach (var item in member.Items)
         {
@@ -259,10 +257,11 @@ internal sealed class WorkflowTree(XamlObject source)
                     Others(variable, label == null ? null : "Name", type == null ? null : XamlObject.TypeArguments), variable.Annotation, variable.Line));
                 continue;
             }
+            if (item is XamlReference reference) _references.Add(reference);
             if (item is not XamlObject value)
             {
-                if (item is XamlReference reference) _references.Add(reference);
-                rest.Items.Add(item);
+                if (activities && !(member.IsDictionary && item.Key != null)) _inner.Add((Step(item), node, slot, graph, false));
+                else rest.Items.Add(item);
                 continue;
             }
             if (IsStep(value) && graph != null)
@@ -277,7 +276,7 @@ internal sealed class WorkflowTree(XamlObject source)
                 value.Key = null;
             }
             // A branch with its own condition is a node, or an activity could change the branch without a trace.
-            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) _inner.Add((value, node, beside, graph, member.IsDictionary && value.Key != null));
+            else if (activities) _inner.Add((value, node, slot, graph, member.IsDictionary && value.Key != null));
             else
             {
                 // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones
@@ -299,6 +298,16 @@ internal sealed class WorkflowTree(XamlObject source)
         return rest;
     }
 
+    /// <summary>The node for an item of a list of activities that is no object.</summary>
+    private static XamlObject Step(XamlValue item)
+    {
+        if (item is XamlText { Element: { } element }) return element;
+        var step = new XamlObject(XamlTypeName.Of(XamlTypeName.Xaml, item is XamlReference ? "Reference" : "Value")) { Key = item.Key, Line = item.Line };
+        step.Add("Value", "Value").Items.Add(item);
+        item.Key = null;
+        return step;
+    }
+
     /// <summary>An object that only carries activities for its owner. It has no meaning of its own.</summary>
     private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || IsPart(value.Type) || IsCollection(value);
 
@@ -317,7 +326,7 @@ internal sealed class WorkflowTree(XamlObject source)
         value.Type is { IsActivityType: true, Text: "FlowStep" or "FlowDecision" or "FlowSwitch" or "State" };
 
     // Studio gives each activity an ID and a display name. Files from other tools can lack both, so a standard
-    // type and any object inside a standard container count without them.
-    private static bool IsActivity(XamlObject value, XamlObject owner) => !value.IsMarkup && !IsPart(value.Type)
+    // type and any object inside a standard container count without them. A list is never one.
+    private static bool IsActivity(XamlObject value, XamlObject owner) => !value.IsMarkup && !IsPart(value.Type) && !IsCollection(value)
         && (value.IdRef != null || value.Member("DisplayName") != null || value.Type.IsActivityType || owner.Type.IsActivityType && !value.Type.IsXaml);
 }

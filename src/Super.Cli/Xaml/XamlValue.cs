@@ -27,6 +27,11 @@ internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = 
     /// of the property says so. The same text is then another type if the prefix stands for another namespace.
     /// </summary>
     internal IReadOnlyList<string> Namespaces { get; init; } = [];
+    /// <summary>
+    /// The element that says the same, if it is an activity such as a CSharpValue. In a list of activities it is a step. Null for
+    /// the value of an argument.
+    /// </summary>
+    internal XamlObject? Element { get; set; }
     internal string Canonical => canonical ?? Source;
     /// <summary>The text as a key in a path, such as "mail", null or Int32 "1". Two different keys have two names.</summary>
     internal string Index => Verbatim is { } plain ? $"{(HasOwnType ? type!.Text + " " : "")}\"{plain}\"" : kind == TextKind.Null ? "null" : Canonical;

@@ -14,8 +14,10 @@ internal sealed class AssignmentTarget
     // and the name stands somewhere inside.
     internal string[] Credentials(XamlObject owner)
     {
-        // The member To of a transition is the next state with all its activities.
-        if (owner.Type is { IsActivityType: true, Text: "Transition" } || owner.Original.Member("To") is not { } target) return [];
+        // The member To of a transition is the next state with all its activities. An activity of .NET, such as InvokeMethod, computes
+        // its Result from the other values. Other activities also have a Result, but mostly a title or the name of an asset.
+        if (owner.Type is { IsActivityType: true, Text: "Transition" }) return [];
+        if ((owner.Original.Member("To") ?? (owner.Type.IsActivityType ? owner.Original.Member("Result") : null)) is not { } target) return [];
         var found = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<XamlObject>();
         var open = new Stack<XamlValue>();

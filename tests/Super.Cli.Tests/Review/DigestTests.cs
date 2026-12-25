@@ -138,5 +138,30 @@ public sealed class DigestTests : IDisposable
         Assert.Contains("\n   Else: Sequence \"Otherwise\" @31\n", digest);
     }
 
+    // A step can be an expression, or lead to another step. A text in brackets is no expression.
+    [Fact]
+    public async Task EveryStepHasItsLine()
+    {
+        string file = _folder.Write("Main.xaml", """
+            <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Sequence DisplayName="Main">
+                <CSharpValue x:TypeArguments="x:Int32">10 / divisor</CSharpValue>
+                <VisualBasicValue x:TypeArguments="x:Int32" DisplayName="Divide" ExpressionText="20 / divisor" />
+                <WriteLine x:Name="line" DisplayName="Log" Text="done" />
+                <Literal x:TypeArguments="x:String" Value="[a]" />
+                <x:Reference>line</x:Reference>
+              </Sequence>
+            </Activity>
+            """);
+        Assert.Contains("""
+             Sequence "Main" @2
+              CSharpValue(Int32) @3 ExpressionText=[10 / divisor]
+              VisualBasicValue(Int32) "Divide" @4 ExpressionText=[20 / divisor]
+              WriteLine "Log" @5 Text=done
+              Literal(String) @6 Value="[a]"
+              Reference @7 Value=-> "Log"
+            """.ReplaceLineEndings("\n"), await DigestAsync(0, file));
+    }
+
     public void Dispose() => _folder.Dispose();
 }

@@ -24,7 +24,7 @@ internal static class WorkflowDiff
             (kind, old, now) =>
             {
                 var current = (now ?? old)!;
-                var properties = values.Compare(old?.Properties ?? [], now?.Properties ?? []).Select(property => property with { Targets = [.. property.Targets, current.Name] }).ToList();
+                var properties = values.Compare(old?.Properties ?? [], now?.Properties ?? [], current.Name);
                 if (old?.Annotation != now?.Annotation) properties.Add(new("Annotation", ValueDiff.Text(old?.Annotation), ValueDiff.Text(now?.Annotation)));
                 if (old != null && now != null && old.TypeKey != now.TypeKey) properties.Insert(0, new("Type", Type(old), Type(now)));
                 return kind == ChangeKind.Changed && properties.Count == 0 ? null : new(kind, ItemKind.Argument, current.Name)
@@ -69,7 +69,7 @@ internal static class WorkflowDiff
             {
                 var current = (second ?? first)!;
                 // The default value of a variable is assigned to the variable.
-                var properties = values.Compare(first?.Properties ?? [], second?.Properties ?? []).Select(property => property with { Targets = [.. property.Targets, current.Name] }).ToList();
+                var properties = values.Compare(first?.Properties ?? [], second?.Properties ?? [], current.Name);
                 if (first?.Annotation != second?.Annotation) properties.Add(new("Annotation", ValueDiff.Text(first?.Annotation), ValueDiff.Text(second?.Annotation)));
                 if (first != null && second != null && first.TypeKey != second.TypeKey)
                     properties.Insert(0, new("Type", new XamlText(TextKind.Type, first.Type, canonical: first.TypeKey), new XamlText(TextKind.Type, second.Type, canonical: second.TypeKey)));

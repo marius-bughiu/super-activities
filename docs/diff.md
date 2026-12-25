@@ -94,12 +94,13 @@ A few details:
   `DesignTimeScaleFactor`, `InformativeScreenshot`, `IconBase64` and `ContentHash` are left out. UiPath does not
   document them. The selectors count.
 
-An activity that moved is one entry with its old and new place. A moved container takes its activities along without an
-entry for each. If a container has several places, the entry names the right one. `Try Catch (Finally)` is the
-**Finally** part, and `Custom (Handlers[1])` is the second handler in `Handlers`. The cases of a **Switch** have a key,
-so their order has no effect. An argument or variable with a new name is **renamed** if its type and values stayed the
-same and either it is the only candidate or it kept its place in the list. Otherwise the report has one removed and one
-added item.
+An activity that moved is one entry with its old and new place. A moved container takes its activities along without
+an entry for each. If a container has several places, the entry names the right one. `Try Catch (Finally)` is the
+**Finally** part, and `Custom (Handlers[1])` is the second handler in `Handlers`. The cases of a **Switch** have a
+key, so their order has no effect. Between activities everything has a place, also an expression that computes a
+value, a link to another activity (**Reference**) and a text (**Value**). An argument or variable with a new name is
+**renamed** if its type and values stayed the same and either it is the only candidate or it kept its place in the
+list. Otherwise the report has one removed and one added item.
 
 For a removed file the report only counts the activities. A workflow with a new path is **renamed** if exactly one new
 workflow has the same activities, or the same name. A new order of branches, cases or steps does not count here either. A
@@ -142,12 +143,14 @@ There GitHub shows HTML, links, images, `@mentions` and `#1` as plain text. Cont
 characters that change the reading direction appear as a code such as `\u{202E}`.
 
 **A value that looks like a secret is replaced in every format**, for example with `(hidden: password)`. The check
-uses the formats and names of the [security rules](security-rules.md). The name of a value is its property, argument or
-variable, and for an **Assign** also the target, whether the file has it as an expression or as an object. It counts for
-everything inside the value, also for each text in an expression such as `"..." & suffix`. An expression that only names a
-password, such as `Config("DbPassword")`, stays visible. A key with another name, such as `row("Login")`, is hidden too.
-The check also looks at names, annotations, paths and the source in **Invoke Code**. No check finds every secret. Treat a
-report like the workflow itself and keep it out of public logs if the workflow is private.
+uses the formats and names of the [security rules](security-rules.md). The name of a value is its property, argument
+or variable. For an **Assign** it is also the target, and for an activity of .NET such as **Invoke Method** also the
+place of its result, whether the file has them as an expression or as an object. The name counts for everything inside
+the value: for each text in an expression such as `"..." & suffix`, and for short parts that are a password only
+together. An expression that only names a password, such as `Config("DbPassword")`, stays visible. A key with another
+name, such as `row("Login")`, is hidden too. The check also looks at names, annotations, paths and the source in
+**Invoke Code**. No check finds every secret. Treat a report like the workflow itself and keep it out of public logs
+if the workflow is private.
 
 Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is

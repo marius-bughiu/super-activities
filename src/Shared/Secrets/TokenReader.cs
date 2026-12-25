@@ -6,9 +6,11 @@ namespace Super.Shared;
 internal enum TokenKind { None, Word, Text, Symbol, Comment }
 
 // Member marks a word after a dot, such as Length in text.Length. Type is what the last character
-// of a VB name says about it, as in Dim password$.
+// of a VB name says about it, as in Dim password$. A number is a text with the type Number.
 internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false, string? Type = null)
 {
+    internal const string Number = "Number";
+    internal bool IsNumber => Kind == TokenKind.Text && Type == Number;
     internal bool Is(string symbol) => Kind == TokenKind.Symbol && Value == symbol;
     internal bool IsOpen => Kind == TokenKind.Symbol && Value is "(" or "[" or "{";
     internal bool IsClose => Kind == TokenKind.Symbol && Value is ")" or "]" or "}";
@@ -213,7 +215,7 @@ internal sealed class TokenReader
                 _index++;
             return true;
         }
-        Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end], number || escaped ? null : TypeCharacter());
+        Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end], number ? Token.Number : escaped ? null : TypeCharacter());
         SkipTypeArguments();
         return true;
     }
