@@ -126,12 +126,17 @@ A setting that the policy does not name keeps its normal sources. Lists are JSON
   whose project lacks the package reports a gap, so set only those that all your projects can follow.
 - **Forbidden extensions** never start, whatever the allow-list says.
 - **A destination has to exist.** `Super.Siem.Enabled` needs one, such as a file folder in the machine file. App Insights
-  needs a connection string and OpenTelemetry a collector address. The [audit trail](audit-trail.md#settings) needs its folder and
+  needs a connection string and OpenTelemetry a collector address. `SUPER_SIEM_REGISTERED_SINKS` counts only if another extension of
+  the job, such as App Insights, can take the records. The [audit trail](audit-trail.md#settings) needs its folder and
   signing key, and any storage that you want. Without it there is a gap.
 - `OTEL_SDK_DISABLED` and `OTEL_TRACES_EXPORTER` do not turn off the OpenTelemetry exporter that a policy requires.
   `OTEL_SDK_DISABLED=true` still [turns off App Insights](app-insights-transactions.md#limits), because the SDK in that package obeys it.
   The job then reports a gap.
 - For the switches with only `true` or only `false`, Super does not need the project's value. It can be an asset that is missing.
+- **The policy repairs no invalid value.** A project that writes `none` for the days of the flight recorder turns the recorder off,
+  and it stays off with a policy that names the days. Only the five `Enabled` switches, `FailJobOnAttachFailure` and
+  `MaxValueLength` replace such a text, because there the policy's value is the stricter one. The
+  settings of a [failure snapshot](failure-snapshot.md) that come from a project stay refused too.
 
 ### Settings with their own rule
 
@@ -144,7 +149,8 @@ A [redaction policy](redaction-policy.md) in a policy can have four members:
 | `patterns` | Added to the patterns of the project. More than eight in total make the redaction policy invalid. Super then withholds everything. |
 | `properties` | Only names that are also in the project's list, or your list if the project has none. A project with `allowListOnly` and no names permits none, and that stays. |
 
-The project keeps its `id` and its HMAC key, because existing pseudonyms depend on them.
+The project keeps its `id` and its HMAC key, because existing pseudonyms depend on them. A mistake in the project's redaction
+policy, or `hmac` without a valid key, still stops all output, as without a policy.
 
 [Activity rules](activity-rules.md) in a policy are a ceiling. For each activity the first rule that matches counts.
 The activity then gets at most its `level`, and only the `arguments` that both the project and the policy allow. The
@@ -206,8 +212,9 @@ also compares
 - each of its activity rules with those of the policy, by type, name and `idRef`.
 
 The exit code is 1 if the policy overrides something. It is 3 if the tool cannot decide, because a value is an asset reference
-or because two activity rules overlap only for some activities. The tool reads no workflow and does not know which packages
-the project has. A [Set Capture Level](capture-level.md) in a workflow is not compared either.
+or because two activity rules overlap only for some activities. An invalid value of the project stays as it is. The tool reads
+no workflow and does not know which packages the project has. A [Set Capture Level](capture-level.md) in a workflow is not
+compared either.
 
 ## Sign with a key service
 
@@ -259,7 +266,7 @@ without this feature reports `unreachable`. A read from a real Orchestrator [has
 
 ## Cache and outages
 
-Super keeps the newest valid policy in a private folder of the Robot account. It checks the signature again each
+Super keeps the valid policy with the highest version in a private folder of the Robot account. It checks the signature again each
 time it reads this copy. A run waits up to five seconds for the policy, in **Super Initialize** or `SuperCode.Begin`. In a
 workflow without them, the first activity of Super waits instead. After an attempt that took more than a second and failed, other
 runs in the same process do not ask this store for five minutes. They go on as if it could not be reached.
@@ -273,9 +280,12 @@ runs in the same process do not ask this store for five minutes. They go on as i
 
 "Cannot be reached" includes a missing asset, a missing permission and a Robot without the needed connection.
 
+- Jobs that run at the same time can read different versions from the store. The highest version stays in the copy, also if a
+  slower job saves an older one after it. A job that notices a higher version in the copy uses that one.
 - The grace period starts when Super last read the policy from its store. A copy whose time lies in the future is too old.
   The next successful read replaces it.
 - With `Closed`, a job that fails sends only the policy event. A later **Super Initialize** in the same workflow asks the store again at once.
+  It starts all extensions anew with the policy, also after **Load Configuration**.
 - With `Closed`, **Super Initialize** also fails the job if there is a valid policy, but [Super cannot attach](#a-run-that-cannot-attach).
 - **The first job of an account has no copy to compare with.** It accepts any version with a valid signature. Set `notAfter`
   so that old versions end, and `Super.Policy.Id` if one key signs several policies.
@@ -367,5 +377,7 @@ broken extension running would take this choice away from the people who run the
 ## For maintainers
 
 [PolicySetting.cs](../src/Shared/Policy/PolicySetting.cs) has the table of all settings with their merge rules. To add one,
-add a row there, in the [JSON schema](super-policy.schema.json) and in the table above. A setting that does nothing without an extension also names its type. A test compares the three. The consumer needs no change if it
+add a row there, in the [JSON schema](super-policy.schema.json) and in the table above. Check what its reader does with an
+invalid text, an empty one and a value from a project, and say so in the row. A setting that does nothing without an extension
+also names its type. A test compares the three. The consumer needs no change if it
 reads the setting through `RunConfiguration`. Never change the rule of a setting that has shipped, because signed policies depend on it.

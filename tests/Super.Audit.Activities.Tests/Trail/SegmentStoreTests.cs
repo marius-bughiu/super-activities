@@ -49,6 +49,24 @@ public sealed class SegmentStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => segment.Append([]));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("#0a")]
+    [InlineData("{\"b\":")]
+    public void TheEndOfALongFileIsFound(string end)
+    {
+        var store = Store();
+        store.Create().Dispose();
+        string text = "{\"a\":\"" + new string('x', 9000) + "\"}\n{}\n";
+        foreach (string rest in new[] { end, end.StartsWith('{') ? end + new string('y', 9000) : end })
+        {
+            File.WriteAllText(Assert.Single(Files()).FullName, text + rest);
+            using var segment = Assert.Single(store.Abandoned());
+            Assert.Equal(text, Encoding.UTF8.GetString(segment.Read()));
+            Assert.Equal(end == "#0a", segment.HasMark("0a"));
+        }
+    }
+
     [Fact]
     public void AMarkIsNoContentAndLastsUntilTheNextLine()
     {

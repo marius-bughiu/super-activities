@@ -13,8 +13,8 @@ internal interface ISecurityRecordSink
 
     bool TryOffer(RunContext run, SecurityRecord record);
 
-    /// <summary>False if it is off or has no destination.</summary>
-    bool IsActive => true;
+    /// <summary>False if it is off or has no destination among those of the operator and the extensions of the run.</summary>
+    bool IsActive(ExtensionDispatchTrackingParticipant owner) => true;
 }
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
