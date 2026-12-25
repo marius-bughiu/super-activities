@@ -182,7 +182,9 @@ accepted. Include the files in the deployment and check the packaged contents.
   mapping. Nested objects become dotted keys. Arrays remain JSON text. YAML
   arrays accept scalars only. Recognized credential fields within JSON arrays
   are rejected. Avoid aliases, tags, merges, nulls and duplicate
-  names. Configuration documents allow eight levels and 4,096 values.
+  names. YAML reads `true`, `True` and `TRUE` as a Boolean value, and the same
+  forms of `false`. Another spelling such as `tRuE` stays text.
+  Configuration documents allow eight levels and 4,096 values.
 - [REFramework workbooks](../samples/reframework-config/README.md) use **Name**
   and **Value** columns on Settings and Constants. On Assets the **Asset** or
   **Value** column supplies the referenced asset name. Use plain cells with

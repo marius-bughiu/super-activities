@@ -7,8 +7,8 @@ Turn on **All documents** for a file that separates several documents with `---`
 
 ## What a value becomes
 
-`true`, `false`, `null` and numbers in the form of JSON have a type. Everything else is text. This includes words such as
-`yes` and `no`, dates and codes such as `007`. A number with more digits than .NET can keep stops the activity.
+`true`, `false`, `null` and numbers in the form of JSON have a type. `True` and `TRUE` mean the same as `true`, and so on.
+Everything else is text. This includes words such as `yes` and `no`, dates and codes such as `007`. A number with more digits than .NET can keep stops the activity.
 Put it in quotes, or use [Convert YAML to JSON](ConvertYamlToJson.md).
 
 ## Files from others
