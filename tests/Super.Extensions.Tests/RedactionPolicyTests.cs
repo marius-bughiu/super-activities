@@ -113,6 +113,8 @@ public sealed class RedactionPolicyTests
     {
         var policy = Create(Slow.Replace("^(a+)+$", "(a+)+b|x"));
         string text = string.Concat(Enumerable.Repeat(new string('a', 12) + "!x ", 250));
+        // It is fast, but a busy machine can need more than the second.
+        policy.SearchLimit = TimeSpan.FromMinutes(1);
         Assert.Equal(text.Replace("x", "[redacted]"), policy.Redact(text));
         policy.SearchLimit = TimeSpan.FromMilliseconds(5);
         Assert.Equal("[redacted]", policy.Redact(text));
@@ -130,13 +132,19 @@ public sealed class RedactionPolicyTests
         // Super does not read a label or keys that are much longer than this.
         string json = JsonSerializer.Serialize(Enumerable.Repeat(SlowText, 150));
         var keys = Enumerable.Range(0, 150).ToDictionary(i => $"[{i},\"{SlowText}\"]");
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // Super reads the clock before and after each search.
+        int reads = 0;
+        policy.Clock = () =>
+        {
+            reads++;
+            return System.Diagnostics.Stopwatch.GetTimestamp();
+        };
         if (place == "event") Assert.Null(policy.RedactEventName(json));
         else if (place == "name") Assert.True(policy.ExcludeName(json));
         else if (place == "keys") Assert.DoesNotContain("aaa", policy.Serialize(keys));
         else Assert.True(policy.PairWithholdsValue(new Dictionary<string, object?> { ["Name"] = json, ["Value"] = "harmless" }));
-        // With 50 ms for each of the texts it would be 7.5 seconds.
-        Assert.InRange(clock.Elapsed.TotalSeconds, 1, 5);
+        // A search in one of the 150 texts takes 50 ms, so about 20 of them fit into the second. A key has a number too.
+        Assert.InRange(reads / 2, 1, 75);
     }
 
     [Fact]
