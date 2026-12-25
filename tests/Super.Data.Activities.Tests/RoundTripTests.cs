@@ -175,6 +175,32 @@ public sealed class RoundTripTests : Folder
     }
 
     [Fact]
+    public void ADecimalFindsItsDouble()
+    {
+        // Convert.ToDouble returns a neighbor for about one of ten such decimals.
+        var random = new Random(9);
+        double[] numbers = [.. Enumerable.Range(0, 1000).Select(_ => 0.001 + random.NextDouble() * 1000)];
+        object?[] decimals = [.. numbers.Select(number => (object?)decimal.Parse(TextValue.Format(number), System.Globalization.CultureInfo.InvariantCulture))];
+        foreach (var result in new[] { Parquet(Make.Column<decimal>("A", decimals), Make.Types("A", "double")), Avro(Make.Column<decimal>("A", decimals), Make.Types("A", "double")) })
+            Assert.Equal(numbers, result.Rows.Cast<DataRow>().Select(row => (double)row[0]));
+        Assert.Contains("more digits than double can keep",
+            Assert.Throws<ArgumentException>(() => Parquet(Make.Column<decimal>("A", 0.12345678901234567891m), Make.Types("A", "double"))).Message);
+    }
+
+    [Fact]
+    public void ALastDigitIsNeverDropped()
+    {
+        const string digits = "8.0000000000000000000000000001";
+        var table = Make.Column<string>("A", digits);
+        var types = Make.Types("A", "decimal(29,28)");
+        foreach (var read in new Func<string[], DataTable>[] { text => Parquet(table, types, text: text), text => Avro(table, types, text: text) })
+        {
+            Assert.Contains("Row 1: the file has a value in column 'A' that is outside the range of a .NET decimal", Assert.Throws<InvalidDataException>(() => read([])).Message);
+            Assert.Equal(digits, read(["A"]).Rows[0][0]);
+        }
+    }
+
+    [Fact]
     public void DecimalsThatNeedMoreThan38DigitsFail() => Assert.Contains("needs 29 digits before and 28 after",
         Assert.Throws<ArgumentException>(() => Parquet(Make.Column<decimal>("A", decimal.MaxValue, 0.0000000000000000000000000001m))).Message);
 

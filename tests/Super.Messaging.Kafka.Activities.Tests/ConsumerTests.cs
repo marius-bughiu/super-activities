@@ -453,6 +453,135 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         }));
     }
 
+    /// <summary>A cluster of its own that stops answering when the test says so.</summary>
+    private static KafkaOptions Patient(MockCluster silent, double timeout) =>
+        Options(silent.Address, "robots", new() { ["heartbeat.interval.ms"] = "200" }) with { Timeout = TimeSpan.FromSeconds(timeout) };
+
+    // The call may block its thread. A regression then fails the test and does not hang it.
+    private static Task Within(Func<Task> call) => Task.Run(call).WaitAsync(TimeSpan.FromSeconds(20));
+
+    private static Task End(KafkaConsumer consumer) => Within(() =>
+    {
+        consumer.Dispose();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public async Task AnAcknowledgementEndsWithTheTimeLimitAndCanBeRepeated()
+    {
+        using var silent = new MockCluster();
+        var topic = silent.Topic();
+        silent.Send(topic, "a");
+        // The limit is half of a short timeout.
+        var consumer = new KafkaConsumer(topic, Patient(silent, 4));
+        var delivery = consumer.Receive(1, TimeSpan.FromSeconds(30), default).Single();
+        silent.Delay(TimeSpan.FromMinutes(1));
+        var clock = Stopwatch.StartNew();
+        var error = await Assert.ThrowsAsync<BrokerException>(() => Within(() => consumer.AcknowledgeAsync(delivery, default)));
+        Assert.Equal("Kafka could not commit the offset in time. Code: Local_TimedOut.", error.Message);
+        // The second attempt waits for the first commit.
+        await Assert.ThrowsAsync<BrokerException>(() => Within(() => consumer.AcknowledgeAsync(delivery, default)));
+        Assert.InRange(clock.Elapsed.TotalSeconds, 3.9, double.MaxValue);
+        silent.Delay(TimeSpan.Zero);
+        await Within(() => consumer.AcknowledgeAsync(delivery, default));
+        Assert.Equal(1, silent.Committed("robots", topic));
+        await End(consumer);
+    }
+
+    [Fact]
+    public async Task ACancellationAndTheEndDoNotWaitForACommit()
+    {
+        using var silent = new MockCluster();
+        var topic = silent.Topic();
+        silent.Send(topic, "a");
+        var consumer = new KafkaConsumer(topic, Patient(silent, 60));
+        var delivery = consumer.Receive(1, TimeSpan.FromSeconds(30), default).Single();
+        silent.Delay(TimeSpan.FromMinutes(1));
+        using var stop = new CancellationTokenSource();
+        stop.CancelAfter(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(() => consumer.AcknowledgeAsync(delivery, stop.Token)));
+        var acknowledging = Within(() => consumer.AcknowledgeAsync(delivery, default));
+        await End(consumer);
+        // It ends with the consumer, or it starts too late.
+        Assert.NotNull(await Record.ExceptionAsync(() => acknowledging));
+        // The commit still needs the client and closes it at its own end.
+        Assert.False(consumer.Closed.IsCompleted);
+        Assert.Equal("PartitionRevoked", (await Assert.ThrowsAsync<BrokerException>(() => consumer.AcknowledgeAsync(delivery, default))).Code);
+        silent.Delay(TimeSpan.Zero);
+        await consumer.Closed.WaitAsync(Job.Limit);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AStartPositionThatIsNotStoredHoldsUpNeitherACancellationNorTheEnd(bool limit)
+    {
+        const short offsetCommit = 8;
+        using var silent = new MockCluster();
+        var topic = silent.Topic();
+        // The consumer repeats the commit until the cluster falls silent.
+        silent.Fail(offsetCommit, Enumerable.Repeat(ErrorCode.RebalanceInProgress, 10_000).ToArray());
+        var consumer = new KafkaConsumer(topic, Patient(silent, limit ? 10 : 60) with { StartPosition = KafkaStartPosition.Latest });
+        using var stop = new CancellationTokenSource();
+        var receiving = Task.Run(() => consumer.Receive(1, TimeSpan.FromMinutes(1), stop.Token));
+        await silent.WaitForAsync(offsetCommit);
+        silent.Delay(TimeSpan.FromMinutes(1));
+        // From now on every commit hangs.
+        await Task.Delay(2000);
+        if (limit)
+        {
+            var error = await Assert.ThrowsAsync<BrokerException>(() => receiving.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.Equal("Kafka could not store the start position in time. Code: Local_TimedOut.", error.Message);
+        }
+        stop.Cancel();
+        if (!limit) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(() => receiving));
+        await End(consumer);
+        Assert.False(consumer.Closed.IsCompleted);
+        silent.Delay(TimeSpan.Zero);
+        await consumer.Closed.WaitAsync(Job.Limit);
+    }
+
+    [Fact]
+    public async Task AStartPositionIsStoredByALaterReceive()
+    {
+        const short offsetCommit = 8;
+        using var silent = new MockCluster();
+        var topic = silent.Topic();
+        silent.Send(topic, "old");
+        silent.Fail(offsetCommit, Enumerable.Repeat(ErrorCode.RebalanceInProgress, 10).ToArray());
+        var consumer = new KafkaConsumer(topic, Patient(silent, 60) with { StartPosition = KafkaStartPosition.Latest });
+        using var stop = new CancellationTokenSource();
+        var receiving = Task.Run(() => consumer.Receive(1, TimeSpan.FromMinutes(1), stop.Token));
+        await silent.WaitForAsync(offsetCommit);
+        silent.Delay(TimeSpan.FromMinutes(1));
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(() => receiving));
+        silent.Delay(TimeSpan.Zero);
+        Assert.Empty(consumer.Receive(1, TimeSpan.FromSeconds(1), default));
+        Assert.Equal(1, silent.Committed("robots", topic));
+        await End(consumer);
+    }
+
+    [Fact]
+    public async Task TheEndDoesNotWaitForTheLookupOfAStart()
+    {
+        const short listOffsets = 2;
+        using var silent = new MockCluster();
+        // The consumer asks for one partition after the other, so there are always more questions.
+        var topic = silent.Topic(partitions: 40);
+        silent.Delay(TimeSpan.FromMilliseconds(200));
+        var consumer = new KafkaConsumer(topic, Patient(silent, 60) with { StartPosition = KafkaStartPosition.Latest });
+        using var stop = new CancellationTokenSource();
+        var receiving = Task.Run(() => consumer.Receive(1, TimeSpan.FromMinutes(1), stop.Token));
+        await silent.WaitForAsync(listOffsets);
+        silent.Delay(TimeSpan.FromMinutes(1));
+        stop.Cancel();
+        await End(consumer);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(() => receiving));
+        silent.Delay(TimeSpan.Zero);
+        await consumer.Closed.WaitAsync(Job.Limit);
+    }
+
     private static KafkaOptions Options(string address, string group, Dictionary<string, string> settings) =>
         new(new() { BootstrapServers = address }, settings, group, KafkaStartPosition.Earliest, null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
 

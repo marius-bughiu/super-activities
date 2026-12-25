@@ -70,7 +70,7 @@ so **Abandon Message** does not pretend to.
 | `CorrelationId` | Link to a request | Header `correlation-id` | Message property | Message property |
 | `Key` | Key of the message | Record key | Routing key | Session ID or partition key |
 | `ContentType` | Media type of the body | Header `content-type` | Message property | Message property |
-| `Headers` | Text values by name | The last value of a repeated header | Tables and lists are left out | Application properties |
+| `Headers` | Text values by name | The last value of a repeated header | Tables and lists are left out | Application properties. Binary values are read as UTF-8 text. |
 | `DeliveryCount` | Deliveries so far, or empty | Always empty | Quorum queues, after a failed delivery | Yes |
 | `Redelivered` | The broker marks a repeated delivery | Always False | Yes | Yes |
 | `Source` | Where it was received | Topic | Queue | Queue or subscription |
@@ -183,6 +183,9 @@ covers that case too.
 
 - The scope closes the connection when its body ends, fails or is canceled. A client that does
   not close within 5 seconds is left behind.
+- If an activity was canceled or ran out of time and its client does not stop within 5 seconds, the
+  connection cannot be used again. The other activities in the scope then raise a `BrokerException`. Repeat
+  the work in a new scope.
 - **Stop** in Orchestrator is a request. Check **Should Stop** between batches, as the sample
   does. To stop during a long wait, put the scope in one branch of a **Parallel** and a loop with
   **Should Stop** in the other. The [retry guide](../src/Super.Activities/Documentation/activities/RetryWithBackoff.md#failures-and-cancellation)
@@ -355,6 +358,8 @@ A provider references `M.Super.Messaging.Activities` only.
   as there are messages.
 - Throw `BrokerException` with a text that is safe to log. The scope replaces every other error, because
   a client's text can contain payloads or credentials.
+- End a call soon after its token is canceled. If it is still running 5 seconds later, the scope makes no
+  further calls and only closes the session.
 - The scope makes one call at a time. `DisposeAsync` can run while a canceled call is still ending.
 
 Start with the [Service Bus provider](../src/Super.Messaging.ServiceBus.Activities), which is the
