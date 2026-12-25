@@ -170,6 +170,23 @@ public sealed class OAuthDiskTests : IDisposable
             await Cache().GetAsync(new string(key[0], 64), true, TimeSpan.Zero, Unexpected, default);
     }
 
+    // Another process can hold the lock for a moment, and a virus scanner the file itself.
+    [Theory]
+    [InlineData(".lock")]
+    [InlineData("")]
+    public async Task AFileThatIsInUseOnlyDelaysTheWrite(string suffix)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string other = new('A', 64);
+        await Cache().GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default);
+        var held = new FileStream(FileName + suffix, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var released = Task.Delay(1_500).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        try { await Cache().GetAsync(other, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default); }
+        finally { await released; }
+        foreach (var key in new[] { Key, other }) await Cache().GetAsync(key, true, TimeSpan.Zero, Unexpected, default);
+        Assert.Empty(Directory.GetFiles(Folder, "*.tmp"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
