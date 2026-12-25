@@ -13,7 +13,7 @@
 | Ran before | The first run of the step started before the first run of **Other activity**, and both ran. |
 
 An empty recording never passes, not even for **Never ran**. The same holds if the recorder dropped transitions, a capture level hid a
-step, or the recording does not start with the workflow. A recorder without the test profile never passes, because it does
+step, a name or designer ID was too long, or the recording does not start with the workflow. A recorder without the test profile never passes, because it does
 not count hidden steps. **Message** says why.
 
 Names must have the same case. Steps with the same name count together. **Match by** Designer ID uses the ID that Studio writes into the

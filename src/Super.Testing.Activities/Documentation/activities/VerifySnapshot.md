@@ -7,8 +7,8 @@
 
 Without the file, **Matches** is false and **Diff** says how to create it.
 
-A name that ends in `.json` compares values like **Compare JSON**. Use **Ignored paths** and **Ignore array order** for it. Any
-other name compares text and accepts **Scrub patterns**. An input for the other kind is an error.
+A name that ends in `.json` compares values like **Compare JSON**. Use **Ignored paths** and **Ignore array order** for it. A
+number keeps up to 28 digits, so a Decimal matches its own snapshot. Any other name compares text and accepts **Scrub patterns**. An input for the other kind is an error.
 
 **Diff** starts removed lines with `-` and added lines with `+`. It ends after 200 lines. The values can be personal data. The
 activity does not log them. With **Throw on mismatch** the exception has them in its `Diff` property and not in its message.

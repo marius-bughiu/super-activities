@@ -6,7 +6,8 @@
 3. Set **Times** to the number of executions that should fail. With 2 the third attempt of a retry works.
 4. Turn on **Project Settings > Super Extensions > Test profile**.
 
-**While the test profile is off, which is the default, the activity does nothing.** It does not even check its inputs. An environment
+**While the test profile is off, which is the default, the activity does nothing.** It does not even evaluate its
+inputs, so an expression that fails has no effect. An environment
 variable, a machine file or a workflow input can turn the profile off but not on.
 
 Each run with the profile logs a warning with code `SUPER-D023`, and each fault one with `SUPER-D025`. Turn the profile off before

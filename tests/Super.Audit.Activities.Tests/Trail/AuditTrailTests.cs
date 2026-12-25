@@ -99,8 +99,8 @@ public sealed class AuditTrailTests : IDisposable
                 Assert.True(finding is { Note: false, File: not null }, finding.Message);
                 Assert.Equal((long)sequence, finding.Sequence);
             }
-            // The next record no longer follows. The last one no longer matches its signature.
-            Broken(lines => lines[at] = lines[at].Replace(TelemetrySchema.Version, "9.9.9"), Math.Min(at + 1, count - 1));
+            // The signature proves the next record, and that one has another digest for this record.
+            Broken(lines => lines[at] = lines[at].Replace(TelemetrySchema.Version, "9.9.9"), at);
             Broken(lines => lines[at] = lines[at].Replace("{\"", "{ \""), at);
             Broken(lines => lines.Insert(at + 1, lines[at]), at);
             Broken(lines => lines.RemoveAt(at), at == count - 1 ? count - 2 : at + 1);
@@ -487,17 +487,91 @@ public sealed class AuditTrailTests : IDisposable
         Assert.Contains(verifier.Findings, finding => finding is { Kind: "no_chain", Note: false });
     }
 
+    private string Opening() => AuditChain.Event(new JsonObject
+    {
+        [TelemetrySchema.Prefix + "security.version"] = "1.2.0", [SchemaVersion] = "1.2.0", [JobKey] = _job.Id.ToString()
+    }, AuditChain.Started, "Started", DateTime.UtcNow).ToJsonString();
+
+    private static SinkEvent Business(string opening) => new("x", new Dictionary<string, string>
+    {
+        ["Record"] = AuditChain.Event(JsonNode.Parse(opening)!.AsObject(), "business", "Reported", DateTime.UtcNow).ToJsonString()
+    });
+
+    // The key is slow at first and then fast enough for everything that is in the queue.
+    [Theory]
+    [InlineData(70, true)]
+    [InlineData(20, false)]
+    public async Task CheckpointsBeyondTheQueueAreReportedAlsoWhenTheQueueEmptiesItself(int checkpoints, bool full)
+    {
+        var (busy, ready) = (new TaskCompletionSource(), new TaskCompletionSource());
+        _job.Signer.Before = _ =>
+        {
+            busy.TrySetResult();
+            return ready.Task;
+        };
+        // An authority that does not answer is another problem and must not hide this one.
+        using var client = new HttpClient(new Unreachable());
+        var messages = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        string opening = Opening();
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 30, timestamps: new(client, "https://time.example.com")), opening, (message, _) => messages.Enqueue(message)) { End = AuditChain.Completed })
+        {
+            await sink.ExportAsync([Business(opening)], default);
+            await busy.Task.WaitAsync(TrailJob.Limit);
+            for (int i = 1; i < checkpoints; i++) await sink.ExportAsync([Business(opening)], default);
+            ready.SetResult();
+            await Until(() => _job.Store.Segments.Length == Math.Min(checkpoints, 64));
+        }
+        Assert.Contains(messages, message => message.Contains("no timestamp"));
+        // The last checkpoint of the run comes on top.
+        Assert.Equal(full ? checkpoints - 64 : 0, _job.Spool.Length);
+        Assert.Equal(full ? 1 : 0, messages.Count(message => message.Contains("stay in the local folder for a later run")));
+        Assert.Equal(checkpoints + 1, _job.Store.Segments.Length + _job.Spool.Length);
+
+        _job.Signer.Before = null;
+        // Later runs bring the rest, and nothing is missing.
+        using (var later = new AuditTrailSink(_job.Settings(), opening, null) { End = AuditChain.Completed })
+        {
+            await later.ExportAsync([Business(opening)], default);
+            await Until(() => _job.Store.Segments.Length == checkpoints + 1);
+        }
+        Assert.Empty(_job.Verify().Findings);
+    }
+
+    private sealed class Unreachable : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => throw new HttpRequestException(Canary);
+    }
+
+    [Fact]
+    public async Task EachKindOfWriteProblemIsReportedOnce()
+    {
+        var messages = new List<string>();
+        string opening = Opening();
+        bool broken = false;
+        using (var sink = new AuditTrailSink(_job.Settings(records: 3), opening, (message, _) => messages.Add(message)) { End = AuditChain.Completed })
+        {
+            // The checkpoint fails first and later records do.
+            int calls = 0;
+            sink.Lost = () => broken || ++calls == 2 ? throw new IOException(Canary) : 0;
+            await sink.ExportAsync([Business(opening), Business(opening)], default);
+            Assert.Equal("The audit trail could not write a checkpoint.", Assert.Single(messages));
+            broken = true;
+            for (int i = 0; i < 2; i++) await Assert.ThrowsAsync<IOException>(async () => await sink.ExportAsync([Business(opening)], default));
+            broken = false;
+        }
+        Assert.Equal(2, messages.Count);
+        Assert.StartsWith("The audit trail lost records", messages[1]);
+        Assert.Empty(_job.Verify().Findings);
+    }
+
     [Fact]
     public async Task LostRecordsLeaveAGapThatVerifyReports()
     {
         long lost = 0;
-        var opening = AuditChain.Event(new JsonObject
-        {
-            [TelemetrySchema.Prefix + "security.version"] = "1.2.0", [SchemaVersion] = "1.2.0", [JobKey] = _job.Id.ToString()
-        }, AuditChain.Started, "Started", DateTime.UtcNow).ToJsonString();
+        var opening = Opening();
         using (var sink = new AuditTrailSink(_job.Settings(), opening, null) { Lost = () => lost, End = AuditChain.Completed })
         {
-            SinkEvent Record() => new("x", new Dictionary<string, string> { ["Record"] = AuditChain.Event(JsonNode.Parse(opening)!.AsObject(), "business", "Reported", DateTime.UtcNow).ToJsonString() });
+            SinkEvent Record() => Business(opening);
             await sink.ExportAsync([Record()], default);
             lost = 5;
             await sink.ExportAsync([Record()], default);

@@ -47,9 +47,11 @@ internal static class TrailCommand
             verifier.Verify(ChainFiles.Find(options.Path).SelectMany(file => ChainFiles.Read(file, token)));
             var listed = options.Jobs != null ? ReadJobs(File.ReadAllBytes(options.Jobs))
                 : options.Orchestrator != null ? await (list ?? JobsCommand.ListAsync)(["jobs", .. options.Orchestrator], token) : null;
-            // A job that a partial list leaves out would never be missed.
-            if (listed?.Count > listed?.Jobs.Count) throw new InvalidDataException("The job list is incomplete. List the jobs again.");
-            var jobs = listed?.Jobs.Where(job => job.Id >= options.FromJob && job.Id <= options.ToJob).DistinctBy(job => job.Key).ToDictionary(job => job.Key, job => job.State);
+            // A job that a partial list leaves out would never be missed. A repeated one can hide that in the count.
+            if (listed != null && (listed.Count != listed.Jobs.Count || listed.Jobs.DistinctBy(job => job.Key).Count() != listed.Jobs.Count))
+                throw new InvalidDataException("The job list is incomplete or repeats a job. List the jobs again.");
+            var jobs = listed?.Jobs.Where(job => job.Id >= options.FromJob && job.Id <= options.ToJob).ToDictionary(job => job.Key, job => job.State);
+            if (jobs?.Count == 0 && listed!.Count > 0) throw new InvalidDataException("None of the listed jobs is in the range of --from-job and --to-job.");
             if (jobs != null) verifier.Reconcile(jobs);
             return Report(verifier, jobs?.Count, options.Json, output);
         }
@@ -96,7 +98,7 @@ internal static class TrailCommand
             }
             i++;
         }
-        return keys.Count == 0 || jobs != null && orchestrator != null || orchestrator is { Length: 0 } ||
+        return keys.Count == 0 || from > to || jobs != null && orchestrator != null || orchestrator is { Length: 0 } ||
             (from ?? to) != null && jobs == null && orchestrator == null ? null : new(path, keys, ca, jobs, from ?? 0, to ?? long.MaxValue, orchestrator, json);
     }
 
