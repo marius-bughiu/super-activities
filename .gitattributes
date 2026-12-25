@@ -4,3 +4,5 @@
 src/Super.SecOps.Activities/Data/* -text
 tests/Super.SecOps.Activities.Tests/Data/** -text
 tests/Super.SecOps.Activities.Tests/Data/README.md text
+# A test compares these reports byte for byte.
+samples/access-report/expected/* -text

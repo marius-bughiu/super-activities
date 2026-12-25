@@ -1,6 +1,7 @@
 # Read Orchestrator jobs and Robot assets
 
 Use [`super jobs`](cli.md#list-orchestrator-jobs) for an operator-run listing.
+[`super access grants`](access-report.md#collect-the-grants) reads folders, accounts and asset names.
 Activity authors can use the Robot adapter below. Other .NET 6 or later callers
 can reference `M.Super.Extensions.Core` and supply an application or personal token
 through [configuration](configuration.md). See the [client decision](orchestrator-client.md).

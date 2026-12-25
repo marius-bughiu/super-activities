@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Validates SARIF against the official schema. -->
+    <!-- Validates SARIF, the inventory and the grants against their schemas. -->
     <PackageReference Include="Corvus.Text.Json" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
@@ -21,8 +21,11 @@
              Link="HttpClientConstructionTests.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Audit.Activities.Tests/Trail/TimestampAuthority.cs" Link="TimestampAuthority.cs" />
+    <Compile Include="../Super.Extensions.Core.Tests/OrchestratorFixture.cs" Link="OrchestratorFixture.cs" />
     <None Include="../../docs/dependency-policy.schema.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/access/*.json" LinkBase="access-schemas" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/workflow-review/**" LinkBase="workflow-review" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every workflow of this repository, for the tests of super diff and super digest. -->

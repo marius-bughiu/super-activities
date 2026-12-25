@@ -66,10 +66,9 @@ public sealed partial class OrchestratorClient : IDisposable
         HttpProfile profile) => new(new(OrchestratorDeployment.Resource(resource), profile.CreateClient(), null, 3),
             new OrchestratorTokens.Robot(token));
 
-    private async Task<JsonDocument> ReadAsync(string path, OrchestratorFolder folder, CancellationToken cancellation)
+    private async Task<JsonDocument> ReadAsync(string path, OrchestratorFolder? folder, CancellationToken cancellation)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(OrchestratorClient));
-        ArgumentNullException.ThrowIfNull(folder);
         try
         {
             var uri = new Uri(_transport.Resource, "odata/" + path);
@@ -93,7 +92,8 @@ public sealed partial class OrchestratorClient : IDisposable
                 {
                     var request = new HttpRequestMessage(HttpMethod.Get, uri);
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
-                    request.Headers.Add(folder.Header, folder.Value);
+                    // The folder list belongs to the tenant.
+                    if (folder != null) request.Headers.Add(folder.Header, folder.Value);
                     request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                     return request;
                 }
