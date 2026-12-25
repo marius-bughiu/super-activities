@@ -796,13 +796,17 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    [execution checks](#verify-execution-on-a-licensed-test-robot). Confirm that both traces arrive and that
    neither contains requests of the other.
 8. **Studio.** In 2024.10, 2025.10 and 2026.10 check the **OpenTelemetry** page in Project Settings.
-   Values must survive save and reopen for Debug and Run, and **Headers asset** must refuse a literal.
+   Values must survive save and reopen for Debug and Run, and **Headers asset** and **API key asset** must refuse a literal.
+   The **Preset** list must show twelve entries.
    Select **Activity hierarchy** and **Activity faults** on Super Initialize and reopen the workflow.
 9. **Proxy.** Set `HTTP_PROXY` to a test proxy, leave `NO_PROXY` unset and send the sample to a collector
    on `127.0.0.1`. The trace must arrive, and the proxy's log must show no request for it. Repeat with a
    proxy in the Windows settings of the account that runs the job.
-10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
-    exception event and the resource fields.
+10. **Backends.** With a test account send the sample to each [backend with a preset](opentelemetry-backends.md). Enter only the
+    preset, the address that the vendor shows and the key. Check the tree, the status, the exception event and the
+    resource fields. For Azure Monitor use a Collector with a Microsoft Entra identity. For Elastic confirm that HTTP with
+    protobuf is accepted. For Datadog compare the address for traces with the example in the guide. Sentry must show no
+    exception event, and Prometheus must leave the exporter dormant with one message.
 
 ### Verify custom spans
 

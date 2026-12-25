@@ -9,6 +9,12 @@ public static class OpenTelemetrySettingKeys
     /// <summary>Whether traces are sent. Defaults to <c>true</c>.</summary>
     public const string Enabled = "Super.OpenTelemetry.Enabled";
 
+    /// <summary>
+    /// Name of the backend, such as <c>Grafana Cloud</c>. It supplies paths, the header for the API key and the signals
+    /// that the backend accepts. Defaults to <c>Generic OTLP</c>.
+    /// </summary>
+    public const string Preset = "Super.OpenTelemetry.Preset";
+
     /// <summary>Base address of the collector. Traces go to <c>v1/traces</c> below it.</summary>
     public const string Endpoint = "Super.OpenTelemetry.Endpoint";
 
@@ -17,6 +23,12 @@ public static class OpenTelemetrySettingKeys
     /// Accepted only from the environment, an asset or the Credentials input.
     /// </summary>
     public const string Headers = "Super.OpenTelemetry.Headers";
+
+    /// <summary>
+    /// The API key or token alone. The preset knows its header.
+    /// Accepted only from the environment, an asset or the Credentials input.
+    /// </summary>
+    public const string ApiKey = "Super.OpenTelemetry.ApiKey";
 
     /// <summary>Request compression, <c>gzip</c> or <c>none</c>.</summary>
     public const string Compression = "Super.OpenTelemetry.Compression";

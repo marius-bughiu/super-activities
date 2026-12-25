@@ -50,6 +50,9 @@ so existing field numbers do not change.
   [OtlpRequest](../src/Super.OpenTelemetry.Activities/OtlpRequest.cs) writes the resource, the scope and
   attributes and splits requests by size. Logs and metrics have the same envelope.
   [SpanEncoder](../src/Super.OpenTelemetry.Activities/SpanEncoder.cs) is the only part for traces.
+- [OtlpTarget](../src/Super.OpenTelemetry.Activities/OtlpTarget.cs) decides for each signal whether a run sends it, to which
+  address and with which headers. Every new exporter must ask it first. It reads the [presets](opentelemetry-backends.md) from
+  [one data file](../src/Super.OpenTelemetry.Activities/Resources/Presets.json).
 - [OtlpClient](../src/Super.OpenTelemetry.Activities/OtlpClient.cs) sends a request and applies the
   rules below. The [sink pipeline](sink-delivery.md) owns the queue and the wait at the end of a job.
   Its own retries are off.

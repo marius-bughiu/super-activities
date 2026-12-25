@@ -37,6 +37,7 @@ internal static class AnalyzerSettings
         "Super.AppInsights.InstrumentationKey",
         "Super.AppInsights.ClientSecret",
         RunConfiguration.OtlpHeaders,
+        RunConfiguration.OtlpApiKey,
         RunConfiguration.SplunkToken,
         .. RunConfiguration.AuditCredentials,
         SuperExtensionsSettingKeys.ProxyPassword,

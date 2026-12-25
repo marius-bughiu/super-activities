@@ -8,11 +8,10 @@ namespace Super.OpenTelemetry.Activities;
 /// <summary>
 /// Exporter settings of one run. The standard OTEL_* variables rank just below the matching SUPER_
 /// variable and above every other source. A variable for traces ranks above the one for all signals.
+/// A preset ranks last.
 /// </summary>
 internal sealed class OtlpSettings
 {
-    // Operators decide this in the Robot's environment or machine file, so it is not a project setting.
-    private const string PlainHttp = "Super.OpenTelemetry.AllowPlainHttp";
     internal const int DefaultTimeoutMs = 10_000;
     internal const int DefaultFlushTimeoutSeconds = 5;
 
@@ -36,8 +35,7 @@ internal sealed class OtlpSettings
             run.EnvironmentValue("OTEL_TRACES_EXPORTER") is { } exporters &&
                 !exporters.Split(',', StringSplitOptions.TrimEntries).Contains("otlp", StringComparer.OrdinalIgnoreCase) ||
             !Flag(run, Keys.Enabled, true, warn)) return null;
-        // An unsupported protocol needs no address, so a missing asset cannot fail the job.
-        if (!Protocol(run, warn) || Address(run, warn) is not { } endpoint) return null;
+        if (OtlpTarget.Read(run, OtlpSignal.Traces, warn) is not { } target) return null;
 
         foreach (var name in new[] { "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY" })
             if (Variable(run, name) is { } variable)
@@ -58,8 +56,8 @@ internal sealed class OtlpSettings
         int timeout = Number(run, Keys.TimeoutMs, DefaultTimeoutMs, 0, int.MaxValue, warn, Variable(run, "TIMEOUT"));
         return new()
         {
-            Endpoint = endpoint,
-            Headers = ReadHeaders(run, warn),
+            Endpoint = target.Address,
+            Headers = target.Headers,
             Compress = !plain,
             Timeout = timeout == 0 ? TimeSpan.FromHours(1) : TimeSpan.FromMilliseconds(timeout),
             FlushTimeout = TimeSpan.FromSeconds(Number(run, Keys.FlushTimeoutSeconds, DefaultFlushTimeoutSeconds, 1, 30, warn)),
@@ -73,79 +71,7 @@ internal sealed class OtlpSettings
     private static bool Is(RunConfiguration run, string variable, string value) =>
         value.Equals(run.EnvironmentValue(variable), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The name of the standard variable that applies to traces, or null if neither is set.</summary>
-    private static string? Variable(RunConfiguration run, string name) =>
-        new[] { "OTEL_EXPORTER_OTLP_TRACES_" + name, "OTEL_EXPORTER_OTLP_" + name }
-            .FirstOrDefault(variable => run.EnvironmentValue(variable) != null);
-
-    // The specification keeps an address for traces as it is and extends a base address by the signal's path.
-    private static Uri? Address(RunConfiguration run, Action<string> warn)
-    {
-        var standard = Variable(run, "ENDPOINT");
-        var text = run.Resolve(Keys.Endpoint, environmentVariable: standard)?.GetValue().Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            warn("OpenTelemetry is dormant. Set OTEL_EXPORTER_OTLP_ENDPOINT or the Endpoint project setting.");
-            return null;
-        }
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var address) || address.Scheme is not ("http" or "https") ||
-            address.UserInfo.Length > 0 || address.Fragment.Length > 0)
-        {
-            warn("OpenTelemetry is dormant. The collector address must start with http:// or https:// " +
-                "and must not contain a user name or a fragment.");
-            return null;
-        }
-        // The transport never sends a loopback request through a proxy, so it stays on this computer.
-        if (address is { Scheme: "http", IsLoopback: false } &&
-            !(bool.TryParse(run.ResolveOperator(PlainHttp), out bool allowed) && allowed))
-        {
-            warn("OpenTelemetry is dormant. The collector address sends traces and headers to another host " +
-                $"without encryption. Use https or set {RunConfiguration.Variable(PlainHttp)}=true on the Robot.");
-            return null;
-        }
-        if (standard == "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" &&
-            run.EnvironmentValue(RunConfiguration.Variable(Keys.Endpoint)) == null) return address;
-        var path = address.AbsolutePath;
-        return new UriBuilder(address) { Path = path + (path.EndsWith('/') ? "" : "/") + "v1/traces" }.Uri;
-    }
-
-    private static bool Protocol(RunConfiguration run, Action<string> warn)
-    {
-        if (Variable(run, "PROTOCOL") is not { } variable || Is(run, variable, "http/protobuf")) return true;
-        if (Is(run, variable, "grpc"))
-        {
-            warn($"OpenTelemetry is dormant. gRPC is not supported. Set {variable}=http/protobuf and " +
-                "use the collector's HTTP address, usually on port 4318.");
-            return false;
-        }
-        warn($"OpenTelemetry supports only http/protobuf and ignores {variable}.");
-        return true;
-    }
-
-    private static List<KeyValuePair<string, string>> ReadHeaders(RunConfiguration run, Action<string> warn)
-    {
-        var result = new List<KeyValuePair<string, string>>();
-        var text = run.Resolve(Keys.Headers, secret: true, Variable(run, "HEADERS"))?.GetValue();
-        if (string.IsNullOrWhiteSpace(text)) return result;
-        using var probe = new HttpRequestMessage();
-        var entries = text.Split(',');
-        for (int i = 0; i < entries.Length; i++)
-        {
-            if (string.IsNullOrWhiteSpace(entries[i])) continue;
-            // Encoded credentials can end in equals signs. Only the first one separates the name.
-            var pair = entries[i].Split('=', 2);
-            var name = Uri.UnescapeDataString(pair[0].Trim());
-            var value = Uri.UnescapeDataString(pair[^1].Trim());
-            // Text of the job can repeat the decoded value, or the part after a scheme such as Bearer.
-            run.Protect(value);
-            run.Protect(value[(value.IndexOf(' ') + 1)..]);
-            // HttpClient refuses these on every request, with the value in its error.
-            if (pair.Length < 2 || value.Any(static c => c is < ' ' or > '~') || !probe.Headers.TryAddWithoutValidation(name, value))
-                warn($"OpenTelemetry ignored header {i + 1}. Use name=value pairs and percent-encode commas.");
-            else result.Add(new(name, value));
-        }
-        return result;
-    }
+    private static string? Variable(RunConfiguration run, string name) => OtlpTarget.Variable(run, OtlpSignal.Traces, name);
 
     // An unreadable switch is off, so a typing error never sends more data.
     private static bool Flag(RunConfiguration run, string key, bool fallback, Action<string> warn)

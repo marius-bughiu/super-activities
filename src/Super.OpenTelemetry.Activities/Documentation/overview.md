@@ -24,6 +24,13 @@ variables of the job win over project settings. Headers usually hold an API key.
 secret asset. Only HTTP with protobuf is supported. Plain `http` to another computer needs
 `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` on the Robot. `OTEL_SDK_DISABLED=true` turns the exporter off.
 
+## Send to a hosted backend
+
+Select it in **Preset** or `SUPER_OPENTELEMETRY_PRESET`. Enter the address that it shows in **Endpoint** and the key alone in
+`SUPER_OPENTELEMETRY_API_KEY` or as `asset:Name` in **API key asset**. The preset adds the path and the header. Your own
+headers and the `OTEL_*` variables win over it. Azure Monitor needs your own Collector. Prometheus takes no
+traces, so the exporter stays dormant with it.
+
 ## Protect trace data
 
 Activity names, types, times, exception types, the job key and the host name leave the Robot.

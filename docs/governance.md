@@ -79,7 +79,7 @@ restricts capture. An asset-backed list cannot prove that restriction
 during analysis. The check still flags recognized credential activities,
 a literal `Private` flag and [Studio's `Private:` prefix](https://docs.uipath.com/studio/standalone/2026.10/user-guide/the-user-interface).
 SUPER-006 checks the App Insights connection and client secret, OpenTelemetry
-request headers, Splunk token, secrets of the audit trail, Orchestrator client secret and personal access token, proxy
+request headers and API key, Splunk token, secrets of the audit trail, Orchestrator client secret and personal access token, proxy
 password and redaction HMAC key. It accepts a nonempty `asset:Name` reference.
 Review any previously saved literal, including copies in project history.
 
