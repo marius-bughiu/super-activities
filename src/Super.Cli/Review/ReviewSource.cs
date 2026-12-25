@@ -74,11 +74,15 @@ internal sealed class ReviewSource : IDisposable
             parts.Add(folder);
             // A link can lead into another project, so the outermost one counts.
             if (folder.Equals(Environment.CurrentDirectory, StringComparison.OrdinalIgnoreCase) || Path.Exists(Path.Combine(folder, ".git"))
-                || File.Exists(Path.Combine(folder, "project.json"))) inside = parts.Count - 1;
+                || HasProject(folder)) inside = parts.Count - 1;
         }
         if (parts.Take(inside).Any(part => SourceFile.IsLink(new FileInfo(part))))
             throw new InvalidDataException("The path is a symbolic link or a junction, or leads through one. Use the path of the file or folder that it leads to.");
     }
+
+    // Kind accepts Project.json too, which is another name on Linux. The folder can allow to open a file and not to list its names.
+    private static bool HasProject(string folder) => File.Exists(Path.Combine(folder, "project.json"))
+        || Directory.EnumerateFiles(folder, "*", new EnumerationOptions { AttributesToSkip = FileAttributes.None }).Any(file => Kind(Path.GetFileName(file)) == FileKind.Project);
 
     private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, bool commits, CancellationToken token)
     {

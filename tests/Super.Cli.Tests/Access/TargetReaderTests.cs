@@ -37,14 +37,85 @@ public sealed class TargetReaderTests
     [InlineData("file://bob@files/invoices/a.csv", @"share|\\files\invoices")]
     [InlineData("file://bob@contoso:1234@files/invoices/a.csv", @"share|\\files\invoices")]
     // The part before a wrong suffix is no server.
-    [InlineData("file://bob:12/34@files/invoices/a.csv", null)]
-    [InlineData(@"\\bob:1234@files\invoices\a.csv", null)]
+    [InlineData("file://bob:12/34@files/invoices/a.csv", "file.write|")]
+    [InlineData(@"\\bob:1234@files\invoices\a.csv", "file.write|")]
     [InlineData(@"\\files@8443\invoices\a.csv", @"share|\\files\invoices")]
     [InlineData(@"C:\private\a.csv", null)]
     [InlineData(@"\\?\C:\private\a.csv", null)]
+    [InlineData(@"C:\Users\[redacted]\a.csv", null)]
+    [InlineData("file:///C:/private/a.csv", null)]
+    [InlineData("file:///home/robot/a.csv", null)]
+    [InlineData("/home/robot/a.csv", null)]
+    [InlineData(@"..\reports\a.csv", null)]
     [InlineData("reports/a.csv", null)]
+    // Nobody can tell where these files are.
+    [InlineData(@"\\[redacted]\Invoices\report.csv", "file.write|")]
+    [InlineData(@"\\?\UNC\[redacted]\invoices\a.csv", "file.write|")]
+    [InlineData(@"\\files", "file.write|")]
+    [InlineData("//files/invoices/a.csv", "file.write|")]
+    [InlineData("file:////files/invoices/a.csv", "file.write|")]
+    [InlineData("https://[redacted]/invoices/a.csv", "file.write|")]
+    [InlineData("[redacted]", "file.write|")]
+    [InlineData(@"[redacted]\a.csv", "file.write|")]
+    [InlineData("Configuration details withheld.", "file.write|")]
+    [InlineData("files:invoices", "file.write|")]
+    [InlineData(" ", "file.write|")]
     public void OnlyTheShareOfAPathIsKept(string path, string? expected) =>
         Assert.Equal(expected == null ? [] : [expected], Read("file.write", ("FileName", path)));
+
+    [Fact]
+    public void AFileOperationIsLocalOnlyIfEachOfItsPathsIs()
+    {
+        const string local = @"C:\data\a.csv", share = @"\\files\invoices\a.csv", hidden = @"\\[redacted]\invoices\a.csv";
+        Assert.Equal(["file.write|"], Read("file.write"));
+        // Other inputs do not say where the file is.
+        Assert.Equal(["file.write|"], Read("file.write", ("Text", local), ("Encoding", "utf-8")));
+        Assert.Empty(Read("file.write", ("FileName", local), ("Text", "[redacted]"), ("Encoding", "utf-8")));
+        Assert.Equal(["file.write|"], Read("file.write", ("FileName", local), ("Target", hidden)));
+        Assert.Equal([@"share|\\files\invoices"], Read("file.write", ("Target", share)));
+
+        Assert.Empty(Read("file.move", ("Path", local), ("Destination", local)));
+        Assert.Equal([@"share|\\files\invoices"], Read("file.move", ("Path", local), ("Destination", share)));
+        Assert.Equal([@"share|\\files\invoices", "file.move|"], Read("file.move", ("Path", hidden), ("Destination", share)));
+        Assert.Equal(["file.move|"], Read("file.move", ("Path", local), ("Destination", hidden)));
+        Assert.Equal(["file.move|"], Read("file.move", ("Path", local)));
+        // A new name stays in the same folder, and a copy has a source.
+        Assert.Empty(Read("file.move", ("activity.clr_type", "UiPath.Core.Activities.RenameFileX"), ("FilePath", local)));
+        Assert.Equal(["file.write|"], Read("file.write", ("activity.clr_type", "UiPath.Core.Activities.CopyFile"), ("Path", local)));
+        Assert.Empty(Read("file.delete", ("Path", local)));
+    }
+
+    [Theory]
+    [InlineData("UiPath.Core.Activities.GetRobotCredential", "credential")]
+    [InlineData("UiPath.Activities.System.GetUsernamePasswordX", "credential")]
+    [InlineData("UiPath.Core.Activities.GetRobotAsset", "asset")]
+    [InlineData("UiPath.Core.Activities.GetSecret", "secret")]
+    public void TheClassOfAStepSaysWhatItReads(string type, string expected)
+    {
+        foreach (string kind in new[] { "http.request", "file.write", "asset.read", "credential.read", "secret.read", "mcp.invoke" })
+        {
+            Assert.Equal([$"{expected}.read|"], Read(kind, ("activity.clr_type", type)));
+            Assert.Equal([$"{expected}.read|"], Read(kind, ("activity.clr_type", type), ("AssetName", "[redacted]")));
+            Assert.Equal([$"{expected}|Portal"], Read(kind, ("activity.clr_type", type), ("AssetName", "Portal")));
+        }
+        foreach (string kind in new[] { "business", "activity.fault", "run.completed", "run.faulted" })
+            Assert.Empty(Read(kind, ("activity.clr_type", type)));
+        Assert.Equal(["ai.call|"], Read("ai.call", ("activity.clr_type", type)));
+        Assert.Equal(["credential.read.windows|"], Read("http.request", ("activity.clr_type", "UiPath.Credentials.Activities.GetSecureCredential")));
+        Assert.Equal(["http.request|"], Read("http.request", ("activity.clr_type", "UiPath.Core.Activities.GetSecretOther")));
+    }
+
+    // The CLI cannot reference the map of the extension, so this finds a new class that reads a credential or an asset.
+    [Fact]
+    public void EveryClassOfTheDefaultMapThatReadsAnAssetIsKnown()
+    {
+        using var packages = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "siem-packages.json")));
+        var reads = packages.RootElement.EnumerateArray().SelectMany(package => package.GetProperty("types").EnumerateObject())
+            .Where(type => type.Value.GetString() is "credential.read" or "asset.read" or "secret.read").DistinctBy(type => type.Name).ToArray();
+        Assert.Equal(6, reads.Length);
+        foreach (var type in reads)
+            Assert.StartsWith(type.Value.GetString()!, Assert.Single(Read("http.request", ("activity.clr_type", type.Name))));
+    }
 
     [Theory]
     [InlineData("Server=tcp:SQL01.example.com,1433;Database=Orders;User ID=sa;Password=Pa55", "database|sql01.example.com,1433/Orders")]
@@ -112,8 +183,8 @@ public sealed class TargetReaderTests
     public void ANameThatSuperHidIsNoTarget(string text)
     {
         Assert.Equal(["credential.read|"], Read("credential.read", ("AssetName", text)));
-        // A rule can give a step that reads an asset another event.
-        Assert.Equal(["asset.read|"], Read("http.request", ("AssetName", text)));
+        // A rule can give a step that reads an asset another event. Without its class it can be any kind of asset.
+        Assert.Equal(["asset.read|", "credential.read|", "secret.read|"], Read("http.request", ("AssetName", text)));
         Assert.Empty(Read("business", ("property.QueueName", text), ("property.StorageBucketName", text), ("property.Application", text)));
         Assert.Equal(["ai.call|"], Read("ai.call", ("ai.server", text), ("gen_ai.provider.name", text), ("gen_ai.request.model", text)));
         Assert.Equal(["host|intranet.example.com"], Read("http.request", ("RequestUrl", $"https://orders:{text.Replace(" ", "")}@intranet.example.com/export")));
@@ -128,6 +199,9 @@ public sealed class TargetReaderTests
         Assert.Equal(["ai|openai"], Read("ai.call", ("gen_ai.provider.name", "openai")));
         Assert.Equal(["ai|ai.example.com"], Read("ai.invoke", ("Endpoint", "https://ai.example.com/")));
         Assert.Equal(["ai.invoke|"], Read("ai.invoke"));
+        // The model is known, but not where it runs.
+        Assert.Equal(["model|demo", "ai.call|"], Read("ai.call", ("ai.server", "[redacted]"), ("gen_ai.request.model", "demo")));
+        Assert.Equal(["host|api.example.com", "http.request|"], Read("http.request", ("RequestUrl", "https://api.example.com/"), ("Callback", "https://[redacted]/")));
     }
 
     [Fact]

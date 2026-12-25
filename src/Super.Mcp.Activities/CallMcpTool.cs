@@ -70,7 +70,14 @@ public sealed class CallMcpTool : McpActivity
     {
         var result = call.Result;
         var content = result.Items("content") ?? throw McpSession.Invalid(call.Method);
-        bool failed = result.TryGetProperty("isError", out var flag) && flag.ValueKind == JsonValueKind.True;
+        bool failed = result.TryGetProperty("isError", out var flag) && flag.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            // Some servers write null for a field that they leave out.
+            JsonValueKind.False or JsonValueKind.Null => false,
+            // The tool may have failed. Do not call this a success.
+            _ => throw McpSession.Invalid(call.Method)
+        };
         string? blocks = result.Json("content") ?? "[]", structured = result.Json("structuredContent");
         // The outputs of this activity, so that somebody who kept them can check the hash.
         call.Record.Output = structured == null ? blocks : $"{blocks}\n{structured}";
