@@ -2,10 +2,11 @@
 
 **M.Super.OpenTelemetry.Activities** sends each job as one [trace](https://opentelemetry.io/docs/concepts/signals/traces/).
 The job is the root span. Its activities are the spans below it, nested as in the workflow.
-Use any collector or backend that accepts OTLP over HTTP.
+Use any collector or backend that accepts OTLP over HTTP. [Presets](opentelemetry-backends.md) help with hosted backends.
 
 **Super Initialize** finds the package through the project's dependencies. Four activities add
-[your own spans, attributes and events](custom-spans.md) to the trace.
+[your own spans, attributes and events](custom-spans.md) to the trace. The package also sends
+[metrics of activities, jobs and queue transactions](metrics.md) to the same backend.
 
 ## Send a first trace
 
@@ -25,11 +26,13 @@ collector on your computer and the trace to expect. If you restrict
 
 ## Choose the address
 
+For metrics, replace `TRACES` with `METRICS` and `traces` with `metrics` in this table.
+
 | Where you set it | Address that receives the traces |
 | --- | --- |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Exactly this URL |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | This URL plus `v1/traces` |
-| **Endpoint** or `SUPER_OPENTELEMETRY_ENDPOINT` | This URL plus `v1/traces` |
+| **Endpoint** or `SUPER_OPENTELEMETRY_ENDPOINT` | This URL plus `v1/traces`, or the path of the [preset](opentelemetry-backends.md#which-value-wins) |
 
 A base address can have a path, such as `https://gateway.example.org/otlp`. Without an address
 the exporter stays dormant. It warns once and opens no connection.
@@ -55,7 +58,8 @@ the exporter stays dormant. It warns once and opens no connection.
 
 ## Supply an API key
 
-Hosted backends expect a request header. Write headers as `name=value`, separate them with commas
+Hosted backends expect a request header. With a [preset](opentelemetry-backends.md#supply-the-key) you supply only the key in
+`SUPER_OPENTELEMETRY_API_KEY`. Without one, supply the whole header. Write headers as `name=value`, separate them with commas
 and percent-encode a comma inside a value. With **Robot 25.10 or later**, enter the variables in the
 **Environment Configuration** of the process in Orchestrator.
 
@@ -75,8 +79,8 @@ to Super Initialize in **Credentials** under the name `OtlpHeaders`. You can als
 the machine. All its processes can then read the key, and the Robot Service
 [needs a restart](configuration.md#set-variables-in-orchestrator).
 
-Headers are credentials. Super accepts them from the environment, from an asset or from
-**Credentials** on Super Initialize. The project setting **Headers asset** accepts only
+Headers and the API key are credentials. Super accepts them from the environment, from an asset or from
+**Credentials** on Super Initialize. The project settings **Headers asset** and **API key asset** accept only
 `asset:Name`. Names and values of headers never appear in a log message. An entry that cannot be
 used is reported by its position.
 
@@ -88,8 +92,10 @@ and [how to set variables in Orchestrator](configuration.md#set-variables-in-orc
 | Project setting | Variables, highest first | Default |
 | --- | --- | --- |
 | Enabled | `SUPER_OPENTELEMETRY_ENABLED` | true |
+| Preset | `SUPER_OPENTELEMETRY_PRESET` | [Generic OTLP](opentelemetry-backends.md#generic-otlp) |
 | Endpoint | `SUPER_OPENTELEMETRY_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT` | None |
 | Headers asset | `SUPER_OPENTELEMETRY_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_HEADERS` | None |
+| API key asset | `SUPER_OPENTELEMETRY_API_KEY` | None. Needs a preset with a key. |
 | Compression | `SUPER_OPENTELEMETRY_COMPRESSION`, `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION`, `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip`, or choose `none` |
 | Request timeout (ms) | `SUPER_OPENTELEMETRY_TIMEOUT_MS`, `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_TIMEOUT` | 10000 |
 | Service name | `SUPER_OPENTELEMETRY_SERVICE_NAME`, `OTEL_SERVICE_NAME` | Process name |
@@ -98,15 +104,19 @@ and [how to set variables in Orchestrator](configuration.md#set-variables-in-orc
 | Capture exception messages | `SUPER_OPENTELEMETRY_CAPTURE_EXCEPTION_MESSAGES` | false |
 | Flush timeout (seconds) | `SUPER_OPENTELEMETRY_FLUSH_TIMEOUT_SECONDS` | 5, from 1 to 30 |
 
+The [settings for metrics](metrics.md#settings) are in their own guide.
+
 An empty `OTEL_*` variable counts as unset. A `SUPER_OPENTELEMETRY_*` variable applies to this
 exporter only, so it wins over the standard one. The exporter reads its settings when a job
 initializes Super. Start a new job after a change.
 
-Any of these variables turns the exporter off without a warning:
+Any of these variables turns the exporter off without a warning, for traces and metrics:
 
 - `SUPER_DISABLED=true`, or `SUPER_DISABLED_EXTENSIONS` with the type name above
 - `OTEL_SDK_DISABLED=true`. This also turns [Application Insights](app-insights-transactions.md#limits) off, with a warning
-- `OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`
+
+`OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`, turns off **traces only**. Metrics still leave.
+`OTEL_METRICS_EXPORTER` does the same for metrics, and so does the project setting [Send metrics](metrics.md#settings).
 
 `OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans, also those of
 [Record Exception](custom-spans.md#record-exception). Their status and
@@ -117,10 +127,14 @@ the variable, spans keep their exception events.
 The sampler (`OTEL_TRACES_SAMPLER`), batch (`OTEL_BSP_*`) and span limit variables have no effect.
 Use the [volume policy](#choose-activities) instead.
 
+If a [signed policy](signed-policy.md) requires the exporter, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER`
+and `OTEL_METRICS_EXPORTER` have no effect.
+`SUPER_DISABLED` and `SUPER_DISABLED_EXTENSIONS` still turn it off.
+
 ## Name the service
 
 Backends group traces by `service.name`. It is the process name unless you set **Service name** or
-`OTEL_SERVICE_NAME`. Each request also carries the process version, the job key and the host name,
+`OTEL_SERVICE_NAME`. Each request also carries the process version, the host name and, for traces, the job key,
 plus the folder, Robot, tenant and organization that you enter on Super Initialize. See the
 [list of resource fields](telemetry/1.2.0.md#resource-and-correlation-fields).
 
@@ -263,16 +277,9 @@ Header values with fewer than eight characters are not checked, because they wou
 
 A collector or a vendor's agent near the Robots is the better choice for production. It keeps the
 backend's credentials off the Robots, can hold data during an outage and can sample whole traces.
-The notes below come from vendor documentation on 2026-12-23. Super has not been tested with these
-backends. [Presets](https://github.com/marius-bughiu/super-activities/issues/13) are planned.
-
-| Backend | Note |
-| --- | --- |
-| [Azure Monitor](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion) | Needs a Microsoft Entra token, which a fixed header cannot renew. Send to a collector with the Azure authentication extension. |
-| [Datadog](https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/traces/) | Direct intake needs the headers `dd-api-key` and, for trace metrics, `compute_stats=true`. |
-| [Dynatrace](https://docs.dynatrace.com/latest/ingest/opentelemetry/otlp-api/ingest-traces) | Rejects spans that ended more than 60 minutes ago. For jobs with long waits set `successPercent` to 100. |
-| [Grafana Cloud](https://grafana.com/docs/grafana-cloud/send-data/otlp/otlp-format-considerations/) | Limits a trace to 5 MB and an attribute value to 2,048 bytes. |
-| [New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) | Cuts attribute values at 4,095 characters. It checks spans after it has accepted a request, so look for errors there too. |
+The [backend guide](opentelemetry-backends.md) has a preset and a section for the OpenTelemetry Collector, Azure Monitor,
+Datadog, Grafana Cloud, Honeycomb, New Relic, Dynatrace, Elastic, Splunk Observability, Sentry and Prometheus.
+Super has not been tested with these backends.
 
 ## If no trace arrives
 
@@ -283,8 +290,9 @@ Each one appears once for every workflow instance that runs Super Initialize.
 | --- | --- |
 | `OpenTelemetry` is not in `sinks` | Install the package directly in the process. Check the allowed extensions and the variables that turn the exporter off. |
 | `OpenTelemetry is dormant` | Correct the setting that the message names. |
+| `OpenTelemetry sends no traces` or `no metrics` | The [preset](opentelemetry-backends.md) is for a backend without this signal, and the other one is off. Select another preset or **Generic OTLP**. |
 | `could not be reached` or `did not answer in time` | Run [Check Super Connections](diagnostics.md#check-connectivity-on-demand). The status 405 is a good sign. The collector answered and refused only the test request. |
-| `returned HTTP 401` or `403` | Check the header's name and value in the asset. |
+| `returned HTTP 401` or `403` | Check the header's name and value in the asset. With a preset, check that the key and the address belong to the same region or site. |
 | `returned HTTP 404` | Check the path. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` needs the complete URL, usually with `/v1/traces`. |
 | `answered with a web page` | The address leads to another service or to a sign-in page. Check host, port and path. |
 | `sent an invalid answer` | The server declared a protobuf answer, but the content was something else or incomplete. Check that the address belongs to an OTLP/HTTP endpoint. |

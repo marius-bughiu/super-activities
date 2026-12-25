@@ -6,10 +6,12 @@ namespace Super.Orchestrator;
 /// <summary>Trusted tenant and identity endpoints. Obtain these from deployment configuration.</summary>
 public sealed class OrchestratorDeployment
 {
-    private OrchestratorDeployment(Uri baseUrl, Uri tokenEndpoint)
+    private OrchestratorDeployment(Uri baseUrl, Uri tokenEndpoint, Uri organization, bool isStandalone)
     {
         BaseUrl = baseUrl;
         TokenEndpoint = tokenEndpoint;
+        Organization = organization;
+        IsStandalone = isStandalone;
     }
 
     /// <summary>Tenant URL ending in a slash, without odata.</summary>
@@ -17,6 +19,11 @@ public sealed class OrchestratorDeployment
 
     /// <summary>Client credentials endpoint for this authority and organization.</summary>
     public Uri TokenEndpoint { get; }
+
+    /// <summary>Root of the services of the organization. A standalone installation has its own root here.</summary>
+    internal Uri Organization { get; }
+
+    internal bool IsStandalone { get; }
 
     /// <summary>Use Automation Cloud. Supply the regional authority for e.g. Public Sector.</summary>
     public static OrchestratorDeployment Cloud(string organization, string tenant, Uri? authority = null) =>
@@ -29,14 +36,26 @@ public sealed class OrchestratorDeployment
         if (root.AbsolutePath != "/") throw new ArgumentException("Supply the authority without a path.");
         var organizationUrl = new Uri(root, Segment(organization) + "/");
         return new(new Uri(organizationUrl, Segment(tenant) + "/orchestrator_/"),
-            new Uri(organizationUrl, "identity_/connect/token"));
+            new Uri(organizationUrl, "identity_/connect/token"), organizationUrl, isStandalone: false);
     }
 
     /// <summary>Use the standalone installation root, including its virtual directory if present.</summary>
     public static OrchestratorDeployment Standalone(Uri baseUrl)
     {
         var root = Resource(baseUrl);
-        return new(root, new Uri(root, "identity/connect/token"));
+        return new(root, new Uri(root, "identity/connect/token"), root, isStandalone: true);
+    }
+
+    /// <summary>
+    /// The deployment behind the address of a tenant. An address that ends with /organization/tenant/orchestrator_ is
+    /// Automation Cloud or Automation Suite. Any other one is a standalone installation.
+    /// </summary>
+    internal static OrchestratorDeployment FromAddress(string address)
+    {
+        var root = Resource(Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri : null!);
+        var parts = root.Segments.Select(part => Uri.UnescapeDataString(part.TrimEnd('/'))).ToArray();
+        return parts is [_, var organization, var tenant, "orchestrator_"]
+            ? Suite(new Uri(root.GetLeftPart(UriPartial.Authority)), organization, tenant) : Standalone(root);
     }
 
     internal static Uri Resource(Uri url)

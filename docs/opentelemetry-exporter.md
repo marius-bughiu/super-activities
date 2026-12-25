@@ -4,9 +4,8 @@
 
 Encode OTLP in **M.Super.OpenTelemetry.Activities** and send it with the runtime's own HTTP client.
 Do not reference the OpenTelemetry SDK or one of its exporters. This decision covers the
-[trace exporter](opentelemetry.md) and the [logs](https://github.com/marius-bughiu/super-activities/issues/138)
-and [metrics](https://github.com/marius-bughiu/super-activities/issues/14) that will follow in the
-same package.
+[trace exporter](opentelemetry.md), the metrics and the [logs](https://github.com/marius-bughiu/super-activities/issues/138)
+that will follow in the same package. The [metrics](metrics.md) use the same parts.
 
 ## Why the SDK does not fit
 
@@ -49,7 +48,12 @@ so existing field numbers do not change.
 - [ProtoWriter](../src/Super.OpenTelemetry.Activities/ProtoWriter.cs) writes the protobuf format.
   [OtlpRequest](../src/Super.OpenTelemetry.Activities/OtlpRequest.cs) writes the resource, the scope and
   attributes and splits requests by size. Logs and metrics have the same envelope.
-  [SpanEncoder](../src/Super.OpenTelemetry.Activities/SpanEncoder.cs) is the only part for traces.
+  [SpanEncoder](../src/Super.OpenTelemetry.Activities/SpanEncoder.cs) is the only part for traces, and [MetricEncoder](../src/Super.OpenTelemetry.Activities/MetricEncoder.cs) for metrics.
+- [MetricStore](../src/Super.OpenTelemetry.Activities/MetricStore.cs) adds up the values of a run. Which run a value
+  belongs to in a backend is a [decision of its own](metrics-identity.md).
+- [OtlpTarget](../src/Super.OpenTelemetry.Activities/OtlpTarget.cs) decides for each signal whether a run sends it, to which
+  address and with which headers. Every new exporter must ask it first. It reads the [presets](opentelemetry-backends.md) from
+  [one data file](../src/Super.OpenTelemetry.Activities/Resources/Presets.json).
 - [OtlpClient](../src/Super.OpenTelemetry.Activities/OtlpClient.cs) sends a request and applies the
   rules below. The [sink pipeline](sink-delivery.md) owns the queue and the wait at the end of a job.
   Its own retries are off.

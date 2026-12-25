@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
 using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
@@ -14,12 +15,13 @@ public sealed class SettingsTests
 
     internal static OtlpSettings? Read((string Name, string Value)[] variables, List<string>? warnings = null,
         Dictionary<string, object>? project = null, Dictionary<string, string>? machine = null,
-        Dictionary<string, SecureString>? credentials = null, Dictionary<string, string>? workflow = null)
+        Dictionary<string, SecureString>? credentials = null, Dictionary<string, string>? workflow = null,
+        OtlpSignal signal = OtlpSignal.Traces)
     {
         var environment = variables.ToDictionary(static pair => pair.Name, static pair => pair.Value);
         var run = new RunConfiguration(project == null ? null : new ProjectSettings(project), inputs: workflow, credentials: credentials,
             environment: environment.GetValueOrDefault, machine: () => machine ?? []);
-        return OtlpSettings.Read(run, message => (warnings ?? []).Add(message));
+        return OtlpSettings.Read(run, signal, message => (warnings ?? []).Add(message));
     }
 
     private static OtlpSettings Valid(params (string Name, string Value)[] variables)
@@ -113,6 +115,20 @@ public sealed class SettingsTests
         var warnings = new List<string>();
         Assert.Null(Read([(Base, Collector), (variable, value)], warnings));
         Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData("OTEL_SDK_DISABLED", "true")]
+    [InlineData("OTEL_TRACES_EXPORTER", "none")]
+    [InlineData("SUPER_OPENTELEMETRY_ENABLED", "false")]
+    public void OnlyTheSwitchesOfSuperTurnOffWhatAPolicyRequires(string variable, string value)
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object> { ["Super.OpenTelemetry.Enabled"] = true, ["Super.OpenTelemetry.CaptureArguments"] = false });
+        (string, string)[] environment = [(Base, Collector), (variable, value), ("SUPER_OPENTELEMETRY_CAPTURE_ARGUMENTS", "true")];
+        Assert.False(Read(environment, machine: policy.Machine)!.Arguments);
+        Assert.Null(Read([.. environment, ("SUPER_DISABLED_EXTENSIONS", "Super.OpenTelemetry.Activities.OpenTelemetryExtension")], machine: policy.Machine));
+        Assert.Null(Read([.. environment, ("SUPER_DISABLED", "true")], machine: policy.Machine));
     }
 
     [Theory]
@@ -285,7 +301,7 @@ public sealed class SettingsTests
         Assert.DoesNotContain("/private", warning);
     }
 
-    private static RunContext Context() => new(Guid.NewGuid(), new(), ValueRedaction.Default);
+    internal static RunContext Context() => new(Guid.NewGuid(), new(), ValueRedaction.Default);
 
     [Fact]
     public void TheResourceIdentifiesTheJob()
@@ -382,7 +398,7 @@ public sealed class SettingsTests
             ((int)absent.Timeout.TotalMilliseconds, (int)absent.FlushTimeout.TotalSeconds, absent.Compress ? "gzip" : "none"));
     }
 
-    private sealed class SettingsRecorder : IActivitiesSettingsService
+    internal sealed class SettingsRecorder : IActivitiesSettingsService
     {
         internal List<SettingsCategory> Categories { get; } = [];
         internal List<SettingDescriptionBase> Settings { get; } = [];

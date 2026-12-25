@@ -37,3 +37,18 @@ python3 -B tools/siem/check.py --packages ~/.nuget/packages
 When updating a pin, verify the runtime package and assembly path first.
 Use the public type name, including generic arity. Studio labels can change
 across releases and languages. Run both checks after editing the fixture.
+
+## Check the Azure template
+
+[bicep.py](bicep.py) compiles and lints the [template for Microsoft Sentinel](../../src/Super.Siem.Activities/tools/sentinel/main.bicep)
+and compares the result with the columns and queries beside it. A warning fails the check, because Bicep reports a
+wrong property name only as a warning. The script needs the [Bicep CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/install)
+on the path. CI uses the one in GitHub's Ubuntu image and deploys nothing.
+
+```sh
+python3 -B tools/siem/bicep.py
+```
+
+To add a field to the security record, change the [schema](../../docs/telemetry/security), then add a row to
+[columns.json](../../src/Super.Siem.Activities/tools/sentinel/columns.json) and to the table in the [guide](../../docs/sentinel.md#columns).
+[SentinelTemplateTests](../../tests/Super.Siem.Activities.Tests/SentinelTemplateTests.cs) fails until all of them match.

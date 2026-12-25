@@ -117,9 +117,9 @@ rules, rate limits and queue capacity still apply.
 The built-in sender uses **Super Extensions → Outbound HTTP** for ingestion and
 offline retries. The defaults use .NET's system proxy and trust settings. See the
 [outbound HTTP guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
-for forward proxies, custom trust and client certificates. The Azure SDK's
-[Statsbeat diagnostics](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md#http-transport)
-use independent clients.
+for forward proxies, custom trust and client certificates. The Azure SDK also sends
+[usage statistics](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds)
+to Microsoft through its own clients. Two environment variables stop this extra traffic.
 
 Run **Check Super Connections** after **Super Initialize** or the first standalone
 **Track Event**. Inspect `Connectivity` on the `AppInsights` entry in `Status.Sinks`.
@@ -136,6 +136,11 @@ At run completion the default flush wait is five seconds. Check `AppInsights` in
 **Get Super Status** from **M.Super.Extensions** to read the same counters.
 The [diagnostics guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md)
 explains the codes. Verify ingestion in Application Insights Logs.
+
+A value over 8,192 characters or a key over 150 arrives shortened with a marker. A
+`.length` dimension has the original number of characters. Prompts and answers under seven
+standard `gen_ai.*` names can have 262,144 characters. See
+[long names and values](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#long-names-and-values).
 
 An executor that preloads DiagnosticSource 6 or 8 may fail to load the Azure Monitor
 exporter. Live Robot and Azure ingestion checks are pending. Windows-Legacy is unsupported.
@@ -163,6 +168,11 @@ text. Read the
 before enabling argument capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
 
 ## Verify the package
 

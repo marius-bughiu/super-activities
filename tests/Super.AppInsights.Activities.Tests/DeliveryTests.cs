@@ -683,7 +683,7 @@ public sealed class DeliveryTests
             if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                 length = int.Parse(header.AsSpan("Content-Length:".Length));
         }
-        Assert.InRange(length, 1, 64 * 1024);
+        Assert.InRange(length, 1, 1024 * 1024);
         var body = new char[length];
         Assert.Equal(length, await reader.ReadBlockAsync(body, token));
         return Encoding.Latin1.GetBytes(body);

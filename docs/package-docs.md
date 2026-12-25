@@ -6,15 +6,15 @@ introduced the copy from `content/docs/`. The [2026.10 project guide](https://do
 describes the version manifest. The layout follows the [UiPath RPA skill](https://github.com/UiPath/skills/tree/main/skills/uipath-rpa)
 and [System activity reference pages](https://docs.uipath.com/activities/other/latest/workflow/release-notes-uipath-system-activities).
 
-These pages cover packages with activities. The [security rules](security-rules.md) of Governance
-add no activities. That package has only an overview and a settings page. [Abstractions](extension-contracts.md), [Core](orchestrator.md) and the
+These pages cover packages with activities. [Abstractions](extension-contracts.md), [Core](orchestrator.md) and the
 [CLI](cli.md) set `GenerateStudioDocs` to `false`. They have no Studio pages, activity catalog or
 designer dependencies.
 
 ## Authoring
 
 Keep the reference factual and local to the package. Describe activity behavior and usage.
-Use synthetic examples. Exclude credentials, connection strings and instructions to coding agents.
+Use synthetic examples. Exclude credentials and connection strings. Follow the [content policy](agent-docs-policy.md), because coding agents
+read these pages. CI checks every packed package against it.
 
 1. Write the introduction in the project's `Documentation/overview.md`. The generator adds
    the package title and links. Mention supported hosts and any unverified behavior.
@@ -53,6 +53,8 @@ Use a fresh output directory and package version for each Studio test.
 dotnet pack --no-restore -c Release -o artifacts/docs -p:MinVerVersionOverride=2.0.0-local.1
 python3 -B tools/release-checks/test_docs.py
 python3 -B tools/release-checks/check-docs.py artifacts/docs
+dotnet src/Super.Cli/bin/Release/net10.0/Super.Cli.dll deps agent-docs --feed artifacts/docs \
+  --policy tools/release-checks/agent-docs-policy.json
 ```
 
 Inspect the generated Markdown in each activity project's `obj/Release/net6.0/package-docs/`

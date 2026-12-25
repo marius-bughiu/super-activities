@@ -1,0 +1,65 @@
+# Azure Repos ignores pr: and needs a build validation policy on the target branch. GitHub repositories use it.
+trigger: none
+pr:
+  branches:
+    include: ['*']
+
+jobs:
+  - job: provenance
+    displayName: Reviews of agent changes
+    condition: eq(variables['Build.Reason'], 'PullRequest')
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      # The check needs the complete history and stops without it. New pipelines fetch one commit by default.
+      - checkout: self
+        fetchDepth: 0
+        persistCredentials: false
+      - task: UseDotNet@2
+        inputs:
+          version: 10.0.x
+      # The variables come from Azure Pipelines. A branch name must not become a part of the script.
+      - bash: |
+          set -euo pipefail
+          dotnet tool restore --configfile checks/nuget.config
+          dotnet tool run super provenance check \
+            "origin/${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}" "$SYSTEM_PULLREQUEST_SOURCECOMMITID"
+        displayName: Check the reviews
+
+  - job: project
+    displayName: Project checks
+    pool:
+      # Use windows-latest for a project with the Windows compatibility.
+      vmImage: ubuntu-latest
+    variables:
+      # 1 sends no telemetry to UiPath. See the hardening guide before you choose another value.
+      UIPATH_TELEMETRY_DISABLED: '1'
+      UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
+      UIPATH_CLI_DISABLE_AUTOINSTALL: 'true'
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UseDotNet@2
+        inputs:
+          version: 10.0.x
+      - task: UseNode@1
+        inputs:
+          version: 24.x
+      # This installs UiPath software under UiPath's own licence terms. Read node_modules/@uipath/cli/LICENSE.txt and
+      # decide for your organization before you turn on this job. The template accepts nothing for you.
+      - bash: |
+          set -euo pipefail
+          dotnet tool restore --configfile checks/nuget.config
+          npm ci --ignore-scripts --no-fund --no-audit
+        displayName: Install the pinned tools
+      - bash: |
+          set -euo pipefail
+          PATH="$PWD/node_modules/.bin:$PATH"
+          sh checks/check.sh Orders reports
+        displayName: Check the project
+      - task: PublishBuildArtifacts@1
+        displayName: Keep the outline for the reviewer
+        condition: succeededOrFailed()
+        inputs:
+          PathtoPublish: reports/digest.txt
+          ArtifactName: orders-digest

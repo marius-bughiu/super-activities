@@ -209,6 +209,23 @@ public sealed class SbomCommandTests : IDisposable
         Assert.Contains("pkg:nuget/Inventory@1.0.0", result.Output);
     }
 
+    // The parent of the workspace is the temporary folder, which other users can share. The project needs
+    // no package, so the restore uses no feed and fails only if the SDK reads one of these files.
+    [Theory]
+    [InlineData("nuget.config", "not xml")]
+    [InlineData("global.json", """{"sdk":{"version":"1.2.3","rollForward":"disable"}}""")]
+    [InlineData("global.json", """{"sdk":{"workloadVersion":"1.2.3"}}""")]
+    [InlineData("Directory.Build.rsp", "-unknownSwitch")]
+    public async Task FilesAboveTheWorkspaceDoNotChangeTheRestore(string name, string content)
+    {
+        File.WriteAllText(Path.Combine(_root.FullName, name), content);
+        var restore = new NuGetRestore(_root.CreateSubdirectory("workspace").FullName,
+            SbomCommand.Parse(["sbom", Input]), SpdxSha1.Hash);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var inventory = await restore.ResolveAsync(Automation.Parse(Project([]), "linux-x64"), timeout.Token);
+        Assert.Empty(inventory.Packages);
+    }
+
     [Fact]
     public async Task MissingStrictVersionNeverRollsForwardOrReplacesExistingFiles()
     {

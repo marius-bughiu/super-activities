@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
+using Super.Cli.Review;
 
 namespace Super.Cli;
 
@@ -16,21 +17,27 @@ internal static class Program
         super jobs --help    List jobs in one Orchestrator folder as JSON.
         super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
         super sarif --help   Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0.
-        super deps --help    Audit the packages of an automation or a feed against a policy.
+        super deps --help    Audit the packages of an automation or a feed, and what they tell coding agents.
         super diff --help    Compare two versions of workflows without layout changes.
         super digest --help  Print a compact outline of a workflow or a project.
+        super provenance --help  Check that files of a coding agent have a recorded review.
+        super scan --help    List the projects or packages of an estate with versions, coverage and secrets.
         super guard --help   Check the uip commands of a coding agent from its hook.
         super audit --help   Verify signed audit chains and find jobs without one.
+        super access --help  Compare the access of robot accounts with what their processes used.
+        super policy --help  Sign, check and try out the policy that operators set for Super.
+        super trace --help   Show the activities and faults of a job from your telemetry or failure snapshots.
+        super mcp --help     Offer the same traces to coding agents through a read-only MCP server.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
-        No command pushes commits. Only sbom and deps restore workflow dependencies.
+        No command pushes commits. Only sbom, deps and scan --uip restore workflow dependencies.
         """;
 
     public static async Task<int> Main(string[] args)
     {
         if (args is ["guard", ..]) return Guard.GuardCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
-        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit" or "access" or "trace" or "mcp" or "provenance" or "scan", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -46,6 +53,11 @@ internal static class Program
                 "deps" => await Dependencies.AuditCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "diff" => await Review.DiffCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "digest" => await Review.DigestCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "access" => await Access.AccessCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "trace" => await Trace.TraceCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "mcp" => await Mcp.McpCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "provenance" => await Provenance.ProvenanceCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "scan" => await Scan.ScanCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "audit" => await Trail.TrailCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
@@ -56,6 +68,7 @@ internal static class Program
 
     internal static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (args is ["policy", ..]) return Policies.PolicyCommand.Run(args, output, error, Environment.GetEnvironmentVariable);
         if (args is ["-h"] or ["--help"] or ["verify" or "inject", "--help"])
         {
             output.WriteLine(Usage);
@@ -79,17 +92,17 @@ internal static class Program
                         var report = project.Report;
                         if (report.Skipped != null)
                         {
-                            error.WriteLine($"Skipped {report.Skipped} project {report.Project}");
+                            error.WriteLine(SafeText.Log($"Skipped {report.Skipped} project {report.Project}"));
                             continue;
                         }
-                        foreach (var message in report.Manual) error.WriteLine($"{report.Project}  {message}");
+                        foreach (var message in report.Manual) error.WriteLine(SafeText.Log($"{report.Project}  {message}"));
                         if (options.Inject) continue;
                         foreach (var problem in report.Findings)
                         {
                             var file = Path.Combine(report.Project, problem.File);
-                            output.WriteLine($"{file}({problem.Line}) {problem.Code} IdRef={problem.IdRef ?? "(none)"}  {problem.Message}");
+                            output.WriteLine(SafeText.Log($"{file}({problem.Line}) {problem.Code} IdRef={problem.IdRef ?? "(none)"}  {problem.Message}"));
                         }
-                        if (report.Findings.Count == 0) output.WriteLine($"Verified {report.Files.Count} workflows in {report.Project}");
+                        if (report.Findings.Count == 0) output.WriteLine(SafeText.Log($"Verified {report.Files.Count} workflows in {report.Project}"));
                     }
                 }
             }
@@ -109,7 +122,7 @@ internal static class Program
             };
             if (args.Contains("--json"))
                 output.WriteLine(JsonSerializer.Serialize(new { error = message, projects = Array.Empty<ProjectReport>() }));
-            else error.WriteLine(message);
+            else error.WriteLine(message == Usage ? message : SafeText.Log(message));
             return 2;
         }
     }

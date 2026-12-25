@@ -43,7 +43,8 @@ Super writes one startup line for the first initialization attempt, even if it f
 A successful entry starts with `[SuperExtensions] Super attached on` and includes
 the workflow engine, .NET, OS and Super versions, the attach path, the binding phase,
 status, sink labels, configuration source kinds, public redaction policy ID and
-extension inventory. The inventory includes assembly versions and SHA-256 digests
+extension inventory. With a [signed policy](signed-policy.md) it also has the policy's ID, version and hash, or what is
+wrong with it. The inventory includes assembly versions and SHA-256 digests
 when available. A later initialization can report recovery without duplicating
 startup. A disabled run reports the switch once and skips tracking. A reload has
 new services, its own counters and a new startup with `binding=reload`. A workflow that
@@ -65,7 +66,7 @@ A drain deadline can leave work pending. A process kill can prevent the summary.
 | `UnmappedActivities` | Count unmatched state records. Tracking a subtree deliberately omits records outside it. |
 | `ConfigurationSources`, `RedactionPolicyId` | Verify where resolved settings came from and which public policy is active. These fields contain no setting values. |
 | `Volume` | Check filtered, sampled, selected, discarded, overflow and limit counts once per activity across destinations. |
-| `Sinks` | Read each destination's accepted, exported, dropped, failed and pending event counts. |
+| `Sinks` | Read each destination's accepted, exported, dropped, failed and pending event counts. `Truncated` counts names, keys and values that arrived [shortened](app-insights-transactions.md#long-names-and-values). |
 
 A selected activity can contribute an event to more than one sink. Explicit business
 events also contribute to sink totals. `Dropped` covers rejection before admission.
@@ -148,7 +149,19 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D024` | Verify Snapshot wrote a golden file or refused to | Review the file and turn off [Update snapshots](testing-activities.md#compare-with-a-snapshot). |
 | `SUPER-D025` | Inject Fault threw an exception on purpose | Expected in a test. See `SUPER-D023`. |
 | `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |
+| `SUPER-D046` | The [metrics](metrics.md#limits-and-costs) of a run reached a limit. Further series are combined. | Use attributes with fewer different values, list the queue names or raise **Metric series limit**. |
+| `SUPER-D047` | A metric of the workflow was ignored, because no destination takes metrics or its name, unit or value is wrong | Check the [exporter](metrics.md#settings), or [the name and the value](metrics.md#record-your-own-values). |
+| `SUPER-D040` | Forward Orchestrator Events found no destination that confirms events, or a destination did not confirm them | Check the destinations. The checkpoint stays, so the [next run repeats the events](orchestrator-events.md#if-events-are-missing). |
+| `SUPER-D041` | Another job changed the same checkpoint, or the checkpoint is later than the time of Orchestrator | Allow [one job at a time](orchestrator-events.md#limits-of-the-checkpoint) for each checkpoint asset. For a later time, check the clock of the server and who changed the asset. |
+| `SUPER-D042` | The overlap holds more events than a checkpoint remembers | Use a shorter overlap. The next run sends some events again. |
 | `SUPER-D027` | A [local MCP server](mcp.md#read-the-errors-of-a-server) did not get ready | Read the end of its error output in the message. Check the command, its version and the variables that it needs. |
 | `SUPER-D028` | An MCP server describes tools that a client must leave out | Ask the operator of the server to correct the `x-mcp-header` entries of these tools. Call MCP Tool does not run them. The other tools work. |
 | `SUPER-D029` | The audit trail is off because of a setting, a key or the network configuration, or it ignores an invalid activity map | Compare the [settings](audit-trail.md#settings). The message never repeats the value. |
 | `SUPER-D030` | The audit trail lost records, has no timestamp or could not sign or send every checkpoint yet | See [Behavior when something fails](audit-trail.md#behavior-when-something-fails) and check the key, the storage and the free disk space. |
+| `SUPER-D031` | Names or values were too long for Application Insights and arrived shortened, in a workflow without Super Initialize | Look for the [`.length` dimensions](app-insights-transactions.md#long-names-and-values). Send shorter values or raise the limit on values. |
+| `SUPER-D032` | A budget for AI calls is used up | Read which [budget](ai-usage.md#when-a-budget-is-used-up) it is. Change it, or handle `AiBudgetExceededException` in the workflow. |
+| `SUPER-D033` | An AI budget or a list of AI activities cannot be read | Compare the [settings](ai-usage.md#settings) with their schema. Until then the budget counts as used up. |
+| `SUPER-D034` | The AI total of a process may be too low, or cannot be read and counts as used up | Check the [folder](ai-usage.md#budgets-of-a-process) of the totals and delete a damaged file. The budget of the job still works. |
+| `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |
+| `SUPER-D037` | A part of the policy does not apply to this run, Super could not attach, or `SUPER_DISABLED` turned the policy off | Look up the [gap](signed-policy.md#gaps). Remove the switch when the emergency is over. |
+| `SUPER-D038` | The policy overrides a setting. An information, once for each key. | Remove the setting from the project if the policy is right. |

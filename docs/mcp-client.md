@@ -22,6 +22,7 @@ Reconsider this when the oldest supported executor runs on a .NET version with t
 
 The [test server](../tests/Super.Mcp.TestServer) uses the SDK. It runs as a process of its own on .NET 10, so
 its libraries never reach the test process or a package.
+[`super mcp`](trace-command.md#why-these-libraries) in the CLI uses the SDK too. It is a .NET 10 program of its own and never loads in an activity.
 
 ## Protocol revisions
 
@@ -64,7 +65,7 @@ time for its first answer. Pin 2025-11-25 for a server that hangs on the first q
 ## Rules of the code
 
 - [McpPolicy.Demand](../src/Super.Mcp.Activities/McpPolicy.cs) is the only decision about a server or a tool.
-  [#49](https://github.com/marius-bughiu/super-activities/issues/49) can replace what it reads.
+  [McpServerList](../src/Shared/Policy/McpServerList.cs) reads the list, and the [signed policy](signed-policy.md) narrows it with the same code.
 - [McpActivity](../src/Super.Mcp.Activities/McpActivity.cs) owns the record of a call. Its last step
   reports in a `finally` block, and an abort reports what is still open.
 - Requests use the profile of [OutboundHttp](outbound-http.md). The time limit of the scope replaces the one of the

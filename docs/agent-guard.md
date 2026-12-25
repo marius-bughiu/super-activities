@@ -10,6 +10,9 @@ It starts no UiPath program, contacts no network and needs no sign-in.
 > A hook is a guardrail against mistakes. It is not a security boundary. Read the [limits](#limits)
 > and give the agent an identity that cannot do harm.
 
+The [guardrail kit](../samples/agent-guardrails/README.md) adds checks before a commit and in CI, and the [hardening guide](agent-hardening.md)
+covers the rest of the setup.
+
 ## Set it up
 
 1. Install the [Super CLI](cli.md) so that `super` is on the `PATH` of the agent.
@@ -163,8 +166,8 @@ A file with a syntax error, a duplicate or unknown entry, or a command that is n
 then denies every `uip` command and says what is wrong.
 
 An agent that can write the policy file can change it. Keep it outside the project or protect it with the
-permissions of the operating system. Distribution from a central place is planned in
-[#49](https://github.com/marius-bughiu/super-activities/issues/49).
+permissions of the operating system. The [signed policy](signed-policy.md) for robots
+does not cover this file.
 
 ## Audit records
 

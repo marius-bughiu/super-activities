@@ -1,4 +1,4 @@
-"""Check each package's own README, Gallery image and telemetry support links."""
+"""Check each package's own README, Gallery image and security links."""
 
 import json
 import re
@@ -53,6 +53,9 @@ def check(package, root=ROOT):
         for target in re.findall(r"\]\(([^)]+)\)", prose):
             if not target.startswith(("https://", "#")):
                 raise SystemExit(f"{package.name} README has a relative or unsupported link to {target}")
+        review = f"{REPO}/blob/main/docs/security/{package_id}.md"
+        if f"]({review})" not in prose:
+            raise SystemExit(f"{package.name} README must link to its page in the security review pack: {review}")
         if sends_telemetry(package_id):
             notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:

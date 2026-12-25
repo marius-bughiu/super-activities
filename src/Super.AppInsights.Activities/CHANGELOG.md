@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- Requests, dependencies, exceptions and events name the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md),
+  if there is one, as `policy.id`, `policy.version` and `policy.sha256`.
 - **Each job is now one [transaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)**
   with a request for the job and a dependency for each selected activity. **The custom event per
   activity is off by default.** Queries on `customEvents` with the name `Activity` return no new rows
@@ -18,6 +20,10 @@
   All but the last have the result code `Unfinished`. `run.segment` is the
   [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).
   Versioned custom events have it too, from the second part on.
+- Names, keys and values that are too long for Azure Monitor arrive [shortened with a marker and a `.length`
+  dimension](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#long-names-and-values).
+  Before, the exporter cut values without a mark and dropped dimensions with a key over 150 characters.
+  The run summary counts them as `truncated`.
 - `OTEL_SDK_DISABLED=true` in the environment turns the package off with one warning.
 - Track Event and all other custom events carry the operation ID of the job, the process name as cloud
   role, the computer as role instance and the application version.
@@ -72,5 +78,8 @@
 - Use versioned dimensions to opt into namespaced keys and job GUIDs when available.
   They carry the schema version 1.2.0. See the local Studio reference for both query
   formats and troubleshooting.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
+  It names the two variables that stop the requests that the Azure SDK makes on its own.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -74,6 +75,31 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("not ready within 1 seconds", result.stderr)
         self.assertNotIn("command ran", result.stdout)
+
+    def test_prometheus_starts_with_its_receiver_and_without_feature_flags(self):
+        # An archive with the same layout as the real one, and a program that prints its arguments.
+        folder = self.root / "prometheus-0.0.0.linux-amd64"
+        folder.mkdir()
+        program = folder / "prometheus"
+        program.write_text('#!/bin/sh\necho "prometheus $*"\nexec sleep 60\n', encoding="utf-8")
+        program.chmod(0o755)
+        archive = self.root / "archive"
+        subprocess.run(["tar", "-czf", archive, "-C", self.root, folder.name], check=True)
+        definition = Path(__file__).with_name("prometheus").joinpath("service.sh").read_text(encoding="utf-8")
+        self.assertIn('/v$version/prometheus-$version.linux-amd64.tar.gz"', definition)
+        local = re.sub(r"(?m)^sha256=[0-9a-f]{64}$", "sha256=" + hashlib.sha256(archive.read_bytes()).hexdigest(),
+                       re.sub(r'(?m)^url=.*$', f'url="file://{archive}"', definition))
+        self.assertNotEqual(local, definition)
+        # Its readiness check calls the port that the test gets.
+        port = '[ "$SUPER_PROMETHEUS_PORT" -gt 0 ] && grep -q "listen-address=127.0.0.1:$SUPER_PROMETHEUS_PORT " "$work/service.log"'
+        result = self.run_with(local + f"\nready() {{ {port}; }}\nexport LOG=\"$work/service.log\"", 'cat "$LOG"')
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn("--web.enable-otlp-receiver", result.stdout)
+        self.assertIn("/fake/prometheus.yml", result.stdout)
+        self.assertNotIn("--enable-feature", result.stdout)
+        # Another archive never starts.
+        result = self.run_with(re.sub(r'(?m)^url=.*$', f'url="file://{archive}"', definition), "echo command ran")
+        self.assertEqual((result.returncode, "command ran" in result.stdout), (1, False))
 
     def program(self, name, script):
         """Put a small program in front of the real one."""

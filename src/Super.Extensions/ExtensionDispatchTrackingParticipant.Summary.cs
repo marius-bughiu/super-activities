@@ -121,10 +121,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         var job = _jobSpan;
         _jobSpan = null;
+        FinishMetrics(outcome);
+        // Its last record leaves first, so that the summary can count it.
+        FinishAiUsage();
         var summary = Summarize(outcome);
+        var usage = job == null ? null : ReadAiUsage();
+        _usage = null;
         if (job != null)
         {
-            SendSpan(summary == null ? job : job with { Attributes = job.Attributes.Concat(summary.Attributes).ToArray() });
+            SendSpan(summary == null && usage == null ? job : job with
+            {
+                Attributes = [.. job.Attributes, .. summary?.Attributes ?? [], .. usage?.ToAttributes() ?? []]
+            });
             foreach (var sink in _spanSinks)
                 if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
         }

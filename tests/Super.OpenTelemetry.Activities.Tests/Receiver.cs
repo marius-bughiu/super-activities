@@ -25,7 +25,7 @@ internal sealed class Receiver : IDisposable
     internal static readonly Response Silence = new([], Hold: true), Hangup = new([]);
 
     /// <summary>The response for the request with this index.</summary>
-    internal Func<int, Response> Answer { get; init; } = static _ => Reply(200);
+    internal Func<int, Response> Answer { get; set; } = static _ => Reply(200);
 
     internal Receiver()
     {
@@ -40,8 +40,12 @@ internal sealed class Receiver : IDisposable
         get { lock (_requests) return _requests.ToArray(); }
     }
 
-    internal ReceivedSpan[] Spans => Requests.Where(static request => request.Method == "POST")
+    internal ReceivedSpan[] Spans => Requests.Where(static request => request.Method == "POST" && !IsMetrics(request))
         .SelectMany(static request => ReceivedSpan.Read(request.Body)).ToArray();
+
+    internal ReceivedPoint[] Points => Requests.Where(IsMetrics).SelectMany(static request => ReceivedPoint.Read(request.Body)).ToArray();
+
+    internal static bool IsMetrics(Request request) => request.Path.EndsWith("/v1/metrics", StringComparison.Ordinal);
 
     internal static Response Reply(int status, byte[]? body = null, string headers = "") =>
         new([.. Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Reply\r\nContent-Type: application/x-protobuf\r\n" +

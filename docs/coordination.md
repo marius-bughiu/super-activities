@@ -51,6 +51,10 @@ package add `Microsoft.Data.SqlClient` 6.1, or 5.2 if the project targets .NET 6
 No activity in Studio belongs to the driver, so check that it is still among the dependencies
 after you remove unused packages.
 
+On Windows the driver also needs the native library `Microsoft.Data.SqlClient.SNI.dll`. NuGet restores it with the
+driver in a package of its own, `Microsoft.Data.SqlClient.SNI.runtime`. A workflow host loads activities from the
+package folder and may not find native files there. Super then looks in that package itself.
+
 ### PostgreSQL
 
 An administrator creates the table `super.coordination` once with a
@@ -311,6 +315,7 @@ of the connection string.
 | `cannot be suspended or pass its handle to an isolated workflow` | Run **Release Lock** before that step, or [use a Lock Scope](#keep-a-lock-across-steps). |
 | `The server took longer to answer than the lease lasts` | Raise **Lease duration** or use a server that answers faster. |
 | `needs the Microsoft.Data.SqlClient package`, `needs the Npgsql package` or `does not support the .NET version` | Add or change the driver for [SQL Server](#sql-server) or [PostgreSQL](#postgresql). |
+| `The SQL Server driver could not load its native library` | Restore the packages of the project. The package folder needs `Microsoft.Data.SqlClient.SNI.runtime` with files for the platform in the message. |
 | `connection string needs a database name` | Add `Database=` and the same name in all jobs. A lock is only valid in one database. |
 | `The table super.coordination is missing` | Run [the script](run-once.md#prepare-the-server) in this database. |
 | `The SQL Server request failed (error 18456)` or `(error 4060)` | The login was refused, or it cannot open the database. |

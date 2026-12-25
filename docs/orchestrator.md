@@ -1,6 +1,7 @@
 # Read Orchestrator jobs and Robot assets
 
 Use [`super jobs`](cli.md#list-orchestrator-jobs) for an operator-run listing.
+[`super access grants`](access-report.md#collect-the-grants) reads folders, accounts and asset names.
 Activity authors can use the Robot adapter below. Other .NET 6 or later callers
 can reference `M.Super.Extensions.Core` and supply an application or personal token
 through [configuration](configuration.md). See the [client decision](orchestrator-client.md).
@@ -71,6 +72,27 @@ assets are refused. Continue to retrieve their passwords with the Robot's
 This asynchronous API leaves existing synchronous `IConfigurationAssetProvider`
 bindings in place. Configuration lookup never starts an Orchestrator request
 on its own.
+
+## Read a text asset or a bucket file
+
+These reads need no Robot ID. The [signed policy](signed-policy.md) uses them.
+
+```csharp
+var text = await client.GetTextAssetAsync(folder, "SuperPolicy", cancellationToken);
+byte[] file = await client.ReadBucketFileAsync(folder, "Policies", "team/policy.jws", cancellationToken: cancellationToken);
+```
+
+| Read | [Permissions](https://docs.uipath.com/orchestrator/automation-cloud/latest/api-guide/permissions-per-endpoint) in the folder | Limit |
+| --- | --- | --- |
+| Text asset | Assets: View | 8 MiB for the whole response |
+| Bucket file | Storage Buckets: View, Storage Files: View | 1 MiB by default, 8 MiB at most |
+
+Names must match exactly. Other asset types, and assets with a value for each robot, are refused. A bucket read asks
+Orchestrator for a signed address of the file and downloads it over HTTPS without redirects. The address works like a
+password for a short time, so it never appears in a log, an exception or a result. The Orchestrator token stays with
+Orchestrator. If a bucket in its own store requires the token, the client sends it only to the same server.
+
+For audit entries and the history of jobs use the activities in [Forward audit and job events](orchestrator-events.md).
 
 ## Choose a separate identity explicitly
 

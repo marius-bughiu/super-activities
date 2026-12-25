@@ -42,5 +42,15 @@
     "similar": "high",
     "knownIds": []
   },
+  "agentDocs": {
+    "instructions": "high",
+    "hiddenText": "high",
+    "encodedText": "medium",
+    "links": "info",
+    "scripts": "medium",
+    "permissions": "medium",
+    "agentFiles": "medium",
+    "approvedHosts": []
+  },
   "accepted": []
 }

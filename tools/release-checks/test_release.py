@@ -134,13 +134,14 @@ class TrainTests(unittest.TestCase):
         self.assertEqual({CLI: "1.0.2"}, release.selection(
             self.root, self.data, CLI, "1.0.2", True, CLI + "-v1.0.2"))
 
-    def test_shared_analyzer_and_secret_sources_preview_only_the_packages_that_compile_them(self):
+    def test_shared_analyzer_policy_and_secret_sources_preview_only_the_packages_that_compile_them(self):
         packages = {**PACKAGES, release.GOVERNANCE: []}
         self.git("tag", release.GOVERNANCE + "-v1.0.1")
         for package in packages:
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
         for file, expected in (("Analyzer/AnalyzerModels.cs", {CORE, release.GOVERNANCE}),
+                               ("Policy/SignedDocument.cs", {CORE, CLI}),
                                ("Secrets/SecretScanner.cs", {release.GOVERNANCE, CLI}),
                                ("Secrets/SecretFormats.cs", {release.GOVERNANCE, API, CLI})):
             with self.subTest(file=file):
@@ -155,7 +156,7 @@ class TrainTests(unittest.TestCase):
                 self.git("commit", "-m", "Change " + file)
                 self.assertEqual(expected, set(release.preview(self.root, packages)))
 
-    def test_extensions_and_data_protection_preview_shared_redaction_changes(self):
+    def test_shared_redaction_changes_preview_only_the_packages_that_compile_them(self):
         protection = "M.Super.DataProtection.Activities"
         self.git("tag", protection + "-v1.0.1")
         packages = {**PACKAGES, protection: []}
@@ -163,12 +164,16 @@ class TrainTests(unittest.TestCase):
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
             (history / "baseline.txt").write_text("1.0.1")
-        shared = Path("src/Shared/Redaction/Pseudonym.cs")
-        (self.root / shared.parent).mkdir(parents=True)
-        (self.root / shared).write_text("// change")
-        self.git("add", shared)
-        self.git("commit", "-m", "Shared redaction change")
-        self.assertEqual({CORE: "", protection: ""}, release.preview(self.root, packages))
+        folder = Path("src/Shared/Redaction")
+        (self.root / folder).mkdir(parents=True)
+        for file, expected in (("Pseudonym.cs", {CORE, protection}), ("RedactedText.cs", {CORE, protection, CLI})):
+            with self.subTest(file=file):
+                for package in packages:
+                    self.git("tag", "--force", package + "-v1.0.1")
+                (self.root / folder / file).write_text("// change")
+                self.git("add", folder / file)
+                self.git("commit", "-m", "Change " + file)
+                self.assertEqual(expected, set(release.preview(self.root, packages)))
 
     def test_shared_folders_preview_only_the_packages_that_compile_them(self):
         guardrails, coordination, messaging, kafka = (
@@ -193,9 +198,9 @@ class TrainTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No packages changed"):
             release.preview(self.root, packages)
         change("Guardrails", "PromptScreening.cs")
-        self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
+        self.assertEqual(dict.fromkeys((guardrails, CLI), ""), release.preview(self.root, packages))
         change("Scopes", "SuspendGuard.cs")
-        self.assertEqual(dict.fromkeys((guardrails, coordination, messaging), ""), release.preview(self.root, packages))
+        self.assertEqual(dict.fromkeys((guardrails, CLI, coordination, messaging), ""), release.preview(self.root, packages))
 
     def test_every_package_with_business_exceptions_previews_their_shared_source(self):
         others = [package for package in release.BUSINESS if package not in PACKAGES]

@@ -181,7 +181,8 @@ public sealed class SplunkSinkTests : IDisposable
         string[][] rows = [.. File.ReadAllLines(Path.Combine(Root, "splunk.md")).Where(line => line.StartsWith("| `")).Select(line => line.Split(" | "))];
         static string[] Names(string cell) => [.. cell.Trim('|', ' ').Split(", ").Select(name => name.Trim('`'))];
         var machines = rows.Where(row => row.Length == 5).SelectMany(row => Names(row[0]).Select(name => (Event: name, Field: Names(row[1])[0]))).ToArray();
-        Assert.Equal(SecurityActivityMap.Defaults.Values.Concat(["ai.call", "mcp.invoke", "run.started", "run.completed", "run.faulted", "business", "test"]).Distinct().Order(),
+        Assert.Equal(SecurityActivityMap.Defaults.Values.Concat(["ai.call", "ai.budget", "ai.usage", "mcp.invoke", "run.started", "run.completed", "run.faulted", "business", "test",
+            CentralPolicy.RejectedKind, CentralPolicy.UnavailableKind, CentralPolicy.GapKind]).Distinct().Order(),
             machines.Select(row => row.Event).Order());
 
         var sent = new HashSet<string>();
@@ -1554,7 +1555,7 @@ public sealed class SplunkSinkTests : IDisposable
             attempts.Enqueue(Environment.TickCount64);
             return Task.FromResult(attempts.Count == 1 ? failure() : Accepted(0));
         })), firstWaitMs: 60_000);
-        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, limit);
+        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static (_, _) => Task.CompletedTask, limit);
         // The first attempt has no reason to wait, so the pause has begun when the call returns.
         Assert.Single(attempts);
         Assert.False(sending.IsCompleted);
@@ -1611,7 +1612,7 @@ public sealed class SplunkSinkTests : IDisposable
             attempts.Enqueue(Environment.TickCount64);
             return attempts.Count switch { 1 => slow.Task, 2 => Task.FromResult(Later(1)), _ => Task.FromResult(Accepted(0)) };
         })), firstWaitMs: 1);
-        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, default);
+        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static (_, _) => Task.CompletedTask, default);
         var (first, second) = (Send(), Send());
         long asked = Environment.TickCount64;
         slow.SetResult(Later(3));

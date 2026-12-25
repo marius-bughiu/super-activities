@@ -1,0 +1,147 @@
+{
+  "reviewed": "2026-12-24",
+  "presets": [
+    {
+      "name": "Generic OTLP",
+      "example": "https://collector.example.org:4318",
+      "traces": {},
+      "metrics": {},
+      "logs": {},
+      "sources": ["https://opentelemetry.io/docs/specs/otel/protocol/exporter/"]
+    },
+    {
+      "name": "OpenTelemetry Collector",
+      "example": "http://localhost:4318",
+      "endpoint": "http://localhost:4318",
+      "traces": {},
+      "metrics": {},
+      "logs": {},
+      "sources": ["https://opentelemetry.io/docs/specs/otel/protocol/exporter/", "https://opentelemetry.io/docs/collector/configuration/"]
+    },
+    {
+      "name": "Azure Monitor",
+      "example": "https://collector.example.org:4318",
+      "refusedHost": ".ingest.monitor.azure.com",
+      "hint": "It needs the address of your own OpenTelemetry Collector, because Super cannot sign in to Azure Monitor with OTLP. To send without a Collector, use M.Super.AppInsights.Activities.",
+      "traces": {},
+      "metrics": { "temporality": "delta" },
+      "logs": {},
+      "sources": [
+        "https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion",
+        "https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-options"
+      ]
+    },
+    {
+      "name": "Datadog",
+      "example": "https://otlp.datadoghq.com",
+      "key": { "header": "dd-api-key", "format": "{key}" },
+      "traces": { "maxBytes": 15728640, "headers": { "compute_stats": "true" } },
+      "metrics": { "maxBytes": 5347737, "temporality": "delta" },
+      "logs": { "maxBytes": 5347737 },
+      "sources": [
+        "https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/",
+        "https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/traces/",
+        "https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/metrics/",
+        "https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/logs/"
+      ],
+      "unverified": ["The example address is documented for metrics on the US1 site. Datadog's page fills in the address for traces and logs from the site that you select."]
+    },
+    {
+      "name": "Grafana Cloud",
+      "example": "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp",
+      "key": { "header": "Authorization", "format": "Basic {key}", "pair": true },
+      "traces": {},
+      "metrics": { "temporality": "cumulative" },
+      "logs": { "maxBytes": 64000000 },
+      "sources": [
+        "https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/",
+        "https://grafana.com/docs/grafana-cloud/send-data/otlp/otlp-format-considerations/",
+        "https://grafana.com/docs/opentelemetry/collector/opentelemetry-collector/",
+        "https://grafana.com/blog/opentelemetry-metrics-a-guide-to-delta-vs-cumulative-temporality-trade-offs/"
+      ],
+      "unverified": ["The temporality comes from an article about Grafana Mimir. The documentation of the OTLP address does not name one."]
+    },
+    {
+      "name": "Honeycomb",
+      "example": "https://api.honeycomb.io",
+      "key": { "header": "x-honeycomb-team", "format": "{key}" },
+      "traces": { "maxBytes": 15000000 },
+      "metrics": { "maxBytes": 15000000 },
+      "logs": { "maxBytes": 15000000 },
+      "sources": [
+        "https://docs.honeycomb.io/send-data/opentelemetry/",
+        "https://docs.honeycomb.io/send-data/opentelemetry/collector/",
+        "https://docs.honeycomb.io/send-data/metrics/"
+      ]
+    },
+    {
+      "name": "New Relic",
+      "example": "https://otlp.nr-data.net",
+      "key": { "header": "api-key", "format": "{key}" },
+      "traces": { "maxBytes": 1000000 },
+      "metrics": { "maxBytes": 1000000, "temporality": "delta" },
+      "logs": { "maxBytes": 1000000 },
+      "sources": [
+        "https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/",
+        "https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-best-practices-logs/"
+      ]
+    },
+    {
+      "name": "Dynatrace",
+      "example": "https://abc12345.live.dynatrace.com/api/v2/otlp",
+      "key": { "header": "Authorization", "format": "Bearer {key}" },
+      "traces": { "maxBytes": 8000000 },
+      "metrics": { "maxBytes": 4000000, "temporality": "delta" },
+      "logs": {},
+      "sources": [
+        "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api",
+        "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api/ingest-traces",
+        "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api/ingest-otlp-metrics",
+        "https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api/ingest-logs"
+      ]
+    },
+    {
+      "name": "Elastic",
+      "example": "https://my-project.ingest.example.org",
+      "key": { "header": "Authorization", "format": "ApiKey {key}" },
+      "traces": { "maxBytes": 4000000 },
+      "metrics": { "maxBytes": 4000000, "temporality": "delta" },
+      "logs": { "maxBytes": 4000000 },
+      "sources": [
+        "https://www.elastic.co/docs/reference/managed-inputs/managed-otlp-endpoint",
+        "https://www.elastic.co/docs/reference/opentelemetry/compatibility/limitations"
+      ],
+      "unverified": ["The page names OTLP and shows the standard variables of an SDK, but does not say that HTTP with protobuf is accepted."]
+    },
+    {
+      "name": "Splunk Observability",
+      "example": "https://ingest.us0.observability.splunkcloud.com",
+      "key": { "header": "X-SF-Token", "format": "{key}" },
+      "traces": { "path": "v2/trace/otlp" },
+      "metrics": { "path": "v2/datapoint/otlp", "temporality": "delta" },
+      "sources": [
+        "https://dev.splunk.com/observability/reference/api/ingest_data/latest",
+        "https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-components/exporters/otlphttp-exporter",
+        "https://help.splunk.com/en/splunk-observability-cloud/manage-data/metrics-metadata-and-events/metrics-events-and-metadata/get-started-with-metrics"
+      ]
+    },
+    {
+      "name": "Sentry",
+      "example": "https://o1.ingest.sentry.io/api/2/integration/otlp",
+      "key": { "header": "x-sentry-auth", "format": "sentry sentry_key={key}" },
+      "traces": {},
+      "logs": {},
+      "sources": [
+        "https://docs.sentry.io/concepts/otlp/",
+        "https://docs.sentry.io/concepts/otlp/direct/traces/",
+        "https://docs.sentry.io/concepts/otlp/direct/logs/"
+      ]
+    },
+    {
+      "name": "Prometheus",
+      "example": "https://prometheus.example.org/api/v1/otlp",
+      "metrics": { "temporality": "cumulative" },
+      "sources": ["https://prometheus.io/docs/guides/opentelemetry/"]
+    }
+  ]
+}

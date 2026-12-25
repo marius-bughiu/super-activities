@@ -4,6 +4,8 @@ Keep capture off unless you need specific inputs. For regulated workloads, requi
 an allow-list and review representative output with synthetic values. Detectors can
 miss personal information and can flag ordinary identifiers. They run offline.
 
+A [signed policy](signed-policy.md#settings-with-their-own-rule) can add patterns and make this policy stricter for all robots.
+
 ## Permit a small set of fields
 
 In **Project Settings → Super Extensions**, set **Redaction policy** in the relevant
@@ -91,7 +93,7 @@ can lose the summary.
 
 | Detector ID | Recognition |
 | --- | --- |
-| `card` | 12–19 decimal digits with a valid Luhn checksum. Spaces and hyphens can repeat between groups. The canonical all-zero GUID is excluded. |
+| `card` | 12–19 decimal digits with a valid Luhn checksum. Spaces and hyphens can repeat between groups. The canonical all-zero GUID is excluded. The digits of a random GUID can pass this check, so fields for the ID of a job, a workflow, an organization or an Orchestrator record keep a canonical GUID. |
 | `iban` | Two letters, two check digits and an alphanumeric body, 15–34 characters ignoring spaces, with a valid MOD 97 remainder. No national registry lookup. |
 | `email` | Common address forms with a dotted domain. |
 | `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |

@@ -15,3 +15,5 @@
   holidays and days off.
 - Time zones can be IANA or Windows IDs on Windows and Linux, also with invariant
   globalization.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Calendar.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="../Super.Activities.Tests/WorkflowFile.cs" Link="WorkflowFile.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <None Include="../../samples/mcp-client/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
@@ -18,6 +20,8 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Mcp.Activities/Super.Mcp.Activities.csproj" />
+    <!-- Its budget stops the activities. They need no reference to this package. -->
+    <ProjectReference Include="../../src/Super.Governance.Activities/Super.Governance.Activities.csproj" />
     <!-- Built first and started as a program of its own. Without the framework of this project it is the same build as the one
          of the solution. Two builds at the same time would write the same files. -->
     <ProjectReference Include="../Super.Mcp.TestServer/Super.Mcp.TestServer.csproj" ReferenceOutputAssembly="false" Private="false"

@@ -7,10 +7,15 @@
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../Super.Diagnostics.Activities.Tests/UiPathStandIns.cs" Link="UiPathStandIns.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
     <None Include="../../samples/opentelemetry/*" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/custom-spans/*" Link="CustomSpans/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/metrics/*" Link="Metrics/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/child-workflow/*" Link="ChildWorkflow/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/trace-context/*" Link="TraceContext/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/opentelemetry-backends.md" Link="opentelemetry-backends.md" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <PackageReference Include="xunit" />

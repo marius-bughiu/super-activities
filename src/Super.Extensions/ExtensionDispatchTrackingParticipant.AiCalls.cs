@@ -12,6 +12,9 @@ internal interface ISecurityRecordSink
     bool Enabled { get; }
 
     bool TryOffer(RunContext run, SecurityRecord record);
+
+    /// <summary>False if it is off or has no destination.</summary>
+    bool IsActive => true;
 }
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
@@ -27,7 +30,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         try
         {
             var run = ContextFor(instanceId);
-            return call.RecordOnce(() => Describe(run, step, call), record => Offer(run, record));
+            return call.RecordOnce(() =>
+            {
+                var record = Describe(run, step, call);
+                // This runs once for each call, also if a refused record is offered again.
+                CountAiCall(step, call);
+                return record;
+            }, record => Offer(run, record));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -50,17 +59,17 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         return record;
     }
 
-    private bool Offer(RunContext run, SecurityRecord record)
+    private bool Offer(RunContext run, SecurityRecord record, bool required = true, bool publish = true)
     {
         if (record.Build() is not { } item)
         {
-            RunHealth.Warn("SUPER-D014", "An AI record above 64 KiB was withheld.");
+            RunHealth.Warn("SUPER-D014", $"The {record.Kind} record above 64 KiB was withheld.");
             return false;
         }
 
         bool accepted = OfferSecurityRecord(run, record);
-        accepted |= TryPublishRecord(item);
-        if (!accepted) RunHealth.Warn("SUPER-D008", "No destination accepted an AI record. Turn on the security event files or App Insights. " +
+        if (publish) accepted |= TryPublishRecord(item);
+        if (!accepted && required) RunHealth.Warn("SUPER-D008", "No destination accepted an AI record. Turn on the security event files or App Insights. " +
             "The event log and standard output take AI records only with their AllEvents option.");
         return accepted;
     }

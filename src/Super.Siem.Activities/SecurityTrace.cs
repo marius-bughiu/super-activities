@@ -86,9 +86,45 @@ internal sealed class SecurityTrace : EventSource
     [Event(172, Level = EventLevel.Informational)]
     public void AiCall(string Message, string Record) => WriteEvent(172, Message, Record);
 
+    [Event(190, Level = EventLevel.Informational)]
+    public void AiBudget(string Message, string Record) => WriteEvent(190, Message, Record);
+
+    [Event(191, Level = EventLevel.Informational)]
+    public void AiUsage(string Message, string Record) => WriteEvent(191, Message, Record);
+
     [Event(200, Level = EventLevel.Informational)]
     public void Business(string Message, string Record) => WriteEvent(200, Message, Record);
 
     [Event(201, Level = EventLevel.Informational)]
     public void Test(string Message, string Record) => WriteEvent(201, Message, Record);
+
+    [Event(202, Level = EventLevel.Error)]
+    public void PolicyRejected(string Message, string Record) => WriteEvent(202, Message, Record);
+
+    [Event(203, Level = EventLevel.Error)]
+    public void PolicyUnavailable(string Message, string Record) => WriteEvent(203, Message, Record);
+
+    [Event(204, Level = EventLevel.Error)]
+    public void PolicyGap(string Message, string Record) => WriteEvent(204, Message, Record);
+
+    [Event(210, Level = EventLevel.Informational)]
+    public void OrchestratorAudit(string Message, string Record) => WriteEvent(210, Message, Record);
+
+    [Event(211, Level = EventLevel.Informational)]
+    public void OrchestratorOrganizationAudit(string Message, string Record) => WriteEvent(211, Message, Record);
+
+    [Event(212, Level = EventLevel.Informational)]
+    public void JobCreated(string Message, string Record) => WriteEvent(212, Message, Record);
+
+    [Event(213, Level = EventLevel.Informational)]
+    public void JobStarted(string Message, string Record) => WriteEvent(213, Message, Record);
+
+    [Event(214, Level = EventLevel.Informational)]
+    public void JobCompleted(string Message, string Record) => WriteEvent(214, Message, Record);
+
+    [Event(215, Level = EventLevel.Informational)]
+    public void JobFaulted(string Message, string Record) => WriteEvent(215, Message, Record);
+
+    [Event(216, Level = EventLevel.Informational)]
+    public void JobStopped(string Message, string Record) => WriteEvent(216, Message, Record);
 }

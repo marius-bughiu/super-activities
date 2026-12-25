@@ -24,6 +24,8 @@ internal static class SecurityTestData
     internal static readonly string[] Settings = ["Enabled", "File.Directory", "File.MaxFiles", "File.RetentionDays",
         "EventLog.Enabled", "EventLog.AllEvents", "StandardOutput.Enabled", "StandardOutput.AllEvents",
         "Splunk.Url", "Splunk.Token", "Splunk.Index", "Splunk.SourceType", "Splunk.Source", "Splunk.Host", "Splunk.Compress", "Splunk.Acknowledge",
+        "Sentinel.Endpoint", "Sentinel.RuleId", "Sentinel.Stream", "Sentinel.TenantId", "Sentinel.ClientId", "Sentinel.ClientSecret",
+        "Sentinel.CertificateThumbprint", "Sentinel.MachineStore", "Sentinel.CertificatePath", "Sentinel.CertificatePassword", "Sentinel.TokenFile",
         "FlushTimeoutSeconds", "RegisteredSinks", "CaptureInputs", "ActivityMap", "Properties"];
     private static readonly JsonObject Declared = JsonNode.Parse(Schema)!["properties"]!.AsObject();
     private static readonly DateTime Created = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
@@ -55,21 +57,29 @@ internal static class SecurityTestData
         // The schema leaves room for later versions. This producer may write only what its version defines.
         Assert.All(record.EnumerateObject(), field => Assert.True(
             Declared[field.Name] is JsonObject known && known["description"]?.GetValue<string>().StartsWith("Reserved") != true ||
-            field.Name.StartsWith(ArgumentPrefix) || field.Name.StartsWith(PropertyPrefix), field.Name));
+            field.Name.StartsWith(ArgumentPrefix) || field.Name.StartsWith(PropertyPrefix) ||
+            field.Name.StartsWith(RunAiUnitsPrefix) || field.Name.StartsWith(RunAiCostPrefix), field.Name));
         Assert.Contains(record.Kind(), Declared[SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>()));
         // Only the audit trail writes these. A copy in a collector would look like a second chain.
         Assert.DoesNotContain(record.EnumerateObject(), field => field.Name.StartsWith(TelemetrySchema.Prefix + "audit."));
         Assert.Equal(SecurityRecord.Version, record.Text(Security + "version"));
         Assert.Equal(TelemetrySchema.Version, record.Text(SchemaVersion));
+        // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
+        Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
+        Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
+        // An event of Orchestrator describes another job or a person. It must not look like an action of this run.
+        if (record.Text(SecurityRecord.OrchestratorPrefix + "source") != null)
+        {
+            Assert.Matches("^(orchestrator|job)\\.", record.Kind());
+            Assert.DoesNotContain(record.EnumerateObject(), field => field.Name is WorkflowInstanceId or TraceId || field.Name.Contains(".executor."));
+            return record;
+        }
         // Other producers can lack a workflow. This one always has a run.
         Assert.True(Guid.TryParse(record.Text(WorkflowInstanceId), out _));
         Assert.True(Guid.TryParseExact(record.Text(TraceId), "N", out _));
         // The executor of a test is this process. Both forms of its creation time keep everything that the system knows.
         Assert.Equal((Environment.ProcessId, Created.ToString("O"), Created.ToFileTimeUtc().ToString()),
             (record.GetProperty(SecurityRecord.ExecutorPid).GetInt32(), record.Text(SecurityRecord.ExecutorCreated), record.Text(SecurityRecord.ExecutorFileTime)));
-        // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
-        Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
-        Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
         return record;
     }
 

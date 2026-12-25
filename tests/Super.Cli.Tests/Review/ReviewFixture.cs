@@ -47,6 +47,8 @@ public sealed class ReviewFixture : IDisposable
         return JsonDocument.Parse(json).RootElement;
     }
 
+    internal static Task<string> ProvenanceAsync(int exit, params string[] args) => RunAsync(Super.Cli.Provenance.ProvenanceCommand.RunAsync, exit, ["provenance", "check", .. args]);
+
     private static async Task<string> RunAsync(Func<string[], TextWriter, TextWriter, CancellationToken, Task<int>> command, int exit, string[] args)
     {
         // As on Windows. A report has the same bytes everywhere, or it would exceed its limit there.
@@ -59,6 +61,14 @@ public sealed class ReviewFixture : IDisposable
     }
 
     internal string Git(params string[] args) => GitIn(Root, args);
+
+    /// <summary>Commits everything in the folder and returns the ID.</summary>
+    internal string Commit(string message)
+    {
+        Git("add", "--all");
+        Git("commit", "--allow-empty", "--quiet", "--message", message);
+        return Git("rev-parse", "HEAD");
+    }
 
     // Without maintenance: Git can start it in the background after a commit and move the objects of a test to another file.
     internal static string GitIn(string folder, params string[] args)

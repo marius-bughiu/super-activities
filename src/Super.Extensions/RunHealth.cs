@@ -9,7 +9,7 @@ internal sealed class RunHealth
 {
     private WeakReference<ExtensionDispatchTrackingParticipant>? _dispatcher;
     private SuperAttachStatus? _attach;
-    private int _started, _finished, _levelFailed, _spanWarning;
+    private int _started, _finished, _levelFailed, _spanWarning, _metricWarning;
     private long _unmapped;
     private readonly Dictionary<string, int> _warnings = new(StringComparer.Ordinal);
 
@@ -30,6 +30,13 @@ internal sealed class RunHealth
     {
         int log = runtime == null ? 1 : 2;
         return (Interlocked.Or(ref _levelFailed, log) & log) == 0;
+    }
+
+    // A run without a destination and a wrong value have different remedies.
+    internal bool FirstMetricWarning(bool noDestination)
+    {
+        int reason = noDestination ? 1 : 2;
+        return (Interlocked.Or(ref _metricWarning, reason) & reason) == 0;
     }
 
     internal bool FirstSpanWarning() => Interlocked.Exchange(ref _spanWarning, 1) == 0;
@@ -74,6 +81,7 @@ internal sealed class RunHealth
         var dispatcher = Dispatcher;
         var registry = dispatcher?.Extensions;
         var failures = dispatcher?.Failures;
+        var central = settings?.LoadedPolicy;
         return new SuperStatus
         {
             Attach = _attach,
@@ -83,6 +91,10 @@ internal sealed class RunHealth
             Sinks = Sinks.Snapshot(),
             ConfigurationSources = settings?.Sources() ?? Array.Empty<string>(),
             RedactionPolicyId = dispatcher?.ActivePolicyId,
+            PolicyId = central?.Rules?.Stamp.Id,
+            PolicyVersion = central?.Rules?.Stamp.Version,
+            PolicySha256 = central?.Rules?.Stamp.Sha256,
+            PolicyProblem = central?.Reason,
             DisabledExtensions = registry == null ? Array.Empty<string>() :
                 Array.AsReadOnly(registry.Where(failures!.IsDisabled).Select(Implementation).ToArray()),
             ExtensionErrors = failures?.Snapshot().Sum(e => (long)e.Failures) ?? 0,
@@ -161,6 +173,8 @@ internal sealed class RunHealth
         var fields = $"path={attach.Path?.ToString() ?? "unknown"} binding={binding} status={attach.State} " +
             $"sinks={Names(status.Sinks.Select(s => settings?.Scrub(s.Name) ?? s.Name))} " +
             $"sources={Names(status.ConfigurationSources)} redactionId={policy}";
+        if (status.PolicyId != null) fields += $" policy={status.PolicyId}/{status.PolicyVersion} policySha256={status.PolicySha256}";
+        if (status.PolicyProblem != null) fields += $" policyProblem={status.PolicyProblem}";
         if (attach.State == SuperAttachState.Attached)
         {
             string inventory = Dispatcher?.Extensions is { Count: > 0 } registry
@@ -190,6 +204,7 @@ internal sealed class RunHealth
 
     internal void Finish(RunConfiguration? settings, bool fromDispatcher = false)
     {
+        if (_attach == null) FinishStandalone(settings);
         if (_attach == null || _attach.State == SuperAttachState.Disabled ||
             (!fromDispatcher && Dispatcher != null) || Interlocked.Exchange(ref _finished, 1) != 0) return;
 
@@ -199,7 +214,8 @@ internal sealed class RunHealth
             $"limited={volume.Limited} overflowDropped={volume.OverflowDropped} discarded={volume.Discarded} " +
             $"extensionErrors={status.ExtensionErrors} dispatcherErrors={status.DispatcherErrors} unmapped={status.UnmappedActivities}";
         var sinks = Names(status.Sinks.Select(s => $"{settings?.Scrub(s.Name) ?? s.Name}(accepted={s.Accepted} exported={s.Exported} " +
-            $"dropped={s.Dropped} failed={s.Failed} pending={s.Pending})"));
+            $"dropped={s.Dropped} failed={s.Failed} pending={s.Pending}" +
+            (s.Truncated > 0 ? $" truncated={s.Truncated})" : ")")));
         long errors = status.Sinks.Sum(s => s.Failed);
         long drops = status.Sinks.Sum(s => s.Dropped);
         string code = errors > 0 ? "SUPER-D009" : drops > 0 ? "SUPER-D008" : "SUPER-D016";
@@ -209,5 +225,15 @@ internal sealed class RunHealth
             errors > 0 ? TraceEventType.Warning : TraceEventType.Information,
             $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops} " +
             $"disabled={status.DisabledExtensions.Count} {counts}");
+    }
+
+    // A workflow whose activities send without Super Initialize has no summary line.
+    private void FinishStandalone(RunConfiguration? settings)
+    {
+        var shortened = Sinks.Snapshot().Where(static sink => sink.Truncated > 0).ToArray();
+        if (shortened.Length == 0 || Interlocked.Exchange(ref _finished, 1) != 0) return;
+        DiagnosticLog.WriteHealth(settings?.Runtime, "SUPER-D031", "Some names or values were too long and arrived shortened. " +
+            Names(shortened.Select(sink => $"{settings?.Scrub(sink.Name) ?? sink.Name}(truncated={sink.Truncated})")),
+            TraceEventType.Information, $"Some names or values arrived shortened. truncated={shortened.Sum(static sink => sink.Truncated)}");
     }
 }

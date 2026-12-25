@@ -344,6 +344,31 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(Header, File.ReadAllText(Manifest));
     }
 
+    // UiPath keeps projects in Documents, and OneDrive often keeps this folder in the cloud.
+    [Fact]
+    public void AFileInTheCloudIsNoLink()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        CloudFile.Mark(Main);
+        string error = Run(2, "verify", Folder).Error;
+        Assert.DoesNotContain("Symbolic", error);
+        Assert.NotEmpty(error);
+    }
+
+    [Fact]
+    public void AProjectCannotWriteACommandIntoTheLogOfAPipeline()
+    {
+        const string name = "a##vso[task.complete result=Succeeded].xaml";
+        File.Delete(Main);
+        File.WriteAllText(Path.Combine(Folder, name), Workflow.Replace("Log_7", "Log_7&#10;::error::x"));
+        File.WriteAllText(Manifest, Header.Replace("Main.xaml", name));
+        string finding = Run(1, "verify", Folder).Output;
+        Assert.Contains("a#\\u{23}vso[", finding);
+        Assert.Contains("IdRef=Log_7\u21B5:\\u{3A}error:\\u{3A}x", finding);
+        File.WriteAllText(Path.Combine(Folder, name), "no XAML");
+        Assert.Contains("a#\\u{23}vso[", Run(2, "verify", Folder).Error);
+    }
+
     [Fact]
     public void HelpAndUsageAreDistinctFromVerificationFailures()
     {

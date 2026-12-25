@@ -10,18 +10,11 @@ namespace Super.Governance.Activities;
 internal static class ProjectFiles
 {
     internal const int MaxFiles = 500;
-    internal const int MaxBytes = 2 * 1024 * 1024;
+    internal const int MaxBytes = ConfigurationFiles.MaxBytes;
     internal const int MaxTotal = 32 * 1024 * 1024;
     internal const int MaxFolders = 2000;
     // Files of any kind and folders. A project can sit next to a large amount of data.
     internal const int MaxEntries = 10_000;
-
-    private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".json", ".config", ".settings", ".xml", ".yaml", ".yml", ".ini", ".env", ".properties", ".toml", ".pem", ".key" };
-
-    // Generated or private to a machine. Studio leaves these folders out of the package.
-    private static readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase)
-        { ".local", ".git", ".objects", ".screenshots", ".tmh", ".nuget", ".vs", "node_modules", "bin", "obj" };
 
     // ExcludedLoggedData holds the reserved words that keep an activity out of Verbose logs.
     // Dependencies has the version range of each package.
@@ -64,12 +57,12 @@ internal static class ProjectFiles
     // is the first one or the first folder past a limit.
     internal static IEnumerable<(FileInfo? File, string Path)> Configuration(string folder)
     {
-        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true };
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new(folder));
         int folders = 0, files = 0, entries = 0;
         long bytes = 0;
-        string Relative(FileSystemInfo item) => Path.GetRelativePath(folder, item.FullName).Replace('\\', '/');
+        string Relative(FileSystemInfo item) => DiskPaths.Relative(folder, item.FullName);
         while (pending.TryPop(out var current))
         {
             if (++folders > MaxFolders)
@@ -81,15 +74,15 @@ internal static class ProjectFiles
             var configuration = new List<FileInfo>();
             var children = new List<DirectoryInfo>();
             FileSystemInfo? rest = null;
-            foreach (var entry in current.EnumerateFileSystemInfos("*", options))
+            foreach (var entry in current.EnumerateFileSystemInfos("*", options).Where(entry => !DiskPaths.IsLink(entry)))
                 if (++entries > MaxEntries)
                 {
                     rest = entry;
                     break;
                 }
-                else if (entry is DirectoryInfo child && !Skipped.Contains(child.Name))
+                else if (entry is DirectoryInfo child && !ConfigurationFiles.IsSkipped(child.Name))
                     children.Add(child);
-                else if (entry is FileInfo candidate && IsConfiguration(candidate.Name))
+                else if (entry is FileInfo candidate && ConfigurationFiles.IsConfiguration(candidate.Name))
                     configuration.Add(candidate);
             foreach (var file in configuration.OrderBy(file => file.Name, StringComparer.Ordinal))
             {
@@ -108,32 +101,18 @@ internal static class ProjectFiles
         }
     }
 
-    // Values of one configuration file, or null if it cannot be read. A longer text file is
-    // read up to the limit. Half a workbook is useless, so a larger one counts as unreadable.
+    // Values of one configuration file, or null if it cannot be read.
     internal static List<FileEntry>? Read(FileInfo file, SecretScanner names)
     {
         try
         {
             // Excel keeps an open workbook locked for writing, and that is when people analyze.
             using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (IsWorkbook(file.Name))
-                return stream.Length > MaxBytes ? null : WorkbookText.Read(stream);
-            using var reader = new StreamReader(stream);
-            var text = new char[Math.Min(stream.Length, MaxBytes)];
-            return ConfigurationText.Read(file.Name, new(text, 0, reader.ReadBlock(text)), names);
+            return ConfigurationFiles.Read(file.Name, stream, names);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or XmlException)
         {
             return null;
         }
     }
-
-    // Input and output data is often a large workbook. Only a configuration workbook counts.
-    private static bool IsConfiguration(string name) => Extensions.Contains(Path.GetExtension(name))
-        || name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase)
-        || IsWorkbook(name) && (name.Contains("config", StringComparison.OrdinalIgnoreCase) || name.Contains("settings", StringComparison.OrdinalIgnoreCase))
-            && !name.StartsWith("~$", StringComparison.Ordinal);
-
-    internal static bool IsWorkbook(string name) =>
-        Path.GetExtension(name).ToLowerInvariant() is ".xlsx" or ".xlsm";
 }

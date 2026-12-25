@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Business/BusinessFailure.cs" Link="BusinessFailure.cs" />
+    <Compile Include="../Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <PackageReference Include="UiPath.Workflow" PrivateAssets="All" />
     <PackageReference Include="System.Activities.ViewModels" />
     <PackageReference Include="Newtonsoft.Json" />

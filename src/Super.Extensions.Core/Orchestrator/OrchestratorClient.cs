@@ -13,6 +13,8 @@ public sealed partial class OrchestratorClient : IDisposable
 {
     private readonly OrchestratorTransport _transport;
     private readonly OrchestratorTokens _tokens;
+    // Null for the Robot, whose resource address names only the tenant.
+    internal OrchestratorDeployment? Deployment { get; init; }
     private bool _disposed;
 
     internal OrchestratorClient(OrchestratorTransport transport, OrchestratorTokens tokens)
@@ -50,9 +52,8 @@ public sealed partial class OrchestratorClient : IDisposable
         try
         {
             profile ??= HttpProfile.Resolve(settings);
-            transport = new(deployment.BaseUrl, profile.CreateClient(), scope == null ? null : profile.CreateIdentityClient(),
-                maxRetries);
-            return new(transport, OrchestratorTokens.FromSettings(settings, deployment.TokenEndpoint, scope, transport));
+            transport = new(deployment.BaseUrl, profile.CreateClient(), profile.CreateIdentityClient(), maxRetries);
+            return new(transport, OrchestratorTokens.FromSettings(settings, deployment.TokenEndpoint, scope, transport)) { Deployment = deployment };
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -63,16 +64,22 @@ public sealed partial class OrchestratorClient : IDisposable
 #pragma warning restore SUPEREXP001
 
     internal static OrchestratorClient FromRobot(Uri resource, Func<bool, CancellationToken, Task<string>> token,
-        HttpProfile profile) => new(new(OrchestratorDeployment.Resource(resource), profile.CreateClient(), null, 3),
+        HttpProfile profile) => new(new(OrchestratorDeployment.Resource(resource), profile.CreateClient(), profile.CreateIdentityClient(), 3),
             new OrchestratorTokens.Robot(token));
 
-    private async Task<JsonDocument> ReadAsync(string path, OrchestratorFolder folder, CancellationToken cancellation)
+    private Task<JsonDocument> ReadAsync(string path, OrchestratorFolder? folder, CancellationToken cancellation) =>
+        SendAsync(HttpMethod.Get, new Uri(_transport.Resource, "odata/" + path), folder, null, cancellation);
+
+    /// <summary>
+    /// Send one request. It is repeated only after HTTP 429 and once after 401, because Orchestrator then says that it did
+    /// nothing. After a timeout, a lost connection or a server error nobody knows whether a change took effect, so the
+    /// caller has to read the current state before it tries again.
+    /// </summary>
+    private async Task<JsonDocument> SendAsync(HttpMethod method, Uri uri, OrchestratorFolder? folder, byte[]? body, CancellationToken cancellation)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(OrchestratorClient));
-        ArgumentNullException.ThrowIfNull(folder);
         try
         {
-            var uri = new Uri(_transport.Resource, "odata/" + path);
             cancellation.ThrowIfCancellationRequested();
             Bearer? rejected = null;
             var budget = new OrchestratorTransport.RetryBudget();
@@ -91,10 +98,14 @@ public sealed partial class OrchestratorClient : IDisposable
 
                 HttpRequestMessage Request()
                 {
-                    var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                    var request = new HttpRequestMessage(method, uri);
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
-                    request.Headers.Add(folder.Header, folder.Value);
+                    // The folder list and the audit belong to the tenant.
+                    if (folder != null) request.Headers.Add(folder.Header, folder.Value);
                     request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    if (body == null) return request;
+                    request.Content = new ByteArrayContent(body);
+                    request.Content.Headers.ContentType = new("application/json");
                     return request;
                 }
             }
@@ -104,7 +115,9 @@ public sealed partial class OrchestratorClient : IDisposable
         {
             // Provider, parser, cancellation and HTTP errors can echo the request.
             cancellation.ThrowIfCancellationRequested();
-            throw new OrchestratorException("Cannot read from Orchestrator. Check access, network and response format.");
+            throw new OrchestratorException(method == HttpMethod.Get
+                ? "Cannot read from Orchestrator. Check access, network and response format."
+                : "Orchestrator did not confirm a change. It can have taken effect. Check access and network.");
         }
     }
 

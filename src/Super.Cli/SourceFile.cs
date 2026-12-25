@@ -1,4 +1,5 @@
 using System.Text;
+using Super.Shared;
 
 namespace Super.Cli;
 
@@ -40,16 +41,10 @@ internal sealed class SourceFile
         return new SourceFile(path, encoding, raw);
     }
 
-    /// <summary>
-    /// Whether a file or folder is a symbolic link or a junction. A file that OneDrive keeps in the cloud is a reparse point too,
-    /// but it leads nowhere else.
-    /// </summary>
-    internal static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget != null;
-
     // Reject links inside the selected project, including directory junctions.
     internal static void RequireOrdinaryPath(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        if (DiskPaths.IsLink(path))
             throw new InvalidDataException("Symbolic links and junctions are not editable project paths.");
     }
 
@@ -112,7 +107,7 @@ internal sealed record Change(SourceFile Source, string Updated)
 
     internal void PrintDiff(TextWriter output, string root)
     {
-        string path = Path.GetRelativePath(root, Source.Path).Replace('\\', '/');
+        string path = DiskPaths.Relative(root, Source.Path);
         output.WriteLine($"--- a/{path}");
         output.WriteLine($"+++ b/{path}");
         // Match XML line boundaries, including a lone carriage return. Never

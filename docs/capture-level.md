@@ -11,7 +11,7 @@ The levels are those of the [activity rules](activity-rules.md#settings): `Off`,
 
 | Order | Source | Where to set it | Effect |
 | --- | --- | --- | --- |
-| Cap | Machine limit | `Super.Extensions.CaptureLevelLimit` in the [machine file](machine-configuration.md) | Lowers any higher result. Nothing below can raise it again. |
+| Cap | Limit of the machine or of the [signed policy](signed-policy.md) | `Super.Extensions.CaptureLevelLimit` in the [machine file](machine-configuration.md) or the policy. The lower one wins. | Lowers any higher result. Nothing below can raise it again. |
 | 1 | Capture level override | `Super.Extensions.CaptureLevel` from any [configuration source](configuration.md) | Applies to every activity of the run. |
 | 2 | **Set Capture Level** | Around steps in the workflow | Applies to the body. The innermost scope wins. |
 | 3 | Activity rule | The `level` of the first matching [rule](activity-rules.md) | Applies to the matching activity. If that rule has no `level`, the default applies. Later rules do not count. |
@@ -33,6 +33,7 @@ A few rules hold at every level:
   and the automatic telemetry of all sinks. These are App Insights, [OpenTelemetry](opentelemetry.md)
   and [security events](security-events.md). Explicit events ignore it, such as **Track Event**
   and **Send Security Event**. A [custom span](custom-spans.md#what-always-holds) and its attributes follow it.
+- The [metrics](metrics.md) include activities at `Summary` and `Errors`, but not those at `Off`.
 - The counts of the [run summary](run-summary.md#what-off-means) include every activity at any level. The names of
   activities at `Off` and `Summary` stay out of it.
 - `Off` and `Summary` also remove a failed activity from the recorder and the snapshot. Choose
@@ -96,8 +97,8 @@ activity as **Private** or use the redaction policy.
 
 ## Set a limit for a machine
 
-An administrator can add these keys to the protected [machine file](machine-configuration.md). Super
-ignores them in every other source.
+An administrator can add these keys to the protected [machine file](machine-configuration.md) or, for all
+machines, to a [signed policy](signed-policy.md). Super ignores them in every other source.
 
 | Key | Values | Effect |
 | --- | --- | --- |

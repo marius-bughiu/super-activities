@@ -306,6 +306,13 @@ const Super.Extensions.TelemetryConventions.RunTransactionsFailedApplication = "
 const Super.Extensions.TelemetryConventions.RunTransactionsUnknown = "io.github.marius_bughiu.super.run.transactions.unknown" -> string!
 const Super.Extensions.TelemetryConventions.RunSinksDropped = "io.github.marius_bughiu.super.run.sinks.dropped" -> string!
 const Super.Extensions.TelemetryConventions.RunSinksFailed = "io.github.marius_bughiu.super.run.sinks.failed" -> string!
+const Super.Extensions.TelemetryConventions.RunAiBudgetUsedUp = "io.github.marius_bughiu.super.run.ai.budget_used_up" -> string!
+const Super.Extensions.TelemetryConventions.RunAiCalls = "io.github.marius_bughiu.super.run.ai.calls" -> string!
+const Super.Extensions.TelemetryConventions.RunAiCostPrefix = "io.github.marius_bughiu.super.run.ai.cost." -> string!
+const Super.Extensions.TelemetryConventions.RunAiDurationMs = "io.github.marius_bughiu.super.run.ai.duration_ms" -> string!
+const Super.Extensions.TelemetryConventions.RunAiInputTokens = "io.github.marius_bughiu.super.run.ai.input_tokens" -> string!
+const Super.Extensions.TelemetryConventions.RunAiOutputTokens = "io.github.marius_bughiu.super.run.ai.output_tokens" -> string!
+const Super.Extensions.TelemetryConventions.RunAiUnitsPrefix = "io.github.marius_bughiu.super.run.ai.units." -> string!
 const Super.Extensions.TelemetryConventions.SchemaVersion = "io.github.marius_bughiu.super.schema.version" -> string!
 const Super.Extensions.TelemetryConventions.ServiceInstanceId = "service.instance.id" -> string!
 const Super.Extensions.TelemetryConventions.ServiceName = "service.name" -> string!
@@ -512,6 +519,7 @@ Super.Extensions.OutboundHttp.RegisterSink(UiPath.Activities.Api.Base.IActivitie
 Super.Extensions.OutboundHttp.SharesTransportWith(Super.Extensions.OutboundHttp! other) -> bool
 Super.Extensions.OutboundHttp.StoragePartition.get -> string?
 Super.Extensions.SuperSinkStatus.Connectivity.get -> Super.Extensions.ConnectivityResult?
+Super.Extensions.SuperSinkStatus.Truncated.get -> long
 const Super.Extensions.SuperExtensionsSettingKeys.OutboundHttp = "Super.Extensions.OutboundHttp" -> string!
 const Super.Extensions.SuperExtensionsSettingKeys.ProxyPassword = "Super.Extensions.ProxyPassword" -> string!
 override Super.Extensions.ConnectivityResult.Equals(object? obj) -> bool
@@ -704,6 +712,11 @@ static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.
 const Super.Extensions.SuperExtensionsSettingKeys.AutomaticAttach = "Super.Extensions.AutomaticAttach" -> string!
 const Super.Extensions.TelemetryConventions.RunSegment = "io.github.marius_bughiu.super.run.segment" -> string!
 const Super.Extensions.TelemetryConventions.RunSuspended = "io.github.marius_bughiu.super.run.suspended" -> string!
+Super.Extensions.AiBudgetExceededException
+Super.Extensions.AiBudgetExceededException.AiBudgetExceededException(string! budget, decimal limit, decimal used) -> void
+Super.Extensions.AiBudgetExceededException.Budget.get -> string!
+Super.Extensions.AiBudgetExceededException.Limit.get -> decimal
+Super.Extensions.AiBudgetExceededException.Used.get -> decimal
 Super.Extensions.AiCall
 Super.Extensions.AiCall.Agent.get -> string?
 Super.Extensions.AiCall.Agent.set -> void
@@ -769,3 +782,24 @@ const Super.Extensions.SuperExtensionsSettingKeys.AiPreviews = "Super.Extensions
 static Super.Extensions.SuperCode.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
 static Super.Extensions.SuperExtensions.TryRecordAiCall(Super.Extensions.ExtensionExecutionContext! context, Super.Extensions.AiCall! call) -> bool
 static Super.Extensions.SuperExtensions.TryRecordAiCall(System.Activities.ActivityContext! context, System.Activities.Activity! caller, Super.Extensions.AiCall! call) -> bool
+Super.Extensions.SuperStatus.PolicyId.get -> string?
+Super.Extensions.SuperStatus.PolicyProblem.get -> string?
+Super.Extensions.SuperStatus.PolicySha256.get -> string?
+Super.Extensions.SuperStatus.PolicyVersion.get -> long?
+const Super.Extensions.TelemetryConventions.PolicyId = "io.github.marius_bughiu.super.policy.id" -> string!
+const Super.Extensions.TelemetryConventions.PolicySha256 = "io.github.marius_bughiu.super.policy.sha256" -> string!
+const Super.Extensions.TelemetryConventions.PolicyVersion = "io.github.marius_bughiu.super.policy.version" -> string!
+Super.Extensions.CodedRun.IncrementCounter(string! name, double increment = 1, string? unit = null, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+Super.Extensions.CodedRun.RecordMetric(string! name, double value, string? unit = null, Super.Extensions.MetricInstrument instrument = Super.Extensions.MetricInstrument.Histogram, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+Super.Extensions.MetricInstrument
+Super.Extensions.MetricInstrument.Gauge = 1 -> Super.Extensions.MetricInstrument
+Super.Extensions.MetricInstrument.Histogram = 0 -> Super.Extensions.MetricInstrument
+const Super.Extensions.TelemetryConventions.MetricActivityDuration = "io.github.marius_bughiu.super.activity.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricActivityFaults = "io.github.marius_bughiu.super.activity.faults" -> string!
+const Super.Extensions.TelemetryConventions.MetricJobDuration = "io.github.marius_bughiu.super.job.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricRetryAttempts = "io.github.marius_bughiu.super.retry.attempts" -> string!
+const Super.Extensions.TelemetryConventions.MetricTransactionDuration = "io.github.marius_bughiu.super.transaction.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricTransactionsCompleted = "io.github.marius_bughiu.super.transactions.completed" -> string!
+const Super.Extensions.TelemetryConventions.RetryRepeated = "io.github.marius_bughiu.super.retry.repeated" -> string!
+static Super.Extensions.SuperCode.IncrementCounter(string! name, double increment = 1, string? unit = null, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+static Super.Extensions.SuperCode.RecordMetric(string! name, double value, string? unit = null, Super.Extensions.MetricInstrument instrument = Super.Extensions.MetricInstrument.Histogram, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool

@@ -283,7 +283,126 @@ union withsource = Table AppRequests, AppDependencies, AppExceptions, AppEvents,
 | summarize Items = count(), MB = sum(_BilledSize) / 1e6 by Table
 ```
 
-Sampling settings of the Azure SDK do not apply. [More controls](https://github.com/marius-bughiu/super-activities/issues/104) are planned.
+#### Example: 1,000 jobs
+
+Each job has 200 activities and takes less than 30 seconds. 50 of the 1,000 jobs fail with one exception.
+The sizes come from the table above. The price is the list price of Analytics Logs ingestion in East US on
+2026-12-24, 2.30 USD per GB, from the [Azure price list](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices).
+Use the [price of your region and plan](https://azure.microsoft.com/en-us/pricing/details/monitor/) instead.
+
+| Volume policy | A successful job | A failed job | 1,000 jobs | USD |
+| --- | --- | --- | --- | --- |
+| Default | 11 dependencies and a request, 12.7 kB | All 200 and an exception, 217.8 kB | 23 MB | 0.05 |
+| Default, with **Legacy events** | 11 more events, 20.6 kB | 200 more events, 360.0 kB | 38 MB | 0.09 |
+| `{"successPercent":100,"exclude":[]}` | All 200, 216.5 kB | 217.8 kB | 217 MB | 0.50 |
+
+Two settings change this most. `slowRunMs` decides which successful jobs count as slow and are complete, and
+**Capture arguments** makes every dependency larger.
+
+#### Only the volume policy selects
+
+The sampling of the Azure SDK and of OpenTelemetry does not apply. This includes the SDK's default of
+[five traces per second](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/AzureMonitorExporterOptions.cs)
+and the variables `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`. Every item that the volume policy keeps
+goes to the exporter and stands for itself, so counts in queries need no correction by `itemCount`.
+Use the [volume policy](volume-control.md) to send less.
+
+### Daily cap and throttling
+
+These limits belong to the resource. Super cannot see them before an item is refused.
+
+- **Daily cap.** Collection stops when the cap is reached and starts again at the reset hour of the workspace. For a
+  workspace-based resource the [lower of the two caps](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/daily-cap)
+  applies, the one of Application Insights and the one of the workspace. A resource from the portal starts with
+  100 GB per day, one from Visual Studio with 32.3 MB. In the example above, 100 GB is about 4.3 million
+  jobs with the default policy and 460,000 with the last one, and 32.3 MB is about 1,400 jobs.
+- **It is a safety net, not a budget.** Some data above the cap is still collected and billed, and the failure
+  that you look for can be in the part that is missing. Reduce the volume with the policy first. Set the cap above the
+  normal day and add an alert on this query:
+
+```kusto
+_LogOperation
+| where Category =~ "Ingestion" and Detail contains "OverQuota"
+```
+
+- **Throttling.** A resource takes [32,000 events per second](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights),
+  measured over a minute. The exporter sends refused items again only if it [may store them](app-insights-connection.md#delivery-settings-by-robot).
+
+## Long names and values
+
+Azure Monitor limits the length of each field. Without help, its exporter cuts a value with no mark and drops a
+dimension with a long key. Super shortens the field first, so you can see that something is missing:
+
+- **Marker.** The text ends with `...[truncated, 10000 chars]`. Text and marker together fit the limit.
+- **Length.** A dimension with the suffix `.length` has the original number of characters. For a dimension it is
+  the key with the suffix, such as `activity.argument.Message.length` for the argument `Message` under the Super
+  prefix. For a column it has the Super prefix, such as `io.github.marius_bughiu.super.name.length`.
+- **Long keys.** The key keeps its start and ends with `...[` and 16 hexadecimal digits of the SHA-256 hash of the
+  whole key. Two keys with the same start stay apart, and a key has the same short form in every job.
+- **Keys of 144 to 150 characters** stay as they are, but have no room for the suffix. The length of such a value has
+  the short form of the key and then `.length`, so the query below finds it.
+
+| Field | Characters | Name of its length |
+| --- | --- | --- |
+| Key of a dimension | 150 | — |
+| Value of a dimension | 8,192 | `<key>.length` |
+| Content of [generative AI](#prompts-and-answers-of-generative-ai) | 262,144 | `<key>.length` |
+| Name of an event | 512 | `name.length` |
+| Name of a request or dependency | 1,024 | `name.length` |
+| `resultCode` | 1,024 | `resultCode.length` |
+| `operation_Name` | 1,024 | `operation_Name.length` |
+| `cloud_RoleName`, `cloud_RoleInstance` | 256 | `cloud_RoleName.length`, `cloud_RoleInstance.length` |
+| `application_Version` | 1,024 | `application_Version.length` |
+| Type of an exception | 1,024 | `type.length` |
+| Message of an exception | 32,768 | `message.length` |
+| Links of a span | 100 links | `links.length`, the number of links |
+
+Keys, values and messages have a [documented limit](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
+The other numbers come from the [source of the pinned exporter](https://github.com/Azure/azure-sdk-for-net/tree/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src),
+version 1.10.0. Super never sends a stack trace or a user or session ID.
+
+- **The project limit comes first.** [Longest value sent](telemetry-capture.md#limits) is 1,024 characters by default and
+  leaves the same marker. Such a value has a `.length` dimension too. Raise the setting to get more, up to the limits in the table.
+- **Redaction comes first too.** The number counts the characters after redaction. A cut never leaves half of
+  a replacement such as `[redacted]`, and never half of a character that takes two places, such as an emoji.
+- **Your dimension wins.** If you send a dimension that already has the name of a length, it stays as it is. The
+  marker still has the number.
+- **Every item follows these rules**, also [custom spans](custom-spans.md) with their events and exceptions, Track Event,
+  legacy events and the records of other packages. A [sender that an application supplies](#limits) receives names and keys at full length.
+- **The run says how many.** `Super run summary` has `truncated=3` in the entry of `AppInsights` if three
+  names, keys or values arrived shortened. **Get Super Status** has the same number. A workflow without Super
+  Initialize logs one `SUPER-D031` line at its end instead. There is no message if nothing was too long.
+
+This query finds what was too long:
+
+```kusto
+union requests, dependencies, exceptions, customEvents
+| where timestamp > ago(1d)
+| mv-expand bagexpansion=array field = customDimensions
+| where tostring(field[0]) endswith ".length"
+| summarize Items = count(), Longest = max(tolong(field[1])) by itemType, Field = tostring(field[0])
+```
+
+If the exporter takes the role from its own variables, such as `APPLICATIONINSIGHTS_CLOUD_ROLE_NAME`, it cuts that text itself.
+
+### Prompts and answers of generative AI
+
+Azure Monitor accepts [256 KB for each of these dimensions](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights)
+and stores them in the table [AppGenAIContent](https://learn.microsoft.com/en-us/azure/azure-monitor/app/data-model-complete#generative-ai-telemetry):
+
+- `gen_ai.input.messages`
+- `gen_ai.output.messages`
+- `gen_ai.system_instructions`
+- `gen_ai.tool.definitions`
+- `gen_ai.tool.call.arguments`
+- `gen_ai.tool.call.result`
+- `gen_ai.evaluation.explanation`
+
+Super sends them only if you do, as **Event Properties** of Track Event or as attributes of **Add Span Event**. The name
+must match exactly. A name with a prefix has the limit of 8,192. This applies to Track Event with **Use versioned
+dimensions** and to [attributes of a span](custom-spans.md#application-insights). Raise **Longest value sent** first,
+because it applies to every argument and property. Azure refuses an item over 1.25 MB. The exporter counts
+characters. How Azure counts text outside ASCII is unverified.
 
 ## Limits
 
@@ -296,11 +415,12 @@ Sampling settings of the Azure SDK do not apply. [More controls](https://github.
 - **`OTEL_SDK_DISABLED`.** The package uses the OpenTelemetry SDK. If this standard variable is `true` in the
   environment of the Robot process, App Insights is off for the whole job. No request, no Track Event and
   no legacy event leaves. Super logs one `SUPER-D020` warning. If a step sets it during the job, nothing new leaves
-  from then on, and Super logs that telemetry may be lost. To turn off only the
+  from then on, and Super logs that telemetry may be lost. This also holds if a [signed policy](signed-policy.md#what-a-policy-can-set)
+  requires App Insights. The job then reports a gap. To turn off only the
   [OpenTelemetry exporter](opentelemetry.md#settings), use `SUPER_OPENTELEMETRY_ENABLED=false`. A sender that an application
   supplies itself is not affected.
 - **Queue.** The queue of a run with requests holds 12,288 items. The last 64 places are for the request.
-- **Length.** The exporter cuts dimension values at 8,192 characters.
+- **Length.** See [long names and values](#long-names-and-values).
 - **Application Map.** The map [draws a component per role name](https://learn.microsoft.com/en-us/azure/azure-monitor/app/app-map)
   and finds others through HTTP calls. How it draws a job without such calls is not verified.
 
@@ -311,7 +431,9 @@ endpoint and decode what the exporter sent. They compare every parent with the r
 handled and unhandled faults, cancellation, a caller, an unsampled caller, redaction, opt-ins, disabled
 extensions and a rejected batch. [Conversion tests](../tests/Super.AppInsights.Activities.Tests/SpanActivityTests.cs)
 compare the IDs with those that another trace exporter receives. They also cover a job that is suspended and resumed or
-aborted, and `OTEL_SDK_DISABLED`.
+aborted, and `OTEL_SDK_DISABLED`. [Length tests](../tests/Super.AppInsights.Activities.Tests/FieldLimitTests.cs) cover each
+field in the table of limits. [Volume tests](../tests/Super.AppInsights.Activities.Tests/SamplingTests.cs) run 1,000 jobs and
+a burst of 5,000 traces and compare what arrives with what the volume policy kept.
 
 No test contacts Azure. Rows in the tables, the portal's tree and the billed size are **unverified**. The
 [live checks](robot-compatibility.md#verify-application-insights-transactions) list what to record.

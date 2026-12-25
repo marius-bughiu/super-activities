@@ -7,10 +7,11 @@ using System.Text.Json;
 
 namespace Super.Shared;
 
-internal sealed class OAuthReply(JsonElement body, string? error)
+internal sealed class OAuthReply(JsonElement body, string? error, bool transient = false)
 {
     internal JsonElement Body { get; } = body;
     internal string? Error { get; } = error;
+    internal bool Transient { get; } = transient;
 }
 
 /// <summary>Checked requests to an OAuth endpoint and its bearer token response, independent of the grant.</summary>
@@ -60,7 +61,7 @@ internal sealed class OAuthEndpoint(HttpClient client)
 
     internal static OAuthResult Token(OAuthReply response, string requestedScopes, DateTimeOffset start, DateTimeOffset now)
     {
-        if (response.Error != null) throw OAuthFailure.Provider(response.Error);
+        if (response.Error != null) throw OAuthFailure.Provider(response.Error, response.Transient);
         var body = response.Body;
         if (!Required(body, "token_type").Equals("Bearer", StringComparison.OrdinalIgnoreCase))
             throw OAuthFailure.Response();
@@ -110,7 +111,12 @@ internal sealed class OAuthEndpoint(HttpClient client)
         if (response.Content.Headers.ContentLength > BodyLimit) throw OAuthFailure.Response();
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
         if (bytes.Length > BodyLimit) throw OAuthFailure.Response();
-        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
+        // A busy provider or the proxy in front of it can answer with a page.
+        bool transient = response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
+        JsonDocument parsed;
+        try { parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 }); }
+        catch (JsonException) when (transient) { throw OAuthFailure.Provider(null, transient); }
+        using var document = parsed;
         var body = document.RootElement;
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (body.ValueKind != JsonValueKind.Object || body.EnumerateObject().Any(p => !names.Add(p.Name)))
@@ -120,7 +126,7 @@ internal sealed class OAuthEndpoint(HttpClient client)
         // RFC 6749 uses 400 and 401. Some providers send device replies as 403 or 429.
         if ((int)response.StatusCode is >= 400 and < 500 && body.TryGetProperty("error", out var error) &&
             error.ValueKind == JsonValueKind.String && error.GetString() is { Length: > 0 } code)
-            return new(default, code);
-        throw OAuthFailure.Provider(null);
+            return new(default, code, transient);
+        throw OAuthFailure.Provider(null, transient);
     }
 }

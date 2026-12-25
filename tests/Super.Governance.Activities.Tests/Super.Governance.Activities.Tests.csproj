@@ -6,15 +6,34 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AnalyzerProxy.cs" Link="AnalyzerProxy.cs" />
+    <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Extensions.Tests/CloudFile.cs" Link="CloudFile.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
+    <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
     <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Governance.Activities/Super.Governance.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <ProjectReference Include="../Super.TestFixtures/Super.TestFixtures.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../docs/telemetry/ai-usage/1.0.0.schema.json" Link="ai-usage/usage.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/ai-usage/catalog/1.0.0.schema.json" Link="ai-usage/catalog.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/ai-usage/budget/1.0.0.schema.json" Link="ai-usage/budget.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/run-summary/1.0.0.schema.json" Link="ai-usage/summary.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/security/1.2.0.schema.json" Link="ai-usage/security.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/ai-usage.md" Link="ai-usage/guide.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/siem/packages.json" Link="ai-usage/packages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/ai-budget/Main.xaml" Link="ai-usage/sample.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/robot-checks/rules/**" LinkBase="Cli" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

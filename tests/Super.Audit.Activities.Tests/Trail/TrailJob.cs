@@ -110,7 +110,8 @@ internal sealed class TrailJob : IDisposable
     {
         Assert.All(Schemas, schema => Assert.Empty(JsonSchemaValidator.Validate(line, schema)));
         var record = JsonSerializer.Deserialize<JsonElement>(line);
-        Assert.All(record.EnumerateObject(), item => Assert.True(Known.Contains(item.Name) || item.Name.Contains("activity.argument.") || item.Name.Contains(".property."), item.Name));
+        Assert.All(record.EnumerateObject(), item => Assert.True(Known.Contains(item.Name) || item.Name.Contains("activity.argument.") || item.Name.Contains(".property.")
+            || item.Name.StartsWith(TelemetryConventions.RunAiCostPrefix), item.Name));
         return record;
     })];
 
@@ -174,6 +175,8 @@ internal sealed class TestStore : IAuditStore
 {
     private readonly List<SealedSegment> _segments = [];
     internal Func<CancellationToken, Task>? Before { get; set; }
+    /// <summary>Chooses segments that do not arrive.</summary>
+    internal Func<SealedSegment, bool>? Refuse { get; set; }
 
     internal SealedSegment[] Segments
     {
@@ -186,6 +189,7 @@ internal sealed class TestStore : IAuditStore
     public async Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
         if (Before is { } before) await before(cancellation);
+        if (Refuse?.Invoke(segment) == true) throw new HttpRequestException();
         lock (_segments) _segments.Add(segment);
     }
 }

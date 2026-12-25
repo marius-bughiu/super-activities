@@ -147,10 +147,11 @@ an explicit flush and after a failure. Check the destination and the data it con
 Check [**Set Capture Level**](capture-level.md) with a step inside and a step after the scope.
 Compare [**Get Run Summary**](run-summary.md) at the end of a workflow with the record that a sink receives.
 
-`M.Super.Governance.Activities` has no activities and no feature label. Verify that Studio
+For `M.Super.Governance.Activities`, verify that Studio
 lists its [ten rules](security-rules.md) with their parameters, that a finding opens the
 activity, and that a policy can change the severity. Check that Studio does not remove the
-package as unused.
+package as unused in a project with only the rules. Verify [**Get AI Usage Summary**](ai-usage.md) and the
+settings under **Super AI Usage** in Windows and cross-platform projects.
 
 For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md) with the
 network disabled. Check the project settings and confirm that the package restores without
@@ -171,7 +172,7 @@ logs contain no payloads or credentials. The Kafka listing must name the [native
 with its download size, and say that Windows on ARM is not supported.
 
 For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
-with a test collector. The [activities](custom-spans.md) have no outputs, so the output rule above does
+with a test collector. The [activities](custom-spans.md) and those for [metrics](metrics.md) have no outputs, so the output rule above does
 not apply. Name the data that leaves the Robot in the listing.
 
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)
@@ -183,6 +184,10 @@ end of a job in it and remove the log.
 For `M.Super.Coordination.Activities`, verify the [lock](coordination.md),
 [step](run-once.md), [rate limit and circuit activities](resilience.md) with two jobs on two robots and a test server. Check the designer, the messages for a busy resource
 and the database drivers in a new project. Explain that the user provides the server.
+
+For `M.Super.Data.Activities`, run the [sample](../samples/data-files/README.md) in a Windows and in a
+cross-platform project. Check the eleven designers, a file from another program and a YAML file with a
+custom tag. State the [unsupported formats](data-files.md#files-of-other-programs).
 
 For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the

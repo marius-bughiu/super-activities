@@ -1,0 +1,39 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:otel="clr-namespace:Super.OpenTelemetry.Activities;assembly=Super.OpenTelemetry.Activities">
+  <Sequence DisplayName="Import invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <otel:RecordMetric DisplayName="Note the backlog" MetricName="invoice.backlog" Unit="{}{invoice}" Instrument="Gauge" Value="[17]" />
+    <ForEach x:TypeArguments="x:Double" DisplayName="Each invoice" Values="[New Double() {129.95, 12.5, 870}]">
+      <ActivityAction x:TypeArguments="x:Double">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="x:Double" Name="amount" />
+        </ActivityAction.Argument>
+        <Sequence DisplayName="Process invoice">
+          <WriteLine DisplayName="Save the invoice" Text="Saved" />
+          <otel:RecordMetric DisplayName="Note the amount" MetricName="invoice.amount" Unit="EUR" Value="[amount]">
+            <otel:RecordMetric.Attributes>
+              <InArgument x:TypeArguments="x:Boolean" x:Key="invoice.large">[amount &gt; 500]</InArgument>
+            </otel:RecordMetric.Attributes>
+          </otel:RecordMetric>
+          <otel:IncrementCounter DisplayName="Count the pages" CounterName="invoice.pages" Unit="{}{page}" Increment="[2]" />
+        </Sequence>
+      </ActivityAction>
+    </ForEach>
+    <TryCatch DisplayName="Try the archive">
+      <TryCatch.Try>
+        <Throw DisplayName="Call the archive" Exception="[New System.TimeoutException(&quot;Synthetic timeout&quot;)]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:TimeoutException">
+          <ActivityAction x:TypeArguments="s:TimeoutException">
+            <WriteLine DisplayName="Archive later" Text="Archive later" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+  </Sequence>
+</Activity>

@@ -7,14 +7,28 @@ using System.Text.Json;
 namespace Super.Cli.Dependencies;
 
 /// <summary>A source that cannot answer. The message is safe to print: it names a host and never an address or a credential.</summary>
-internal sealed class UnavailableException(string message) : Exception(message);
-
-/// <summary>User name and password of one feed. They only go to the scheme, host and port of that feed.</summary>
-internal sealed record FeedCredential(Uri Feed, string UserName, string Password)
+internal sealed class UnavailableException(string message, HttpStatusCode? status = null) : Exception(message)
 {
-    internal AuthenticationHeaderValue? For(Uri address) =>
-        Uri.Compare(Feed, address, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0
-            ? new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{UserName}:{Password}"))) : null;
+    internal HttpStatusCode? Status { get; } = status;
+}
+
+/// <summary>Headers that only go to the scheme, host and port of one server, also after a redirect.</summary>
+internal abstract record ServerCredential(Uri Server)
+{
+    protected abstract void Add(HttpRequestHeaders headers);
+
+    internal void Apply(HttpRequestMessage request)
+    {
+        if (Uri.Compare(Server, request.RequestUri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0)
+            Add(request.Headers);
+    }
+}
+
+/// <summary>User name and password of one feed.</summary>
+internal sealed record FeedCredential(Uri Feed, string UserName, string Password) : ServerCredential(Feed)
+{
+    protected override void Add(HttpRequestHeaders headers) =>
+        headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{UserName}:{Password}")));
 
     // The generated text of a record would print the password.
     public override string ToString() => nameof(FeedCredential);
@@ -27,7 +41,7 @@ internal sealed class WebReader(HttpClient client)
     private const int Attempts = 3;
     private const int MaxRedirects = 5;
 
-    internal async Task<JsonDocument?> JsonAsync(Uri address, FeedCredential? credential, CancellationToken token, byte[]? body = null)
+    internal async Task<JsonDocument?> JsonAsync(Uri address, ServerCredential? credential, CancellationToken token, byte[]? body = null)
     {
         using var target = new MemoryStream();
         if (!await DownloadAsync(address, credential, target, MaxJson, token, body)) return null;
@@ -36,7 +50,7 @@ internal sealed class WebReader(HttpClient client)
     }
 
     /// <summary>Copies the answer to an empty target. False means that the server has nothing at this address.</summary>
-    internal async Task<bool> DownloadAsync(Uri address, FeedCredential? credential, Stream target, long limit,
+    internal async Task<bool> DownloadAsync(Uri address, ServerCredential? credential, Stream target, long limit,
         CancellationToken token, byte[]? body = null)
     {
         for (int attempt = 1; ; attempt++)
@@ -55,7 +69,7 @@ internal sealed class WebReader(HttpClient client)
                     continue;
                 }
                 if (!response.IsSuccessStatusCode)
-                    throw new UnavailableException($"{address.IdnHost} answered HTTP {(int)response.StatusCode}.");
+                    throw new UnavailableException($"{address.IdnHost} answered HTTP {(int)response.StatusCode}.", response.StatusCode);
                 await using var content = await response.Content.ReadAsStreamAsync(time.Token);
                 // nuget.org can compress an answer even when the request does not ask for it.
                 await using var plain = response.Content.Headers.ContentEncoding.Contains("gzip", StringComparer.OrdinalIgnoreCase)
@@ -74,13 +88,13 @@ internal sealed class WebReader(HttpClient client)
     }
 
     // The shared handler follows no redirect. A feed may move a download, but only to another https address.
-    private async Task<HttpResponseMessage> SendAsync(Uri address, FeedCredential? credential, byte[]? body, CancellationToken token)
+    private async Task<HttpResponseMessage> SendAsync(Uri address, ServerCredential? credential, byte[]? body, CancellationToken token)
     {
         for (int hop = 0; ; hop++)
         {
             RequireSafe(address);
             using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, address);
-            request.Headers.Authorization = credential?.For(address);
+            credential?.Apply(request);
             request.Headers.AcceptEncoding.ParseAdd("gzip");
             if (body != null) request.Content = new ByteArrayContent(body) { Headers = { ContentType = new("application/json") } };
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);

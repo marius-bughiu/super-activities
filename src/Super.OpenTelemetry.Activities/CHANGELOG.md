@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Send [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) of activities, faults, jobs, queue
+  transactions and retries. They are on by default and go to `v1/metrics` below the same address. The preset decides between
+  cumulative and delta values. Many short jobs share a few identities in the backend instead of adding series for each job.
+  New settings are **Send metrics**, **Metric temporality**, **Metric series limit** and **Queue names in metrics**.
+- Record values of your own with **Record Metric** and **Increment Counter**.
+- `OTEL_TRACES_EXPORTER=none` turns off traces only. Metrics still leave. Set `OTEL_METRICS_EXPORTER=none` or **Send metrics** to
+  False as well if you used this variable to turn off the whole exporter.
+- The preset **Prometheus** sends metrics now. New codes are `SUPER-D046` and `SUPER-D047`.
+- The job span names the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md). `OTEL_SDK_DISABLED` and
+  `OTEL_TRACES_EXPORTER` do not turn off an exporter that the policy requires.
+- Select a [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md) for the
+  OpenTelemetry Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic, Dynatrace, Elastic, Splunk
+  Observability, Sentry or Prometheus. It supplies the path, the header for the key and fixed headers. The new settings are
+  **Preset** and **API key asset**, or `SUPER_OPENTELEMETRY_PRESET` and `SUPER_OPENTELEMETRY_API_KEY`. All other settings and
+  variables win over the preset. Nothing changes without one.
 - Add your own spans with [Start Span, Add Span Attributes, Add Span Event and Record Exception](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md).
   They work with every destination for spans, also with Application Insights alone. A failed body gives the span the
   status Error and the exception continues unchanged. Stack traces are never sent. A workflow that contains one of
@@ -27,6 +42,8 @@
   address through a proxy.
 - Encode OTLP in the package. No OpenTelemetry, protobuf or gRPC library is loaded into the
   Robot. See the [decision](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-exporter.md).
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.OpenTelemetry.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

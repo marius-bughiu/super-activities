@@ -4,6 +4,7 @@ using System.Net;
 using System.Security;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
@@ -30,8 +31,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private const string ClientSecret = "Super.AppInsights.ClientSecret";
     // The sink depends on this assembly. Collector headers usually carry an API key.
     internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
-    internal const string SplunkToken = "Super.Siem.Splunk.Token";
-    // So does the audit trail. Its other settings belong to the operator and are not secret.
+    internal const string OtlpApiKey = "Super.OpenTelemetry.ApiKey";
+    // So do the forwarder and the audit trail. Their other settings belong to the operator and are not secret.
+    internal static readonly HashSet<string> SiemCredentials = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Super.Siem.Splunk.Token", "Super.Siem.Sentinel.ClientSecret", "Super.Siem.Sentinel.CertificatePassword"
+    };
     internal static readonly HashSet<string> AuditCredentials = new(StringComparer.OrdinalIgnoreCase)
     {
         "Super.Audit.Trail.Azure.ClientSecret", "Super.Audit.Trail.Azure.CertificatePassword",
@@ -47,6 +52,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly Lazy<IReadOnlyDictionary<string, string>> _machine;
     private readonly IConfigurationAssetProvider? _provider;
     private readonly IConfigurationPolicy? _policy;
+    private readonly RunConfigurationState _state;
+    private CentralPolicy? _central;
     internal ConfigurationLayers? Layers { get; private init; }
     private readonly HashSet<string> _sensitive, _secrets;
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
@@ -81,6 +88,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         RunConfigurationState? state = null, Func<IActivitiesSettingsReader?>? getProject = null)
     {
         Health = state?.Health ?? new();
+        _state = state ?? new();
         _assets = state?.ProviderAssets ?? new(StringComparer.Ordinal);
         _sensitive = state?.SensitiveValues ?? new(StringComparer.Ordinal);
         _secrets = state?.Credentials ?? new(StringComparer.Ordinal);
@@ -111,7 +119,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             }
             if (Switch(DisableList) is { } list)
             {
-                _disabledTypes.UnionWith(SuperExtensionsSettings.SplitList(list.GetValue(), typeNames: true));
+                _disabledTypes.UnionWith(SettingList.Split(list.GetValue(), typeNames: true));
                 Report(DisableList, list.Source);
             }
         }
@@ -161,15 +169,85 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
 
     private ConfigurationValue? FromOperator(string variable, string key)
     {
-        if (_environment(variable) is { } value) return new(value, ConfigurationSource.Environment);
+        var value = _environment(variable) ?? (StandardVariable(key) is { } alias ? _environment(alias) : null);
+        if (value != null) return new(value, ConfigurationSource.Environment);
         return _machine.Value.TryGetValue(key, out value) ? new(value, ConfigurationSource.Machine) : null;
+    }
+
+    // A workflow can change the environment of its own process, but not the machine file. A file that names a policy
+    // therefore decides alone.
+    private string? PolicyOption(string name)
+    {
+        var key = PolicyOptions.Prefix + name;
+        var value = _machine.Value.Keys.Any(static item => item.StartsWith(PolicyOptions.Prefix, StringComparison.OrdinalIgnoreCase))
+            ? _machine.Value.TryGetValue(key, out var text) ? new(text, ConfigurationSource.Machine) : null : FromOperator(Variable(key), key);
+        if (value != null) lock (_gate) Report(key, value.Source);
+        return value?.GetValue();
+    }
+
+    /// <summary>The operator's signed policy. The first setting that a policy can contain loads it for the workflow.</summary>
+    internal CentralPolicy Central
+    {
+        get
+        {
+            if (Volatile.Read(ref _central) is { } known) return known;
+            if (Disabled) return CentralPolicy.None;
+            lock (_state.PolicyGate)
+            {
+                // A host can read settings before the Robot is known. Only the Robot can reach Orchestrator and log a problem.
+                if (_state.Policy is not { } shared || shared.Central.Kind != null && !shared.Robot && Runtime != null)
+                    _state.Policy = shared = (CentralPolicy.Load(this, PolicyOption, OperatorHttp, _state.RetryPolicy), Runtime != null);
+                Volatile.Write(ref _central, shared.Central);
+                return shared.Central;
+            }
+        }
+    }
+
+    /// <summary>The policy for status and diagnostics. Asking for it never reads it.</summary>
+    internal CentralPolicy? LoadedPolicy => Volatile.Read(ref _central);
+
+    // A project could otherwise block the policy with a proxy of its own.
+    private HttpProfile OperatorHttp() =>
+        OutboundHttp.Resolve(new RunConfiguration(environment: _environment, machine: () => _machine.Value)).Profile;
+
+    /// <summary>The same policy with the operator's settings only. A run whose own settings failed can still report with it.</summary>
+    internal RunConfiguration ForOperator() => new(runtime: Runtime, environment: _environment, machine: () => _machine.Value,
+        state: new() { Policy = (Central, Runtime != null) }) { Announcing = true };
+
+    /// <summary>An operator named a policy, whether or not this run can use it. Never reads the policy.</summary>
+    internal bool NamesPolicy
+    {
+        get
+        {
+            try { return new[] { "Source", "Keys", "FailMode" }.Any(name => PolicyOption(name) != null); }
+            catch (InvalidOperationException) { return false; }
+        }
+    }
+
+    /// <summary>Super Initialize still has to send the event about a policy that blocks the run.</summary>
+    internal bool Announcing { get; set; }
+
+    /// <summary>Log that a rule of the policy lowered what this setting asks for.</summary>
+    internal void ReportCapped(string key) => Central.ReportOverride(this, key, null);
+
+    /// <summary>Whether the policy turns this setting on or off, so that no other switch can change it.</summary>
+    internal bool Enforces(string key) => Central.Rules?.Find(key) != null;
+
+    // Every way to read a setting ends here, so the policy stands above all sources.
+    private ConfigurationValue? Govern(string key, ConfigurationValue? value)
+    {
+        if (PolicySetting.Find(key) == null || Central.Rules is not { } rules) return value;
+        var text = value?.GetValue();
+        var (result, overrides) = rules.Apply(key, text);
+        if (overrides) Central.ReportOverride(this, key, value!.Source.ToString());
+        return result == text ? value : new(result!, ConfigurationSource.Policy);
     }
 
     // For settings that authorize output. A workflow, asset or project can neither
     // supply such a value nor hide the operator's by setting the same key.
     internal string? ResolveOperator(string key)
     {
-        var result = FromOperator(Variable(key), key);
+        var result = Govern(key, FromOperator(Variable(key), key));
         if (result == null) return null;
         CheckPolicy(key, result);
         lock (_gate) Report(key, result.Source);
@@ -219,9 +297,23 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     // An unreadable file throws here, because it must not pass for a file without a limit.
     internal string? ResolveMachine(string key)
     {
-        if (!_machine.Value.TryGetValue(key, out var value)) return null;
-        lock (_gate) Report(key, ConfigurationSource.Machine);
-        return value;
+        var value = Govern(key, _machine.Value.TryGetValue(key, out var text) ? new(text, ConfigurationSource.Machine) : null);
+        if (value != null) lock (_gate) Report(key, value.Source);
+        return value?.GetValue();
+    }
+
+    /// <summary>Whether the operator limits AI calls. A limit that cannot be read counts, because it refuses calls.</summary>
+    internal bool HasAiBudgetLimit
+    {
+        get
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(ResolveMachine(AiUsage.LimitKey)) ||
+                    !string.IsNullOrWhiteSpace(ResolveOperator(AiUsage.LimitKey));
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return true; }
+        }
     }
 
     private CaptureLevels? _captureLevels;
@@ -294,8 +386,18 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal string? EnvironmentValue(string name) =>
         _environment(name) is { } value && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
 
-    internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
-    internal bool HasExclusions => _disabledTypes.Count > 0;
+    internal bool IsDisabled(Type type) => Disabled || Failed || TurnsOff(type.FullName!) ||
+        Central.Forbidden.Contains(type.FullName!) || Central.Blocks && !Announcing;
+    /// <summary>The same, and log it if the policy is the reason. Without a line its author would only see a missing extension.</summary>
+    internal bool Excludes(Type type)
+    {
+        if (!Disabled && !Failed && !TurnsOff(type.FullName!) && Central.Forbidden.Contains(type.FullName!))
+            ReportCapped(SuperExtensionsSettingKeys.AllowedExtensionTypes);
+        return IsDisabled(type);
+    }
+    internal bool HasExclusions => _disabledTypes.Count > 0 || Central.Forbidden.Count > 0;
+    /// <summary>The operator's own switch names this type.</summary>
+    internal bool TurnsOff(string type) => _disabledTypes.Contains(type);
     internal void EnsureValid()
     {
         if (_failure != null) throw _failure;
@@ -366,12 +468,15 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
-            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || key.Equals(SplunkToken, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || SiemCredentials.Contains(key) ||
+            key.Equals(OtlpApiKey, StringComparison.OrdinalIgnoreCase) ||
             AuditCredentials.Contains(key) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.RedactionHmacKey, StringComparison.OrdinalIgnoreCase)) secret = true;
+        // Reading the policy can take a while and logs, so never do it inside the lock.
+        if (PolicySetting.Find(key) != null) _ = Central;
         lock (_gate)
         {
             var request = (key, secret, environmentVariable);
@@ -379,17 +484,16 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             ConfigurationValue? result;
             try
             {
-                var choice = Layers?.Selections.TryGetValue(key, out var selected) == true &&
-                    environmentVariable == StandardVariable(key) && (!secret || Layers.SecretKeys.Contains(key))
-                    ? selected : Select(key, secret, environmentVariable);
-                result = choice?.Source == ConfigurationSource.Asset ? ReadAsset(choice.GetValue(), secret) : choice;
+                try { result = Lookup(key, secret, environmentVariable); }
+                // The value would not matter. A missing asset must not stop the run and with it the policy.
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && PolicySetting.Find(key) is { Decides: true } && Enforces(key))
+                {
+                    ReportCapped(key);
+                    result = null;
+                }
+                result = Govern(key, result);
                 if (result != null)
                 {
-                    bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
-                        choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
-                    // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
-                    if (credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel)
-                        Remember(result.GetValue(), credential);
                     CheckPolicy(key, result);
                     Report(key, result.Source);
                 }
@@ -404,6 +508,22 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             _values.Add(request, result);
             return result;
         }
+    }
+
+    // The value of the highest source, before the policy.
+    private ConfigurationValue? Lookup(string key, bool secret, string? environmentVariable)
+    {
+        var choice = Layers?.Selections.TryGetValue(key, out var selected) == true &&
+            environmentVariable == StandardVariable(key) && (!secret || Layers.SecretKeys.Contains(key))
+            ? selected : Select(key, secret, environmentVariable);
+        var result = choice?.Source == ConfigurationSource.Asset ? ReadAsset(choice.GetValue(), secret) : choice;
+        if (result == null) return null;
+        bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
+            choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
+        // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
+        if (credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel)
+            Remember(result.GetValue(), credential);
+        return result;
     }
 
     private static string? StandardVariable(string key) => key switch
@@ -561,8 +681,13 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return true;
     }
 
+    /// <summary>The operator, and not the project, wants a job to fail if Super cannot attach.</summary>
+    internal bool PolicyFailsJob => Central.Closed || Enforces(SuperExtensionsSettingKeys.FailJobOnAttachFailure);
+
     internal bool FailJob()
     {
+        // A project must not get rid of what the policy requires by breaking its own settings.
+        if (PolicyFailsJob) return true;
         try { return TryGetValue(SuperExtensionsSettingKeys.FailJobOnAttachFailure, out bool fail) && fail; }
         catch (ConfigurationFailure)
         {

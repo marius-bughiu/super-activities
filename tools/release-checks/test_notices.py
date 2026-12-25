@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from notices import BUNDLED, CORVUS_VERSION, NOTICES, check, dependencies, license_row, verify_archive
+from notices import BUNDLED, CORVUS_VERSION, NOTICES, SIEM_TOOLS, check, dependencies, license_row, verify_archive
 
 
 class NoticeTests(unittest.TestCase):
@@ -171,7 +171,7 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             license_row("Missing/1.0.0", [self.cache])
 
-    def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None, script=True):
+    def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None, missing=None):
         project = f"M.Super.{feature}.Activities"
         path = self.root / f"{feature}.nupkg"
         projects = {"m.super.extensions": (set(), b"extensions"), "m.super.extensions.abstractions": (set(), b""),
@@ -184,8 +184,10 @@ class NoticeTests(unittest.TestCase):
                              f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
             archive.writestr(NOTICES, "notices")
             archive.writestr(f"lib/net6.0/Super.{feature}.Activities.dll", b"test")
-            if feature == "Siem" and script:
-                archive.writestr("tools/Register-SuperEventLog.ps1", b"test")
+            if feature == "Siem":
+                for tool in SIEM_TOOLS:
+                    if tool != missing:
+                        archive.writestr(tool, b"test")
             if extra:
                 archive.writestr(f"lib/net6.0/{extra}.dll", b"test")
         verify_archive(path, projects)
@@ -272,10 +274,13 @@ class NoticeTests(unittest.TestCase):
     def test_siem_depends_on_extensions_without_bundling_other_exporters(self):
         self.verify_observer("Siem")
 
-    def test_siem_ships_the_script_that_registers_the_event_log(self):
+    def test_siem_ships_the_tools_of_its_destinations(self):
         runtime = {"System.Activities.ViewModels", "System.Text.Json"}
-        with self.assertRaisesRegex(ValueError, "must contain tools/Register-SuperEventLog.ps1"):
-            self.verify_activity_dependencies("Siem", runtime, runtime | {"M.Super.Extensions"}, script=False)
+        folder = Path(__file__).parents[2] / "src/Super.Siem.Activities"
+        self.assertEqual({path.relative_to(folder).as_posix() for path in folder.glob("tools/**/*") if path.is_file()}, set(SIEM_TOOLS))
+        for tool in SIEM_TOOLS:
+            with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, f"must contain {tool}"):
+                self.verify_activity_dependencies("Siem", runtime, runtime | {"M.Super.Extensions"}, missing=tool)
 
     def verify_observer(self, feature):
         runtime = {"System.Activities.ViewModels", "System.Text.Json"}
@@ -296,13 +301,8 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "Super.Extensions")
 
-    def test_governance_ships_only_its_assembly_and_has_no_dependencies(self):
-        self.verify_activity_dependencies("Governance", set(), set())
-        for extra in ("M.Super.Extensions", "M.Super.Extensions.Abstractions", "UiPath.Activities.Api"):
-            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Governance dependency"):
-                self.verify_activity_dependencies("Governance", set(), {extra})
-        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
-            self.verify_activity_dependencies("Governance", set(), set(), "Super.Extensions.Abstractions")
+    def test_governance_depends_on_extensions_without_bundling_other_exporters(self):
+        self.verify_observer("Governance")
 
     def test_http_references_extensions_and_protected_data_without_bundling_webapi(self):
         protected_data = "System.Security.Cryptography.ProtectedData"
@@ -357,6 +357,15 @@ class NoticeTests(unittest.TestCase):
                 verify(approved | {extra})
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "StackExchange.Redis")
+
+    def test_data_uses_managed_libraries_only(self):
+        approved = {"System.Activities.ViewModels", "Newtonsoft.Json", "Snappier", "YamlDotNet", "ZstdSharp.Port"}
+        self.verify_activity_dependencies("Data", approved, approved)
+        for extra in ("M.Super.Json.Activities", "ParquetSharp", "Parquet.Net", "IronCompress", "Apache.Avro"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Data dependency"):
+                self.verify_activity_dependencies("Data", approved, approved | {extra})
+        with self.assertRaisesRegex(ValueError, "Data dependency"):
+            self.verify_activity_dependencies("Data", approved, approved - {"Snappier"})
 
     def test_secops_depends_on_the_designer_library_only(self):
         approved = {"System.Activities.ViewModels"}

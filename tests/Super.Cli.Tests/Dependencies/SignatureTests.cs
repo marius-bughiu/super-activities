@@ -227,6 +227,63 @@ public sealed class SignatureTests : IDisposable
         Assert.Contains("critical  invalid-signature", await output);
     }
 
+    // Runs the real tool with its own user settings. The parent of the workspace is the temporary folder, which other users can share.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not xml")]
+    [InlineData("""
+        <configuration>
+          <config><add key="signatureValidationMode" value="accept" /></config>
+          <packageSources><clear /></packageSources>
+          <trustedSigners><clear /></trustedSigners>
+        </configuration>
+        """)]
+    public async Task OnlyTheSettingsOfTheUserDecideWithoutAConfigFile(string? above)
+    {
+        await SignAsync(_fixture.Package("Sample.Signed", "1.0.0"));
+        _fixture.Package("Sample.Unsigned", "1.0.0");
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"), ("Sample.Unsigned", "[1.0.0]"));
+        string home = Path.Combine(_fixture.Root, "home"), temp = Directory.CreateDirectory(Path.Combine(_fixture.Root, "temp")).FullName;
+        string settings = Directory.CreateDirectory(Path.Combine(home, OperatingSystem.IsWindows() ? "NuGet" : ".nuget/NuGet")).FullName;
+        File.Move(_fixture.Config(more: Trust(Fingerprint(_author))), Path.Combine(settings, "NuGet.Config"));
+        if (above != null) File.WriteAllText(Path.Combine(temp, "nuget.config"), above);
+        string policy = _fixture.Write("policy.json", """{"advisories":{"osv":false,"nuget":[]}}""");
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (string arg in (string[])[typeof(Program).Assembly.Location, "deps", "audit", _fixture.Project, "--policy", policy])
+            start.ArgumentList.Add(arg);
+        start.Environment.Remove("DOTNET_CLI_HOME");
+        // A process that stays alive would keep the temporary folder open.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment[OperatingSystem.IsWindows() ? "APPDATA" : "HOME"] = home;
+        foreach (string name in new[] { "TMPDIR", "TEMP", "TMP" }) start.Environment[name] = temp;
+        string used = Path.Combine(_fixture.Root, "used.config");
+        if (!OperatingSystem.IsWindows())
+        {
+            // Only Windows refuses the unsigned package. For the others, keep the configuration that the restore gets as its last argument.
+            string folder = Directory.CreateDirectory(Path.Combine(_fixture.Root, "bin")).FullName, script = Path.Combine(folder, "dotnet");
+            File.WriteAllText(script, "#!/bin/sh\nfor last; do :; done\n/bin/cp \"$last\" \"$USED_CONFIG\"\nexec \"$REAL_DOTNET\" \"$@\"\n");
+            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            start.Environment["REAL_DOTNET"] = ProgramPath.Find("dotnet");
+            start.Environment["USED_CONFIG"] = used;
+            start.Environment["PATH"] = folder;
+        }
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        string error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.Equal((1, ""), (process.ExitCode, error));
+        Assert.Contains("unsigned-package", await output);
+        Assert.Empty(Directory.EnumerateDirectories(temp, "super-deps-*"));
+        if (OperatingSystem.IsWindows()) return;
+        string config = File.ReadAllText(used);
+        Assert.Contains("""<add key="signatureValidationMode" value="accept" />""", config);
+        Assert.DoesNotContain("require", config);
+        Assert.DoesNotContain("trustedSigners", config);
+    }
+
     [Fact]
     public void TheMessageOfARefusedPackageRepeatsNoAddress()
     {
@@ -320,12 +377,12 @@ public sealed class SignatureTests : IDisposable
     /// <summary>Audits packages that came from the private feed without a restore, because NuGet cannot reach the recorded feeds.</summary>
     private async Task<AuditReport> ConfusionAsync(string mode, string everyone, string trust = "", params string[] ids)
     {
-        var set = new PackageSet(_fixture.Root, null!, null!);
+        var set = new PackageSet(_fixture.Root, null!);
         foreach (string id in ids.DefaultIfEmpty("Sample.Mirrored")) set.Packages.Add(new(new(id, "1.0.0", null, "signed", "MIT", null, [], []) { ArchiveFile = Path.Combine(_fixture.Feed, id + ".1.0.0.nupkg") })
             { Feed = _fixture.Feed });
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);
         return await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{everyone}}}"]}}"""),
-            new NuGetConfiguration(_fixture.Config($"<add key='everyone' value='{everyone}'/>", trust), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+            new NuGetConfiguration(_fixture.Config($"<add key='everyone' value='{everyone}'/>", trust)), new WebReader(client), null, AuditFixture.Now)
             .RunAsync("test", true, set, default);
     }
 
@@ -354,7 +411,7 @@ public sealed class SignatureTests : IDisposable
     {
         string file = await SignAsync(_fixture.Package("Sample.Repository", "1.0.0"), author: false, owners: ["contoso"]);
         async Task<PackageSignature> Check(string owners, string feed = Audit.NuGetOrg) => await new SignatureCheck(
-            new NuGetConfiguration(_fixture.Config(more: Repository(feed, owners)), _fixture.Root).TrustedSigners).CheckAsync(file, default);
+            new NuGetConfiguration(_fixture.Config(more: Repository(feed, owners))).TrustedSigners).CheckAsync(file, default);
         Assert.True((await Check("")).Trusted);
         Assert.True((await Check("<owners>fabrikam;contoso</owners>")).Trusted);
         Assert.False((await Check("<owners>fabrikam</owners>")).Trusted);
@@ -364,10 +421,10 @@ public sealed class SignatureTests : IDisposable
         Assert.False((await Check("", "https://api.nuget.org/V3/index.json")).Trusted);
         Assert.True((await Check("", "HTTPS://API.NuGet.org/v3/index.json")).Trusted);
         // An entry for an author does not cover a repository signature.
-        Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository))), _fixture.Root).TrustedSigners)
+        Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository)))).TrustedSigners)
             .CheckAsync(file, default)).Trusted);
 
-        var signature = await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Repository(Audit.NuGetOrg)), _fixture.Root).TrustedSigners,
+        var signature = await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Repository(Audit.NuGetOrg))).TrustedSigners,
             DateTimeOffset.UtcNow.AddYears(2)).CheckAsync(file, default);
         Assert.False(signature.Trusted);
         Assert.Contains("expired", signature.Signers[0].Problem);

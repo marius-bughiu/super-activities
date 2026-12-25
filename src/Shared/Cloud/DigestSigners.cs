@@ -4,7 +4,6 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Super.Shared;
@@ -153,39 +152,5 @@ internal sealed class CertificateSigner : IDigestSigner
         if (ec != null) return Task.FromResult(ec.SignHash(digest));
         using var rsa = _certificate.GetRSAPrivateKey()!;
         return Task.FromResult(rsa.SignHash(digest, HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
-    }
-}
-
-/// <summary>Small JSON calls. An error names the status only, because a body can repeat account details.</summary>
-internal static class CloudJson
-{
-    private const int Limit = 128 * 1024;
-
-    internal static ByteArrayContent Content(object body, string type)
-    {
-        var content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body));
-        content.Headers.ContentType = new MediaTypeHeaderValue(type);
-        return content;
-    }
-
-    internal static async Task<JsonElement> SendAsync(HttpClient client, HttpRequestMessage request, CancellationToken cancellation)
-    {
-        using var document = JsonDocument.Parse(await ReadAsync(client, request, cancellation).ConfigureAwait(false));
-        return document.RootElement.Clone();
-    }
-
-    internal static async Task<byte[]> ReadAsync(HttpClient client, HttpRequestMessage request, CancellationToken cancellation)
-    {
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) throw new HttpRequestException("The service rejected the request.", null, response.StatusCode);
-        using var stream = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
-        var body = new MemoryStream();
-        var buffer = new byte[8192];
-        for (int count; (count = await stream.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0;)
-        {
-            if (body.Length + count > Limit) throw new InvalidOperationException("The service sent too much.");
-            body.Write(buffer, 0, count);
-        }
-        return body.ToArray();
     }
 }

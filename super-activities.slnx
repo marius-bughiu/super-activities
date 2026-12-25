@@ -10,6 +10,7 @@
     <Project Path="src/Super.Cli/Super.Cli.csproj" />
     <Project Path="src/Super.Config.Activities/Super.Config.Activities.csproj" />
     <Project Path="src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
+    <Project Path="src/Super.Data.Activities/Super.Data.Activities.csproj" />
     <Project Path="src/Super.DataProtection.Activities/Super.DataProtection.Activities.csproj" />
     <Project Path="src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
     <Project Path="src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
@@ -39,6 +40,7 @@
     <Project Path="tests/Super.Cli.Tests/Super.Cli.Tests.csproj" />
     <Project Path="tests/Super.Config.Activities.Tests/Super.Config.Activities.Tests.csproj" />
     <Project Path="tests/Super.Coordination.Activities.Tests/Super.Coordination.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Data.Activities.Tests/Super.Data.Activities.Tests.csproj" />
     <Project Path="tests/Super.DataProtection.Activities.Tests/Super.DataProtection.Activities.Tests.csproj" />
     <Project Path="tests/Super.Diagnostics.Activities.Tests/Super.Diagnostics.Activities.Tests.csproj" />
     <Project Path="tests/Super.ContractSample/Super.ContractSample.csproj" />

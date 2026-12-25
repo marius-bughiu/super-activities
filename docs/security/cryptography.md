@@ -34,6 +34,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | Algorithm | Use | Key size | Key source | Implementation | Runs in | Source | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SHA-256 | Names the offline telemetry folder of a sender | None | None | Platform | Robot | [AzureMonitorEventSink.cs](../../src/Super.AppInsights.Activities/AzureMonitorEventSink.cs) | #103 |
+| SHA-256 | Keeps [dimension keys that are too long](../app-insights-transactions.md#long-names-and-values) apart. Sends 64 bits of the hash after the start of the key | None | None | Platform | Robot | [FieldLimits.cs](../../src/Super.AppInsights.Activities/FieldLimits.cs) | #104 |
 | CMS | Reads the signer of a NuGet package without checking the signature | Set by the signer | Public certificate in the package | `System.Security.Cryptography.Pkcs` parser | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Digests of the process package, its `project.json` and the signer's certificate | None | None | Platform | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Fingerprint that follows a finding across reports | None | None | Platform | CLI | [SarifWriter.cs](../../src/Super.Cli/Sarif/SarifWriter.cs) | #66 |
@@ -45,6 +46,10 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Compares signer certificates with `trustedSigners`, which can also ask for SHA-384 or SHA-512 | None | None | Platform | CLI | [SignatureCheck.cs](../../src/Super.Cli/Dependencies/SignatureCheck.cs) | #114 |
 | SHA-256 | Fingerprint that follows an audit finding across reports | None | None | Platform | CLI | [AuditWriter.cs](../../src/Super.Cli/Dependencies/AuditWriter.cs) | #114 |
 | SHA-256 | Finds a damaged copy of an advisory snapshot | None | None | Platform | CLI | [Snapshot.cs](../../src/Super.Cli/Dependencies/Snapshot.cs) | #114 |
+| SHA-256 | Names the committed content that somebody reviewed | None | None | Platform | CLI | [ProvenanceCheck.cs](../../src/Super.Cli/Provenance/ProvenanceCheck.cs) | #61 |
+| SHA-256 | Names the content of a [file for agents](../agent-docs.md#policy), so that an accepted finding comes back after a change | None | None | Platform | CLI | [ContentCheck.cs](../../src/Super.Cli/AgentDocs/ContentCheck.cs) | #115 |
+| SHA-256 | Hashes of the files in a comparison of two package versions | None | None | Platform | CLI | [AgentDocsDiff.cs](../../src/Super.Cli/AgentDocs/AgentDocsDiff.cs) | #115 |
+| SHA-256 | Fingerprint that follows a finding across reports, and the replacement of a hidden name | None | None | Platform | CLI | [AgentDocsWriter.cs](../../src/Super.Cli/AgentDocs/AgentDocsWriter.cs) | #115 |
 | SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md), [step](../run-once.md), [rate limit or circuit](../resilience.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70, #74 |
@@ -53,6 +58,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | HKDF | Derives both keys of a token | 256 bits | Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | HMAC-SHA-256 | Authenticates a token and gives its IV | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | SHA-256 | Hash inside that HKDF | None | None | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
+| SHA-256 | Names the file with the [AI usage of a process](../ai-usage.md#budgets-of-a-process), so its own name is not in the folder | None | None | Platform | Robot | [ProcessUsage.cs](../../src/Super.Governance.Activities/Usage/ProcessUsage.cs) | #46 |
 | SHA-256 | Names a [part of a suspended job](../workflow-attachment.md#segments) in traces | None | None | Platform | Robot | [RunTrace.cs](../../src/Super.Extensions/RunTrace.cs) | #94 |
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
@@ -67,6 +73,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | TLS | The same settings for a sink that opens its own connection | Negotiated | TLS handshake | Platform | Robot | [OutboundHttp.cs](../../src/Super.Extensions/OutboundHttp.cs) | #91 |
 | SHA-256 | Digest of the screened text in a decision record | None | None | Platform | Robot | [GuardrailRecord.cs](../../src/Super.Guardrails.Activities/GuardrailRecord.cs) | #28 |
 | Random numbers | Marker around untrusted text in a prompt | 128 bits | Operating system | Platform | Robot | [TextPreparation.cs](../../src/Super.Guardrails.Activities/TextPreparation.cs) | #28 |
+| SHA-256 | ID of an [Orchestrator event](../orchestrator-events.md), the same in every run, and the name of its list in the checkpoint | None | None | Platform | Robot | [OrchestratorRecords.cs](../../src/Super.Siem.Activities/OrchestratorRecords.cs) | #20 |
 | ECDSA | Accepts an elliptic curve key for mutual TLS | At least 256 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
 | PKCS#12 | Opens a PFX file | Set by the file | Password input of the activity | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
 | RSA | Signs client assertions with PS256 or RS256, or serves as the mutual TLS key | At least 2048 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
@@ -79,7 +86,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | RSA | Signs a checkpoint with PSS and a 32-byte salt | At least 2048 bits for a certificate. The key service decides otherwise | The same | The key service signs. Platform for a certificate | Key service, or Robot for a certificate | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
 | SHA-256 | Hash that RSA signs, and the fingerprint of the certificate | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
 | SHA-1 thumbprint | Finds the signing certificate in its store | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
-| SHA-256 | Key of a cached token of a managed identity | None | None | Platform | Robot | [AzureCredential.cs](../../src/Shared/Cloud/AzureCredential.cs) | #59 |
+| SHA-256 | Key of a cached token of a managed identity or a federated one | None | None | Platform | Robot | [AzureCredential.cs](../../src/Shared/Azure/AzureCredential.cs) | #59, #19 |
 | HMAC-SHA-256 | Signs a request to AWS | Set by AWS | Secret access key from the environment, the asset provider of a custom host or the role of the EC2 instance | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
 | SHA-256 | Digest of a request to AWS | None | None | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
 | SHA-256 | Checksum of an object that S3 locks | None | None | Platform | Robot | [AuditStores.cs](../../src/Super.Audit.Activities/Trail/AuditStores.cs) | #59 |
@@ -94,6 +101,14 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SCRAM | Signs in to Kafka with SCRAM-SHA-256 or SCRAM-SHA-512, if you choose one | 256 or 512 bits | Password input of the activity | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
 | TLS | Connection to Kafka, on by default | Negotiated | TLS handshake | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
 | TLS | Connection to RabbitMQ, on by default | Negotiated | TLS handshake | Platform | Robot | [RabbitMqConnection.cs](../../src/Super.Messaging.RabbitMQ.Activities/RabbitMqConnection.cs) | #128 |
+| ECDSA | Checks the ES256 signature of a [signed policy](../signed-policy.md) | 256 bits, P-256 only | Public key in the document, accepted only if the operator pinned its SHA-256 | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| RSA | Checks the PS256 signature of a policy | 2048 to 8192 bits | Public key in the document, accepted only if the operator pinned its SHA-256 | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| SHA-256 | Hash that these signatures use, key pin, and hash of the policy in logs and events | None | None | Platform | Robot and CLI | [SignedDocument.cs](../../src/Shared/Policy/SignedDocument.cs) | #49 |
+| ECDSA | Signs a policy with ES256 | 256 bits, P-256 only | PEM file or environment variable of the operator. A key in a KMS signs outside Super. | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| ECDSA | Names the algorithm for a signature that is made elsewhere. No cryptography runs. | 256 bits, P-256 only | Public key in a PEM file | Platform | CLI | [PolicyCommand.cs](../../src/Super.Cli/Policies/PolicyCommand.cs) | #49 |
+| PEM private key | Opens the signing key, which can be encrypted | Set by the file | PEM file or environment variable, with the password in another variable | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| RSA | Signs a policy with PS256 | 2048 to 8192 bits | PEM file or environment variable of the operator. A key in a KMS signs outside Super. | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
+| SHA-256 | Hash inside these signatures | None | None | Platform | CLI | [PolicySigner.cs](../../src/Super.Cli/Policies/PolicySigner.cs) | #49 |
 <!-- /CRYPTO -->
 
 A **SHA-1 thumbprint** is the name that Windows and .NET give a certificate in a store. Super
@@ -142,6 +157,9 @@ The check only reads names in source text. Review these yourself:
     `System.Security.Cryptography.ProtectedData` 8.0.0 (DPAPI), which reads feed passwords on Windows.
     `NuGet.Packaging` also computes the SHA-512 content hash that compares an [audited package](../dependency-audit.md#dependency-confusion)
     with the one on a public feed.
+  - CLI: [`super trace`](../trace-command.md) signs in to Azure with `Azure.Identity` 1.21.0, which brings `Azure.Core` 1.53.0,
+    `Microsoft.Identity.Client` 4.83.1 with its `Extensions.Msal` package and `System.ClientModel` 1.10.0. They use the same
+    cryptography as in App Insights above. Requests to Azure, Tempo and Jaeger use the TLS of the platform.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
   - Messaging: `RabbitMQ.Client` 7.2.2 and `Microsoft.Azure.Amqp` 2.7.0 (TLS, certificates),
@@ -155,7 +173,7 @@ The check only reads names in source text. Review these yourself:
   the `Microsoft.CodeAnalysis` packages that it needs. They refer to MD5 and SHA-1.
 - **Azure Monitor's own connections.** The exporter sends statistics about itself, called Statsbeat,
   through its own HTTP clients. They use system defaults and ignore Super's proxy, `caBundle` and
-  `minimumTls`. You can [turn them off](../app-insights-exporter.md#http-transport) before the Robot starts.
+  `minimumTls`. You can [turn them off](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) before the Robot starts.
 - **Proxy sign-in.** The proxy chooses the method. .NET answers a Digest challenge
   [with MD5](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/AuthenticationHelper.Digest.cs)
   unless the proxy asks for SHA-256. NTLM uses
@@ -164,7 +182,7 @@ The check only reads names in source text. Review these yourself:
 - **Random identifiers.** GUIDs, trace IDs and span IDs only have to be unique. Super never uses one
   as a key or a secret.
 - **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`, and `super deps audit` starts `dotnet restore`.
-  `super diff` and the batch commands start Git, which names its objects with SHA-1 or SHA-256. The Robot,
+  `super diff` and the batch commands start Git, which names its objects with SHA-1 or SHA-256. `super trace` can start `az` to get a token. The Robot,
   Studio and Orchestrator protect credential assets and their own connections.
 
 ## Planned
@@ -178,7 +196,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#18](https://github.com/marius-bughiu/super-activities/issues/18) | Keyed hashes of secret values, in memory only | Not decided | Platform | Robot |
 | [#35](https://github.com/marius-bughiu/super-activities/issues/35) | Signed statements about a package, named by its SHA-256 | Key in a KMS, or `actions/attest` on GitHub | The KMS or GitHub signs | CLI, KMS and GitHub |
 | [#36](https://github.com/marius-bughiu/super-activities/issues/36) | SHA-256 list of collected files, with an optional signature | Not decided | Platform for SHA-256. The signature is not decided | CLI |
-| [#49](https://github.com/marius-bughiu/super-activities/issues/49) | ES256 or X.509 signatures on policies | Pinned public keys or thumbprints. How a Robot gets them is not decided | Platform | Robot checks, CLI signs |
 | [#50](https://github.com/marius-bughiu/super-activities/issues/50) | JWT with RSA, ECDSA or HMAC, webhook HMAC and AWS request signing | SecureString, PFX file or Windows certificate store. Published keys to check a JWT | Platform, with the JWT code of #54 | Robot |
 | [#51](https://github.com/marius-bughiu/super-activities/issues/51) | Negotiate sign-in, which is Kerberos or NTLM | Not decided | Operating system | Robot |
 | [#52](https://github.com/marius-bughiu/super-activities/issues/52) | TLS for HL7 messages, which do not use HTTP. FHIR sign-in reuses the OAuth code of #54 | Not decided | Not decided | Robot |

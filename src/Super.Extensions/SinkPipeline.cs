@@ -89,6 +89,8 @@ public sealed class SinkPipeline : IDisposable
     private long _told;
     private bool _running, _closing;
     private int _reportedDeferredDrop;
+    // The runs that own the events of the batch in flight, by position. Only the worker uses it.
+    private SinkDiagnostics.Counters?[]? _owners;
 
     /// <summary>
     /// Take ownership of a destination. Its IDisposable.Dispose runs after its last export,
@@ -319,6 +321,15 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
+    /// Whether the results of all events of one <see cref="BeginFlush"/> are known. The counters do not say this, because
+    /// a later batch can have its result earlier.
+    /// </summary>
+    internal bool HasSettled(long through)
+    {
+        lock (_gate) return _processed >= through;
+    }
+
+    /// <summary>
     /// Wait until the sink has sent the events of one <see cref="BeginFlush"/>, but no longer than the given tick count.
     /// Unlike the final flush this neither reports a timeout nor uses up the time of a later one.
     /// </summary>
@@ -540,9 +551,15 @@ public sealed class SinkPipeline : IDisposable
         _running = true;
     }
 
+    /// <summary>
+    /// For a sink that shortened fields of an event. Call it during <see cref="ISink.ExportAsync"/> only.
+    /// </summary>
+    /// <param name="position">Of the event in the batch.</param>
+    /// <param name="fields">Number of shortened fields.</param>
+    internal void CountTruncated(int position, int fields) => _owners?[position]?.Truncate(fields);
+
     private void Work()
     {
-        SinkDiagnostics.Counters?[]? owners = null;
         while (true)
         {
             int count;
@@ -582,7 +599,7 @@ public sealed class SinkPipeline : IDisposable
                 batch[i] = submission.Item;
                 // Batches that wait for a confirmation keep their array, so it is no larger than they are.
                 if (submission.Counters != null)
-                    (owners ??= new SinkDiagnostics.Counters?[_sink is IConfirmingSink ? count : _batchSize])[i] = submission.Counters;
+                    (_owners ??= new SinkDiagnostics.Counters?[_sink is IConfirmingSink ? count : _batchSize])[i] = submission.Counters;
             }
             var delivery = Export(Array.AsReadOnly(batch));
             LinkedListNode<Unsettled> entry;
@@ -593,14 +610,14 @@ public sealed class SinkPipeline : IDisposable
                 Monitor.PulseAll(_gate);
                 if (_unsettled.Count == 0 && delivery.IsCompleted)
                 {
-                    Report(delivery, first, count, owners);
+                    Report(delivery, first, count, _owners);
                     _processed += count;
-                    if (_sink is IConfirmingSink) owners = null;
+                    if (_sink is IConfirmingSink) _owners = null;
                     continue;
                 }
-                entry = _unsettled.AddLast(new Unsettled(first, count, owners));
+                entry = _unsettled.AddLast(new Unsettled(first, count, _owners));
             }
-            owners = null;
+            _owners = null;
             delivery.ContinueWith(static (result, state) =>
             {
                 var (queue, batch) = ((SinkPipeline, LinkedListNode<Unsettled>))state!;

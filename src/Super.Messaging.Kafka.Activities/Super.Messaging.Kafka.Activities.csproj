@@ -7,6 +7,7 @@
     <PackageTags>UiPathActivities UiPath RPA messaging Kafka streaming events librdkafka</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Native/*.cs" LinkBase="Native" />
     <ProjectReference Include="../Super.Messaging.Activities/Super.Messaging.Activities.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="System.Activities.ViewModels" />

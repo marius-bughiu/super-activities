@@ -17,4 +17,7 @@
 - Keep rate limits and circuits in the memory of one job if no server is needed.
 - Use your SQL Server, PostgreSQL, Redis or Valkey, or an Azure Blob container to decide who enters.
   Azure Blob supports locks only and no steps, rate limits or circuits. The package contains the table scripts for the two databases.
+- Find the native library of the SQL Server driver in the package folder if the workflow host does not.
 - Report waits in the job log and send wait times, lost locks and circuit changes to .NET telemetry listeners.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Coordination.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

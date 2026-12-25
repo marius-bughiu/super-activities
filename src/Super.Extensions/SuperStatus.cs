@@ -57,6 +57,21 @@ public sealed class SuperStatus
     /// <summary>Public identifier of the active redaction policy when bound.</summary>
     [DataMember]
     public string? RedactionPolicyId { get; internal init; }
+    /// <summary>ID of the operator's signed policy that applies to this run. Null without one.</summary>
+    [DataMember]
+    public string? PolicyId { get; internal init; }
+    /// <summary>Version number of that policy.</summary>
+    [DataMember]
+    public long? PolicyVersion { get; internal init; }
+    /// <summary>SHA-256 of the policy file that its author signed, in lowercase hexadecimal.</summary>
+    [DataMember]
+    public string? PolicySha256 { get; internal init; }
+    /// <summary>
+    /// Why the run has no current policy, such as <c>bad_signature</c> or <c>timeout</c>. Null if the policy is current or
+    /// the operator named none. With a policy ID, a cached copy applies.
+    /// </summary>
+    [DataMember]
+    public string? PolicyProblem { get; internal init; }
     /// <summary>Implementation types disabled by this dispatcher's circuit breakers.</summary>
     [DataMember]
     public IReadOnlyList<string> DisabledExtensions { get; internal init; } = Array.Empty<string>();

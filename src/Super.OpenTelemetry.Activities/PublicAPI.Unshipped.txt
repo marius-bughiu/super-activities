@@ -68,6 +68,7 @@ Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Kind.set -> void
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Name.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.Name.set -> void
 Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel.StartSpanViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ApiKey = "Super.OpenTelemetry.ApiKey" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureArguments = "Super.OpenTelemetry.CaptureArguments" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureExceptionMessages = "Super.OpenTelemetry.CaptureExceptionMessages" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Category = "Super.OpenTelemetry" -> string!
@@ -76,6 +77,55 @@ const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Enabled = "Super.O
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Endpoint = "Super.OpenTelemetry.Endpoint" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.FlushTimeoutSeconds = "Super.OpenTelemetry.FlushTimeoutSeconds" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Headers = "Super.OpenTelemetry.Headers" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Preset = "Super.OpenTelemetry.Preset" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ResourceAttributes = "Super.OpenTelemetry.ResourceAttributes" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ServiceName = "Super.OpenTelemetry.ServiceName" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.TimeoutMs = "Super.OpenTelemetry.TimeoutMs" -> string!
+Super.OpenTelemetry.Activities.IncrementCounter
+Super.OpenTelemetry.Activities.IncrementCounter.Attributes.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.OpenTelemetry.Activities.IncrementCounter.Attributes.set -> void
+Super.OpenTelemetry.Activities.IncrementCounter.CounterName.get -> string?
+Super.OpenTelemetry.Activities.IncrementCounter.CounterName.set -> void
+Super.OpenTelemetry.Activities.IncrementCounter.Increment.get -> System.Activities.InArgument<double>?
+Super.OpenTelemetry.Activities.IncrementCounter.Increment.set -> void
+Super.OpenTelemetry.Activities.IncrementCounter.IncrementCounter() -> void
+Super.OpenTelemetry.Activities.IncrementCounter.Unit.get -> string?
+Super.OpenTelemetry.Activities.IncrementCounter.Unit.set -> void
+Super.OpenTelemetry.Activities.RecordMetric
+Super.OpenTelemetry.Activities.RecordMetric.Attributes.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.OpenTelemetry.Activities.RecordMetric.Attributes.set -> void
+Super.OpenTelemetry.Activities.RecordMetric.Instrument.get -> Super.Extensions.MetricInstrument
+Super.OpenTelemetry.Activities.RecordMetric.Instrument.set -> void
+Super.OpenTelemetry.Activities.RecordMetric.MetricName.get -> string?
+Super.OpenTelemetry.Activities.RecordMetric.MetricName.set -> void
+Super.OpenTelemetry.Activities.RecordMetric.RecordMetric() -> void
+Super.OpenTelemetry.Activities.RecordMetric.Unit.get -> string?
+Super.OpenTelemetry.Activities.RecordMetric.Unit.set -> void
+Super.OpenTelemetry.Activities.RecordMetric.Value.get -> System.Activities.InArgument<double>?
+Super.OpenTelemetry.Activities.RecordMetric.Value.set -> void
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Attributes.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Attributes.set -> void
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.CounterName.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.CounterName.set -> void
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Increment.get -> System.Activities.DesignViewModels.DesignInArgument<double>!
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Increment.set -> void
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.IncrementCounterViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Unit.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel.Unit.set -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Attributes.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Attributes.set -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Instrument.get -> System.Activities.DesignViewModels.DesignProperty<Super.Extensions.MetricInstrument>!
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Instrument.set -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.MetricName.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.MetricName.set -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.RecordMetricViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Unit.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Unit.set -> void
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<double>!
+Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Value.set -> void
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricQueues = "Super.OpenTelemetry.MetricQueues" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricSeriesLimit = "Super.OpenTelemetry.MetricSeriesLimit" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricTemporality = "Super.OpenTelemetry.MetricTemporality" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Metrics = "Super.OpenTelemetry.Metrics" -> string!

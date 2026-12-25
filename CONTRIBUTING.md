@@ -25,7 +25,7 @@ dotnet test -c Release --no-build -m:2 -p:TestTfmsInParallel=false
 The test command runs up to two projects at once and tests their target
 frameworks in sequence to reduce contention in timing and shutdown tests.
 
-The activity libraries, Core and Abstractions target `net6.0`. CI tests them on .NET 8
+The activity libraries, Core and Abstractions target [`net6.0`](docs/target-frameworks.md). CI tests them on .NET 8
 and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests target
 `net10.0`. After building, try
 `dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
@@ -57,7 +57,8 @@ fresh Windows and Linux checkouts.
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), [rate limits and circuit breakers](docs/resilience.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling, [run summary](docs/run-summary.md), [Set Capture Level](docs/capture-level.md) and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
-| [Super.Governance.Activities](src/Super.Governance.Activities) | [Security and package rules](docs/security-rules.md) for Workflow Analyzer without activities or dependencies, with [rule tests](tests/Super.Governance.Activities.Tests) |
+| [Super.Governance.Activities](src/Super.Governance.Activities) | [Security and package rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md), with [rule and workflow tests](tests/Super.Governance.Activities.Tests) |
+| [Super.Data.Activities](src/Super.Data.Activities) | [Parquet, Avro, YAML and CSV files](docs/data-files.md) with own format code, [limits for untrusted files](docs/data-files.md#files-from-others) and [tests against other implementations](tests/Super.Data.Activities.Tests). It shares [YAML code](src/Shared/Yaml) with Config |
 | [Super.DataProtection.Activities](src/Super.DataProtection.Activities) | [Redaction, masking and tokens](docs/data-protection.md), the [token format](docs/token-format.md) and [workflow tests](tests/Super.DataProtection.Activities.Tests). It shares [redaction code](src/Shared/Redaction) with Extensions |
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |
@@ -67,16 +68,16 @@ fresh Windows and Linux checkouts.
 | [Super.Messaging.Kafka.Activities](src/Super.Messaging.Kafka.Activities) | Kafka connection, offset commits, the [native client](docs/kafka-client.md) and [tests](tests/Super.Messaging.Kafka.Activities.Tests) with a simulated cluster |
 | [Super.Messaging.RabbitMQ.Activities](src/Super.Messaging.RabbitMQ.Activities) | RabbitMQ connection, publisher confirms, dead-letter copies and [tests](tests/Super.Messaging.RabbitMQ.Activities.Tests) |
 | [Super.Messaging.ServiceBus.Activities](src/Super.Messaging.ServiceBus.Activities) | Azure Service Bus connection, lock renewal and [tests](tests/Super.Messaging.ServiceBus.Activities.Tests) |
-| [Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | [OpenTelemetry traces](docs/opentelemetry.md), the [custom span activities](docs/custom-spans.md), the [OTLP encoder](docs/opentelemetry-exporter.md) and its [receiver and collector tests](tests/Super.OpenTelemetry.Activities.Tests) |
+| [Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | [OpenTelemetry traces](docs/opentelemetry.md), the [custom span activities](docs/custom-spans.md), the [metrics](docs/metrics.md), the [OTLP encoder](docs/opentelemetry-exporter.md), the [backend presets](docs/opentelemetry-backends.md#keep-the-presets-current) and the [receiver and collector tests](tests/Super.OpenTelemetry.Activities.Tests) |
 | [Super.SecOps.Activities](src/Super.SecOps.Activities) | [Indicators of compromise](docs/ioc-toolkit.md) and STIX 2.1 without a network, the [Public Suffix List](tools/secops/README.md) and the [labelled corpus](tests/Super.SecOps.Activities.Tests/Corpus) |
-| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.2.0.md), the [Windows event log](docs/event-log.md), the [Splunk destination](docs/splunk.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
+| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.2.0.md), the [Windows event log](docs/event-log.md), the [Splunk](docs/splunk.md), the [Orchestrator forwarder](docs/orchestrator-events.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
 | [Super.Testing.Activities](src/Super.Testing.Activities) | [Test helpers](docs/testing-activities.md): table comparison, snapshots, fault injection and checks of a recording. The [test cases](samples/test-cases) run in the [tests](tests/Super.Testing.Activities.Tests) with a [stand-in](tests/Super.UiPathTestingStandIn) for Verify Expression |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, [Super Scope](docs/super-scope.md), Get Super Status, [trace context](docs/trace-context.md), [coded runs](docs/coded-workflows.md), discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | [Application Insights transactions](docs/app-insights-transactions.md), delivery, project settings and Track Event |
-| [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings, [package inventories](docs/project-sbom.md), [dependency audits](docs/dependency-audit.md), [workflow comparisons](docs/diff.md) and the [hook for coding agents](docs/agent-guard.md) with its [command table](docs/agent-guard.md#change-the-command-table) |
+| [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings, [package inventories](docs/project-sbom.md), [dependency audits](docs/dependency-audit.md), [checks of text for coding agents](docs/agent-docs.md), [workflow comparisons](docs/diff.md), the [access report](docs/access-report.md), [job traces](docs/trace-command.md), [reviews of agent changes](docs/provenance.md), [estate inventories](docs/scan.md) and the [hook for coding agents](docs/agent-guard.md) with its [command table](docs/agent-guard.md#change-the-command-table) |
 | [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business), and Activities and Coordination share the handling of exception names. Redaction and analysis share the [credential formats](docs/redaction-policy.md). |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
@@ -160,6 +161,10 @@ with .NET 8 and 10. Identify any [Studio or Robot checks](docs/robot-compatibili
 
 For new or changed cryptography, follow the [rules](docs/security/cryptography.md#rules) and update the
 inventory on that page. `python3 -B tools/release-checks/crypto.py` prints the rows that need a change.
+
+Security reviewers read one page for each package in the [security review pack](docs/security/README.md). Update
+that page when you add or change a destination, a field that leaves the machine, a local file, a secret, a permission
+or what happens on failure. A new package needs a new page. `python3 -B tools/release-checks/security_pack.py` prints its outline.
 
 Update the relevant docs and include a short changelog entry in the pull request for users.
 Follow the [versioning and deprecation policy](docs/versioning.md) for public APIs.

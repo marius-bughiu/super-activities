@@ -18,13 +18,20 @@ from package_history import ROOT, git
 CHECKS = ROOT / "tools/release-checks"
 GOVERNANCE = "M.Super.Governance.Activities"
 AUDIT = "M.Super.Audit.Activities"
+CONFIG = "M.Super.Config.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
+DATA = "M.Super.Data.Activities"
 HTTP = "M.Super.Http.Activities"
+JSON = "M.Super.Json.Activities"
 MCP = "M.Super.Mcp.Activities"
+KAFKA = "M.Super.Messaging.Kafka.Activities"
 MESSAGING = "M.Super.Messaging.Activities"
-SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
-          "Scopes": (COORDINATION, MCP, MESSAGING), "Processes": (MCP,)}
-BUSINESS = ("M.Super.Activities", COORDINATION, "M.Super.Json.Activities", "M.Super.Testing.Activities")
+SIEM = "M.Super.Siem.Activities"
+SHARED = {"OAuth": (HTTP, AUDIT, MCP, SIEM), "OAuthClient": (HTTP, AUDIT, SIEM), "Azure": (AUDIT, SIEM),
+          "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
+          "Scopes": (COORDINATION, MCP, MESSAGING), "Processes": (MCP,),
+          "Files": (DATA, JSON), "Yaml": (CONFIG, DATA), "Native": (COORDINATION, KAFKA)}
+BUSINESS = ("M.Super.Activities", COORDINATION, JSON, "M.Super.Testing.Activities")
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 
@@ -38,13 +45,17 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/*.cs")
     if package in ("M.Super.Extensions", GOVERNANCE):
         paths.append(":(glob)src/Shared/Analyzer/*.cs")
+    if package in ("M.Super.Extensions", manifest.CLI):
+        paths.append(":(glob)src/Shared/Policy/*.cs")
     if package in (GOVERNANCE, manifest.CLI):
         paths.append(":(glob)src/Shared/Secrets/*.cs")
     if package == manifest.ABSTRACTIONS:
         paths.append("src/Shared/Secrets/SecretFormats.cs")
     if package in ("M.Super.Extensions", "M.Super.DataProtection.Activities"):
         paths.append(":(glob)src/Shared/Redaction/*.cs")
-    if package == "M.Super.Guardrails.Activities":
+    if package == manifest.CLI:
+        paths.append("src/Shared/Redaction/RedactedText.cs")
+    if package in ("M.Super.Guardrails.Activities", manifest.CLI):
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
     if package in BUSINESS:
         paths.append(":(glob)src/Shared/Business/*.cs")

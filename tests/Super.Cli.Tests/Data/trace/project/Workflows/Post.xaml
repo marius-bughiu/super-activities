@@ -1,0 +1,10 @@
+<Activity x:Class="Post"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">
+  <Sequence DisplayName="Post one invoice" sap2010:WorkflowViewState.IdRef="Sequence_2">
+    <WriteLine DisplayName="Log progress" Text="Start" sap2010:WorkflowViewState.IdRef="WriteLine_1" />
+    <WriteLine DisplayName="Log progress" Text="Check" sap2010:WorkflowViewState.IdRef="WriteLine_2" />
+    <Throw DisplayName="Check invoice total" sap2010:WorkflowViewState.IdRef="Throw_1" />
+  </Sequence>
+</Activity>

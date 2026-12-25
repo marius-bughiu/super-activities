@@ -60,6 +60,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             if (_run != null) return _run;
             _metadata ??= new();
+            _metadata.Policy ??= Configuration?.Central.Rules?.Stamp;
             if (!IsCode) _metadata.Trace.Identify(null, instanceId);
             return _run = new RunContext(instanceId, _metadata, Policy.Redaction);
         }
@@ -75,14 +76,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         using var scope = new RuntimeScope(null, settings);
         var selected = settings.Disabled ? ExtensionRegistry.ForHost([]) :
             settings.HasExclusions ? ExtensionRegistry.ForHost(registry.Where(e =>
-                !settings.IsDisabled(ExtensionDiscovery.ImplementationType(e)))) : registry;
+                !settings.Excludes(ExtensionDiscovery.ImplementationType(e)))) : registry;
         var dispatcher = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings)
             { HostConfiguration = state };
         if (!settings.Disabled) settings.Health.Observe(dispatcher);
         // Even AppliesTo and lifecycle callbacks must wait for a valid capture policy.
         // Keep the host instances so an initializer can correct a missing binding.
         if (!settings.Disabled && !settings.Failed) _ = dispatcher.Policy;
-        if (settings.Failed) dispatcher.Suspend();
+        if (settings.Failed || settings.Central.Blocks) dispatcher.Suspend();
         return dispatcher;
     }
 
@@ -126,6 +127,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 // A late lookup can fail without suspending the dispatcher. Retire
                 // its cached header while the failed binding still blocks delivery.
                 EndProvenance();
+                if (_metadata != null) _metadata.Policy = settings.Central.Rules?.Stamp;
                 if (_run is { } current && _metadata is { } source)
                     ReplaceContext(new RunContext(current.WorkflowInstanceId, source,
                         policy.Redaction));
@@ -139,7 +141,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         Failures.Threshold = threshold;
         BindSummary();
         _matches = null;
-        _suspended = false;
+        // Until Super Initialize has sent the event about the policy, nothing else may leave.
+        _suspended = settings.Central.Blocks && !settings.Announcing;
     }
 
     private bool Skip(IActivityExtension extension) =>
@@ -186,6 +189,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             _metadata ??= new();
             _metadata.Job = job;
             _metadata.Labels = labels;
+            _metadata.Policy = (settings as RunConfiguration)?.Central.Rules?.Stamp;
             if (earlier != null) _metadata.Trace.Resume(earlier);
             _metadata.Trace.Bind(caller, useJobKey ? job.JobId : null);
             // Several coded runs of a job can name the same workflow instance.
@@ -335,6 +339,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private void Dispatch(ActivityStateRecord asr, DateTime time)
     {
         if (asr.State == ActivityStates.Faulted) KeepVolume();
+        _dispatching = asr;
         var key = asr.Activity.InstanceId;
         var position = _positions?.GetValueOrDefault(key);
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
@@ -481,7 +486,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
+            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null && _metricSinks.Length == 0 &&
+                !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }
     }

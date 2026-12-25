@@ -36,8 +36,9 @@ starts at `1.0` without a validation baseline. Release the matching Extensions p
 Check the recorded fields and the conditions that trigger a write for compatibility.
 
 The [security rules](security-rules.md) use `M.Super.Governance.Activities-v` tags and
-start at `1.0` without a validation baseline. The package has no dependencies and can be
-released alone. A policy refers to rule IDs, parameter names and default severities, so
+start at `1.0` without a validation baseline. Release the matching Extensions package first.
+The [lists of AI activities](ai-usage.md#the-lists) have a `version` of their own. A new entry or a changed unit
+cost is a minor change, because it changes the counts of a budget. A policy refers to rule IDs, parameter names and default severities, so
 review changes to them for compatibility. A new finding from an improved check is a minor change.
 
 The [offline guardrails](guardrails.md) use `M.Super.Guardrails.Activities-v` tags and
@@ -64,8 +65,8 @@ check the CI job **Integration tests (Kafka and RabbitMQ)** and load the Kafka l
 
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
-it supplies the span tree. Check setting names, their variables, the span fields and the
-[activities](custom-spans.md) for compatibility.
+it supplies the span tree. Check setting names, their variables, the span fields, the
+[metric names](telemetry/1.2.0.md#metrics) and the [activities](custom-spans.md) for compatibility.
 Check that the archive depends on Extensions and the designer library only, without an OpenTelemetry, protobuf or
 DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) to a test collector.
 
@@ -76,11 +77,18 @@ that is removed from the default activity map or gets another event as a breakin
 The [IDs, levels and field order](event-log.md#events) of the Windows events, the name of the log and
 the ETW provider never change after a release. Before a release, check **Test Security Sink** and
 the record of one classified step, and confirm that a disabled forwarder writes nothing.
+The [Orchestrator events](orchestrator-events.md) keep their `security.id` and the format of the checkpoint. A change of
+either makes a new version repeat events or refuse the checkpoint.
 The standalone [coordination activities](coordination.md) for locks, [steps that run once](run-once.md) and [rate limits and circuit breakers](resilience.md) use `M.Super.Coordination.Activities-v`
 tags and start at `1.0` without a validation baseline. They need no other Super package. Jobs
 with different versions share locks, finished steps, limits and circuits, so keep the [stored names](coordination-stores.md#what-each-server-stores)
 and their meaning. Record the [open Robot checks](robot-compatibility.md#check-the-coordination-activities)
 before the first release.
+
+The standalone [data file activities](data-files.md) use `M.Super.Data.Activities-v` tags and start at
+`1.0` without a validation baseline. They need no other Super package. Files outlive versions, so every
+version must read the files and the `super.data.types` property of older ones. A different stored type
+for the same DataTable column is a breaking change, because it changes the schema for other programs.
 
 The [data protection activities](data-protection.md) use `M.Super.DataProtection.Activities-v` tags and
 start at `1.0` without a validation baseline. Release the matching Abstractions package first.
@@ -230,7 +238,7 @@ done
 
 For `M.Super.Cli`, [check-docs.py](../tools/release-checks/check-docs.py) checks the
 `super` command and the exact list of DLLs under `tools/net10.0/any/`. Three are from this
-repository, and the others are the NuGet libraries that `super deps audit` uses. The release checks verify
+repository, and the others are the NuGet libraries that `super deps audit` uses and those for [Azure sign-in and MCP](trace-command.md#why-these-libraries). The release checks verify
 the XML documentation of each of the three and match each installed PDB to the copy in the
 `.snupkg`. The inventory records every DLL by hash and names the bundled packages. All libraries keep their
 assemblies under `lib/net6.0/`. Only activity packages have Studio pages under `content/docs/`.

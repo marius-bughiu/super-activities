@@ -1,0 +1,51 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:siem="clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities">
+  <x:Members>
+    <x:Property Name="in_CheckpointFolder" Type="InArgument(x:String)" />
+    <x:Property Name="in_RobotScope" Type="InArgument(x:String)" />
+    <x:Property Name="in_JobFolder" Type="InArgument(x:String)" />
+    <x:Property Name="in_OrganizationUrl" Type="InArgument(x:String)" />
+    <x:Property Name="in_Organization" Type="InArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Super Audit Forwarder">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Boolean" Name="tenantDone" />
+      <Variable x:TypeArguments="x:Boolean" Name="jobsDone" Default="[True]" />
+      <Variable x:TypeArguments="x:Boolean" Name="organizationDone" Default="[True]" />
+    </Sequence.Variables>
+    <super:SuperInitialize DisplayName="Start security events" AdditionalEvents="Lifecycle, Faults" />
+    <siem:ForwardOrchestratorEvents DisplayName="Forward the tenant audit" Source="TenantAudit" Scope="[in_RobotScope]"
+        CheckpointAsset="SuperTenantAuditCheckpoint" CheckpointFolder="[in_CheckpointFolder]" Completed="[tenantDone]" />
+    <If DisplayName="Is there a folder with jobs?" Condition="[Not String.IsNullOrWhiteSpace(in_JobFolder)]">
+      <If.Then>
+        <siem:ForwardOrchestratorEvents DisplayName="Forward the job events" Source="Jobs" FolderPath="[in_JobFolder]" Scope="[in_RobotScope]"
+            CheckpointAsset="SuperJobCheckpoint" CheckpointFolder="[in_CheckpointFolder]" Completed="[jobsDone]" />
+      </If.Then>
+    </If>
+    <If DisplayName="Is there an external application?" Condition="[Not String.IsNullOrWhiteSpace(in_OrganizationUrl)]">
+      <If.Then>
+        <siem:ForwardOrchestratorEvents DisplayName="Forward the organization audit" Source="OrganizationAudit" OrchestratorUrl="[in_OrganizationUrl]"
+            Organization="[in_Organization]" CheckpointAsset="SuperOrganizationAuditCheckpoint" CheckpointFolder="[in_CheckpointFolder]" CheckpointScope="[in_RobotScope]"
+            Completed="[organizationDone]" />
+      </If.Then>
+    </If>
+    <!-- A failed job is what the alert of an administrator sees. The next run sends the same events again. -->
+    <If DisplayName="Is anything left?" Condition="[Not (tenantDone AndAlso jobsDone AndAlso organizationDone)]">
+      <If.Then>
+        <Throw DisplayName="Fail the job" Exception="[New System.InvalidOperationException(&quot;Some events were not confirmed. Look for SUPER-D040 and SUPER-D041 in the log of this job.&quot;)]" />
+      </If.Then>
+    </If>
+  </Sequence>
+</Activity>

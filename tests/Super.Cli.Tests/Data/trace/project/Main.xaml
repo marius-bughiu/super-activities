@@ -1,0 +1,10 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities">
+  <Sequence DisplayName="Process invoices" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Delay Duration="00:00:02" sap2010:WorkflowViewState.IdRef="Delay_1" />
+    <ui:InvokeWorkflowFile DisplayName="Post invoice" WorkflowFileName="Workflows\Post.xaml" sap2010:WorkflowViewState.IdRef="InvokeWorkflowFile_1" />
+  </Sequence>
+</Activity>

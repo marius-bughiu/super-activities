@@ -42,6 +42,17 @@ check that they are indexed. **Send Splunk Event** adds business events for Splu
 [Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md)
 has the setup for Splunk Enterprise and Splunk Cloud. It has not been tested with a real Splunk instance yet.
 
+**Forward Orchestrator Events** sends the audit of the tenant or organization and the start and end of jobs from
+Orchestrator to the same destinations. It remembers its position in an asset and moves on only after every destination
+has confirmed the events. **Read Orchestrator Audit Events** and **Read Job Events** return them to a workflow. These
+events name persons. The [Orchestrator events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator-events.md)
+describes the permissions, the personal data and the limits. It has not been tested with a live tenant yet.
+
+For Microsoft Sentinel, an administrator deploys the template in `tools/sentinel` of this package. It creates a table with
+one typed column for each field. The Robot then sends the events with its managed identity or as an
+application. The [Sentinel guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md)
+has the setup, the query functions and advice on costs. Nothing has been sent to a real workspace yet.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The
@@ -60,3 +71,8 @@ quickly and compare them with the jobs in Orchestrator to find gaps.
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 before using production data.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Siem.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

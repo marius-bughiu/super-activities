@@ -1,0 +1,304 @@
+#nullable enable
+Super.Data.Activities.AvroCompression
+Super.Data.Activities.AvroCompression.Deflate = 0 -> Super.Data.Activities.AvroCompression
+Super.Data.Activities.AvroCompression.None = 3 -> Super.Data.Activities.AvroCompression
+Super.Data.Activities.AvroCompression.Snappy = 1 -> Super.Data.Activities.AvroCompression
+Super.Data.Activities.AvroCompression.Zstandard = 2 -> Super.Data.Activities.AvroCompression
+Super.Data.Activities.ConvertCsvToParquet
+Super.Data.Activities.ConvertCsvToParquet.ColumnTypes.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.ConvertCsvToParquet.ColumnTypes.set -> void
+Super.Data.Activities.ConvertCsvToParquet.Compression.get -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ConvertCsvToParquet.Compression.set -> void
+Super.Data.Activities.ConvertCsvToParquet.ConvertCsvToParquet() -> void
+Super.Data.Activities.ConvertCsvToParquet.Culture.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertCsvToParquet.Culture.set -> void
+Super.Data.Activities.ConvertCsvToParquet.Delimiter.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertCsvToParquet.Delimiter.set -> void
+Super.Data.Activities.ConvertCsvToParquet.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertCsvToParquet.Encoding.set -> void
+Super.Data.Activities.ConvertCsvToParquet.HasHeader.get -> System.Activities.InArgument<bool>!
+Super.Data.Activities.ConvertCsvToParquet.HasHeader.set -> void
+Super.Data.Activities.ConvertCsvToParquet.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.ConvertCsvToParquet.RowCount.set -> void
+Super.Data.Activities.ConvertCsvToParquet.RowGroupSize.get -> System.Activities.InArgument<int>!
+Super.Data.Activities.ConvertCsvToParquet.RowGroupSize.set -> void
+Super.Data.Activities.ConvertCsvToParquet.SourceFile.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertCsvToParquet.SourceFile.set -> void
+Super.Data.Activities.ConvertCsvToParquet.TargetFile.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertCsvToParquet.TargetFile.set -> void
+Super.Data.Activities.ConvertParquetToCsv
+Super.Data.Activities.ConvertParquetToCsv.Columns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ConvertParquetToCsv.Columns.set -> void
+Super.Data.Activities.ConvertParquetToCsv.ConvertParquetToCsv() -> void
+Super.Data.Activities.ConvertParquetToCsv.Delimiter.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertParquetToCsv.Delimiter.set -> void
+Super.Data.Activities.ConvertParquetToCsv.HasHeader.get -> System.Activities.InArgument<bool>!
+Super.Data.Activities.ConvertParquetToCsv.HasHeader.set -> void
+Super.Data.Activities.ConvertParquetToCsv.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.ConvertParquetToCsv.RowCount.set -> void
+Super.Data.Activities.ConvertParquetToCsv.SourceFile.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertParquetToCsv.SourceFile.set -> void
+Super.Data.Activities.ConvertParquetToCsv.TargetFile.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertParquetToCsv.TargetFile.set -> void
+Super.Data.Activities.ConvertYamlToJson
+Super.Data.Activities.ConvertYamlToJson.AllDocuments.get -> System.Activities.InArgument<bool>!
+Super.Data.Activities.ConvertYamlToJson.AllDocuments.set -> void
+Super.Data.Activities.ConvertYamlToJson.ConvertYamlToJson() -> void
+Super.Data.Activities.ConvertYamlToJson.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertYamlToJson.FilePath.set -> void
+Super.Data.Activities.ConvertYamlToJson.Indented.get -> System.Activities.InArgument<bool>!
+Super.Data.Activities.ConvertYamlToJson.Indented.set -> void
+Super.Data.Activities.ConvertYamlToJson.Json.get -> System.Activities.OutArgument<string!>!
+Super.Data.Activities.ConvertYamlToJson.Json.set -> void
+Super.Data.Activities.ConvertYamlToJson.Text.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ConvertYamlToJson.Text.set -> void
+Super.Data.Activities.DataActivity
+Super.Data.Activities.ForEachDataBatch
+Super.Data.Activities.ForEachDataBatch.BatchSize.get -> System.Activities.InArgument<int>!
+Super.Data.Activities.ForEachDataBatch.BatchSize.set -> void
+Super.Data.Activities.ForEachDataBatch.Body.get -> System.Activities.ActivityAction<System.Data.DataTable!>?
+Super.Data.Activities.ForEachDataBatch.Body.set -> void
+Super.Data.Activities.ForEachDataBatch.Columns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ForEachDataBatch.Columns.set -> void
+Super.Data.Activities.ForEachDataBatch.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ForEachDataBatch.FilePath.set -> void
+Super.Data.Activities.ForEachDataBatch.ForEachDataBatch() -> void
+Super.Data.Activities.ForEachDataBatch.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.ForEachDataBatch.RowCount.set -> void
+Super.Data.Activities.ForEachDataBatch.TextColumns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ForEachDataBatch.TextColumns.set -> void
+Super.Data.Activities.GetParquetSchema
+Super.Data.Activities.GetParquetSchema.Columns.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Data.Activities.GetParquetSchema.Columns.set -> void
+Super.Data.Activities.GetParquetSchema.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.GetParquetSchema.FilePath.set -> void
+Super.Data.Activities.GetParquetSchema.GetParquetSchema() -> void
+Super.Data.Activities.GetParquetSchema.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.GetParquetSchema.RowCount.set -> void
+Super.Data.Activities.GetParquetSchema.RowGroupCount.get -> System.Activities.OutArgument<int>!
+Super.Data.Activities.GetParquetSchema.RowGroupCount.set -> void
+Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ParquetCompression.Gzip = 2 -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ParquetCompression.None = 3 -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ParquetCompression.Snappy = 0 -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ParquetCompression.Zstandard = 1 -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.ReadAvro
+Super.Data.Activities.ReadAvro.Columns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ReadAvro.Columns.set -> void
+Super.Data.Activities.ReadAvro.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ReadAvro.FilePath.set -> void
+Super.Data.Activities.ReadAvro.MaxRows.get -> System.Activities.InArgument<int>!
+Super.Data.Activities.ReadAvro.MaxRows.set -> void
+Super.Data.Activities.ReadAvro.ReadAvro() -> void
+Super.Data.Activities.ReadAvro.Schema.get -> System.Activities.OutArgument<string!>!
+Super.Data.Activities.ReadAvro.Schema.set -> void
+Super.Data.Activities.ReadAvro.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Data.Activities.ReadAvro.Table.set -> void
+Super.Data.Activities.ReadAvro.TextColumns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ReadAvro.TextColumns.set -> void
+Super.Data.Activities.ReadParquet
+Super.Data.Activities.ReadParquet.Columns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ReadParquet.Columns.set -> void
+Super.Data.Activities.ReadParquet.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ReadParquet.FilePath.set -> void
+Super.Data.Activities.ReadParquet.MaxRows.get -> System.Activities.InArgument<int>!
+Super.Data.Activities.ReadParquet.MaxRows.set -> void
+Super.Data.Activities.ReadParquet.ReadParquet() -> void
+Super.Data.Activities.ReadParquet.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Data.Activities.ReadParquet.Table.set -> void
+Super.Data.Activities.ReadParquet.TextColumns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ReadParquet.TextColumns.set -> void
+Super.Data.Activities.ReadYaml
+Super.Data.Activities.ReadYaml.AllDocuments.get -> System.Activities.InArgument<bool>!
+Super.Data.Activities.ReadYaml.AllDocuments.set -> void
+Super.Data.Activities.ReadYaml.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ReadYaml.FilePath.set -> void
+Super.Data.Activities.ReadYaml.ReadYaml() -> void
+Super.Data.Activities.ReadYaml.Result.get -> System.Activities.OutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Data.Activities.ReadYaml.Result.set -> void
+Super.Data.Activities.ReadYaml.Text.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.ReadYaml.Text.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.ColumnTypes.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.ColumnTypes.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Compression.get -> System.Activities.DesignViewModels.DesignProperty<Super.Data.Activities.ParquetCompression>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Compression.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.ConvertCsvToParquetViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Culture.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Culture.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Delimiter.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Delimiter.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.Encoding.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.HasHeader.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.HasHeader.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.RowGroupSize.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.RowGroupSize.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.SourceFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.SourceFile.set -> void
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.TargetFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel.TargetFile.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.Columns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.Columns.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.ConvertParquetToCsvViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.Delimiter.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.Delimiter.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.HasHeader.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.HasHeader.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.SourceFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.SourceFile.set -> void
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.TargetFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel.TargetFile.set -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.AllDocuments.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.AllDocuments.set -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.ConvertYamlToJsonViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Indented.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Indented.set -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Json.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Json.set -> void
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel.Text.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.BatchSize.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.BatchSize.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction<System.Data.DataTable!>!>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.Body.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.Columns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.Columns.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.ForEachDataBatchViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.TextColumns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ForEachDataBatchViewModel.TextColumns.set -> void
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.Columns.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.Columns.set -> void
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.GetParquetSchemaViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.RowGroupCount.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Data.Activities.ViewModels.GetParquetSchemaViewModel.RowGroupCount.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Columns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Columns.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.MaxRows.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.MaxRows.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.ReadAvroViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Schema.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Schema.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.Table.set -> void
+Super.Data.Activities.ViewModels.ReadAvroViewModel.TextColumns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ReadAvroViewModel.TextColumns.set -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel
+Super.Data.Activities.ViewModels.ReadParquetViewModel.Columns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ReadParquetViewModel.Columns.set -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ReadParquetViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel.MaxRows.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Data.Activities.ViewModels.ReadParquetViewModel.MaxRows.set -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel.ReadParquetViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Data.Activities.ViewModels.ReadParquetViewModel.Table.set -> void
+Super.Data.Activities.ViewModels.ReadParquetViewModel.TextColumns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Data.Activities.ViewModels.ReadParquetViewModel.TextColumns.set -> void
+Super.Data.Activities.ViewModels.ReadYamlViewModel
+Super.Data.Activities.ViewModels.ReadYamlViewModel.AllDocuments.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Data.Activities.ViewModels.ReadYamlViewModel.AllDocuments.set -> void
+Super.Data.Activities.ViewModels.ReadYamlViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ReadYamlViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.ReadYamlViewModel.ReadYamlViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.ReadYamlViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Data.Activities.ViewModels.ReadYamlViewModel.Result.set -> void
+Super.Data.Activities.ViewModels.ReadYamlViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.ReadYamlViewModel.Text.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel
+Super.Data.Activities.ViewModels.WriteAvroViewModel.ColumnTypes.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.ColumnTypes.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Compression.get -> System.Activities.DesignViewModels.DesignProperty<Super.Data.Activities.AvroCompression>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Compression.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Schema.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Schema.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.SchemaFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.SchemaFile.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Table.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Data.Activities.ViewModels.WriteAvroViewModel.Table.set -> void
+Super.Data.Activities.ViewModels.WriteAvroViewModel.WriteAvroViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel
+Super.Data.Activities.ViewModels.WriteParquetViewModel.ColumnTypes.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.ColumnTypes.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.Compression.get -> System.Activities.DesignViewModels.DesignProperty<Super.Data.Activities.ParquetCompression>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.Compression.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.RowCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.RowCount.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.RowGroupSize.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.RowGroupSize.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.Table.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Data.Activities.ViewModels.WriteParquetViewModel.Table.set -> void
+Super.Data.Activities.ViewModels.WriteParquetViewModel.WriteParquetViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.ViewModels.WriteYamlViewModel
+Super.Data.Activities.ViewModels.WriteYamlViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Data.Activities.ViewModels.WriteYamlViewModel.FilePath.set -> void
+Super.Data.Activities.ViewModels.WriteYamlViewModel.Text.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Data.Activities.ViewModels.WriteYamlViewModel.Text.set -> void
+Super.Data.Activities.ViewModels.WriteYamlViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Data.Activities.ViewModels.WriteYamlViewModel.Value.set -> void
+Super.Data.Activities.ViewModels.WriteYamlViewModel.WriteYamlViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Data.Activities.WriteAvro
+Super.Data.Activities.WriteAvro.ColumnTypes.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.WriteAvro.ColumnTypes.set -> void
+Super.Data.Activities.WriteAvro.Compression.get -> Super.Data.Activities.AvroCompression
+Super.Data.Activities.WriteAvro.Compression.set -> void
+Super.Data.Activities.WriteAvro.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.WriteAvro.FilePath.set -> void
+Super.Data.Activities.WriteAvro.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.WriteAvro.RowCount.set -> void
+Super.Data.Activities.WriteAvro.Schema.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.WriteAvro.Schema.set -> void
+Super.Data.Activities.WriteAvro.SchemaFile.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.WriteAvro.SchemaFile.set -> void
+Super.Data.Activities.WriteAvro.Table.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Data.Activities.WriteAvro.Table.set -> void
+Super.Data.Activities.WriteAvro.WriteAvro() -> void
+Super.Data.Activities.WriteParquet
+Super.Data.Activities.WriteParquet.ColumnTypes.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Data.Activities.WriteParquet.ColumnTypes.set -> void
+Super.Data.Activities.WriteParquet.Compression.get -> Super.Data.Activities.ParquetCompression
+Super.Data.Activities.WriteParquet.Compression.set -> void
+Super.Data.Activities.WriteParquet.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.WriteParquet.FilePath.set -> void
+Super.Data.Activities.WriteParquet.RowCount.get -> System.Activities.OutArgument<long>!
+Super.Data.Activities.WriteParquet.RowCount.set -> void
+Super.Data.Activities.WriteParquet.RowGroupSize.get -> System.Activities.InArgument<int>!
+Super.Data.Activities.WriteParquet.RowGroupSize.set -> void
+Super.Data.Activities.WriteParquet.Table.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Data.Activities.WriteParquet.Table.set -> void
+Super.Data.Activities.WriteParquet.WriteParquet() -> void
+Super.Data.Activities.WriteYaml
+Super.Data.Activities.WriteYaml.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Data.Activities.WriteYaml.FilePath.set -> void
+Super.Data.Activities.WriteYaml.Text.get -> System.Activities.OutArgument<string!>!
+Super.Data.Activities.WriteYaml.Text.set -> void
+Super.Data.Activities.WriteYaml.Value.get -> System.Activities.InArgument<object!>!
+Super.Data.Activities.WriteYaml.Value.set -> void
+Super.Data.Activities.WriteYaml.WriteYaml() -> void

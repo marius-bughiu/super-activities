@@ -1,0 +1,44 @@
+{
+  "Result": "Success",
+  "Code": "Analyze",
+  "Data": {
+    "Success": true,
+    "Summary": {
+      "Critical": 0,
+      "Error": 1,
+      "Warning": 1,
+      "Information": 0,
+      "Verbose": 0
+    },
+    "Findings": [
+      {
+        "Level": "Error",
+        "ErrorCode": "SUPER-001",
+        "Description": "Place Super Initialize first or immediately after Load Configuration in the entry sequence.",
+        "RuleName": "Super Initialize must run first",
+        "WorkflowDisplayName": "",
+        "ActivityDisplayName": "",
+        "FilePath": "/home/runner/work/super-activities/super-activities/artifacts/robot/SuperStandalonePortable6/Main.xaml",
+        "ActivityIdRef": "",
+        "AnalyzerItemName": "",
+        "AnalyzerItemType": "",
+        "Recommendation": "Place Super Initialize first in the entry sequence, the flowchart start step or the initial state's Entry. Only one Load Configuration may run immediately before it in the same Sequence.",
+        "DocumentationLink": ""
+      },
+      {
+        "Level": "Warning",
+        "ErrorCode": "ST-USG-034",
+        "Description": "Your organization requires your project to have an Automation Hub URL defined.",
+        "RuleName": "Automation Hub URL",
+        "WorkflowDisplayName": "",
+        "ActivityDisplayName": "",
+        "FilePath": "/home/runner/work/super-activities/super-activities/artifacts/robot/SuperStandalonePortable6",
+        "ActivityIdRef": "",
+        "AnalyzerItemName": "",
+        "AnalyzerItemType": "",
+        "Recommendation": "Use \"Project Settings\" to add the missing information. [Learn more.](https://docs.uipath.com//studio/standalone/latest/user-guide/st-usg-034)",
+        "DocumentationLink": "https://docs.uipath.com//studio/standalone/latest/user-guide/st-usg-034"
+      }
+    ]
+  }
+}

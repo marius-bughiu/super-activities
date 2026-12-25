@@ -66,8 +66,9 @@ Prefix the keys below with `Super.Diagnostics.FailureSnapshot.` in the
 [machine file](machine-configuration.md). Alternatively use uppercase
 `SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_` plus the suffix. The environment
 wins. Project settings and workflow inputs cannot authorize writes or
-supply these controls. A lower-trust selection or invalid option can disable
-snapshots. The [global disable](configuration.md) still applies.
+supply these controls, and they cannot turn off what the operator turned on. Super
+ignores them. An invalid value of the operator disables snapshots. The
+[global disable](configuration.md) still applies.
 
 | Key | Suffix | Default | Effect |
 | --- | --- | --- | --- |
@@ -129,6 +130,8 @@ Validate the whole object against the [version 1.0.0 schema](telemetry/failure-s
 The embedded `flightRecorder` uses its own [schema](telemetry/flight-recorder/1.0.0.schema.json).
 Check `truncated` for lost details and `flightRecorder.dropped` for evictions.
 Use `jobId` when present to find the corresponding job. The host can omit it.
+
+[`super trace failure`](trace-command.md) does the first two steps for a folder of snapshots.
 
 1. Read `sourceStatus`, then inspect the last frame in `activityPath`.
    The path runs from the outer definition to the fault source. It contains

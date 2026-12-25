@@ -303,6 +303,20 @@ public sealed class AuditCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task APackageInTheCloudIsNotLeftOut()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _fixture.Package("System.Text.Json", "8.0.4");
+        File.WriteAllText(Path.Combine(_fixture.Feed, "cloud.nupkg"), "A file that nobody can open");
+        CloudFile.Mark(Path.Combine(_fixture.Feed, "cloud.nupkg"));
+        string json = Path.Combine(_fixture.Root, "cloud.json");
+        Assert.Equal(3, (await _fixture.RunAsync("audit", "--feed", _fixture.Feed, "--configfile", _fixture.Config(), "--json", json,
+            "--policy", _fixture.Write("policy.json", """{"failOn":"critical"}"""))).Code);
+        using var report = JsonDocument.Parse(File.ReadAllText(json));
+        Assert.Equal(["package cloud.nupkg"], AuditFixture.Blocking(report.RootElement));
+    }
+
+    [Fact]
     public async Task ASnapshotGivesTheSameAnswerWithoutAnyClient()
     {
         AddOsvArchive();
@@ -375,24 +389,29 @@ public sealed class AuditCommandTests : IDisposable
         string address = $"http://{proxy.LocalEndpoint}";
         string config = _fixture.Config("<add key='nuget.org' value='https://api.nuget.org/v3/index.json'/>");
 
-        var (code, output) = await Start("--offline", snapshot, "--packages", _fixture.Feed);
+        var (code, output) = await Start(["audit", _fixture.Project, "--configfile", config, "--offline", snapshot, "--packages", _fixture.Feed]);
         Assert.True(code == 1, output);
         Assert.Contains("GHSA-8g4q-xg66-9fp4", output);
         Assert.False(proxy.Pending());
 
+        // This command has no option for the network at all.
+        (code, output) = await Start(["agent-docs", _fixture.Project, "--packages", _fixture.Feed]);
+        Assert.True(code == 0, output);
+        Assert.False(proxy.Pending());
+
         // The same audit without --offline reaches the proxy, so the check above can fail.
-        var online = Start();
+        var online = Start(["audit", _fixture.Project, "--configfile", config]);
         using (var first = await proxy.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromMinutes(1))) Assert.True(first.Connected);
         proxy.Stop();
         Assert.NotEqual(0, (await online).Code);
 
-        async Task<(int Code, string Output)> Start(params string[] more)
+        async Task<(int Code, string Output)> Start(string[] args)
         {
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (string arg in (string[])[typeof(Program).Assembly.Location, "deps", "audit", _fixture.Project, "--configfile", config, .. more])
+            foreach (string arg in (string[])[typeof(Program).Assembly.Location, "deps", .. args])
                 start.ArgumentList.Add(arg);
             foreach (string name in new[] { "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy" })
                 start.Environment[name] = address;

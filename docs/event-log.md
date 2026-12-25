@@ -94,14 +94,30 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | 170 | `ai.invoke` | Information | With all events |
 | 171 | `mcp.invoke` | Information | With all events |
 | 172 | `ai.call` | Information | With all events |
+| 190 | `ai.budget` | Information | With all events |
+| 191 | `ai.usage` | Information | With all events |
 | 200 | `business` | Information | With all events |
 | 201 | `test` | Information | Always |
+| 202 | `policy.rejected` | Error | Always |
+| 203 | `policy.unavailable` | Error | Always |
+| 204 | `policy.gap` | Error | Always |
+| 210 | `orchestrator.audit` | Information | With all events |
+| 211 | `orchestrator.organization_audit` | Information | With all events |
+| 212 | `job.created` | Information | With all events |
+| 213 | `job.started` | Information | With all events |
+| 214 | `job.completed` | Information | With all events |
+| 215 | `job.faulted` | Information | With all events |
+| 216 | `job.stopped` | Information | With all events |
+
+The IDs 210 to 216 come from the [Orchestrator forwarder](orchestrator-events.md) and describe other jobs. They always have the
+level Information, also for a job that failed.
 
 Set `SUPER_SIEM_EVENT_LOG_ALL_EVENTS=true` to write all events. Event 1 is the entry that
 the script writes when it creates the log. The record format also has `agent.command`, which
 [`super guard`](agent-guard.md) writes to its own files and never to this log.
 
-To find jobs that failed, look for the IDs 102 and 103 or for the level Error. ID 102 is a run with
+To find jobs that failed, look for the IDs 102 and 103. The IDs 202 to 204 report a problem with the
+[signed policy](signed-policy.md) of a run that can end without an error. ID 102 is a run with
 an unhandled exception. ID 103 is a run that its host aborted or that **Terminate Workflow** ended.
 Which ID a Robot writes for a failed or a stopped job [has not been checked](robot-compatibility.md#verify-the-event-log-on-a-licensed-test-robot).
 

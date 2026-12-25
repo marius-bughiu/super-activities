@@ -70,6 +70,10 @@ public sealed class TestProfileTests
     public void AProductionMachineCanTurnItOff()
     {
         Assert.False(Settings(project: true, machine: "false").TestProfile);
+        using var fixture = new PolicyFixture();
+        fixture.Publish(new Dictionary<string, object> { [Key] = false });
+        fixture.UseMachine();
+        Assert.False(new RunConfiguration(new DictionarySettingsReader(new() { [Key] = true })).TestProfile);
         Assert.False(Settings(project: true, environment: "false").TestProfile);
         Assert.False(Settings(project: true, input: "false").TestProfile);
         // Only the reports of the source that decided. None says that the profile is on.

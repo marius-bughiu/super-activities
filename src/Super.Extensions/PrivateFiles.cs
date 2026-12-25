@@ -12,6 +12,8 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Failure = new("super-failure-", ".json", "Failure bundle");
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
     internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
+    internal static readonly PrivateFiles AiUsage = new("super-ai-usage-", ".jsonl", "AI usage");
+    internal static readonly PrivateFiles Policy = new("super-policy-", ".jws", "Policy cache");
 
     private readonly string _prefix, _suffix, _label;
 
@@ -23,7 +25,7 @@ internal sealed class PrivateFiles
     private string Name(DateTime stamp, Guid id) =>
         _prefix + stamp.ToString(Timestamp, CultureInfo.InvariantCulture) + $"-{id:N}" + _suffix;
 
-    private const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
+    internal const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
     private const int StampLength = 23;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly object Gate = new();
@@ -85,6 +87,103 @@ internal sealed class PrivateFiles
             writer?.Dispose();
             File.Delete(temporary);
             throw;
+        }
+    }
+
+    // Read the end of a file that several executors share, and append a line to it. Only one of them can have it
+    // open, so two never build on the same total. An IOException means that it stayed busy. The stamp is the start of
+    // the period that the file covers. The callback gets the lines, the last one first, and returns the new one, or
+    // null to only read. An InvalidDataException means that the file has lost its content.
+    internal void Update(string directory, DateTime stamp, Guid id, int days, TimeSpan patience, Func<IEnumerable<string>, string?> next)
+    {
+        var folder = Local(directory);
+        Prepare(folder);
+        string name = Name(stamp, id), path = Path.Combine(folder.FullName, name);
+        long start = Environment.TickCount64;
+        while (true)
+        {
+            try
+            {
+                if (!File.Exists(path) && CreateShared(folder, path))
+                {
+                    try { Prune(folder, name, maxFiles: 10000, TimeSpan.FromDays(days), stamp, DeleteUnlessOpen); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The next new file tries again. */ }
+                }
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException();
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 0);
+                Append(stream, next);
+                return;
+            }
+            // Windows and .NET on Unix both report a file that somebody else has open as an IOException.
+            catch (IOException ex) when (ex is not (DirectoryNotFoundException or PathTooLongException) &&
+                Environment.TickCount64 - start < patience.TotalMilliseconds)
+            {
+                Thread.Sleep(5 + Random.Shared.Next(20));
+            }
+        }
+    }
+
+    private static void Append(FileStream stream, Func<IEnumerable<string>, string?> next)
+    {
+        // Even a new file has a line break.
+        if (stream.Length == 0) throw new InvalidDataException("The shared file is empty.");
+        if (next(LinesFromEnd(stream)) is not { } line) return;
+        // A line that a crash cut off must not swallow this one.
+        stream.Seek(-1, SeekOrigin.End);
+        string text = stream.ReadByte() != '\n' ? "\n" + line + "\n" : line + "\n";
+        long length = stream.Seek(0, SeekOrigin.End);
+        try { stream.Write(Utf8.GetBytes(text)); }
+        catch (IOException)
+        {
+            // Do not leave a part of the line, for example on a full disk.
+            stream.SetLength(length);
+            throw;
+        }
+    }
+
+    // A line can be longer than the part that is read at once, so the part grows until it has a whole line.
+    private static IEnumerable<string> LinesFromEnd(FileStream stream)
+    {
+        const int most = 1024 * 1024;
+        long end = stream.Length;
+        for (int part = 8192; end > 0;)
+        {
+            if (part > most || stream.Length - end > most) throw new InvalidDataException("The shared file has no readable end.");
+            var bytes = new byte[Math.Min(end, part)];
+            stream.Seek(end - bytes.Length, SeekOrigin.Begin);
+            int count = 0;
+            while (count < bytes.Length && stream.Read(bytes, count, bytes.Length - count) is > 0 and var read) count += read;
+            // The last byte can be the end of the line that this looks for.
+            int start = bytes.Length == end ? 0 : Array.IndexOf(bytes, (byte)'\n', 0, bytes.Length - 1) + 1;
+            if (start == 0 && bytes.Length < end)
+            {
+                part *= 2;
+                continue;
+            }
+            end -= bytes.Length - start;
+            var lines = Encoding.UTF8.GetString(bytes, start, bytes.Length - start)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (int i = lines.Length - 1; i >= 0; i--) yield return lines[i];
+        }
+    }
+
+    // Two executors can create the file at the same time. The second one uses the file of the first. File.Move cannot
+    // do that on Unix: it checks for the target first and can then replace a file that already has a total.
+    private bool CreateShared(DirectoryInfo folder, string path)
+    {
+        string? temporary = null;
+        try
+        {
+            // A file without any content is therefore one that lost it.
+            using (var stream = CreateTemporary(folder.FullName, _prefix, out temporary)) stream.WriteByte((byte)'\n');
+            if (OperatingSystem.IsWindows()) File.Move(temporary, path, overwrite: false);
+            else if (Link(temporary, path) != 0) throw new IOException("Cannot publish a private file.");
+            return true;
+        }
+        catch (IOException) when (File.Exists(path)) { return false; }
+        finally
+        {
+            if (temporary != null) File.Delete(temporary);
         }
     }
 
@@ -191,6 +290,9 @@ internal sealed class PrivateFiles
     [DllImport("libc", EntryPoint = "mkdir", SetLastError = true)]
     private static extern int MakeDirectory([MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mode);
 
+    [DllImport("libc", EntryPoint = "link")]
+    private static extern int Link([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
     [DllImport("libc", EntryPoint = "mkstemp")]
     private static extern int MakeTemporary([In, Out] byte[] template);
 
@@ -206,16 +308,9 @@ internal sealed class PrivateFiles
         // Reserve a slot for this write even when clocks tie or move backwards.
         // The heap holds at most maxFiles entries regardless of the directory size.
         var keep = new PriorityQueue<FileInfo, DateTime>();
-        int start = _prefix.Length;
-        foreach (var file in folder.EnumerateFiles(Pattern))
+        foreach (var (file, stamp) in List(folder))
         {
-            var name = file.Name;
-            if (name == current || name.Length != start + StampLength + 1 + 32 + _suffix.Length ||
-                !DateTime.TryParseExact(name.AsSpan(start, StampLength), Timestamp,
-                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamp) ||
-                !Guid.TryParseExact(name.AsSpan(start + StampLength + 1, 32), "N", out var id) ||
-                id == Guid.Empty || Name(stamp, id) != name || (file.Attributes & FileAttributes.ReparsePoint) != 0)
-                continue;
+            if (file.Name == current) continue;
             if (now - stamp > age) Remove(file);
             else
             {
@@ -224,5 +319,21 @@ internal sealed class PrivateFiles
             }
         }
         return ok;
+    }
+
+    /// <summary>The ordinary files of this family with the time in their names, in no particular order.</summary>
+    internal IEnumerable<(FileInfo File, DateTime Stamp)> List(DirectoryInfo folder)
+    {
+        int start = _prefix.Length;
+        foreach (var file in folder.EnumerateFiles(_prefix + "*" + _suffix))
+        {
+            var name = file.Name;
+            if (name.Length == start + StampLength + 1 + 32 + _suffix.Length &&
+                DateTime.TryParseExact(name.AsSpan(start, StampLength), Timestamp,
+                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamp) &&
+                Guid.TryParseExact(name.AsSpan(start + StampLength + 1, 32), "N", out var id) &&
+                id != Guid.Empty && Name(stamp, id) == name && (file.Attributes & FileAttributes.ReparsePoint) == 0)
+                yield return (file, stamp);
+        }
     }
 }

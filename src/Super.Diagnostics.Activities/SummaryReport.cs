@@ -55,6 +55,8 @@ internal sealed record SummaryReport
     internal long FailedBusiness { get; init; }
     internal long FailedApplication { get; init; }
     internal long UnknownTransactions { get; init; }
+    /// <summary>Null unless the Governance package counts AI calls.</summary>
+    internal AiUsage? AiUsage { get; init; }
     internal SuperStatus Status { get; init; } = new();
 
     private TimeSpan Duration => Start is { } start && End > start ? End - start : TimeSpan.Zero;
@@ -100,6 +102,14 @@ internal sealed record SummaryReport
                 json.WriteNull("endTime");
             }
             json.WriteNumber("durationMs", Duration.TotalMilliseconds);
+            if (Status.PolicyId != null)
+            {
+                json.WriteStartObject("policy");
+                json.WriteString("id", Status.PolicyId);
+                json.WriteNumber("version", Status.PolicyVersion!.Value);
+                json.WriteString("sha256", Status.PolicySha256);
+                json.WriteEndObject();
+            }
 
             json.WriteStartObject("activities");
             json.WriteNumber("executed", Executed);
@@ -153,6 +163,12 @@ internal sealed record SummaryReport
             json.WriteNumber("failedApplication", FailedApplication);
             json.WriteNumber("unknown", UnknownTransactions);
             json.WriteEndObject();
+
+            if (AiUsage != null)
+            {
+                json.WritePropertyName("ai");
+                AiUsage.Write(json);
+            }
 
             json.WriteStartObject("health");
             json.WriteNumber("extensionErrors", Status.ExtensionErrors);
@@ -248,6 +264,7 @@ internal sealed record SummaryReport
         Add("Run", "Job ID", null, Run?.JobId?.ToString("D"));
         Add("Run", "Segment", Segment);
         Add("Run", "Duration (ms)", Duration.TotalMilliseconds);
+        if (Status.PolicyId != null) Add("Run", "Policy version", Status.PolicyVersion, $"{Status.PolicyId}, SHA-256 {Status.PolicySha256}");
         Add("Activities", "Executed", Executed);
         Add("Activities", "Closed", Closed);
         Add("Activities", "Faulted", Faulted);
@@ -269,6 +286,14 @@ internal sealed record SummaryReport
         Add("Transactions", "Failed (business)", FailedBusiness);
         Add("Transactions", "Failed (application)", FailedApplication);
         Add("Transactions", "Unknown", UnknownTransactions);
+        if (AiUsage is { } ai)
+        {
+            Add("AI (estimate)", "Calls", ai.Calls);
+            Add("AI (estimate)", "Input tokens", ai.InputTokens);
+            Add("AI (estimate)", "Output tokens", ai.OutputTokens);
+            foreach (var (code, amount) in ai.Units) Add("AI (estimate)", code, (double)amount, "Units");
+            foreach (var (code, amount) in ai.Cost) Add("AI (estimate)", code, (double)amount, "Cost");
+        }
         Add("Health", "Extension errors", Status.ExtensionErrors);
         Add("Health", "Dispatcher errors", Status.DispatcherErrors);
         Add("Health", "Unmapped activities", Status.UnmappedActivities);

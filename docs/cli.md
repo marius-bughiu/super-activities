@@ -11,12 +11,21 @@ directory and inspect every embedded DLL. It needs the .NET 10 SDK. The
 [GitHub Action and Azure Pipelines task](../.github/actions/super-sbom) run the
 same command.
 Use [`super deps audit`](dependency-audit.md) to check the packages of a project, a process package or a feed for
-known vulnerabilities, licenses, signatures and risky feeds.
+known vulnerabilities, licenses, signatures and risky feeds. [`super deps agent-docs`](agent-docs.md) checks what
+these packages and the skills in the project tell coding agents.
+Use [`super policy`](#sign-check-and-test-a-policy) to sign, check and test one policy for all robots.
+Use [`super trace`](trace-command.md) to see what a job did and where it failed, from your telemetry or its failure
+snapshots, and `super mcp` to offer this to a coding agent.
 Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
 The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.
+Use [`super scan`](scan.md) to list the processes in folders, Git repositories, packages or a feed with their
+compatibility, Robot version, packages, Super coverage, hosts and hardcoded secrets.
 Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other coding
 agents. It allows, asks or denies their `uip` commands and records each decision.
+Use [`super access`](access-report.md) to compare the access of robot accounts with the systems that their security
+events name.
+Use [`super provenance check`](provenance.md) in CI to require a recorded review of each file that a coding agent wrote or changed.
 
 Use [`super diff`](diff.md) to compare two versions of workflows, `project.json` and the Object Repository without
 layout changes. The [GitHub action](../.github/actions/super-diff/README.md) comments the result on a pull request.
@@ -103,7 +112,8 @@ IDs, preserves ViewState and keeps source encoding and line endings. Use UTF-8
 or BOM-marked UTF-16. Each source file is limited to 32 MiB. XAML is limited
 to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
 nodes, unsupported roots, DTDs, links in project paths and paths outside the
-project require manual review.
+project require manual review. A project can be in OneDrive. Windows downloads
+a file that is only in the cloud when the tool reads it.
 
 Dry runs show a text preview with no context lines. The preview uses terminal
 line endings and marks a changed final line without a newline. To keep the
@@ -241,6 +251,24 @@ not run jobs on a Robot.
 `super audit verify <folder> --key <PEM file>` checks the hash chains and signatures of the
 [audit trail](audit-trail.md#verify-a-trail) and names the first bad record. With `--jobs` or `--orchestrator` it also
 reports jobs without a chain. It exits 0 for complete chains, 1 for a problem and 2 if the check could not run.
+
+## Sign, check and test a policy
+
+A [signed policy](signed-policy.md) sets rules for every robot. The commands work offline and send nothing.
+
+```sh
+super policy lint policy.json
+super policy sign policy.json --key policy-key.pem --out policy.jws
+super policy test policy.jws settings.json
+```
+
+`lint` finds unknown settings and values that a policy cannot have. With `--keys` it also checks who signed. `sign` refuses
+a policy with such problems and prints the key pin for the robots. For a key in a hardware module or a key service,
+[sign in two steps](signed-policy.md#sign-with-a-key-service). `test` shows what a policy makes of a project's settings.
+
+The exit codes are those of `super deps audit`: 0 without findings, 1 with findings, 2 for invalid input or a failure
+and 3 if a result is incomplete. For `test` a finding is a setting that the policy overrides. The guide lists
+[what it compares](signed-policy.md#see-the-effect-on-a-project).
 
 ## List Orchestrator jobs
 

@@ -39,6 +39,17 @@
       "minimum": 0,
       "description": "Time between the first and the last record of this segment."
     },
+    "policy": {
+      "type": "object",
+      "description": "The operator's signed policy that applied to the run. Absent without one.",
+      "additionalProperties": false,
+      "required": ["id", "version", "sha256"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 63 },
+        "version": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64 }
+      }
+    },
     "activities": {
       "type": "object",
       "additionalProperties": false,
@@ -102,6 +113,7 @@
         }
       }
     },
+    "ai": { "$ref": "#/$defs/ai" },
     "health": {
       "type": "object",
       "description": "The counters of Get Super Status when the summary was made.",
@@ -159,6 +171,140 @@
     }
   },
   "$defs": {
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AI calls that Super counted. Estimates, not billing data.",
+      "required": [
+        "note",
+        "calls",
+        "durationMs",
+        "inputTokens",
+        "outputTokens",
+        "units",
+        "cost",
+        "groups",
+        "budgetReadable",
+        "budgets"
+      ],
+      "properties": {
+        "note": {
+          "const": "Counted by Super. This is an estimate and not billing data."
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "As reported by the providers. UiPath activities report none."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "units": {
+          "type": "object",
+          "description": "Estimated consumption by UiPath unit code. A plan charges one of the codes, so never add them up.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$"
+          }
+        },
+        "cost": {
+          "type": "object",
+          "description": "Cost by currency, as reported by the callers. XXX means that the currency is not known.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 11,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind",
+              "calls",
+              "durationMs"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Activity type, connector or host pattern from the catalog."
+              },
+              "kind": {
+                "enum": [
+                  "genai",
+                  "document",
+                  "model",
+                  "agent",
+                  "tool",
+                  "other"
+                ]
+              },
+              "calls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "budgetReadable": {
+          "type": "boolean",
+          "description": "False if a budget is invalid. It then counts as used up."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "Totals of the job or of the process. All other numbers belong to this run.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "limit",
+              "used",
+              "usedUp"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^(job|process)\\.(calls|tokens|(units|cost)\\.[A-Z][A-Z0-9_]{1,15})$"
+              },
+              "limit": {
+                "type": "number",
+                "minimum": 0
+              },
+              "used": {
+                "type": "number",
+                "minimum": 0
+              },
+              "usedUp": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
     "guid": {
       "type": "string",
       "maxLength": 36,

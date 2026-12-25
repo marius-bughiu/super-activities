@@ -18,6 +18,7 @@ internal static class TestEnvironment
         // A build tool can trace its own steps this way.
         Environment.SetEnvironmentVariable("TRACEPARENT", null);
         Environment.SetEnvironmentVariable("TRACESTATE", null);
+        foreach (var name in new[] { "SOURCE", "KEYS", "FAIL_MODE" }) Environment.SetEnvironmentVariable("SUPER_POLICY_" + name, null);
         foreach (var field in typeof(SuperExtensionsSettingKeys).GetFields())
             if (field.IsLiteral && field.GetRawConstantValue() is string key)
                 Environment.SetEnvironmentVariable(RunConfiguration.Variable(key), null);

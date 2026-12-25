@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Validates SARIF against the official schema. -->
+    <!-- Validates SARIF, the inventory and the grants against their schemas. -->
     <PackageReference Include="Corvus.Text.Json" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
@@ -19,12 +19,26 @@
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
+    <Compile Include="../Super.Extensions.Tests/CloudFile.cs" Link="CloudFile.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Audit.Activities.Tests/Trail/TimestampAuthority.cs" Link="TimestampAuthority.cs" />
-    <None Include="../../docs/dependency-policy.schema.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Super.Extensions.Core.Tests/OrchestratorFixture.cs" Link="OrchestratorFixture.cs" />
+    <None Include="../../docs/dependency-policy.schema.json;../../docs/super-policy.schema.json;../../docs/signed-policy.md;../../samples/policy/policy.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/agent-docs.md;../../docs/agent-docs-policy.md;../../tools/release-checks/agent-docs-policy.json;../../.github/workflows/ci.yml" LinkBase="agent-docs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/siem/packages.json" Link="siem-packages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/access/*.json" LinkBase="access-schemas" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/1.2.0.md;../../docs/telemetry/failure-snapshot/1.0.0.schema.json" LinkBase="telemetry" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/diff.schema.json;../../docs/scan.schema.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/scan.md" Link="scan.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The names of all project settings, and the workflows that the UiPath CLI checks with SUPER-SEC-001. -->
+    <None Include="../../src/*/*SettingKeys.cs;../../src/Super.Extensions/SuperExtensionsSettings.cs" LinkBase="setting-keys" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Super.Governance.Activities.Tests/Synthetic.cs" Link="Synthetic.cs" />
     <None Include="../../samples/workflow-review/**" LinkBase="workflow-review" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/provenance.schema.json" Link="provenance.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/agent-guardrails/**" LinkBase="agent-guardrails" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/RuleConfig.json;../../.github/workflows/ci.yml;../../.github/workflows/robot-compatibility.yml;../../tools/robot-checks/package*.json" Link="guardrails/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every workflow of this repository, for the tests of super diff and super digest. -->
     <None Include="../../samples/**/*.xaml" LinkBase="corpus/samples" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/**/*.xaml" LinkBase="corpus/tools" CopyToOutputDirectory="PreserveNewest" />

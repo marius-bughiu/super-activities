@@ -65,7 +65,7 @@ class RuleTests(unittest.TestCase):
             if rule["Id"] == "ST-USG-027":
                 self.assertEqual(rule["Parameters"], [{"Name": "RequiredPackages", "Value": check.GOVERNANCE}])
             else:
-                self.assertEqual(rule, SAMPLE[rule["Id"]])
+                self.assertEqual(rule, {**SAMPLE[rule["Id"]], "IsEnabled": rule["Id"].startswith(rules.RULES)})
         self.assertEqual((levels["SUPER-SEC-003"], levels["SUPER-SEC-005"]), ("Warning", "Information"))
 
         levels = rules.write_policy(path, rules.ENFORCED)

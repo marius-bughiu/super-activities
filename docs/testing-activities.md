@@ -55,10 +55,10 @@ The kinds are `ChangedCell`, `MissingRow`, `ExtraRow`, `MovedRow`, `MissingColum
 | Row order | Ignored with key columns. **Check row order** reports the smallest number of rows that moved. |
 | Column order and column types | Never a difference. Only values count. |
 | Column names | The same name goes first. A column without such a partner takes one whose name differs only in upper and lower case. |
-| Numbers | An Int32, a Double and a Decimal with the same value are equal, and all their digits count. The Double `0.1` is equal to the Decimal `0.1`. The Double result of `0.1 + 0.2` is `0.30000000000000004` and differs from `0.3` without a tolerance. **Numeric tolerance** includes its limit. |
+| Numbers | An Int32, a Double and a Decimal with the same value are equal, and all their digits count. The Double `0.1` is equal to the Decimal `0.1`. The Double result of `0.1 + 0.2` is `0.30000000000000004` and differs from `0.3` without a tolerance. **Numeric tolerance** includes its limit and applies to the exact difference, whatever the size of the numbers. |
 | Dates | **Date tolerance** includes its limit. |
 | Text | Exact by default. **Ignore case** and **Trim text** apply to key columns too. |
-| Text and numbers | `"10.5"` and `10.5` differ. **Convert text** compares them by value with a decimal point and ISO 8601 dates, whatever the language of the Robot. |
+| Text and numbers | `"10.5"` and `10.5` differ. **Convert text** compares them by value with a decimal point and ISO 8601 dates, whatever the language of the Robot. All digits of the text count, also those that a Double or a Decimal cannot hold. |
 | DBNull and empty text | Different. **Empty equals null** treats them as equal. |
 | Tolerances and keys | A tolerance never applies to a key column. |
 
@@ -114,7 +114,7 @@ These rules make that visible and preventable:
 | Only Project Settings can turn it on | The change is in the source of the project, where a review sees it. |
 | Every run with the profile logs a warning | Search the Robot logs for `SUPER-D023`. The message says so if Studio did not start the run. |
 | Every fault logs a warning | `SUPER-D025` names the exception type. |
-| Any other source can turn it off | Set `Super.Extensions.TestProfile` to `false` in the [machine file](machine-configuration.md) of each production Robot, or set `SUPER_EXTENSIONS_TEST_PROFILE=false`. |
+| Any other source can turn it off | Set `Super.Extensions.TestProfile` to `false` in the [machine file](machine-configuration.md) of each production Robot, or set `SUPER_EXTENSIONS_TEST_PROFILE=false`. A [signed policy](signed-policy.md#what-a-policy-can-set) does it for all robots. |
 
 Studio keeps [separate settings for Run and Debug](https://docs.uipath.com/studio/standalone/latest/user-guide/configuring-activity-project-settings). UiPath does not document which one a test case or a
 published process uses. Turn both off before you publish.

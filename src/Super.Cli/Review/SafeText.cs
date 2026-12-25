@@ -149,14 +149,24 @@ internal static class SafeText
         {
             if (rune.Value is '\n') result.Append('\u21B5');
             else if (rune.Value == ' ') result.Append(' ');
-            else if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
-                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.SpaceSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse
-                or UnicodeCategory.OtherNotAssigned || rune.Value is 0x3164 or 0xFFA0 or 0x115F or 0x1160 or 0x2800)
+            else if (IsInvisible(rune) || Rune.GetUnicodeCategory(rune) == UnicodeCategory.SpaceSeparator)
                 result.Append(CultureInfo.InvariantCulture, $"\\u{{{rune.Value:X}}}");
             else result.Append(rune.ToString());
         }
         return result.ToString();
     }
+
+    /// <summary>Whether a character has no picture of its own. A selector changes the one before it, and several in a row can carry a message.</summary>
+    internal static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+        or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+        || rune.Value is 0x3164 or 0xFFA0 or 0x115F or 0x1160 or 0x2800 or 0x034F or 0x17B4 or 0x17B5 or >= 0x180B and <= 0x180F
+            or >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
+
+    /// <summary>
+    /// The visible text for the log of a pipeline. Azure Pipelines and GitHub run a command that starts with ## anywhere in a
+    /// line, and GitHub also one that starts with :: after spaces.
+    /// </summary>
+    internal static string Log(string text) => Visible(text).Replace("##", @"#\u{23}").Replace("::", @":\u{3A}");
 
     /// <summary>
     /// Shortens two texts to the place where they first differ. More is set if they also differ behind it. A

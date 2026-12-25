@@ -1,0 +1,250 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/ai-usage/catalog/1.0.0.schema.json",
+  "version": "2026-12-24",
+  "activities": {
+    "UiPath.Activities.System.Jobs.RunJob": {
+      "kind": "agent",
+      "agentIn": "ProcessName",
+      "verified": true,
+      "source": "UiPath.System.Activities.Runtime.Portable 26.12.0"
+    },
+    "UiPath.Agentic.Activities.RunAgent": {
+      "kind": "agent",
+      "verified": false,
+      "source": "UiPath.Agentic.Activities 24.12.2-preview"
+    },
+    "UiPath.AnthropicClaude.IntegrationService.Activities.GenerateTextCompletion": {
+      "kind": "model",
+      "verified": false,
+      "source": "UiPath.AnthropicClaude.IntegrationService.Activities 5.0.1-preview"
+    },
+    "UiPath.Bedrock.IntegrationService.Activities.TextCompletionUsingAi21labs": {
+      "kind": "model",
+      "verified": false,
+      "source": "UiPath.Bedrock.IntegrationService.Activities 5.0.1-preview"
+    },
+    "UiPath.Bedrock.IntegrationService.Activities.TextCompletionUsingAmazon": {
+      "kind": "model",
+      "verified": false,
+      "source": "UiPath.Bedrock.IntegrationService.Activities 5.0.1-preview"
+    },
+    "UiPath.Bedrock.IntegrationService.Activities.TextCompletionUsingAnthropic": {
+      "kind": "model",
+      "verified": false,
+      "source": "UiPath.Bedrock.IntegrationService.Activities 5.0.1-preview"
+    },
+    "UiPath.CommunicationsMining.Activities.Predictions.PredictRecords": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.CommunicationsMining.Activities 1.8.0"
+    },
+    "UiPath.Core.Activities.StartJob": {
+      "kind": "agent",
+      "agentIn": "ProcessName",
+      "verified": true,
+      "source": "UiPath.System.Activities.Runtime.Portable 26.12.0"
+    },
+    "UiPath.DocumentUnderstanding.ML.Activities.GenerativeClassifier": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.ML.Activities 2.7.0"
+    },
+    "UiPath.DocumentUnderstanding.ML.Activities.GenerativeExtractor": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.ML.Activities 2.7.0"
+    },
+    "UiPath.DocumentUnderstanding.ML.Activities.MachineLearningClassifier": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.ML.Activities 2.7.0"
+    },
+    "UiPath.DocumentUnderstanding.ML.Activities.MachineLearningExtractor": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.ML.Activities 2.7.0"
+    },
+    "UiPath.GoogleVertex.IntegrationService.Activities.GenerateChatCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.GoogleVertex.IntegrationService.Activities 5.1.2"
+    },
+    "UiPath.GoogleVertex.IntegrationService.Activities.GenerateTextCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.GoogleVertex.IntegrationService.Activities 5.1.2"
+    },
+    "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorActivity": {
+      "kind": "connector",
+      "connectorIn": "Configuration",
+      "verified": true,
+      "source": "UiPath.IntegrationService.Activities 1.36.0"
+    },
+    "UiPath.IntelligentOCR.Activities.DataExtraction.DuAppExtractor": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.IntelligentOCR.Activities 7.7.0"
+    },
+    "UiPath.IntelligentOCR.Activities.DataExtraction.FormExtractor": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.IntelligentOCR.Activities 7.7.0"
+    },
+    "UiPath.IntelligentOCR.Activities.DataExtraction.IntelligentFormExtractor": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.IntelligentOCR.Activities 7.7.0"
+    },
+    "UiPath.IntelligentOCR.Activities.DocumentClassification.DuAppClassifier": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.IntelligentOCR.Activities 7.7.0"
+    },
+    "UiPath.IntelligentOCR.Activities.DocumentClassification.IntelligentKeywordClassifier": {
+      "kind": "document",
+      "verified": true,
+      "source": "UiPath.IntelligentOCR.Activities 7.7.0"
+    },
+    "UiPath.IntelligentOCR.StudioWeb.Activities.ClassifyDocument": {
+      "kind": "document",
+      "units": {
+        "AIU": 0.2,
+        "PLTU": 0.04
+      },
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.Activities 3.7.1"
+    },
+    "UiPath.IntelligentOCR.StudioWeb.Activities.ExtractDocumentData": {
+      "kind": "document",
+      "units": {
+        "AIU": 1,
+        "PLTU": 0.2
+      },
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.Activities 3.7.1"
+    },
+    "UiPath.IntelligentOCR.StudioWeb.Activities.ExtractDocumentDataWithDocumentData`1": {
+      "kind": "document",
+      "units": {
+        "AIU": 1,
+        "PLTU": 0.2
+      },
+      "verified": true,
+      "source": "UiPath.DocumentUnderstanding.Activities 3.7.1"
+    },
+    "UiPath.MLServices.Activities.MLSkills": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.MLServices.Activities"
+    },
+    "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities.GenerateChatCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities 7.1.2"
+    },
+    "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities.GenerateTextCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities 7.1.2"
+    },
+    "UiPath.OpenAI.IntegrationService.Activities.GenerateChatCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.OpenAI.IntegrationService.Activities 6.1.2"
+    },
+    "UiPath.OpenAI.IntegrationService.Activities.GenerateTextCompletion": {
+      "kind": "model",
+      "verified": true,
+      "source": "UiPath.OpenAI.IntegrationService.Activities 6.1.2"
+    },
+    "UiPath.Semantic.Activities.NUITask": {
+      "kind": "agent",
+      "verified": true,
+      "source": "UiPath.UIAutomation.Activities"
+    },
+    "UiPath.Web.Activities.Http.NetHttpRequest": {
+      "kind": "model",
+      "hostIn": "RequestUrl",
+      "verified": true,
+      "source": "UiPath.WebAPI.Activities.Runtime 2.5.3"
+    },
+    "UiPath.Web.Activities.HttpClient": {
+      "kind": "model",
+      "hostIn": "EndPoint",
+      "verified": true,
+      "source": "UiPath.WebAPI.Activities.Runtime 2.5.3"
+    }
+  },
+  "connectors": {
+    "uipath-anthropic-claude": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-anthropic-claude"
+    },
+    "uipath-aws-bedrock": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-aws-bedrock"
+    },
+    "uipath-crewai-crewai": {
+      "kind": "agent",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-crewai-crewai"
+    },
+    "uipath-deepseek-deepseek": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-deepseek-deepseek"
+    },
+    "uipath-google-vertex": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-google-vertex"
+    },
+    "uipath-ibm-watsonx": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-ibm-watsonx"
+    },
+    "uipath-microsoft-azureaifoundry": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-microsoft-azureaifoundry"
+    },
+    "uipath-microsoft-azureopenai": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-microsoft-azureopenai"
+    },
+    "uipath-nvidia-nim": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-nvidia-nim"
+    },
+    "uipath-openai-openai": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-openai-openai"
+    },
+    "uipath-openai-openaiv1compliant": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-openai-openaiv1compliant"
+    },
+    "uipath-perplexity-perplexity": {
+      "kind": "model",
+      "verified": false,
+      "source": "https://docs.uipath.com/integration-service/automation-cloud/latest/user-guide/uipath-perplexity-perplexity"
+    },
+    "uipath-uipath-airdk": {
+      "kind": "genai",
+      "units": {
+        "AIU": 1,
+        "PLTU": 0.2
+      },
+      "verified": false,
+      "source": "https://docs.uipath.com/activities/other/latest/integration-service/uipath-uipath-airdk-about"
+    }
+  },
+  "agents": []
+}

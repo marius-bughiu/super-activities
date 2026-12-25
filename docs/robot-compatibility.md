@@ -176,12 +176,13 @@ can load it is one of the [live checks](#verify-messaging-on-a-licensed-test-rob
 
 **OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
 requests the hierarchy and fault events. The workflow compiles the four activities for
-[custom spans](custom-spans.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
+[custom spans](custom-spans.md) and the two for [metrics](metrics.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
 exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
 the lifecycle and fault events on Super Initialize and compiles
-[Send Security Event, Send Splunk Event and Test Security Sink](security-events.md). The fixture enables no
+[Send Security Event, Send Splunk Event and Test Security Sink](security-events.md). The three
+[Orchestrator activities](orchestrator-events.md) are in a branch that never runs. The fixture enables no
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
 **Coordination** references only `M.Super.Coordination.Activities`. It compiles all
@@ -190,6 +191,11 @@ restore check compares the version and SHA-512 hash of `StackExchange.Redis` wit
 [package lock](../src/Super.Coordination.Activities/packages.lock.json). The
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
 Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
+
+**Data** references only `M.Super.Data.Activities`. It compiles all eleven
+[data file activities](data-files.md) in a branch that never runs. The restore check compares the versions and
+SHA-512 hashes of its four libraries with the [package lock](../src/Super.Data.Activities/packages.lock.json).
+The [open checks](#check-the-data-file-activities) need Studio and a Robot.
 
 **DataProtection** references only `M.Super.DataProtection.Activities`. It compiles all five
 [data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
@@ -212,10 +218,9 @@ outputs, save, reopen and run the [migration sample](../samples/reframework-conf
 against two folders. Compare workflow and sink values and verify the source
 names. Check failure reports and Robot logs with synthetic credentials only.
 
-**Governance** references only `M.Super.Governance.Activities`, which has no activities and no
-package dependencies. Restore checks that no other Super package enters the graph. The CLI
-must then analyze and pack 20 Write Line steps without an error. The
-[rule check](#security-rules-in-studio) covers the findings.
+**Governance** references only `M.Super.Governance.Activities`. Restore checks this package and its
+Extensions, Core and Abstractions dependencies. The CLI then analyzes and packs Super Initialize followed by
+[Get AI Usage Summary](ai-usage.md). The [rule check](#security-rules-in-studio) covers the security rules.
 
 **Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
 [all four offline activities](guardrails.md) after Super Initialize. The restore
@@ -441,6 +446,9 @@ The [rule check](../tools/robot-checks/rules.py) runs in CI and creates a Visual
 UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity whose name starts with a
 [rule ID](security-rules.md) must be reported by that rule, and no other activity may be.
 
+The policies turn SUPER-001 to SUPER-009 off, because the workflows have no Super Initialize. These rules come with
+the dependency on `M.Super.Extensions`.
+
 - With the sample policy, the CLI must exit 0 and list each finding with its level, file and activity.
 - With every rule at Error, one approved host and suppressions for all activities but one, it must exit 1
   with exactly that finding, an unapproved feed (SUPER-SUP-001) and the prerelease build of the package itself (SUPER-SUP-002).
@@ -449,7 +457,7 @@ UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
 run on Windows only.
 
-**State on 2026-12-24:** passed for both languages on Windows and Linux in
+**State on 2026-12-24:** passed for both languages on Windows and Linux, before the package depended on Extensions, in
 [this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
 analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
 That run is older than SUPER-SUP-001 and SUPER-SUP-002. Both are tested with a model of the project only, until CI runs the check again.
@@ -464,7 +472,7 @@ with the local feed enabled. For the last three rows use a test policy.
 | **Analyze Project** reports the marked activities, and a click on a finding opens the activity | Unverified | Unverified | Unverified |
 | A changed parameter and a suppression take effect and survive a restart | Unverified | Unverified | Unverified |
 | `UiPath.Studio.CommandLine.exe analyze` prints the same findings | Unverified | Unverified | Unverified |
-| The project publishes, although the package has no activities | Unverified | Unverified | Unverified |
+| The project publishes, although no workflow uses the package | Unverified | Unverified | Unverified |
 | The rules load from a package that the policy deploys | Unverified | Unverified | Unverified |
 | The rules load from the **Workflow Analyzer Rules Location** | Unverified | Unverified | Unverified |
 | Automation Ops sets severity, parameters and suppressions, and an Error [blocks publishing](governance.md#verify-the-publish-gate-in-studio) | Unverified | Unverified | Unverified |
@@ -489,6 +497,38 @@ on Windows and Linux. These checks need a system that CI does not have.
 
 On macOS, NuGet and the audit both refuse the old timestamp certificates of some packages. Use Windows or Linux for the first row.
 
+## Job traces
+
+Tests of [`super trace` and `super mcp`](trace-command.md) use synthetic answers in the documented formats and the official MCP client.
+These checks need an account, a server or Windows. Use a test job with synthetic data.
+
+| Check | State |
+| --- | --- |
+| A failed job on a licensed Robot with App Insights: `super trace failure` with `appinsights` and with `loganalytics` names the exception and the activity | Unverified |
+| A job whose isolated workflow fails while the caller handles it, with and without a [trace context](trace-context.md): the outcome is that of the caller or `Unknown`, and never `Faulted` | Unverified |
+| On Windows, `super trace get --json > file` in Command Prompt and Windows PowerShell keeps names such as `Prüfe Rechnung 請求` after parsing | Unverified |
+| Sign-in with a service principal, a workload identity, a managed identity and `az login`, each with **Reader** on the one resource. Without the role the message asks for it | Unverified |
+| A job with more than 20,000 records ends within the time limit of the service and reports the rest as left out | Unverified |
+| The same failed job over OTLP in Grafana Tempo 3.1 and Jaeger 2.23 and 2.18, by trace ID and, with a caller's trace, by the job key attribute. Repeat with a Tempo tenant | Unverified |
+| A failure snapshot of a licensed Robot, in the entry workflow and in an invoked file: it has the IdRef after publishing, and with `--project` the location is `confirmed` and right | Unverified |
+| `uip rpa debug start` stops at the `breakpoint` that the command prints. Repeat with a file in a subfolder and an IdRef with a backtick | Unverified |
+| Claude Code and Codex list the three tools with the configurations of the guide and answer a question about a failed job | Unverified |
+| `uip traces spans get --job-key` for a Robot 2026.10 job with activity tracing: does it return the activities | Unverified |
+
+## Agent documentation
+
+Tests of [`super deps agent-docs`](agent-docs.md) use packages and skills that they create. Record the Studio build, the versions of the packages
+and the `super` version with each result.
+
+| Check | State |
+| --- | --- |
+| In Studio 2026.10, a project with a UiPath package, a Super package and a package with an own dependency has the same files in `.local/docs/packages/<PackageId>/` as the `sources` of the JSON report. Compare names and SHA-256 | Unverified |
+| The same project shows whether Studio copies the files of indirect dependencies. If not, mark or leave them out in the report | Unverified |
+| A package with a nested folder, a script, a file of 5 MiB, a name with a blank and a file in `contentFiles/any/any/docs/` shows what Studio copies "as-is" | Unverified |
+| After an update of one package, `.local/docs` has the files that `--diff` names and no file of the old version, and `.local/docs/manifest.json` has the new version | Unverified |
+| `uip skills install` writes to the folders in the [table](agent-docs.md#skills) for each agent, and the report lists every installed skill. Repeat it with `--repo` and a test repository | Unverified |
+| GitHub code scanning accepts an uploaded report and shows a finding in a skill at its file and line | Unverified |
+
 ## Verify execution on a licensed test Robot
 
 For the numbered checkpoint comparison, set **Super Extensions → Volume policy** to
@@ -503,6 +543,31 @@ all callbacks fired.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
+
+## Check the data file activities
+
+The [tests](../tests/Super.Data.Activities.Tests) run every activity, the [sample](../samples/data-files/README.md) and the
+examples of the reference in Visual Basic and C#. They exchange files with Apache Arrow and the Apache Avro
+library. None of the following checks has been done. Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of all eleven activities and both **Compression** lists.
+   Drop two activities into **For Each Data Batch** and use `batch.Rows.Count`. Create a variable for **Table** and one
+   for **Result** of Read YAML from the property. Save, close and reopen the workflow. Repeat it in a C# project.
+2. **Windows and Linux Robot.** Run the sample as an unattended job on both, in projects with Minimum Robot version
+   22.4 and 24.10. On Linux use a Robot container without extra system packages. Confirm that the total is 3250.50.
+   The .NET 6 project also shows whether the Robot loads the copy of System.Runtime.CompilerServices.Unsafe that Snappier
+   brings.
+3. **Large file.** Create a Parquet file of at least 5 GB with the [test command](data-files.md#large-files) and `SUPER_DATA_FILE`, or
+   with another program. Copy it to the Robot. Read it with **For Each Data Batch** and record the working set of the
+   executor every minute. It must stay level after the first batches.
+   Stop the job in the middle and check that it ends.
+4. **Break.** Use UiPath's **Break** in the body and record what happens.
+5. **Other programs.** Write the types of the [type table](data-files.md#types) with **Write Parquet** and **Write Avro**. Open the files
+   in Spark or Databricks, Snowflake, BigQuery and DuckDB. Compare decimals, times, UUIDs and missing values.
+   Export one table with each compression from there and read it back.
+6. **Network share.** Write a file to an SMB share while another robot has the old file open. The activity must
+   fail and leave the old file unchanged.
 
 ## Check the IOC activities
 
@@ -577,8 +642,9 @@ and driver versions with a sanitized result to
    in a file that you call with **Invoke Workflow File** and return the handle, with and without
    **Isolated**. Note when the lock ends and which error appears.
 7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
-   and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
-   driver stays.
+   and without `UiPath.Database.Activities`. Start without it on Windows, because its activities also help
+   .NET to [find the native library](coordination.md#sql-server) of the driver. Remove unused packages in Studio
+   and check whether the driver stays.
 8. **Studio.** Check icons, tooltips, lists and required fields of all thirteen activities. Create the
    variable for **Handle** from the property. Save, close and reopen the workflow.
 9. **Other servers.** Repeat the first two checks with SQL Server on another machine, Azure SQL
@@ -733,6 +799,50 @@ in CI covers the first three rows as soon as the repository owner accepts Splunk
 | Run an unattended job with Robot 24.10 and 2026.10. Supply the token through **Credentials**. | **Delivered** is true and the token is neither in the Robot log at Verbose level nor in the job details |
 | Search in Splunk Enterprise Security after mapping the [field names](splunk.md#field-names) | The events appear in the named data models |
 
+## Verify the Orchestrator forwarder
+
+**Every check below is unverified.** The automated tests of the [forwarder](orchestrator-events.md) use a model of
+Orchestrator and published example answers. Use a test tenant with synthetic jobs and a test account. Record only the
+deployment, the versions, the scopes and the result.
+
+| Check | Expected result |
+| --- | --- |
+| Run the [Super Audit Forwarder](../samples/super-audit-forwarder/README.md) for the tenant audit with a Robot token on Automation Cloud and on standalone 2025.10 and 2026.10. Record the scopes that the Robot grants. | The entries match the audit page. HTTP 403 without Audit: View |
+| Forward the jobs of a folder on the same three deployments | Each job has one event for its creation, start and end, with the times of the job page |
+| Change the checkpoint with a Robot token and with an external application that has only Assets: View and Edit | The value changes, and the description and tags of the asset stay |
+| Read the organization audit with `PM.Audit.Read` on Cloud, and on standalone with the name and with the ID of the organization | The entries match the audit page. Record which path works and the order of the answer. |
+| Read the new audit pages of an organization that has them | The same number of entries as on the page, also with more than 200 |
+| Save the answers of all four lists without real names and compare them with the [test files](../tests/Super.Siem.Activities.Tests/Contracts/README.md) | The same fields, and times in UTC |
+| Create entries while a run reads several pages | No entry is missing after the next run |
+| Stop the job while it sends, then let the trigger start it again | No entry is missing. Repeated ones have the same `security.id`. |
+| Suspend and resume a job, and disconnect a Robot while a job ends | Record the start and end times that Orchestrator shows. Set the overlap accordingly. |
+| Start jobs until Orchestrator answers with HTTP 429 | The run waits and completes. Record the limit for a Robot token. |
+| Search the destinations for the test values of job arguments, also with **Include Raw Record** | No match |
+| Open the three activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, the note, the list of sources and the bindings survive saving and reopening |
+
+## Verify the Microsoft Sentinel destination
+
+**Every check below is unverified.** The automated tests of the [Sentinel destination](sentinel.md) use a model of the Logs Ingestion
+API and of the token endpoints, written from Microsoft's documentation. CI compiles the Azure template and does not deploy it.
+Nobody has run the queries. Use a test subscription and synthetic data. Issue
+[#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks the other checks with Azure.
+
+| Check | Expected result |
+| --- | --- |
+| Deploy the packed template with `createWorkspace=true` into an empty resource group. Deploy it a second time without this parameter. | Both succeed without a manual step. The outputs work as settings. |
+| Deploy with `retentionInDays=90` and `totalRetentionInDays=730`, deploy again with the same values and then without them | The table has 90 and 730 days after the first two deployments. After the third one it has the default of the workspace. |
+| Deploy it with `privateLink=true` into the group of a workspace that exists | The settings of the workspace stay. The output is the address of the data collection endpoint. |
+| Send one event of each kind with a client secret, a certificate, a managed identity of an Azure VM and one of a server with Azure Arc | All events are in `SuperSecurity_CL`. Every field has its value and type, and `AdditionalFields` is empty. `TimeGenerated` equals `EventTime`. |
+| Repeat with workload identity federation and with a user-assigned identity | The same. Record how long the token in the file lasts. |
+| Send events before the role assignment, right after it and with the ID of a wrong rule | HTTP 403 and 404 with their messages. Record the delay until the first 204. |
+| Send a request of nearly 1 MB, and more than 12,000 requests per minute to one rule | The first one is accepted. The others get 429 with `Retry-After`, and every event arrives. |
+| Send an event that is three days old, and one with a field that the rule does not know | `TimeGenerated` is the time of arrival. The other field is missing, and the metric for dropped columns counts it. |
+| Run `SuperSecurity(starttime=ago(1h))` on a table with more than 30 days of events | The query details show a time span of hours and not of the whole table. Events that arrived twice are in the result once. |
+| Run `SuperSecurity()`, both ASIM parsers and `_Im_AuditEvent` with each filter | No error. Microsoft's [ASIM tester](https://learn.microsoft.com/en-us/azure/sentinel/normalization-develop-parsers#test-parsers) reports no missing mandatory field. |
+| Remove public access from the network of a Robot and use a private link | The events arrive. **Check Super Connections** reports the route. |
+| Use Azure Government and Azure operated by 21Vianet | The sign-in and the endpoint of each cloud work |
+| Run an unattended job with Robot 24.10 and 2026.10. Supply the secret through **Credentials**. | **Delivered** is true and the secret is neither in the Robot log at Verbose level nor in the job details |
+
 ## Verify OpenTelemetry traces
 
 **Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was
@@ -764,13 +874,17 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    [execution checks](#verify-execution-on-a-licensed-test-robot). Confirm that both traces arrive and that
    neither contains requests of the other.
 8. **Studio.** In 2024.10, 2025.10 and 2026.10 check the **OpenTelemetry** page in Project Settings.
-   Values must survive save and reopen for Debug and Run, and **Headers asset** must refuse a literal.
+   Values must survive save and reopen for Debug and Run, and **Headers asset** and **API key asset** must refuse a literal.
+   The **Preset** list must show twelve entries.
    Select **Activity hierarchy** and **Activity faults** on Super Initialize and reopen the workflow.
 9. **Proxy.** Set `HTTP_PROXY` to a test proxy, leave `NO_PROXY` unset and send the sample to a collector
    on `127.0.0.1`. The trace must arrive, and the proxy's log must show no request for it. Repeat with a
    proxy in the Windows settings of the account that runs the job.
-10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
-    exception event and the resource fields.
+10. **Backends.** With a test account send the sample to each [backend with a preset](opentelemetry-backends.md). Enter only the
+    preset, the address that the vendor shows and the key. Check the tree, the status, the exception event and the
+    resource fields. For Azure Monitor use a Collector with a Microsoft Entra identity. For Elastic confirm that HTTP with
+    protobuf is accepted. For Datadog compare the address for traces with the example in the guide. Sentry must show no
+    exception event, and Prometheus must get metrics only.
 
 ### Verify custom spans
 
@@ -785,6 +899,31 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
 3. **Application Insights.** Run the sample with the App Insights package and compare the tables and the queries
    with the [guide](custom-spans.md#application-insights).
 4. **Pause.** Put a **Wait for** activity of a long-running workflow into Start Span. Expect one span with the same name in each part.
+
+### Verify metrics
+
+**Every check below is unverified.** Use the [metrics sample](../samples/metrics/README.md) with synthetic data.
+
+1. **Designer.** In Studio 2024.10, 2025.10 and 2026.10 drag **Record Metric** and **Increment Counter** into a workflow. Add a row, choose
+   **Gauge**, save and reopen. Check the rows, the icons and the tooltips. Enter the name `1st` and expect a validation error. In Project
+   Settings, check the four settings for metrics.
+2. **Prometheus.** Send the sample to Prometheus 3 with its OTLP receiver, ten times in a row and then from three jobs at the same time.
+   Run the [queries](metrics.md#queries). `invoice_pages_total` must have increased by 78, and `count(target_info)` must be at most 3 for the process.
+3. **Queue activities.** On Robot 24.10 and 2026.10 run a REFramework process with successful, business and application
+   results. Expect `transactions.completed` with the name of the queue, and `transaction.duration` close to the time in Orchestrator.
+   Repeat with an empty queue. If the queue name is missing, the item has no public property `QueueName`.
+   In the REFramework both activities are in files that **Invoke Workflow File** calls without **Isolated**. Run Super Initialize in
+   the main workflow only, then also in both files. Each time expect one `job.duration` for the job and one `transaction.duration` for each item.
+4. **Retry Scope.** Let a scope fail twice and succeed. Expect one attempt with `retry.repeated` `false` and two with `true`.
+5. **Identity.** Run an attended and an unattended job at the same time, also with different users on one computer, and jobs in containers.
+   Compare `service.instance.id` with the [guide](metrics.md#which-job-a-value-belongs-to). Repeat with
+   `OTEL_RESOURCE_ATTRIBUTES=service.instance.id=robot-7` for the whole computer. Two users must still get different IDs. End a job from the Task Manager and check that the next one uses its place.
+6. **Delta backends.** Send the sample to Azure Monitor through a Collector, and to Datadog, Dynatrace, New Relic, Elastic and Splunk
+   Observability. Compare the sum of `invoice.pages` for jobs one after another and at the same time. In Azure, check how a histogram with fixed limits
+   is stored and queried.
+7. **Long job.** Run a job of ten minutes and expect new values each minute. Stop the backend for two minutes in the middle. The sums must
+   be complete at the end. Suspend a long-running workflow and expect
+   `job.duration` with the outcome `Suspended`.
 
 ## Verify Application Insights transactions
 
@@ -819,6 +958,35 @@ package versions.
    With **Allow offline storage** on, restore the endpoint, run another job and expect the first request once.
 10. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Capture exception messages** and **Legacy events** in Project
     Settings. Values must survive save and reopen for Debug and Run.
+11. **Long values.** Set **Longest value sent** to 20,000 and send a property of 10,000 characters, one of 100 and an event name of 600
+    with Track Event. Expect the [marker and the length](app-insights-transactions.md#long-names-and-values) in the first and in the
+    name, and `truncated=2` in the run summary. Repeat without Super Initialize and expect one `SUPER-D031` line. Record the
+    longest event name that the table keeps, because Microsoft does not document this limit. Send the same name and properties
+    with [Add Span Event](custom-spans.md) and expect the same row.
+    Then set **Longest value sent** to 300,000 and send 40,000 synthetic characters as `gen_ai.input.messages` with
+    **Use versioned dimensions** off. Expect all of them in `AppGenAIContent`, with no marker.
+12. **Daily cap.** On a test resource set the cap to its lowest value and run jobs until it is reached. Record what the
+    job logs, what **Get Super Status** counts and whether the alert query finds the stop.
+
+## Verify the signed policy
+
+**Every check below is unverified.** The automated tests use a simulated Orchestrator, a simulated Robot and local files. Follow
+the [guide](signed-policy.md#start) with a synthetic policy, a new test key and a private test folder. Record the Robot
+build, the project target and the Orchestrator version.
+
+| Check | Expected result |
+| --- | --- |
+| Read the policy from a text asset on Robot 24.10 and 2026.10, on Windows and cross-platform | The startup line has the ID, version and hash of the policy. Record whether the scope `Orchestrator` works. If not, try others with `Super.Policy.Scope`. |
+| Repeat with a file in an Orchestrator bucket, in Azure and in Amazon S3 | The same line. Record `RequiresAuth` and the header names of the response of `GetReadUri`, without values. |
+| Remove Assets: View, then Storage Files: View from the role of the robot account | `SUPER-D036` with `http_403` or `unreachable`. Record which permissions are really necessary. |
+| Paste a signed policy of about 200 KB as an asset | The hash is the same. Record a limit of the Orchestrator page, if any. |
+| Change one character of the asset, with `Open` and with `Closed` | One `policy.rejected` event each. Only `Closed` faults the job in Super Initialize. |
+| Block Orchestrator after a good run, with `Super.Policy.MaxAgeMinutes` 0 | The cached policy applies. The job waits at most about five seconds longer, also with several workflows. Record whether a workflow that is not isolated reads the policy again. |
+| Put an older version back | `old_version`, on each machine that has a cache |
+| Set `CaptureLevelLimit` in the policy and a higher level in the project | `SUPER-D038` names the key. The telemetry has no arguments. |
+| Require the audit trail and limit the MCP servers and the AI budget in the policy, below the values of the project | The chain has the policy in its records. The MCP call and the call above the budget are refused, and `SUPER-D038` names both keys. |
+| Read the policy as an unattended robot, as an attended user and with a serverless robot | Record where the cache lies and whether it survives between jobs |
+
 ## Verify AI audit records on a licensed test Robot
 
 None of these checks has been run. The automated tests run the [sample](../samples/ai-audit/README.md) with a stand-in for
@@ -862,6 +1030,54 @@ account and synthetic data, with retention times of one day.
 | Run **Send Security Event** with the forwarder off and on | The chain has the event both times and **Accepted** is true |
 | Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
 | Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
+
+## Verify the access report on live systems
+
+None of these checks has been run. The automated tests use the [sample](../samples/access-report/README.md), exports written
+by hand after the documentation of Azure and Splunk, and a simulated Orchestrator. Use a test tenant and note
+the product versions.
+
+| Check | Expected result | Status |
+| --- | --- | --- |
+| Run `super access grants` against Automation Cloud, Automation Suite and standalone with the [three read scopes](access-report.md#collect-the-grants) | Exit code 0. Folders, accounts, inherited roles and asset names match Orchestrator, and the file has no value. | Unverified |
+| Compare the type of a robot account, a user, a group and an external application in the file with Orchestrator | `DirectoryRobot`, `DirectoryUser`, `DirectoryGroup` and `DirectoryExternalApplication`. Note any other name. If the answer has no `Type`, the file has `Unknown` and the exit code is 3. | Unverified |
+| Create a group with the name of a robot account in the same folder | Note whether Orchestrator allows it. The report then marks the access of both as `possibly-used`. | Unverified |
+| Add an asset with a value for one robot account and no shared value | The asset lists only this account. Note whether Orchestrator accepts the request without the values. | Unverified |
+| Remove Assets.View in one folder and Users.View in another | Exit code 3. `unread` names the list of each folder. | Unverified |
+| Remove the identity from a folder | The folder is missing from the file without a message | Unverified |
+| Run the [security events sample](../samples/security-events/README.md) as a robot account, then create the report from its file and the grants | The credential is `used` in its folder. Note the user name in the events and whether it needs a mapping. | Unverified |
+| Export the same events from Log Analytics as CSV in the portal, with `az monitor log-analytics query` and from the query API | All three give the report of the original file. Note the header and the format of the times. | Unverified |
+| Export more than 100 MiB of records from the Azure portal and with `az` | Note how each of them shows that the result was cut. The report cannot see it. | Unverified |
+| Read an asset from another folder with **Get Asset**, once with and once without `FolderPath` in the activity rules | `used` with the rule. `possibly-used` without it. | Unverified |
+| Export the same events from Splunk as CSV and as JSON from Splunk Web and the export endpoint | All give the report of the original file | Unverified |
+| Import `entitlements.csv` into the identity governance tool that you use | Note the settings that it needs | Unverified |
+## Verify AI usage against UiPath's report
+
+**Needs a live check. Nothing below has been run.** Use a test tenant with units for GenAI Activities and synthetic text.
+The [guide](ai-usage.md#compare-with-uipaths-report) explains the steps in detail.
+
+1. **Counting.** Publish a process with Super Initialize, three GenAI activities and
+   [Get AI Usage Summary](../src/Super.Governance.Activities/Documentation/activities/GetAiUsageSummary.md). Expect 3 calls in the group
+   `uipath-uipath-airdk` and 3 `AIU` or 0.6 `PLTU`. If there is no group, record the type of the activity and the form of
+   its `Configuration`, without its content.
+2. **Other activities.** Add **HTTP Request** to a listed host, **Extract Document Data** with a one-page file and
+   **Run Job** for a process in `agents`. Expect one call each.
+3. **Budget.** Run the [sample](../samples/ai-budget/README.md) with a budget of 2 calls. Expect one `SUPER-D032` line, one
+   `ai.budget` event and `run.ai.budget_used_up` on the job span. Set the operator's limit in the machine file and
+   confirm that a higher project budget has no effect. Call the AI step from a coded workflow that starts another coded workflow
+   and from an Invoke Workflow File that is not isolated. All calls must count towards one `job` budget. Repeat with
+   **Isolated** on. The child then has a total of its own. With the same budget of 2 calls run **Call MCP Tool** three times. Expect
+   `AiBudgetExceededException` at the third, one `blocked` record and two calls in the log of the server.
+4. **Process budget.** Run two jobs of one process at the same time on one Robot account. Compare the total with the sum of
+   both jobs. Check the folder permissions. Repeat with a second account and confirm that it has its own total.
+5. **Suspended job.** Suspend a job after its first call and resume it on another Robot. The job budget must continue,
+   and the job must not send a second `ai.budget` event.
+6. **UiPath's report.** Run the process of step 1 ten times on a day in UTC on which nobody uses it in Studio. After at least 12 hours fetch
+   the consumption by process and compare it.
+
+| Date | Process | Package version | Super: jobs, calls, units | UiPath: runs, quantity, unit | Difference explained |
+| --- | --- | --- | --- | --- | --- |
+| Open | Open | Open | Open | Open | Open |
 
 ## Verify the event log on a licensed test Robot
 
@@ -1112,3 +1328,72 @@ build and the `super` version with each result.
    there is one comment with the new report. Check its links, names and code on GitHub.
 7. **Fork.** Open a pull request from a fork. Expect no comment and the report in the job summary. Do the same with a job without
    `pull-requests: write`, and expect a warning too.
+8. **OneDrive.** On Windows put a project into a synchronized OneDrive folder and choose **Free up space** for one workflow. Run
+   `super verify`, `super scan`, `super digest` and SUPER-SEC-002 in Studio. Each one must read the workflow and the configuration files.
+   No test has a real file of OneDrive.
+
+## Verify the security review pack
+
+None of these checks has been run. The [security review pack](security/README.md) was written from the source code, the
+automated tests and public documentation. Use test Robots, a test resource in Application Insights and synthetic values.
+Record the Robot build, the operating system and the package versions with each result.
+
+| Check | Expected result |
+| --- | --- |
+| Record the outgoing traffic of a job on Windows. Use a regional connection string, then only an instrumentation key, then both Entra modes. | Only the destinations on the [App Insights page](security/M.Super.AppInsights.Activities.md#destinations) and the [certificate requests](security/README.md#data-flow) of Windows and .NET |
+| Set both variables from [SUPER-H012](security/host-hardening.md#super-h012), restart the Robot Service and record again | No request to the hosts for usage statistics and none for VM metadata |
+| Read the received events in the test resource | Only the [fields on the page](security/M.Super.AppInsights.Activities.md#data). The machine name is there, unless the redaction policy hides it. |
+| Use the [example NuGet.config](security/NuGet.example.config) on Robot 2025.10 and 2026.10 and delete the installed packages. Run a process that you signed and a copy without a signature. | The signed process runs. The other one does not start, and the Robot log names the signature. |
+| Remove the entry for `nuget.org`, then the two entries for UiPath | The packages of the process no longer install |
+| Repeat the last two checks on a Linux Robot, with and without `DOTNET_NUGET_SIGNATURE_VERIFICATION=true` | Note whether the Robot checks signatures |
+| Update Robot 2026.10 with and without **Enforce signed execution** | The mode stays `require` only with it. Note what happens to the entry for `nuget.org`. |
+| Add `<owners>` and package source mapping to the file | Note whether the Robot follows them |
+| On a new Windows Robot, record the output of `icacls C:\ProgramData`. Create the folder from [SUPER-H010](security/host-hardening.md#super-h010) with a settings file and run a job. Then delete only the file and run another one. | The first job uses the settings and the second one runs without them. Super attaches in both. A standard account can neither change the file nor add one to the folder. |
+| On a Windows machine without this folder, create it with a `settings.json` as a standard user and run a job. Then follow the steps for an existing folder and use the commands from [SUPER-H010](security/host-hardening.md#super-h010). | The first job runs without extensions and logs `SUPER-D004`. After the change Super attaches again. |
+| Turn on the recorder and failure snapshots in the machine file. Run a failing job whose project settings turn both off. | Both reports are written with the operator's values |
+| Set the permissions from [SUPER-H003](security/host-hardening.md#super-h003), [SUPER-H004](security/host-hardening.md#super-h004) and [SUPER-H013](security/host-hardening.md#super-h013). Run a job in Service Mode and in User Mode. | The job runs and writes its files. Another standard account cannot change them. |
+
+## Verify the guardrail kit
+
+**Every check below is unverified.** The tests of the [guardrail kit](../samples/agent-guardrails/README.md) build a real Git repository and run
+its scripts with a stand-in for `uip`. No service, agent or UiPath program has run them. Use a test repository, a test tenant and
+synthetic data. Record the versions of `uip`, `super` and the agent with each result.
+
+1. **GitHub.** Copy the kit into a test repository, use versions from your own feed and make both jobs required. Open a pull request with a commit of
+   an agent. Expect a failure, then success after a person commits the review, then a failure after the next change. Repeat it with a commit of the Claude
+   GitHub Action. Add a `nuget.config` with another feed to the root and confirm that the pull request waits for the team in `CODEOWNERS` and that the
+   job still uses the pinned `super`.
+2. **Azure Pipelines.** Repeat this with Azure Repos and a build validation policy, and with a repository on GitHub. Confirm that both
+   `System.PullRequest` variables are set and that the target branch exists as `origin/<name>`.
+3. **Analyzer.** Put a made-up password into the workflow and expect the rule `SUPER-SEC-001` in the log, but no password. Remove it and expect success with
+   warnings. Confirm that `uip` works after `npm ci --ignore-scripts` and with `UIPATH_CLI_DISABLE_AUTOINSTALL=true`. Repeat with a Windows project on a
+   Windows runner.
+4. **Hook.** Commit from Git for Windows in PowerShell, Git Bash and Studio, and from macOS and Linux. Stage a change, change the file again and confirm that the
+   hook checks the staged version. Repeat this with a rule in `checks/RuleConfig.json`. Record whether Studio shows the message of the hook.
+5. **Line ends.** Commit a workflow that Studio saved on Windows. Compare the hash of the report on Windows and Linux.
+6. **Agents.** Let Claude Code, Codex, Copilot, Cursor, Gemini CLI and Antigravity make one commit each with their default settings, and one with the
+   rules in `AGENTS.md`. Compare the author and the trailers with [known-agents.json](../src/Super.Cli/Provenance/known-agents.json).
+7. **Registry proxy and telemetry.** Install through a proxy for `@uipath/*` and confirm that no request goes to another registry. Watch the
+   network with `UIPATH_TELEMETRY_DISABLED=1`, then with `UIPATH_AI_CONNECTION_STRING` for a test resource.
+8. **Identity.** Sign in with an External Application for one environment and one scope. Confirm that a command for another environment fails.
+
+## Verify the estate scan
+
+**Every check below is unverified.** The tests of [super scan](scan.md) use synthetic projects and packages with the folders of public
+packages from Studio 20.10 to 25.0. Use a test estate, record the Studio build and the `super` version, and keep the reports private.
+
+1. **Projects.** In each of Studio 2024.10, 2025.10 and 2026.10, create a Windows and a cross-platform process, and a Windows - Legacy one where
+   Studio still offers it. Set each Minimum Robot version that Studio lists and scan the folder. Compare compatibility, .NET and
+   Minimum Robot version with Studio. Record whether `project.json` has `dotNetVersion`, and what `runtimeOptions.robotVersion` says.
+2. **Packages.** Publish each project with and without **Include Sources** and scan the packages and the Orchestrator feed. Compare
+   the .NET version and the dependencies with the project. Expect `unavailable` for the workflows of a compiled package.
+   Publish a process with a test case and record whether its `project.json` still lists the test case. Expect the workflows to be scanned.
+3. **Settings.** Change two Super settings in Project Settings and scan the project. Expect the two keys with the prefix `Super.` and the
+   configuration that you changed.
+4. **Analyzer.** On Windows and Linux, run `super scan <folder> --uip <path of uip>` for a project with one finding. Compare the
+   findings and the version with a direct run of `uip rpa analyze`. Check that the project folder has no new file.
+5. **Estate.** Scan a real estate from a folder, from `--repos` with https and ssh addresses, and from the tenant feed. Record the
+   number of processes, the time, the memory and each entry under `problems`. Look for wrong hosts and secret findings.
+   On Windows, check that no `super-scan-` folder is left in the temporary folder.
+6. **Spreadsheet.** Open the CSV in Excel with **Data > From Text/CSV** and answer the questions in the
+   [guide](scan.md#questions).

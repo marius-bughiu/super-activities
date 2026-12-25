@@ -88,7 +88,10 @@ Use fixed property names that contain no personal data.
 
 **Project Settings → Super Extensions → Longest value sent** defaults to 1,024 characters.
 When Super cuts an argument or property to this length, it appends a marker with the original
-length. Truncation alone leaves sensitive prefixes visible.
+length. In Application Insights the length is also a
+[dimension](app-insights-transactions.md#long-names-and-values), and the limits of Azure Monitor apply there too:
+8,192 characters, or 262,144 for the [content of generative AI](app-insights-transactions.md#prompts-and-answers-of-generative-ai).
+Truncation alone leaves sensitive prefixes visible.
 
 **Tables never contribute cells.** Super reads column names and types and the table's row count.
 A data row contributes only columns. A data set contributes table names and row counts.

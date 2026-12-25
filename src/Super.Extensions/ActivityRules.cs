@@ -2,6 +2,7 @@ using System.Activities;
 using System.Collections.Concurrent;
 using System.IO.Enumeration;
 using System.Text.Json;
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
@@ -19,13 +20,17 @@ internal sealed class ActivityRules
     private readonly ActivitySettings _fallback;
     private readonly ConcurrentDictionary<Activity, ActivitySettings>? _matches;
     private readonly CaptureLevels _levels;
+    // The rules of the operator's policy, and what to do when they lower a rule of the project.
+    private readonly (ActivityRules Rules, Action Lowered)? _ceiling;
 
-    private ActivityRules(Rule[] rules, ActivitySettings fallback, CaptureLevels? levels = null)
+    private ActivityRules(Rule[] rules, ActivitySettings fallback, CaptureLevels? levels = null,
+        (ActivityRules, Action)? ceiling = null)
     {
+        _ceiling = ceiling;
         _levels = levels ?? CaptureLevels.None;
         _rules = rules;
         _fallback = fallback;
-        if (rules.Length > 0) _matches = new(ReferenceEqualityComparer.Instance);
+        if (rules.Length > 0 || ceiling != null) _matches = new(ReferenceEqualityComparer.Instance);
     }
 
     internal ActivityRules With(VolumePolicy volume, CaptureLevels levels)
@@ -39,6 +44,16 @@ internal sealed class ActivityRules
         }).ToArray(), _fallback.WithDefault(volume.DefaultLevel), levels);
     }
 
+    /// <summary>The same rules below those of the operator's policy.</summary>
+    internal ActivityRules Under(RunConfiguration? run)
+    {
+        if (run?.Central.Rules is not { } policy || ReferenceEquals(this, Invalid)) return this;
+        void Lowered() => run.ReportCapped(SuperExtensionsSettingKeys.ActivityRules);
+        if (run.Enforces(CaptureLevels.LimitKey) && _rules.Any(rule => rule.Settings.Level > _levels.Limit)) Lowered();
+        return policy.Find(PolicySetting.Rules) is { } rules
+            ? new(_rules, _fallback, _levels, (Parse(rules.GetRawText()), Lowered)) : this;
+    }
+
     internal void Forget(Activity activity) => _matches?.TryRemove(activity, out _);
 
     /// <param name="activity">Definition that the rules select.</param>
@@ -46,10 +61,19 @@ internal sealed class ActivityRules
     internal ActivitySettings For(Activity activity, ActivityTelemetryLevel scope = ActivityTelemetryLevel.Inherit)
     {
         var settings = _matches?.GetOrAdd(activity, static (item, rules) => rules.Match(item), this) ?? _fallback;
-        return ReferenceEquals(this, Invalid) ? settings : settings.At(_levels.Select(settings.Level, scope));
+        return ReferenceEquals(this, Invalid) ? settings : settings.At(_levels.Select(settings.Level, scope, settings.Cap));
     }
 
     private ActivitySettings Match(Activity activity)
+    {
+        var own = Find(activity);
+        // An activity that no rule of the policy names keeps the project's settings.
+        if (_ceiling is not var (policy, lowered) || policy.Find(activity) is var ceiling && ReferenceEquals(ceiling, Unmatched)) return own;
+        if (own.Exceeds(ceiling)) lowered();
+        return own.Under(ceiling);
+    }
+
+    private ActivitySettings Find(Activity activity)
     {
         string? idRef = null;
         foreach (var rule in _rules)

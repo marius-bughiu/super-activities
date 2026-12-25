@@ -43,6 +43,17 @@ no such field. If a value can be missing at run time, bind a variable of a
 nullable type, such as `Nullable<Int64>`. A plain number variable that nobody
 set is 0, and the record says 0. The activity does not count or estimate anything.
 
+## AI usage
+
+With **M.Super.Governance.Activities** each record also counts as an AI call. If Super
+already counted the AI step before it, the record adds its tokens and cost to
+that call instead. Place the record after its step and before the next AI step.
+After a Document Understanding step set **Operation** to `document`. If a model
+step without a record comes before a call that Super does not see, the
+record of that call can be taken for that of the step. The count is then one too low. The
+[AI usage guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md#audit-records-for-a-listed-activity)
+has the exact rules.
+
 ## If no record is written
 
 **Accepted** is false and the job goes on. Turn on **Require record** to fail

@@ -216,6 +216,40 @@ public sealed class FlightTargetTests : IDisposable
         Assert.Same(RecorderSettings.Off, RecorderSettings.Read(new RunConfiguration(inputs: settings)));
     }
 
+    [Theory]
+    [InlineData("Enabled", "false")]
+    [InlineData("Enabled", "invalid")]
+    [InlineData("Targets", "Sinks")]
+    [InlineData("Targets", "invalid")]
+    [InlineData("Directory", "relative")]
+    [InlineData("MaxTransitions", "1")]
+    [InlineData("MaxFiles", "1")]
+    [InlineData("RetentionDays", "1")]
+    [InlineData("CaptureArguments", "true")]
+    [InlineData("MaxBytes", "asset:Missing")]
+    public void AProjectCannotTurnOffOrChangeTheRecorderOfTheOperator(string field, string value)
+    {
+        var operators = new Dictionary<string, string>
+        {
+            [Prefix + "Enabled"] = "true", [Prefix + "Targets"] = "File", [Prefix + "Directory"] = Destination
+        };
+        foreach (bool machine in new[] { true, false })
+        {
+            var run = new RunConfiguration(inputs: new() { [Prefix + field] = value },
+                machine: () => machine ? operators : new Dictionary<string, string>(),
+                environment: name => !machine && operators.FirstOrDefault(pair =>
+                    name == (pair.Key == Prefix + "Enabled" ? Alias : RunConfiguration.Variable(pair.Key))) is { Key: not null } found ? found.Value : null);
+
+            var settings = RecorderSettings.Read(run);
+
+            Assert.True(settings.Enabled);
+            Assert.False(settings.Arguments);
+            Assert.False(run.Failed);
+            Assert.Equal((FlightTarget.File, Destination, 100, 256 * 1024, 10, 7),
+                (settings.Targets, settings.Directory, settings.Count, settings.Bytes, settings.Files, settings.Days));
+        }
+    }
+
     private FlightRecorderExtension ToFile() => new(new RecorderSettings
     {
         Enabled = true, Targets = FlightTarget.File, Directory = Destination

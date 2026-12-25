@@ -229,6 +229,13 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Governance.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Mcp.Activities": {
         "type": "Project",
         "dependencies": {
@@ -485,6 +492,14 @@
         "type": "Project",
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
+        }
+      },
+      "M.Super.Governance.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
         }
       },
       "M.Super.Mcp.Activities": {

@@ -2,6 +2,16 @@
 
 ## Migration from 1.0.1
 
+- `SuperCode.RecordMetric` and `SuperCode.IncrementCounter`, also on `CodedRun`, record [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) in coded
+  workflows for M.Super.OpenTelemetry.Activities. The enum `MetricInstrument` and the names of the metrics in
+  `TelemetryConventions` are new.
+- One [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) for all robots. The operator names an Orchestrator
+  asset, a bucket file or a local file and the trusted keys. The policy stands above all other settings and can only make them
+  stricter. An invalid policy, or one that cannot be read, gives a warning and an event, and with `Super.Policy.FailMode`
+  `Closed` it fails the job. So does a run that cannot attach while a policy applies.
+  Get Super Status, records and events name the policy. New codes are `SUPER-D036` to `SUPER-D038`.
+- The API key of the [OpenTelemetry presets](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md)
+  is a credential. Super ignores a literal in the project settings, and SUPER-006 reports it.
 - The project setting **Test profile** turns on fault injection and whole-run recordings for tests. It is off by
   default. Each run with it logs a warning, and only Project Settings can turn it on. See the
   [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/testing-activities.md#turn-on-the-test-profile).
@@ -12,6 +22,9 @@
   for custom activities, extensions and coded workflows. Fill in an `AiCall` and pass it to
   `SuperExtensions.TryRecordAiCall` or `SuperCode.TryRecordAiCall`. The new project setting
   **AI text previews** is off by default. `IRunRecordSink` implementations also receive these records.
+- [AI budgets](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of M.Super.Governance.Activities use the calls that you pass to `TryRecordAiCall`.
+  **Get AI Usage Summary** throws `AiBudgetExceededException` when a budget is used up. Catch it to go on without AI. `TelemetryConventions`
+  names the usage attributes on the job span.
 - [Trace context](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
   connects a job with its caller, with HTTP services, other jobs and queue items. Super Initialize
   reads the inputs **Trace parent** and **Trace state**, the arguments `in_TraceParent` and
@@ -33,6 +46,8 @@
   selects one level for all activities of a run. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL`, an asset
   or the new project setting. The machine file can cap the level or require a value.
   `context.Settings.Level` is the effective level.
+- `SuperSinkStatus.Truncated` counts names and values that a destination received shortened. Application Insights fills it.
+  The run summary shows it if it is not zero. A value that Super cuts never ends inside a replacement such as `[redacted]`.
 - [Coded workflows](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md)
   and other C# code report runs, scopes, steps and events with `SuperCode`. A source adapter
   connects it to `IBeforeAfterRun`. A run continues the trace of its caller, and
@@ -49,7 +64,7 @@
 - A Robot log that hangs no longer keeps the [end of a run](https://github.com/marius-bughiu/super-activities/blob/main/docs/sink-delivery.md#waiting-and-shutdown)
   or the cancellation of the other sinks waiting.
 
-- SUPER-006 also checks the token of the [Splunk destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md).
+- SUPER-006 also checks the token of the [Splunk destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md) and the secrets of the [Microsoft Sentinel destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md).
   **Check Super Connections** can check several destinations of one extension.
 
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
@@ -136,5 +151,7 @@
 - SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
   retries, counters and drain deadlines. The default queue holds 4,096 pending events.
   IStaticActivityFilter opts into cached matching.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

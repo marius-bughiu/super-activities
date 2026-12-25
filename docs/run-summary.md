@@ -53,10 +53,12 @@ customEvents
 ```
 
 The document follows this [JSON schema](telemetry/run-summary/1.0.0.schema.json). It stays within 8,192
-characters, because Application Insights [cuts longer property values](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
+characters, because Application Insights [accepts no longer property value](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
 If necessary the lists lose their last entries and `truncated` is `true`. The counts stay complete.
 With more than 16 destinations, `health.sinks` keeps the ones that lost the most events, `health.otherSinks` adds up
 the rest and `truncated` is `true`.
+
+If the operator set a [signed policy](signed-policy.md), the record names its ID, version and hash under `policy`.
 
 ## Activities
 
@@ -120,8 +122,15 @@ definition of the activity and never from an argument value.
 | The activity is in a workflow that runs as its own instance | Counts only in the summary of that instance, if it runs Super Initialize |
 | A coded workflow calls `system.SetTransactionStatus` | Not visible to Super |
 
+The [OpenTelemetry metrics](metrics.md) count transactions by the same rules, with the name of the queue.
 The record has no transaction reference, item content or reason. Orchestrator remains the source for the
 state of a queue.
+
+## AI usage
+
+With [M.Super.Governance.Activities](ai-usage.md) in the project the document has an `ai` object: AI calls, their
+time, tokens, estimated units, reported cost and the budgets. They are estimates and not billing data. The budgets have the total of the job.
+Without the package the object is absent.
 
 ## Health
 

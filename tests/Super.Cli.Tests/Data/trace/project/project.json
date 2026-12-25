@@ -1,0 +1,12 @@
+{
+  "name": "InvoiceRobot",
+  "projectId": "5e0c1a5e-6a5a-4a59-8f0e-0a7d1c3f9b11",
+  "main": "Main.xaml",
+  "dependencies": {},
+  "schemaVersion": "4.0",
+  "projectVersion": "1.4.0",
+  "expressionLanguage": "CSharp",
+  "entryPoints": [ { "filePath": "Main.xaml", "uniqueId": "7f3d2c1b-0a9e-4d8c-b7a6-5f4e3d2c1b0a", "input": [], "output": [] } ],
+  "designOptions": { "projectProfile": "Development", "outputType": "Process", "fileInfoCollection": [] },
+  "targetFramework": "Windows"
+}

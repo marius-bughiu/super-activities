@@ -81,6 +81,13 @@ Catch `SuperPolicyViolationException` around the scope to handle a denial. Wrapp
 measure asynchronous work and request up to two retries on an eligible fault. Wrapped
 steps cannot persist. Without registered interceptors, every step runs normally.
 
+## Set one policy for all robots
+
+An operator can sign a policy, publish it as an Orchestrator asset or bucket file and name it on each Robot. Every job then
+applies it above the settings of the project. A policy can only make settings stricter, for example forbid exception
+messages or require an extension. Nothing is read until the operator sets it up. Follow the
+[policy guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md).
+
 ## Check tracking and delivery
 
 Place [Get Super Status](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
@@ -181,6 +188,11 @@ Choose masking, omission or credential-backed tokens in the
 before enabling capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
 
 ## Verify the package
 

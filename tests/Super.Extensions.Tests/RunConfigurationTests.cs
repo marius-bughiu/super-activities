@@ -129,7 +129,10 @@ public sealed class RunConfigurationTests
     [InlineData("Super.Orchestrator.ClientSecret")]
     [InlineData("Super.Orchestrator.PersonalAccessToken")]
     [InlineData("Super.OpenTelemetry.Headers")]
+    [InlineData("Super.OpenTelemetry.ApiKey")]
     [InlineData("Super.Siem.Splunk.Token")]
+    [InlineData("Super.Siem.Sentinel.ClientSecret")]
+    [InlineData("Super.Siem.Sentinel.CertificatePassword")]
     [InlineData("Super.Audit.Trail.Aws.SecretAccessKey")]
     public void CredentialKeysRejectPlainDefaultsEvenForGenericLookups(string key)
     {

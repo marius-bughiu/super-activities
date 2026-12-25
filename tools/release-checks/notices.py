@@ -23,6 +23,10 @@ NOTICE_FILE = re.compile(r"(?i)(?:third-?party-?)?notices?(?:\.(?:txt|md))?")
 # A sentence near the end of each license proves that the text is there.
 LICENSE_TEXTS = {"Apache-2.0": "END OF TERMS AND CONDITIONS",
                  "MIT": "shall be included in all copies or substantial portions of the Software."}
+# Files of M.Super.Siem.Activities that an administrator runs or deploys.
+SIEM_TOOLS = ("tools/Register-SuperEventLog.ps1", "tools/sentinel/main.bicep", "tools/sentinel/columns.json",
+              "tools/sentinel/parsers/SuperSecurity.kql", "tools/sentinel/parsers/vimAuditEventSuperActivities.kql",
+              "tools/sentinel/parsers/vimAgentEventSuperActivities.kql")
 # The lock file controls our restore, but only the nuspec constrains consumers.
 CORVUS_VERSION = "5.8.15"
 # Native libraries inside a package that its own license file omits.
@@ -169,9 +173,10 @@ def verify_archive(path, projects):
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
-        script = "tools/Register-SuperEventLog.ps1"
-        if name == "m.super.siem.activities" and script not in archive.namelist():
-            raise ValueError(f"{path.name} must contain {script}")
+        if name == "m.super.siem.activities":
+            for tool in SIEM_TOOLS:
+                if tool not in archive.namelist():
+                    raise ValueError(f"{path.name} must contain {tool}")
         common = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
         provider = {"m.super.messaging.activities", "system.activities.viewmodels"}
         approved = {"m.super.guardrails.activities": common | {"markdig", "anglesharp"},
@@ -184,11 +189,14 @@ def verify_archive(path, projects):
                     # The recording is text, so the recorder package stays a choice of the project.
                     "m.super.testing.activities": common | {"m.super.json.activities"},
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
+                    # Managed code only. See docs/target-frameworks.md.
+                    "m.super.data.activities": {"system.activities.viewmodels", "newtonsoft.json", "snappier",
+                                                "yamldotnet", "zstdsharp.port"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
-                    # Governance rules also load from a folder or a policy, where nothing restores a dependency.
-                    "m.super.governance.activities": set(),
+                    # Governance rules also load from a folder or a policy. Every dependency makes that harder.
+                    "m.super.governance.activities": common,
                     # The activities work without a network, so nothing else belongs here.
                     "m.super.secops.activities": {"system.activities.viewmodels"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.

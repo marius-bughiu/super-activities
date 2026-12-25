@@ -6,10 +6,16 @@ public static class OpenTelemetrySettingKeys
     /// <summary>Studio category for OpenTelemetry.</summary>
     public const string Category = "Super.OpenTelemetry";
 
-    /// <summary>Whether traces are sent. Defaults to <c>true</c>.</summary>
+    /// <summary>Whether traces and metrics are sent. Defaults to <c>true</c>.</summary>
     public const string Enabled = "Super.OpenTelemetry.Enabled";
 
-    /// <summary>Base address of the collector. Traces go to <c>v1/traces</c> below it.</summary>
+    /// <summary>
+    /// Name of the backend, such as <c>Grafana Cloud</c>. It supplies paths, the header for the API key and the signals
+    /// that the backend accepts. Defaults to <c>Generic OTLP</c>.
+    /// </summary>
+    public const string Preset = "Super.OpenTelemetry.Preset";
+
+    /// <summary>Base address of the collector. Traces go to <c>v1/traces</c> and metrics to <c>v1/metrics</c> below it.</summary>
     public const string Endpoint = "Super.OpenTelemetry.Endpoint";
 
     /// <summary>
@@ -17,6 +23,12 @@ public static class OpenTelemetrySettingKeys
     /// Accepted only from the environment, an asset or the Credentials input.
     /// </summary>
     public const string Headers = "Super.OpenTelemetry.Headers";
+
+    /// <summary>
+    /// The API key or token alone. The preset knows its header.
+    /// Accepted only from the environment, an asset or the Credentials input.
+    /// </summary>
+    public const string ApiKey = "Super.OpenTelemetry.ApiKey";
 
     /// <summary>Request compression, <c>gzip</c> or <c>none</c>.</summary>
     public const string Compression = "Super.OpenTelemetry.Compression";
@@ -36,6 +48,18 @@ public static class OpenTelemetrySettingKeys
     /// <summary>Whether to add filtered exception messages to failed spans.</summary>
     public const string CaptureExceptionMessages = "Super.OpenTelemetry.CaptureExceptionMessages";
 
-    /// <summary>Maximum time in seconds to wait for unsent spans at workflow completion.</summary>
+    /// <summary>Maximum time in seconds to wait for unsent spans and metrics at workflow completion.</summary>
     public const string FlushTimeoutSeconds = "Super.OpenTelemetry.FlushTimeoutSeconds";
+
+    /// <summary>Whether metrics are sent. Defaults to <c>true</c>. <see cref="Enabled"/> turns off both.</summary>
+    public const string Metrics = "Super.OpenTelemetry.Metrics";
+
+    /// <summary><c>cumulative</c> or <c>delta</c>. By default the preset decides, and <c>cumulative</c> applies without one.</summary>
+    public const string MetricTemporality = "Super.OpenTelemetry.MetricTemporality";
+
+    /// <summary>Largest number of series that one run sends for one metric. Further ones are combined.</summary>
+    public const string MetricSeriesLimit = "Super.OpenTelemetry.MetricSeriesLimit";
+
+    /// <summary>Queue names that metrics may contain, separated by commas. Others appear as <c>_OTHER</c>. Blank allows all.</summary>
+    public const string MetricQueues = "Super.OpenTelemetry.MetricQueues";
 }

@@ -36,8 +36,11 @@ public sealed class SecuritySchemaTests
     [InlineData("activity", "credential.read")]
     [InlineData("chain", "http.request")]
     [InlineData("ai", "ai.call")]
+    [InlineData("budget", "ai.budget")]
+    [InlineData("usage", "ai.usage")]
     [InlineData("agent", "agent.command")]
     [InlineData("orchestrator", "orchestrator.audit")]
+    [InlineData("job", "job.faulted")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
     {
         var example = Example(name);
@@ -67,7 +70,7 @@ public sealed class SecuritySchemaTests
             }
         }
         // Audit entries and job events read from Orchestrator can use the same event names without a workflow.
-        foreach (var name in new[] { "agent", "orchestrator" })
+        foreach (var name in new[] { "agent", "orchestrator", "job" })
         {
             var record = Example(name);
             Assert.False(record.ContainsKey(WorkflowInstanceId) || record.ContainsKey(TraceId));
@@ -121,6 +124,24 @@ public sealed class SecuritySchemaTests
         }
         // The observer outside a call knows less about it.
         Accepts(Example("activity"), SecurityRecord.Name, "ai.invoke");
+    }
+
+    [Fact]
+    public void AUsageRecordHasNumbersOnly()
+    {
+        var record = Example("usage");
+        foreach (var name in new[] { RunAiCalls, RunAiDurationMs, RunAiInputTokens, RunAiUnitsPrefix + "aiu", RunAiCostPrefix + "usd" })
+        {
+            Rejects(record, name, "1");
+            Rejects(record, name, -1);
+        }
+        foreach (var name in new[] { RunAiCalls, WorkflowInstanceId })
+        {
+            var partial = record.DeepClone().AsObject();
+            Assert.True(partial.Remove(name));
+            Assert.False(IsValid(partial), name);
+        }
+        Accepts(record, RunAiUnitsPrefix + "agu", 0.5);
     }
 
     [Fact]

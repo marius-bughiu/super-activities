@@ -22,7 +22,7 @@ super deps audit --feed ./published-packages --configfile ./nuget.config
 ```
 
 Always pass the NuGet configuration that the Robot uses. Without `--configfile`, the command
-uses the settings of the current user.
+uses the NuGet settings of the current user and the machine. It ignores a `nuget.config` in the project and in the temporary folder.
 
 The table goes to standard output. `--json` and `--sarif` write new files and never replace one.
 
@@ -90,10 +90,11 @@ every setting. An unknown name or a wrong value stops the audit with exit code 2
 | `confusion.reservedIds` | `UiPath.*` | On nuget.org, UiPath has [reserved this prefix](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation). |
 | `typosquats.similar` | `high` | The comparison is narrow, so a match deserves a look. |
 | `typosquats.knownIds` | empty | IDs of UiPath and Super packages are built in. Add your own. |
+| `agentDocs` | [Table](agent-docs.md#what-each-finding-means) | Only [`super deps agent-docs`](agent-docs.md) uses it. |
 | `accepted` | empty | Every exception needs a reason, and it should have an end date. |
 
 `feeds` and `confusion.publicFeeds` match the address of a feed. IDs and rules in `accepted` can use
-`*` and `?`, but not `*` alone. An accepted finding stays in the table and in the JSON report.
+`*` and `?`, but not `*` alone. Entries with `file` and `sha256` only apply to [`super deps agent-docs`](agent-docs.md#policy). An accepted finding stays in the table and in the JSON report.
 
 An entry that could never match also stops the audit. Examples are an empty text, an ID with a blank and a misspelled license in
 `licenses.deny`. That list takes identifiers from the [SPDX license list](https://spdx.org/licenses/) and names of your own that start
@@ -143,7 +144,8 @@ address in the signature, which NuGet does not do.
 - `unsigned-package` and `untrusted-signer` appear if `signatureValidationMode` is `require`, or if the policy says so.
 
 On Linux and macOS, the audit reports all of these packages. NuGet would stop at the first one, so the audit restores with
-a temporary copy of the configuration that does not require signatures, and it turns the
+a temporary copy of the configuration that does not require signatures. Without `--configfile` the copy combines the settings of
+the user and the machine. The audit also turns the
 [verification of NuGet](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification) off for this restore.
 On Windows, NuGet always verifies. A changed package in a project therefore stops the restore there. The audit ends with exit code 2 and
 names the first refused package. In a feed scan, the process that needs it is under **Not checked**.

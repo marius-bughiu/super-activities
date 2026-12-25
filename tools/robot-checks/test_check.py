@@ -34,7 +34,8 @@ def restore_assets(folder, feed, version):
             key = f"{package}/{pin['resolved']}"
             resolved[f"{owner}/{version}"]["dependencies"][package] = pin["resolved"]
             libraries[key] = {"sha512": pin["contentHash"]}
-            resolved[key] = {"runtime": {f"lib/netstandard2.0/{package}.dll": {}}}
+            assembly = "ZstdSharp" if package == "ZstdSharp.Port" else package
+            resolved[key] = {"runtime": {f"lib/netstandard2.0/{assembly}.dll": {}}}
     path = folder / ".local/AllDependencies.json"
     path.parent.mkdir()
     runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
@@ -333,20 +334,26 @@ class RobotCheckTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, package):
                             check.check_restore(folder, "Guardrails", hashes)
 
-    def test_governance_adds_only_its_own_package(self):
+    def test_governance_reads_the_ai_usage_and_brings_only_extensions(self):
         version = "2.0.0-probe.5"
         for platform in ("Windows", "Portable"):
             folder = check.project(self.root, "Governance", "net8.0", platform, version)
             manifest = json.loads((folder / "project.json").read_text())
             self.assertEqual(manifest["dependencies"], {"M.Super.Governance.Activities": f"[{version}]"})
-            self.assertIsNone(ET.parse(folder / "Main.xaml").find(".//{*}SuperInitialize"))
+            init, usage = ET.parse(folder / "Main.xaml").find("{*}Sequence")
+            self.assertEqual(init.tag, "{clr-namespace:Super.Extensions;assembly=Super.Extensions}SuperInitialize")
+            self.assertEqual(usage.tag, "{clr-namespace:Super.Governance.Activities;"
+                                        "assembly=Super.Governance.Activities}GetAiUsageSummary")
         folder = self.root / "SuperGovernanceWindows8"
-        (self.root / f"{check.GOVERNANCE}.{version}.nupkg").write_bytes(b"fixture")
-        hashes = check.package_hashes(self.root, version, (check.GOVERNANCE,))
+        packages = (check.GOVERNANCE, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS)
+        self.assertEqual(set(check.closure(check.GOVERNANCE)), set(packages))
+        for package in packages:
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, version, packages)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Governance", hashes)
         assets = json.loads(path.read_text())
-        assets["targets"]["net8.0"][f"{check.GOVERNANCE}/{version}"]["dependencies"] = {check.EXTENSIONS: version}
+        assets["targets"]["net8.0"][f"{check.GOVERNANCE}/{version}"]["dependencies"][check.SINK] = version
         path.write_text(json.dumps(assets))
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies for M.Super.Governance.Activities"):
             check.check_restore(folder, "Governance", hashes)
@@ -563,6 +570,31 @@ class RobotCheckTests(unittest.TestCase):
         path.write_text(json.dumps(assets))
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "DataProtection", hashes)
+
+    def test_data_compiles_every_activity_with_the_reviewed_libraries(self):
+        package, version = check.FEATURES["Data"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Data", "net8.0", "Portable", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        catalog = json.loads((check.ROOT / "src/Super.Data.Activities/Resources/ActivitiesMetadata.json").read_text())
+        used = {step.tag.partition("}")[2] for step in main.iter() if "Super.Data.Activities" in step.tag}
+        self.assertEqual({name for name in used if "." not in name}, {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Data", hashes)
+        original = path.read_text()
+        for library in ("Snappier", "YamlDotNet", "ZstdSharp.Port", "Newtonsoft.Json"):
+            with self.subTest(library=library):
+                assets = json.loads(original)
+                entries = assets["targets"]["net8.0"]
+                key, = [name for name in entries if name.startswith(library + "/")]
+                del entries[key]["runtime"]
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, library):
+                    check.check_restore(folder, "Data", hashes)
+
     def test_secops_is_an_independent_package_that_compiles_every_activity(self):
         package, version = check.FEATURES["SecOps"], "2.0.0-probe.5"
         folder = check.project(self.root, "SecOps", "net8.0", "Windows", version)
@@ -754,7 +786,7 @@ class RobotCheckTests(unittest.TestCase):
             else:
                 self.assertNotIn("--ignored-rules", options)
                 for kind, calls in others[target].items():
-                    if folder.name.startswith(f"Super{kind}"):
+                    if folder.name.removeprefix(f"Super{kind}").startswith(("Windows", "Portable")):
                         calls.append((verb, options))
                 main = ET.parse(folder / "Main.xaml") if (folder / "Main.xaml").exists() else None
                 if folder.name.startswith("SuperDiagnostics"):
@@ -776,12 +808,16 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                     span = main.find(".//{*}StartSpan")
                     self.assertEqual([step.tag.split("}")[1] for step in span], [
-                        "StartSpan.Attributes", "WriteLine", "AddSpanAttributes", "AddSpanEvent", "RecordException"])
+                        "StartSpan.Attributes", "WriteLine", "AddSpanAttributes", "AddSpanEvent", "RecordException",
+                        "RecordMetric", "IncrementCounter"])
                     self.assertEqual(len(span.findall(".//{*}InArgument")), 3)
                 if folder.name.startswith("SuperSiem"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")
                     self.assertIsNotNone(main.find(".//{*}TestSecuritySink"))
+                    steps = main.find(".//{*}ForwardOrchestratorEvents/..")
+                    self.assertEqual([step.tag.split("}")[1] for step in steps][-3:],
+                                     ["ReadOrchestratorAuditEvents", "ReadJobEvents", "ForwardOrchestratorEvents"])
                 if folder.name.startswith("SuperAudit"):
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))

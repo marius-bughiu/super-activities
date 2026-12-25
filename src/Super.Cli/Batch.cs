@@ -33,13 +33,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
             return [new(options.Target == "--tree" ? path : plans.Single().Folder, null, plans)];
         }
 
-        string list = Path.GetFullPath(options.Path);
-        var roots = File.ReadLines(list).Select(line => line.Trim())
-            .Where(line => line.Length > 0 && !line.StartsWith('#'))
-            .Select(line => Path.TrimEndingDirectorySeparator(Path.GetFullPath(line, Path.GetDirectoryName(list)!)))
-            .ToArray();
-        if (roots.Length == 0 || roots.Distinct(StringComparer.OrdinalIgnoreCase).Count() != roots.Length)
-            throw new InvalidDataException("List each local Git root exactly once.");
+        var roots = RepositoryList.Read(options.Path);
         var batches = new List<Batch>();
         var repositories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)

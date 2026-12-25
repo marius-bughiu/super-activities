@@ -17,6 +17,8 @@
 - Retry With Backoff and Poll Until also stop at the exception that the validation
   activities raise in a project without UiPath.System.Activities.
 - Run the Windows and cross-platform Robot checks before adopting any of these activities.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 ## Migration from 1.0.1
 

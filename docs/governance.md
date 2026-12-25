@@ -1,7 +1,7 @@
 # Enforce Workflow Analyzer rules before publishing
 
 Use the [sample ruleset](RuleConfig.json) to apply the same checks to every
-UiPath project of a team. Two packages supply the rules. Each works alone.
+UiPath project of a team. Two packages supply the rules. The second one brings the first along.
 
 - `M.Super.Extensions` supplies SUPER-001 to SUPER-009. They check how a
   project uses Super.
@@ -13,7 +13,9 @@ Two errors in the sample protect different steps of Super coverage.
 [ST-USG-027](https://docs.uipath.com/studio/standalone/latest/user-guide/st-usg-027)
 requires the `M.Super.Extensions` dependency. That package supplies SUPER-001,
 which checks the placement of **Super Initialize** in each XAML entry point.
-Remove the ST-USG-027 entry if you only want the security rules.
+If you only want the security rules, remove the ST-USG-027 entry and turn SUPER-001 to SUPER-009 off with
+`"IsEnabled": false`. The security package depends on `M.Super.Extensions` for its [AI budgets](ai-usage.md), so
+Studio finds both sets of rules, and SUPER-001 is an Error in a project without Super Initialize.
 Install a version containing the rules you want to enforce. Listing a rule
 in a policy does not install its implementation.
 
@@ -77,7 +79,7 @@ restricts capture. An asset-backed list cannot prove that restriction
 during analysis. The check still flags recognized credential activities,
 a literal `Private` flag and [Studio's `Private:` prefix](https://docs.uipath.com/studio/standalone/2026.10/user-guide/the-user-interface).
 SUPER-006 checks the App Insights connection and client secret, OpenTelemetry
-request headers, Splunk token, secrets of the audit trail, Orchestrator client secret and personal access token, proxy
+request headers and API key, Splunk token, secrets for Microsoft Sentinel and the audit trail, Orchestrator client secret and personal access token, proxy
 password and redaction HMAC key. It accepts a nonempty `asset:Name` reference.
 Review any previously saved literal, including copies in project history.
 
@@ -101,10 +103,11 @@ first one, because they check a project that uses `M.Super.Extensions`.
 | --- | --- | --- |
 | Project dependency | A single project, and CI | Install the package in the project. The published process includes it. ST-USG-010 can report `M.Super.Governance.Activities` as [unused](security-rules.md#start-with-one-project). |
 | Policy | All projects of a team, without a dependency in each one | Follow UiPath's steps to [deploy a rule package with a policy](https://docs.uipath.com/sdk/other/latest/developer-guide/building-workflow-analyzer-rules#at-global-level). Use a feed that Studio can read without credentials. |
-| Rules folder | Machines without access to a feed | Copy `lib/net6.0/Super.Governance.Activities.dll` from the package to a folder that only administrators can change. Enter it under **Location → Workflow Analyzer Rules Location** in the policy. UiPath advises against this way, because antivirus software can block the file. |
+| Rules folder | Machines without access to a feed | Copy `Super.Governance.Activities.dll`, `Super.Extensions.dll`, `Super.Extensions.Core.dll` and `Super.Extensions.Abstractions.dll` from `lib/net6.0` of their packages to a folder that only administrators can change. Enter it under **Location → Workflow Analyzer Rules Location** in the policy. UiPath advises against this way, because antivirus software can block the file. |
 
-The last two are possible because `M.Super.Governance.Activities` depends on no other
-package. We have [not verified](robot-compatibility.md#security-rules-in-studio) them in Studio.
+The class that registers the security rules uses nothing from the other packages, and a test loads it without them.
+We have [not verified](robot-compatibility.md#security-rules-in-studio) in Studio that the last two ways work, and whether
+Studio needs the other three files. A rules folder with them also has SUPER-001 to SUPER-009.
 
 ## Configure a Studio policy in Automation Ops
 
@@ -203,6 +206,11 @@ same analysis with the same file. We have not checked this command yet.
 UiPath.Studio.CommandLine.exe analyze -p "C:\Orders\project.json" -c "C:\Policies\RuleConfig.json"
 ```
 
+## Set rules for running jobs
+
+The analyzer checks a project before it is published. A [signed policy](signed-policy.md) sets rules for the settings of
+Super on the Robot, whatever the project says. Use both. Only the analyzer can enforce that a project has Super Initialize.
+
 ## Add a rule
 
 [rules.json](rules.json) lists every rule ID with its package, scope, default
@@ -229,7 +237,8 @@ expressions. [SecretScanner.cs](../src/Shared/Secrets/SecretScanner.cs) decides 
 text is a credential. [Add a new credential format](redaction-policy.md#build-an-extension) to
 [SecretFormats.cs](../src/Shared/Secrets/SecretFormats.cs), which redaction uses for every exported value.
 [Expression.cs](../src/Shared/Secrets/Expression.cs) reads the texts in VB and C#. [super diff](diff.md) hides credentials
-with it, so also run the CLI tests after a change.
+with it, and [super scan](scan.md) also uses the readers for configuration files and workbooks in the same folder.
+Run the Governance and the CLI tests after a change.
 
 `M.Super.Governance.Activities` compiles these files too and references no Super package.
 None of its rules needs the settings or the runtime of `M.Super.Extensions`. A rule

@@ -1,7 +1,7 @@
 # Test against real services
 
-Some tests need a real server, such as the OpenTelemetry Collector, a message broker or Splunk. In
-[ci.yml](../../.github/workflows/ci.yml), the `integration` job runs those for the collector and the `brokers` job
+Some tests need a real server, such as the OpenTelemetry Collector, Prometheus, a message broker or Splunk. In
+[ci.yml](../../.github/workflows/ci.yml), the `integration` job runs those for the collector and Prometheus and the `brokers` job
 those for Kafka and RabbitMQ, on Linux for every pull request and release. If a
 service cannot be downloaded or started, the job fails and also stops a release. A normal test run
 reports these tests as skipped.
@@ -26,6 +26,15 @@ Services listen on the loopback interface only and get unused ports for each run
 [configuration](otel-collector/config.yaml) of the collector writes the traces that it received to a file as JSON.
 The [test](../../tests/Super.OpenTelemetry.Activities.Tests/CollectorTests.cs) compares that file with
 the activities that the workflow runtime recorded.
+
+## Prometheus
+
+The same job sends the [metrics](../../docs/metrics.md) of 21 jobs to the OTLP receiver of a pinned Prometheus, some one
+after another and some at the same time. The [test](../../tests/Super.OpenTelemetry.Activities.Tests/PrometheusTests.cs)
+then asks Prometheus for the sums and for the number of series. Two more tests send an export of several requests, a request whose
+answer gets lost and a gauge of two jobs. To run it locally, use the commands above with the service
+`prometheus` and the filter `FullyQualifiedName~PrometheusTests`. Prometheus is licensed under Apache-2.0. This check was
+written without the program and had not run on 2026-12-25.
 
 ## Kafka and RabbitMQ
 

@@ -21,9 +21,10 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
+| `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
-| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
+| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
@@ -31,11 +32,11 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Messaging.Kafka.Activities` | `src/Super.Messaging.Kafka.Activities` | Kafka connection with a [native client](docs/kafka-client.md). **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.RabbitMQ.Activities` | `src/Super.Messaging.RabbitMQ.Activities` | RabbitMQ connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
-| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
-| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
-| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions and the NuGet client libraries. |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. The [guardrail kit](samples/agent-guardrails/README.md) shows it with hooks and pipelines. |
 
 ## Versioning (MinVer)
 
@@ -98,7 +99,10 @@ an isolated project with `dotnet list package --deprecated`.
   The `lint-workflows` job (Ubuntu) runs [actionlint] and fails if a `run:` block expands a `${{ }}`
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
-  `.github/dependabot.yml` keeps those pins (and their version comments) current.
+  `.github/dependabot.yml` keeps those pins (and their version comments) current. All of this includes the workflow of the
+  [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
+  The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
+  image. A warning fails it.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build and runs every suite. The test matrix sets `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
@@ -106,15 +110,22 @@ an isolated project with `dotnet list package --deprecated`.
   [cryptography check](tools/release-checks/test_crypto.py) runs with the .NET 10 tool tests. It compares
   the [inventory](docs/security/cryptography.md) with `src/` and proves that weak algorithms stop the
   build of every shipped project.
+  The [security pack check](tools/release-checks/test_security_pack.py) runs in the same step. It fails if a package
+  in release.json has no page in the [security review pack](docs/security/README.md), or if a page lacks a
+  section or a name from the code. It also restores a package with the example NuGet.config.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image. Linux jobs use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
   The MCP suite starts [Super.Mcp.TestServer](tests/Super.Mcp.TestServer), a .NET 10 program with the MCP SDK, so
   the .NET 8 jobs need the .NET 10 runtime too.
+  After packing, both .NET 10 jobs run `super deps agent-docs` on all packages. Any finding against the
+  [content policy](docs/agent-docs-policy.md) fails the job.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
   [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
   workflow, so a failed download blocks them too. See [the runner](tools/integration/README.md).
+  It then sends the metrics of several jobs to a real [Prometheus](tools/integration/README.md#prometheus), pinned in the same
+  way, and compares the sums and the number of series.
   The `splunk` job does the same with a Splunk Enterprise container. It is skipped until the owner accepts Splunk's
   terms with the repository variable [`SUPER_SPLUNK_LICENSE`](tools/integration/README.md#splunk-enterprise).
   Report the skipped job as unverified.
@@ -265,6 +276,10 @@ Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](doc
 [Rate Limit Scope and Circuit Breaker Scope](docs/resilience.md) per database and Redis on a real server.
 Confirm that the archive has both schema scripts and no database driver, which each project adds itself.
 
+Release **M.Super.Data.Activities** independently. It depends on no other Super package.
+Check that the archive has no native library and that a file of the previous version keeps its
+[column types](docs/data-files.md#types).
+
 Release **M.Super.DataProtection.Activities** after its **M.Super.Extensions.Abstractions** dependency.
 It does not need Extensions. Restore a [token](docs/token-format.md) of the previous version and compare
 **Hash for Join** with telemetry in the `hmac` mode.
@@ -276,8 +291,10 @@ Check for one [run summary](docs/run-summary.md) record at the end of a run, als
 Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
 and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 
-Release **M.Super.Governance.Activities** on its own. Check that the archive has no dependencies
-and that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
+Release **M.Super.Governance.Activities** after its **M.Super.Extensions** dependency.
+Check that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
+Run the [budget sample](samples/ai-budget/README.md) with and without a budget and confirm the
+[AI usage](docs/ai-usage.md) on the job span.
 
 Release **M.Super.Guardrails.Activities** after its **M.Super.Extensions** dependency.
 Check the [offline evaluation](docs/guardrails.md) and verify that the archive has no JSON
@@ -298,9 +315,11 @@ None of them depends on **M.Super.Extensions**. Check that the `brokers` job pas
 release, load librdkafka on the [intended Robots](docs/robot-compatibility.md#verify-messaging-on-a-licensed-test-robot).
 
 Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
+First [review the backend presets](docs/opentelemetry-backends.md#keep-the-presets-current).
 Check that the archive depends only on Extensions and the designer library, send the
 [sample](samples/opentelemetry/README.md) and the [custom spans](samples/custom-spans/README.md)
-to a test collector and compare the traces.
+to a test collector and compare the traces. Send the [metrics sample](samples/metrics/README.md) twice and check that the
+number of series stays the same. The names in the [conventions](docs/telemetry/1.2.0.md#metrics) are a contract for dashboards.
 
 Release **M.Super.SecOps.Activities** independently. It depends on no other Super package.
 First [refresh the Public Suffix List](tools/secops/README.md) and check that the archive has its
@@ -311,11 +330,14 @@ Check **Test Security Sink** and one classified [security event](docs/security-e
 that nothing is written while the forwarder is disabled. On a Windows machine, run the packed
 `tools/Register-SuperEventLog.ps1`, check one [event](docs/event-log.md) and remove the log again.
 Before announcing the Splunk destination, run the [checks with a real instance](docs/robot-compatibility.md#verify-the-splunk-destination).
+Before announcing the Orchestrator forwarder, run its [live checks](docs/robot-compatibility.md#verify-the-orchestrator-forwarder).
 
 Release **M.Super.Testing.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Check that **Inject Fault** does nothing with the default settings, run the [test cases](samples/test-cases/README.md)
 and record the [open checks](docs/robot-compatibility.md#check-the-testing-activities). The archive must
 not depend on M.Super.Diagnostics.Activities or UiPath.Testing.Activities.
+Before announcing the Microsoft Sentinel destination, deploy the packed `tools/sentinel/main.bicep` into an empty resource group
+and run the [checks with a real workspace](docs/robot-compatibility.md#verify-the-microsoft-sentinel-destination).
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
@@ -325,7 +347,8 @@ source check. Preview Abstractions, Core, Extensions and App Insights together f
 The CLI references Core at build time. Its tool archive includes Core and Abstractions under
 `tools/net10.0/any/`, so the CLI has no NuGet dependency pins. The archive also holds Microsoft's
 NuGet client libraries and `System.Security.Cryptography.Pkcs` for the [dependency audit](docs/dependency-audit.md)
-and the timestamps of an [audit trail](docs/audit-trail.md#verify-a-trail).
+and the timestamps of an [audit trail](docs/audit-trail.md#verify-a-trail),
+and Azure.Identity and the MCP SDK for [`super trace` and `super mcp`](docs/trace-command.md).
 [manifest.py](tools/release-checks/manifest.py) lists every library it may contain. Check that list and both Super
 libraries when reviewing a CLI release. Each Super DLL has its own symbols, XML documentation and SBOM hash.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
@@ -341,12 +364,16 @@ puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes unde
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
-includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
-`src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/Policy/*.cs`, which holds the
+[signed policy](docs/signed-policy.md). Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
+`src/Shared/Redaction/*.cs`, and the CLI only `RedactedText.cs` in it. Guardrails and the CLI include `src/Shared/Guardrails/*.cs`.
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
-HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
+HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM also compile `src/Shared/OAuthClient/*.cs`.
+Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
+JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
+Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
@@ -383,7 +410,13 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    Plan the standalone package and CLI independently. Preview again on the intended commit. A planned preview
    uses the requested versions before their tags exist, including planned Core and Abstractions
    versions in the CLI bundle. Inspect the artifact and each pin.
-3. For an approved release, tag the exact reviewed commit with all planned versions.
+3. In the same PR, review the [security pack](docs/security/README.md#keep-this-pack-current). Do this for a
+   single package too. For each package to ship, compare `git diff <last tag> -- src/<Project> src/Shared` with its page.
+   Most packages compile a part of `src/Shared`. The project file names it. Look for new destinations, data, local files,
+   secrets, permissions, cryptography and failure behavior.
+   Then set **Last review** in the overview and check the [dated facts](docs/security/README.md#facts-that-expire).
+   If the pack changed, say so in the changelog of the package. The changelog becomes the release notes.
+4. For an approved release, tag the exact reviewed commit with all planned versions.
    Push the tags together and dispatch once on a member tag. For the example above, from a clean
    checkout of the reviewed commit, the following commands **start a real release**.
 
@@ -398,13 +431,13 @@ git push --atomic origin refs/tags/M.Super.Extensions.Abstractions-v1.0.0 \
 gh workflow run release.yml --ref M.Super.Extensions-v2.0.0 -f package=train -f publish=true
 ```
 
-4. All member tags must point at this commit. Check the CI results, `plan.json`, archives and
+5. All member tags must point at this commit. Check the CI results, `plan.json`, archives and
    notes before approving the deployment. The publisher checks for duplicate versions and uses
    [NuGet registration metadata](https://learn.microsoft.com/en-us/nuget/api/registration-base-url-resource)
    to verify every external pin before the first upload. It allows 30 seconds for external
    indexing, and up to 10 minutes per new in-train dependency before uploading a consumer.
    The 40-minute total budget leaves time within the trusted publishing grant.
-5. Verify the [published packages and symbols](docs/versioning.md#symbols-and-publication),
+6. Verify the [published packages and symbols](docs/versioning.md#symbols-and-publication),
    then clear `train` back to `{}` when updating the stable baselines.
 
 **Recovery.** An existing version, even an unlisted one, stops publication. Inspect NuGet,
@@ -558,8 +591,13 @@ in the job log. A package from another feed may lack public advisory data.
 Both checks share the SPDX list and the package exceptions in the workflow. These packages have one:
 
 - `System.Activities.ViewModels` for its UiPath MSSA terms.
-- `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses). The entry names the
-  reviewed version, so an update needs a new review.
+- `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses).
+- `Apache.Arrow` because its license file is the one of the whole Arrow project. It also lists the terms of code
+  that is not in this package. Only the tests of `M.Super.Data.Activities` use it, through ParquetSharp.
+- `@uipath/cli` for its UiPath terms. The UiPath checks and the
+  [guardrail kit](samples/agent-guardrails/README.md) install it from npm. We do not distribute it.
+
+An entry with a version needs a new review for each update.
 
 For each new or changed `Manual review` entry, inspect the package,
 linked terms and feed agreement, then record the license and redistribution decision in the PR.

@@ -13,8 +13,9 @@ namespace Super.Siem.Activities;
 internal sealed record SecurityDestination(Func<SinkPipeline>? Open, bool AllEvents = true, bool Traced = false, bool Confirms = true,
     SecurityRoute? Route = null)
 {
-    // The start and the end of a run and a delivery test go everywhere.
-    internal bool Takes(string kind) => AllEvents || kind == "test" || kind.StartsWith("run.", StringComparison.Ordinal);
+    // The start and the end of a run, a problem with the policy and a delivery test go everywhere.
+    internal bool Takes(string kind) => AllEvents || kind == "test" || kind.StartsWith("policy.", StringComparison.Ordinal) ||
+        kind.StartsWith("run.", StringComparison.Ordinal);
 }
 
 /// <param name="Name">The public name of the destination's pipeline.</param>
@@ -69,6 +70,7 @@ internal sealed class SecuritySettings
                     "Super.Siem.StandardOutput.Enabled, are not affected.", log: true);
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
             if (SplunkSettings.Open(settings, flush) is { } splunk) destinations.Add(splunk);
+            if (SentinelSettings.Open(settings, flush) is { } sentinel) destinations.Add(sentinel);
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

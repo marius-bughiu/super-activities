@@ -24,8 +24,13 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ["file.write"] = 130, ["file.move"] = 131, ["file.delete"] = 132,
         ["process.start"] = 140, ["code.invoke"] = 141, ["powershell.invoke"] = 142, ["python.invoke"] = 143,
         ["database.execute"] = 150, ["ui.target"] = 160,
-        ["ai.invoke"] = 170, ["mcp.invoke"] = 171, [SecurityRecord.AiCallKind] = 172,
-        ["business"] = 200, ["test"] = 201
+        ["ai.invoke"] = 170, ["mcp.invoke"] = 171, [SecurityRecord.AiCallKind] = 172, [SecurityRecord.AiBudgetKind] = 190,
+        [SecurityRecord.AiUsageKind] = 191,
+        ["business"] = 200, ["test"] = 201,
+        [CentralPolicy.RejectedKind] = 202, [CentralPolicy.UnavailableKind] = 203, [CentralPolicy.GapKind] = 204,
+        [SecurityRecord.TenantAuditKind] = 210, [SecurityRecord.OrganizationAuditKind] = 211, [SecurityRecord.JobCreatedKind] = 212,
+        [SecurityRecord.JobStartedKind] = 213, [SecurityRecord.JobCompletedKind] = 214, [SecurityRecord.JobFaultedKind] = 215,
+        [SecurityRecord.JobStoppedKind] = 216
     };
 
     private static readonly (string Label, string Field)[] Lines =
@@ -33,6 +38,12 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ("Process", ServiceName), ("Version", ServiceVersion), ("Job", JobKey), ("Step", ActivityDisplayName),
         ("Activity", ActivityClrType), ("Exception", ExceptionType), ("Label", SecurityRecord.Label),
         ("AI call", SecurityRecord.Ai + "outcome"), ("Model", "gen_ai.request.model"), ("Tool", "gen_ai.tool.name"),
+        ("AI budget", SecurityRecord.Ai + "budget_name"), ("Limit", SecurityRecord.Ai + "budget_limit"), ("Used", SecurityRecord.Ai + "budget_used"),
+        ("AI calls", RunAiCalls),
+        ("Policy", PolicyId), ("Policy version", PolicyVersion), ("Reason", SecurityRecord.Prefix + "policy_reason"),
+        ("Subject", SecurityRecord.Prefix + "policy_subject"), ("Applied", SecurityRecord.Prefix + "policy_applied"),
+        ("Component", SecurityRecord.OrchestratorPrefix + "component"), ("Action", SecurityRecord.OrchestratorPrefix + "action"),
+        ("Message", SecurityRecord.OrchestratorPrefix + "message"),
         ("Folder", FolderName), ("Robot", RobotName), ("User", SecurityRecord.UserName), ("Machine", HostName),
         ("Executor PID", SecurityRecord.ExecutorPid), ("Executor created", SecurityRecord.ExecutorCreated),
         ("Fields left out", SecurityRecord.OmittedFields)
@@ -42,7 +53,7 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
     // the level but not the outcome, so a run that was aborted or terminated has an ID of its own.
     private const int AbortedRun = 103;
 
-    internal bool IsError => Id is 102 or AbortedRun;
+    internal bool IsError => Id is 102 or AbortedRun or 202 or 203 or 204;
 
     /// <summary>Read everything from the finished record, so an event cannot say more than its record does.</summary>
     internal static SecurityLogEntry From(SinkEvent item)

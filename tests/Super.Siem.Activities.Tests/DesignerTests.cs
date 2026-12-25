@@ -83,6 +83,43 @@ public sealed class DesignerTests
             Delivered = new OutArgument<bool>(new Variable<bool>("written"))
         }, "Test Security Sink", ("Delivered", "Delivered", true));
 
+    private static readonly (string, string, bool)[] Connection =
+    [
+        ("Scope", "Scope", false), ("OrchestratorUrl", "Orchestrator URL", false), ("IncludeRawRecord", "Include Raw Record", false)
+    ];
+
+    private static readonly (string, string, bool)[] Window =
+    [
+        ("From", "From", true), ("To", "To", true), ("Records", "Records", false), ("ReadUntil", "Read Until", false), .. Connection
+    ];
+
+    [Fact]
+    public Task ReadAuditEventsOffersTheThreeAudits() =>
+        Verify<ReadOrchestratorAuditEventsViewModel>(new ReadOrchestratorAuditEvents
+        {
+            Source = OrchestratorEventSource.OrganizationAudit, From = new InArgument<DateTimeOffset>(new Variable<DateTimeOffset>("from")),
+            Records = new OutArgument<string[]>(new Variable<string[]>("records"))
+        }, "Read Orchestrator Audit Events", [("Source", "Source", true), ("Organization", "Organization", false), .. Window]);
+
+    [Fact]
+    public Task ReadJobEventsNeedsAFolder() =>
+        Verify<ReadJobEventsViewModel>(new ReadJobEvents { FolderPath = new InArgument<string>(new Variable<string>("folder")) },
+            "Read Job Events", [("FolderPath", "Folder", true), .. Window]);
+
+    [Fact]
+    public Task ForwardNeedsASourceAndACheckpoint() =>
+        Verify<ForwardOrchestratorEventsViewModel>(new ForwardOrchestratorEvents
+        {
+            Source = OrchestratorEventSource.Jobs, CheckpointAsset = new InArgument<string>(new Variable<string>("asset")),
+            Completed = new OutArgument<bool>(new Variable<bool>("completed"))
+        }, "Forward Orchestrator Events",
+        [
+            ("Source", "Source", true), ("FolderPath", "Folder", true), ("CheckpointAsset", "Checkpoint Asset", true),
+            ("CheckpointFolder", "Checkpoint Folder", true), ("Organization", "Organization", false), ("Start", "Start", false),
+            ("OverlapMinutes", "Overlap Minutes", false), ("CheckpointScope", "Checkpoint Scope", false),
+            ("ForwardedCount", "Forwarded Count", false), ("Completed", "Completed", false), .. Connection
+        ]);
+
     [Fact]
     public void StudioOffersOnlyTheSettingsThatAProjectOwns()
     {
@@ -105,7 +142,7 @@ public sealed class DesignerTests
         Assert.NotEmpty(settings[1].Validate("Region.Name"));
     }
 
-    private static async Task Verify<TModel>(CodeActivity activity, string title,
+    private static async Task Verify<TModel>(Activity activity, string title,
         params (string Name, string Label, bool Principal)[] fields) where TModel : DesignPropertiesViewModel
     {
         var type = activity.GetType();
@@ -123,7 +160,7 @@ public sealed class DesignerTests
         Assert.Equal(title, activity.DisplayName);
         Assert.IsAssignableFrom<ISuppressArgumentCapture>(activity);
 
-        var properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+        var properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(property => property.DeclaringType!.Assembly == type.Assembly).ToArray();
         Assert.Equal(fields.Select(f => f.Name).Order(), properties.Select(p => p.Name).Order());
         var designer = type.Assembly.GetType(entry.GetProperty("ViewModelType"u8).GetString()!, throwOnError: true)!;
         using var model = Assert.IsType<TModel>(Activator.CreateInstance(designer, new DesignServices()));
@@ -137,8 +174,9 @@ public sealed class DesignerTests
         Assert.True(note.IsVisible);
         Assert.Equal(TextBlockWidgetLevel.Info, Assert.IsType<TextBlockWidget>(note.Widget).Level);
         var setup = Assert.IsType<string>(note.Value);
-        Assert.Contains("SUPER_SIEM_ENABLED=true", setup);
-        Assert.Contains("Super Initialize", setup);
+        // The reading activities send nothing, so they need no forwarder.
+        Assert.All(activity is ReadEventsActivity ? new[] { "**Scope**", "**Orchestrator URL**" } : ["SUPER_SIEM_ENABLED=true", "Super Initialize"],
+            part => Assert.Contains(part, setup));
 
         foreach (var (name, label, principal) in fields)
         {
@@ -146,13 +184,14 @@ public sealed class DesignerTests
             var design = Assert.IsAssignableFrom<DesignProperty>(designer.GetProperty(name)!.GetValue(model));
             var control = Assert.Single(controls, item => item.Name == name);
             Assert.Equal(property.PropertyType, design.PropertyType);
-            Assert.Same(property.GetValue(activity), control.Value);
+            Assert.Equal(property.GetValue(activity), control.Value);
             Assert.Equal(label, control.DisplayName);
             Assert.Equal(property.GetCustomAttribute<DescriptionAttribute>()?.Description, control.Tooltip);
-            Assert.Equal(name == "EventName", property.IsDefined(typeof(RequiredArgumentAttribute)));
-            Assert.Equal(name == "EventName", control.IsRequired);
+            Assert.Equal(name is "EventName" or "From" or "CheckpointAsset" or "CheckpointFolder" || type == typeof(ReadJobEvents) && name == "FolderPath",
+                property.IsDefined(typeof(RequiredArgumentAttribute)));
+            Assert.Equal(property.IsDefined(typeof(RequiredArgumentAttribute)), control.IsRequired);
             Assert.Equal(principal, control.IsPrincipal);
-            Assert.True(control.SupportsExpressions || control.IsCollection || typeof(OutArgument).IsAssignableFrom(property.PropertyType));
+            Assert.True(control.SupportsExpressions || control.IsCollection || control.Widget?.Type == ViewModelWidgetType.Dropdown || typeof(OutArgument).IsAssignableFrom(property.PropertyType));
         }
     }
 

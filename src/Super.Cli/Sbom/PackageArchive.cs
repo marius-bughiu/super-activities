@@ -13,7 +13,7 @@ internal static class PackageArchive
 {
     private const int MaxManifestBytes = 32 * 1024 * 1024;
     private const int MaxAssemblyBytes = 512 * 1024 * 1024;
-    private const int MaxEntries = 100_000;
+    internal const int MaxEntries = 100_000;
     // Assemblies compress well. A small archive must not keep the tool busy for hours.
     private const long MaxTotalBytes = 4L * 1024 * 1024 * 1024;
 
@@ -86,17 +86,16 @@ internal static class PackageArchive
         {
             var entry = archive.Entries.Single(IsProject);
             using var reader = new StreamReader(new MemoryStream(Bytes(entry, MaxManifestBytes)), new UTF8Encoding(false, true));
-
-            var libraries = archive.Entries.Select(EntryPath)
-                .Where(p => p.StartsWith("lib/", StringComparison.OrdinalIgnoreCase) &&
-                            p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                .Select(p => p.Split('/', 3)).Where(p => p.Length == 3 && p[1].Length > 0)
-                .Select(p => p[1]);
-            var targets = new PackageTargets(metadata, libraries);
-            return Automation.Parse(reader.ReadToEnd(), runtime, archive: file, targets: targets);
+            return Automation.Parse(reader.ReadToEnd(), runtime, archive: file, targets: Targets(archive, metadata));
         });
 
-    private static T Inspect<T>(string file, bool hash, Func<ZipArchive, XElement, string?, T> inspect)
+    internal static PackageTargets Targets(ZipArchive archive, XElement metadata) => new(metadata, archive.Entries.Select(EntryPath)
+        .Where(p => p.StartsWith("lib/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        .Select(p => p.Split('/', 3)).Where(p => p.Length == 3 && p[1].Length > 0)
+        .Select(p => p[1]));
+
+    // hash: Whether the caller needs the checksum of the archive
+    internal static T Inspect<T>(string file, bool hash, Func<ZipArchive, XElement, string?, T> inspect)
     {
         try
         {
@@ -129,7 +128,7 @@ internal static class PackageArchive
 
     private static bool IsProject(ZipArchiveEntry entry) => EntryPath(entry).ToLowerInvariant() is "content/project.json" or "project.json";
 
-    private static string EntryPath(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
+    internal static string EntryPath(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
 
     private static void ValidatePath(string path)
     {
@@ -137,7 +136,8 @@ internal static class PackageArchive
             throw new InvalidDataException();
     }
 
-    private static byte[] Bytes(ZipArchiveEntry entry, int limit)
+    /// <summary>The content of an entry. An entry that is larger than the limit or than it claims is refused.</summary>
+    internal static byte[] Bytes(ZipArchiveEntry entry, int limit)
     {
         if (entry.Length > limit) throw new InvalidDataException();
         using var stream = entry.Open();

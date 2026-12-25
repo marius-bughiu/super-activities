@@ -26,6 +26,7 @@ COORDINATION = "M.Super.Coordination.Activities"
 AUDIT = "M.Super.Audit.Activities"
 CALENDAR = "M.Super.Calendar.Activities"
 CONFIG = "M.Super.Config.Activities"
+DATA = "M.Super.Data.Activities"
 GOVERNANCE = "M.Super.Governance.Activities"
 GUARDRAILS = "M.Super.Guardrails.Activities"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
@@ -40,10 +41,13 @@ FEATURES = {package.split(".")[-2]: package for package in DEPENDENCIES
 # The libraries of other publishers that a package brings along.
 LIBRARIES = {JSON_ACTIVITIES: ("Corvus.Text.Json", "Newtonsoft.Json"), CONFIG: ("YamlDotNet",),
              CALENDAR: ("Cronos", "TimeZoneConverter"), COORDINATION: ("StackExchange.Redis",),
+             DATA: ("Newtonsoft.Json", "Snappier", "YamlDotNet", "ZstdSharp.Port"),
              GUARDRAILS: ("Markdig", "AngleSharp"), HTTP: ("System.Security.Cryptography.ProtectedData",),
              "M.Super.Messaging.Kafka.Activities": ("Confluent.Kafka",),
              "M.Super.Messaging.RabbitMQ.Activities": ("RabbitMQ.Client",),
              "M.Super.Messaging.ServiceBus.Activities": ("Azure.Messaging.ServiceBus",)}
+# The assembly of this package has another name.
+ASSEMBLIES = {"ZstdSharp.Port": "ZstdSharp"}
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
@@ -51,8 +55,8 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
-# Governance has no activities. Calendar brings a sample as a second workflow.
-WITHOUT_WORKFLOW = {"Calendar", "Governance"}
+# Calendar brings a sample as a second workflow.
+WITHOUT_WORKFLOW = {"Calendar"}
 SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
@@ -160,7 +164,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
     if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
-                "OpenTelemetry", "Siem", "Mcp", "Testing"):
+                "Governance", "OpenTelemetry", "Siem", "Mcp", "Testing"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         # App Insights and OpenTelemetry warn at every attach without these events.
@@ -234,6 +238,30 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "coord:GetCircuitState", Resource="probe", State="[state]", Provider="PostgreSql",
                       ConnectionString="[server]")
         ET.SubElement(steps, "coord:ResetCircuit", Resource="probe", Provider="Redis", ConnectionString="[server]")
+    elif kind == "Data":
+        main.set("xmlns:files", "clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities")
+        main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")
+        main.set("xmlns:linq", "clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json")
+        steps = compile_only(main, root, table="sd:DataTable", text="x:String", settings="linq:JToken")
+        reference_assemblies(main, "Super.Data.Activities", "Newtonsoft.Json", "System.Data.Common")
+        for activity, inputs in (
+                ("ConvertCsvToParquet", {"SourceFile": "probe.csv", "TargetFile": "probe.parquet"}),
+                ("GetParquetSchema", {"FilePath": "probe.parquet", "Columns": "[table]"}),
+                ("ReadParquet", {"FilePath": "probe.parquet", "Columns": '[{"Id", "Amount"}]', "Table": "[table]"}),
+                ("WriteParquet", {"FilePath": "probe.parquet", "Table": "[table]", "Compression": "Zstandard"}),
+                ("ConvertParquetToCsv", {"SourceFile": "probe.parquet", "TargetFile": "probe.csv"}),
+                ("WriteAvro", {"FilePath": "probe.avro", "Table": "[table]", "Compression": "Snappy"}),
+                ("ReadAvro", {"FilePath": "probe.avro", "Table": "[table]", "Schema": "[text]"}),
+                ("ReadYaml", {"Text": "retries: 3", "Result": "[settings]"}),
+                ("WriteYaml", {"Value": "[settings]", "Text": "[text]"}),
+                ("ConvertYamlToJson", {"Text": "[text]", "Json": "[text]"})):
+            ET.SubElement(steps, f"files:{activity}", inputs)
+        scope = ET.SubElement(steps, "files:ForEachDataBatch", FilePath="probe.parquet", BatchSize="500")
+        action = ET.SubElement(ET.SubElement(scope, "files:ForEachDataBatch.Body"), "ActivityAction",
+                               {"x:TypeArguments": "sd:DataTable"})
+        ET.SubElement(ET.SubElement(action, "ActivityAction.Argument"), "DelegateInArgument",
+                      {"x:TypeArguments": "sd:DataTable", "Name": "batch"})
+        ET.SubElement(action, "WriteLine", Text="[batch.Rows.Count.ToString()]")
     elif kind == "DataProtection":
         main.set("xmlns:data", "clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities")
         steps = compile_only(main, root, key="sec:SecureString", text="x:String", findings="data:SensitiveFinding[]")
@@ -301,12 +329,21 @@ def project(output, kind, target, platform, version):
         level = ET.SubElement(root, "diag:SetCaptureLevel", DisplayName="Record failures only", Level="Errors")
         action = ET.SubElement(ET.SubElement(level, "diag:SetCaptureLevel.Body"), "ActivityAction")
         ET.SubElement(action, "WriteLine", DisplayName="Read rows", Text="Reading rows")
+    elif kind == "Governance":
+        main.set("xmlns:gov", "clr-namespace:Super.Governance.Activities;assembly=Super.Governance.Activities")
+        ET.SubElement(root, "gov:GetAiUsageSummary", DisplayName="Check the AI budget", FailIfBudgetUsedUp="True")
     elif kind == "Siem":
         main.set("xmlns:siem", "clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities")
         ET.SubElement(root, "siem:SendSecurityEvent", DisplayName="Report approval", EventName="AccessApproved")
         ET.SubElement(root, "siem:SendSplunkEvent", DisplayName="Report approval to Splunk", EventName="AccessApproved",
                       Index="rpa_business", SourceType="contoso:access")
         ET.SubElement(root, "siem:TestSecuritySink", DisplayName="Check destinations")
+        steps = compile_only(main, root, completed="x:Boolean")
+        window = {"Scope": "OR.Default", "From": "[System.DateTimeOffset.UtcNow.AddHours(-1)]"}
+        ET.SubElement(steps, "siem:ReadOrchestratorAuditEvents", window, Source="TenantAudit")
+        ET.SubElement(steps, "siem:ReadJobEvents", window, FolderPath="Probe")
+        ET.SubElement(steps, "siem:ForwardOrchestratorEvents", Source="Jobs", FolderPath="Probe", Scope="OR.Default",
+                      CheckpointAsset="Probe", CheckpointFolder="Probe", Completed="[completed]")
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
@@ -344,6 +381,8 @@ def project(output, kind, target, platform, version):
             ET.SubElement(rows, "InArgument", {"x:TypeArguments": "x:Int32", "x:Key": "invoice.lines"}).text = "[1 + 2]"
             step.insert(0, rows)
         ET.SubElement(span, "otel:RecordException", Exception='[New System.Exception("Synthetic failure")]', SetErrorStatus="True")
+        ET.SubElement(span, "otel:RecordMetric", MetricName="invoice.amount", Value="[129.95]", Unit="EUR", Instrument="Gauge")
+        ET.SubElement(span, "otel:IncrementCounter", CounterName="invoice.pages")
     elif kind in FEATURES and kind not in WITHOUT_WORKFLOW:
         raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {FEATURES[kind]}")
     else:
@@ -435,7 +474,7 @@ def check_runtime_dependencies(assets, locked):
             elif (version != expected
                   or assets["libraries"].get(key, {}).get("sha512") != locked[package]["contentHash"]):
                 raise ValueError(f"Unexpected {key} binary on {target}")
-            if not any(path.endswith(f"/{package}.dll") for path in entries[key].get("runtime", {})):
+            if not any(path.endswith(f"/{ASSEMBLIES.get(package, package)}.dll") for path in entries[key].get("runtime", {})):
                 raise ValueError(f"Missing runtime assembly for {key} on {target}")
 
 
@@ -579,21 +618,25 @@ def main():
     output.mkdir(parents=True)
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
+    failures = []
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", *FEATURES, "Evidence"):
-            folder = project(output, kind, target, args.platform, args.version)
-            invoke(cli, config, folder, "restore")
-            check_restore(folder, kind, hashes)
-            analysis = invoke(cli, config, folder, "analyze")
-            check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
-            if kind == "Missing":
-                print(f"{folder.name} reported SUPER-001")
-                continue
-            # Standalone deliberately omits Super Initialize. Check the finding before ignoring it for compilation.
-            options = ("--ignored-rules", "SUPER-001") if kind == "Standalone" else ()
-            data = invoke(cli, config, folder, "pack", output / "packages", *options)
-            check_pack(data, folder, target)
-            print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
+            try:
+                folder = project(output, kind, target, args.platform, args.version)
+                invoke(cli, config, folder, "restore")
+                check_restore(folder, kind, hashes)
+                analysis = invoke(cli, config, folder, "analyze")
+                check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
+                if kind == "Missing":
+                    print(f"{folder.name} reported SUPER-001")
+                    continue
+                # Standalone deliberately omits Super Initialize. Check the finding before ignoring it for compilation.
+                options = ("--ignored-rules", "SUPER-001") if kind == "Standalone" else ()
+                data = invoke(cli, config, folder, "pack", output / "packages", *options)
+                check_pack(data, folder, target)
+                print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
+            except Exception as error:  # Only for the draft PR.
+                failures.append(f"{kind} {target}: {error}"); print("::error::" + failures[-1].replace("\n", " ")[:900], flush=True)
 
     # Inspect all placement cases in a single analysis per platform.
     target = "net8.0" if "net8.0" in targets else targets[0]
@@ -602,6 +645,8 @@ def main():
     check_restore(folder, "Placement", hashes)
     check_findings(invoke(cli, config, folder, "analyze"), folder, PLACEMENT_ERRORS)
     print(f"{folder.name} reported SUPER-001 only on {', '.join(PLACEMENT_ERRORS)}")
+    if failures:
+        sys.exit("\n".join(failures))
 
 
 if __name__ == "__main__":

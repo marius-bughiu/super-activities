@@ -15,8 +15,10 @@
     <InternalsVisibleTo Include="Super.Guardrails.Activities" />
     <InternalsVisibleTo Include="Super.Config.Activities" />
     <InternalsVisibleTo Include="Super.Diagnostics.Activities" />
+    <InternalsVisibleTo Include="Super.Governance.Activities" />
     <InternalsVisibleTo Include="Super.Siem.Activities" />
     <InternalsVisibleTo Include="Super.Testing.Activities" />
+    <InternalsVisibleTo Include="Super.Siem.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Http.Activities" />
     <InternalsVisibleTo Include="Super.Mcp.Activities" />
     <InternalsVisibleTo Include="Super.Mcp.Activities.Tests" />

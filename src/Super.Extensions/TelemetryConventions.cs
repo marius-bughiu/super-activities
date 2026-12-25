@@ -75,6 +75,12 @@ public static class TelemetryConventions
     public const string RunSegment = TelemetrySchema.Prefix + "run.segment";
     /// <summary>True on the span of a part that ended because the host saved the workflow and released it.</summary>
     public const string RunSuspended = TelemetrySchema.Prefix + "run.suspended";
+    /// <summary>ID of the operator's signed policy that applied to the run. Absent without a policy.</summary>
+    public const string PolicyId = TelemetrySchema.Prefix + "policy.id";
+    /// <summary>Version number of that policy.</summary>
+    public const string PolicyVersion = TelemetrySchema.Prefix + "policy.version";
+    /// <summary>SHA-256 of the policy file that its author signed, in lowercase hexadecimal.</summary>
+    public const string PolicySha256 = TelemetrySchema.Prefix + "policy.sha256";
     /// <summary>JSON document of the run summary, the same text as in the summary record.</summary>
     public const string RunSummary = TelemetrySchema.Prefix + "run.summary";
     /// <summary>Activities that started in this part of the run, whatever the volume policy selected.</summary>
@@ -101,6 +107,20 @@ public static class TelemetryConventions
     public const string RunSinksDropped = TelemetrySchema.Prefix + "run.sinks.dropped";
     /// <summary>Events that the run's sinks failed to deliver before the summary was sent.</summary>
     public const string RunSinksFailed = TelemetrySchema.Prefix + "run.sinks.failed";
+    /// <summary>AI calls that Super counted. All <c>run.ai</c> values are estimates and not billing data.</summary>
+    public const string RunAiCalls = TelemetrySchema.Prefix + "run.ai.calls";
+    /// <summary>Total duration of the counted AI calls.</summary>
+    public const string RunAiDurationMs = TelemetrySchema.Prefix + "run.ai.duration_ms";
+    /// <summary>Input tokens that the providers reported.</summary>
+    public const string RunAiInputTokens = TelemetrySchema.Prefix + "run.ai.input_tokens";
+    /// <summary>Output tokens that the providers reported.</summary>
+    public const string RunAiOutputTokens = TelemetrySchema.Prefix + "run.ai.output_tokens";
+    /// <summary>Prefix before a UiPath unit code in lower case, for estimated consumption in that unit.</summary>
+    public const string RunAiUnitsPrefix = TelemetrySchema.Prefix + "run.ai.units.";
+    /// <summary>Prefix before a currency code in lower case, for the costs that the callers reported.</summary>
+    public const string RunAiCostPrefix = TelemetrySchema.Prefix + "run.ai.cost.";
+    /// <summary>Whether a budget was used up when the run ended. Absent without a budget.</summary>
+    public const string RunAiBudgetUsedUp = TelemetrySchema.Prefix + "run.ai.budget_used_up";
 
     /// <summary>Innermost CLR activity type name without namespace, generic arguments or arity.</summary>
     public const string ActivityType = TelemetrySchema.Prefix + "activity.type";
@@ -140,10 +160,29 @@ public static class TelemetryConventions
     public const string QueueDefinitionId = TelemetrySchema.Prefix + "queue.definition.id";
     /// <summary>Draft field for the queue item's own GUID. Use <see cref="JobKey"/> to correlate jobs.</summary>
     public const string TransactionKey = TelemetrySchema.Prefix + "transaction.key";
-    /// <summary>Draft field for the queue item's reported status, independent of the workflow outcome.</summary>
+    /// <summary>
+    /// Status that a Set Transaction Status activity assigned. Metrics have it. As a field of another record it is a draft.
+    /// </summary>
     public const string TransactionStatus = TelemetrySchema.Prefix + "transaction.status";
     /// <summary>Draft field for the retry number supplied by the queue item event.</summary>
     public const string TransactionRetryNumber = TelemetrySchema.Prefix + "transaction.retry_number";
-    /// <summary>Draft field for the queue item's processing exception category.</summary>
+    /// <summary>
+    /// Error type of a failed queue transaction, Business or Application. Metrics have it. As a field of another record it is a draft.
+    /// </summary>
     public const string TransactionExceptionType = TelemetrySchema.Prefix + "transaction.exception_type";
+
+    /// <summary>Histogram of the seconds that activities took, by type, state and workflow file.</summary>
+    public const string MetricActivityDuration = TelemetrySchema.Prefix + "activity.duration";
+    /// <summary>Counter of exceptions at the activity that raised them, by exception and activity type.</summary>
+    public const string MetricActivityFaults = TelemetrySchema.Prefix + "activity.faults";
+    /// <summary>Histogram of the seconds that each part of a run took, by outcome and workflow file.</summary>
+    public const string MetricJobDuration = TelemetrySchema.Prefix + "job.duration";
+    /// <summary>Histogram of the seconds from Get Transaction Item to Set Transaction Status, by queue and status.</summary>
+    public const string MetricTransactionDuration = TelemetrySchema.Prefix + "transaction.duration";
+    /// <summary>Counter of queue transactions that got a status, by queue and status.</summary>
+    public const string MetricTransactionsCompleted = TelemetrySchema.Prefix + "transactions.completed";
+    /// <summary>Counter of the attempts of Retry Scope and Retry With Backoff.</summary>
+    public const string MetricRetryAttempts = TelemetrySchema.Prefix + "retry.attempts";
+    /// <summary>False for the first attempt of a retry scope and true for every further one.</summary>
+    public const string RetryRepeated = TelemetrySchema.Prefix + "retry.repeated";
 }

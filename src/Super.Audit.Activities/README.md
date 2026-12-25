@@ -39,3 +39,8 @@ See [record examples and limitations](https://github.com/marius-bughiu/super-act
 [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md).
 The activity reference is included at `content/docs/overview.md` in the package.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Audit.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

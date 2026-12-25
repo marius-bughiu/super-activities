@@ -6,6 +6,29 @@ for affected and patched versions.
 
 ## Unreleased
 
+- The [security review pack](docs/security/README.md) has a page for each package with its
+  connections, data, local files, secrets, permissions and failure behavior. It adds a threat
+  model, a [hardening checklist](docs/security/host-hardening.md) for Robot machines with a
+  tested NuGet.config, and a [control mapping](docs/security/control-mapping.md) for four standards.
+  The Azure SDK in M.Super.AppInsights.Activities makes requests of its own, such as usage statistics
+  to Microsoft. The pack names [two variables](docs/security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds)
+  that stop them.
+
+- [One signed policy for all robots](docs/signed-policy.md). Publish it as an Orchestrator asset, a bucket file or a local file.
+  Every job applies it above its own settings, and it can only make them stricter. `super policy` signs, checks and tests it.
+  Reads from a real Orchestrator are [not verified yet](docs/robot-compatibility.md#verify-the-signed-policy).
+- [Presets for OpenTelemetry backends](docs/opentelemetry-backends.md) in M.Super.OpenTelemetry.Activities supply the paths
+  and the header for the key. Select one for a Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic,
+  Dynatrace, Elastic, Splunk Observability, Sentry or Prometheus, and enter the address and the key.
+- [`super trace`](docs/trace-command.md) shows the activities, faults and slowest steps of a job from Application Insights,
+  Log Analytics, Tempo, Jaeger or a folder of failure snapshots. It names the workflow file and IdRef of a fault and how
+  certain they are. `super mcp` offers the same to coding agents through a read-only MCP server. Live systems are
+  [not verified yet](docs/robot-compatibility.md#job-traces).
+- [`super access usage-report`](docs/access-report.md) lists the systems that each process used, with counts and the first
+  and last time, from the security events of a SIEM or a file. With the grants of Orchestrator it finds access of robot accounts
+  that no event used. The CSV files can go into an access review. Live systems are
+  [not verified yet](docs/robot-compatibility.md#verify-the-access-report-on-live-systems). Try the
+  [sample](samples/access-report/README.md).
 - [M.Super.Messaging.Activities](docs/messaging.md) publishes and receives messages through
   Kafka, RabbitMQ and Azure Service Bus. Each broker has its own package and connection
   scope. A message stays with the broker until the workflow acknowledges it. The
@@ -13,6 +36,10 @@ for affected and patched versions.
 - [M.Super.Testing.Activities](docs/testing-activities.md) helps to test workflows. **Diff Data Tables** compares tables by
   key, **Verify Snapshot** compares text or JSON with a golden file, **Inject Fault** fails a step in test runs only
   and **Check Activity Runs** checks a flight recording. Try the [test cases](samples/test-cases/README.md).
+- [Metrics](docs/metrics.md) of activities, faults, jobs, queue transactions and retries go from M.Super.OpenTelemetry.Activities to any
+  OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
+  values. A run with a real Prometheus and on a Robot is
+  [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).
@@ -55,6 +82,11 @@ for affected and patched versions.
   without Integration Service. **MCP Client Scope** starts or connects to a server. **List MCP Tools**, **Call MCP
   Tool**, **List MCP Resources**, **Read MCP Resource** and **Get MCP Prompt** use it. A project must first allow the
   server and each tool in its settings. Each call leaves an audit record. Try the [sample](samples/mcp-client/README.md).
+- [AI usage and budgets](docs/ai-usage.md) in **M.Super.Governance.Activities** count the AI calls of each job and
+  estimate their UiPath units. The numbers are estimates and not billing data. They reach Application Insights,
+  OpenTelemetry, the security event files and your own sinks. A budget for a job or a process is reported when it is
+  used up. **Get AI Usage Summary** can stop a workflow before its next AI step then, and the MCP activities stop on
+  their own. Try the [sample](samples/ai-budget/README.md).
 - [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
   rules for hardcoded credentials, insecure transport, SQL and commands built from values,
   and credentials that reach a log. The [sample policy](docs/governance.md) lists them with
@@ -67,6 +99,11 @@ for affected and patched versions.
   **Tokenize Value**, **Detokenize Value** and **Hash for Join**. The [token
   format](docs/token-format.md) is documented with test vectors. Try the
   [sample](samples/data-protection/README.md).
+- [M.Super.Data.Activities](docs/data-files.md) reads and writes Parquet, Avro and YAML files
+  without native libraries. DataTables keep their column types and missing values, **For Each
+  Data Batch** processes large files with bounded memory, and CSV files convert to and from
+  Parquet. Try the [sample](samples/data-files/README.md). The page about
+  [target frameworks](docs/target-frameworks.md) explains why packages stay on .NET 6.
 - [M.Super.SecOps.Activities](docs/ioc-toolkit.md) works with indicators of compromise
   without a network connection. **Extract IOCs** finds addresses, domains, URLs, email
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more
@@ -83,6 +120,13 @@ for affected and patched versions.
 - Security events can go to [Splunk Enterprise and Splunk Cloud](docs/splunk.md) through the HTTP Event
   Collector, with an optional check that they are indexed. **Send Splunk Event** sends business events to Splunk
   alone. The tests use a model of the collector. A real instance has not been tested yet.
+- **Forward Orchestrator Events** sends the [audit and the job events of Orchestrator](docs/orchestrator-events.md) to the
+  same destinations, for deployments without Data Export. A checkpoint in an asset moves only after every destination has
+  confirmed. **Read Orchestrator Audit Events** and **Read Job Events** return the events to a workflow. The
+  [Super Audit Forwarder](samples/super-audit-forwarder/README.md) is a process for a time trigger. No live tenant has been tested yet.
+- Security events can go to [Microsoft Sentinel](docs/sentinel.md) through the Logs Ingestion API. A Robot signs in with a
+  managed identity, a federated token, a certificate or a secret. The package contains an Azure template for the
+  table, the data collection rule and the query functions. Nothing has been sent to a real workspace yet.
 - [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
   business days, business hours, SLA deadlines and cron times. They share one calendar with
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.
@@ -137,8 +181,13 @@ for affected and patched versions.
   M.Super.Extensions and first-step initialization.
 - [Super CLI](docs/sarif.md) maps Workflow Analyzer findings to XAML lines
   and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
+- [super scan](docs/scan.md) lists the processes in folders, Git repositories, packages or a feed. It reports their
+  compatibility, .NET, Minimum Robot version, packages, Super Initialize, hosts and hardcoded secrets as CSV, JSON and SARIF.
 - [super guard](docs/agent-guard.md) checks the `uip` commands of coding agents from their hooks and writes
   an audit record for each decision. Templates cover Claude Code, Codex, Copilot CLI, Gemini CLI and Antigravity.
+- [super provenance check](docs/provenance.md) fails in CI if a file that a coding agent wrote or changed has no recorded review of
+  its last content. The [guardrail kit](samples/agent-guardrails/README.md) has a pre-commit hook and templates for GitHub Actions and
+  Azure Pipelines, and the [hardening guide](docs/agent-hardening.md) names a source for each recommendation.
 - [Super CLI](docs/project-sbom.md) generates CycloneDX and SPDX inventories
   for UiPath workflows. Use the same command locally, in GitHub Actions or in Azure Pipelines.
 - [M.Super.Json.Activities](src/Super.Json.Activities) adds Validate JSON Schema.

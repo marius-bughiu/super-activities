@@ -64,7 +64,7 @@ public static partial class SuperExtensions
 
         var root = LiveExecutionHook.GetRootActivity(context);
         var selected = settings is RunConfiguration { HasExclusions: true } config
-            ? ExtensionRegistry.ForHost(Defaults.Where(e => !config.IsDisabled(ExtensionDiscovery.ImplementationType(e))))
+            ? ExtensionRegistry.ForHost(Defaults.Where(e => !config.Excludes(ExtensionDiscovery.ImplementationType(e))))
             : Defaults;
         var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings);
         try

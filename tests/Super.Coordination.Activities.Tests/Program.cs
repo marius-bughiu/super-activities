@@ -6,12 +6,18 @@ namespace Super.Coordination.Activities.Tests;
 
 /// <summary>
 /// One job in its own process, started by BackendTests. It runs a scope several times on a real server and
-/// writes when its body starts and ends. All processes of a machine share this timestamp.
+/// writes when its body starts and ends. All processes of a machine share this timestamp. NativePackageTests
+/// start it for another check.
 /// </summary>
 internal static class Program
 {
     private static void Main(string[] arguments)
     {
+        if (arguments is ["native", var client])
+        {
+            NativePackageTests.FindNetworkLibrary(client);
+            return;
+        }
         if (arguments is ["limit", var limited, var bucket, var until])
         {
             var step = Step(() => Console.WriteLine($"enter {Stopwatch.GetTimestamp()}"));
