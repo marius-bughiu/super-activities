@@ -27,10 +27,14 @@ describe each field. In short:
 - process name and version, job key, **machine name**, and the folder, Robot, tenant and organization labels that you enter
 - the attributes in `SUPER_OPENTELEMETRY_RESOURCE_ATTRIBUTES` and `OTEL_RESOURCE_ATTRIBUTES`, and the attributes and events that the
   author adds
-- the totals of the [run summary](M.Super.Diagnostics.Activities.md#data) if that package is installed
+- the totals of the [run summary](M.Super.Diagnostics.Activities.md#data) and of the [AI usage](../ai-usage.md) if these packages are installed
+- the ID, version and hash of a [signed policy](../signed-policy.md)
+- for **Link Trace From Item** the trace and span ID of the job that added each item, and the **queue name** and **item ID** if the author entered them.
+  They leave the Robot also without **Capture arguments**.
+- the [`tracestate`](M.Super.Extensions.md#data) of the caller and of a linked job. **No redaction rule filters this text.**
 - **argument values** only with **Capture arguments**, and exception messages only with **Capture exception messages**. Both are off by default.
 
-It never sends a stack trace. Text passes the [redaction rules](../telemetry-capture.md), which can miss personal data.
+It never sends a stack trace. All other text passes the [redaction rules](../telemetry-capture.md), which can miss personal data.
 
 ## Local files
 

@@ -237,7 +237,7 @@ Catch the exception around the scope or inside it to go on without the tool.
 ### Continue the trace
 
 Each request carries the [trace context](trace-context.md) of the job in its `_meta` field. A server with
-OpenTelemetry can continue the trace.
+OpenTelemetry can continue the trace. If the caller of the job sent a `tracestate`, the server gets this text as it is.
 
 ## Handle errors
 

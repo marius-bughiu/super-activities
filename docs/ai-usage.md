@@ -106,7 +106,8 @@ entries with the same name. `null` stops counting an entry.
 - `activities` takes the full type name. A generic type ends with `` `1 ``. With `hostIn` a call counts only if this input has a
   URL of a listed host. `agentIn` does the same with a process name.
 - `connectors` takes the connector key or the ID in `UiPathActivityTypeId` of the step.
-- `kind` is `genai`, `document`, `model`, `agent` or `tool`. It only groups the numbers.
+- `kind` is `genai`, `document`, `model`, `agent` or `tool`. It only groups the numbers. `connector` is for an activity that takes
+  its connector from the property in `connectorIn`. The entry of the connector then applies.
 - `hosts` takes a host name with `*` and an optional port.
 
 The [schema](telemetry/ai-usage/catalog/1.0.0.schema.json) describes the format. If the text cannot be read, Super
@@ -189,9 +190,12 @@ file is made from a digest of the process, folder and tenant. Files are deleted 
 - A new day starts at 00:00 UTC. A call counts on the day when Super writes it.
 - Several jobs can use the file at the same time without losing a call. A job adds its calls after each one, so two jobs can
   both make a last call.
-- If the file is damaged, Super uses the last readable line or starts at zero. If the folder cannot be used, the budget sees
+- If a crash cut off the last line of the file, Super uses the line before it. If the folder cannot be used, the budget sees
   the calls of this workflow only. Both log `SUPER-D034`, and the job goes on.
 - The account can change or delete the files.
+
+If the file has no line that Super can read, nobody knows the total. Each `process` budget then **counts as used up** until the next
+day in UTC, and `Used` shows the limit. The log has `SUPER-D034`. To start again at zero sooner, delete the damaged file.
 
 Without a `process` budget Super writes no file.
 
@@ -200,7 +204,7 @@ Without a `process` budget Super writes no file.
 | Where | What |
 | --- | --- |
 | Job span in [OpenTelemetry](opentelemetry.md), request in [Application Insights](app-insights-transactions.md) | [`run.ai.*`](telemetry/1.2.0.md#run-summary), such as `run.ai.calls` and `run.ai.units.aiu` |
-| Event `io.github.marius_bughiu.super.ai.usage` | The [whole document](telemetry/ai-usage/1.0.0.schema.json) after the first call, at most once a minute while the job runs and at the end. Each one has the totals so far, so read the last one of a job. |
+| Event `io.github.marius_bughiu.super.ai.usage` | The [whole document](telemetry/ai-usage/1.0.0.schema.json) after the first call, at most once a minute while the job runs and at the end. Each one has the totals so far. The last one of a run has `partial: false`, also if its numbers were already sent. |
 | [Run summary](run-summary.md#ai-usage) | The same object in the field `ai`, with M.Super.Diagnostics.Activities |
 | Event `ai.usage` in the [security event files](security-events.md), and in the event log or standard output with all events | The [same numbers](telemetry/security/1.2.0.md#ai-usage) as on the job span, at the end of a run that made AI calls |
 | Workflow | [Get AI Usage Summary](../src/Super.Governance.Activities/Documentation/activities/GetAiUsageSummary.md) |

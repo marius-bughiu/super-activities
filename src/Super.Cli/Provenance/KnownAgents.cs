@@ -74,10 +74,13 @@ internal static class KnownAgents
     private static KnownAgent? Find(string text) => text.Length == 0 ? null : All.FirstOrDefault(agent => agent.Id.Equals(text, StringComparison.OrdinalIgnoreCase)
         || Policy.MatchesAny(agent.Names, text) || Policy.MatchesAny(agent.Aliases, text) || Policy.MatchesAny(agent.Emails, text));
 
-    /// <summary>True if a reviewer is an agent or a placeholder.</summary>
-    internal static bool IsNoPerson(string reviewer)
+    /// <summary>What can name an agent in "Name &lt;address&gt;" or "agent:model".</summary>
+    internal static IEnumerable<string> Parts(string identity)
     {
-        var (name, email) = Split(reviewer);
-        return Find(name) != null || Find(email) != null || Policy.MatchesAny(Generic, name);
+        var (name, email) = Split(identity);
+        return new[] { name, email, name.Split(':')[0].Trim() }.Where(part => part.Length != 0);
     }
+
+    /// <summary>True if a reviewer is an agent or a placeholder.</summary>
+    internal static bool IsNoPerson(string reviewer) => Parts(reviewer).Any(part => Find(part) != null || Policy.MatchesAny(Generic, part));
 }

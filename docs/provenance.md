@@ -119,6 +119,7 @@ A person can turn each of them off. Tell agents in `AGENTS.md` to write `Assiste
 | Property | Meaning |
 | --- | --- |
 | `path` | From the root of the repository with forward slashes, exactly as Git stores it |
+| `kind` | Optional: `file`, `link` or `submodule`. Without it the entry is for an ordinary file. |
 | `sha256` | SHA-256 of the [committed content](#the-hash) in lower case |
 | `agent` | Who wrote or changed the file |
 | `model` | Optional |
@@ -134,8 +135,9 @@ properties. It refuses another version.
 
 An entry counts as a review if all of these are true.
 
-- Its path and its hash are those of the file. Every later change and every new name needs a new entry.
-- Its reviewer is no agent, no placeholder and not the `agent` or `model` of an entry for the same file.
+- Its path, its kind and its hash are those of the file. Every later change and every new name needs a new entry.
+- Its reviewer is no agent, no placeholder and not the `agent` or `model` of an entry for the same file, nor the agent that the
+  report names for it. The name and the address of `Name <address>` both count, and so does the agent of `agent:model`.
 - A commit without an agent added it, or it was there at the start of the range.
 
 Keep old entries or remove them. Both work. If two branches add entries, keep both sides of the conflict.
@@ -156,8 +158,9 @@ git cat-file blob HEAD:Orders/Main.xaml | sha256sum
 
 macOS has `shasum -a 256` for this.
 
-A symbolic link has the hash of `link ` followed by its target, and a submodule that of `submodule ` followed by its commit ID, both without a
-line break. So a review of a file never covers a link. Files in Git LFS have the hash of their pointer, which contains the SHA-256 of the content.
+A symbolic link has the hash of its target, and a submodule that of its commit ID, both without a line break. Their entries need
+`"kind": "link"` or `"kind": "submodule"`, which the check prints. So a review of a file never covers a link with the same bytes. Files in Git LFS
+have the hash of their pointer, which contains the SHA-256 of the content.
 
 ## Merges and other cases
 
@@ -169,6 +172,7 @@ line break. So a review of a file never covers a link. Files in Git LFS have the
 | Squash merge without the trailers | Files with an entry still count as an agent's. The others look like the work of a person. |
 | Revert | Back at the content of the start, the file needs no review. A revert of an older change is a change. |
 | Renamed file | Stays an agent's file, also if only an entry says so. The entry must have the new path. Git finds a rename by similar content, so a file that also changed a lot can count as new. |
+| New file under an old name | A mark follows only the file that has it. If a person renames `A.xaml` to `B.xaml` and an agent then edits a new `A.xaml`, `B.xaml` needs no review. A rename on another branch counts, because a merge can bring both together. An entry stands for the version with its hash. If no version has it, every rename counts. |
 | File moved over an existing one | Git reports no rename. The check follows it if the content is exactly the same. |
 | Deleted file | Listed in the report without a failure, because there is no content to review |
 | Shallow clone | Exit code 2, always. Otherwise missing commits would look like a clean result. |
@@ -196,6 +200,7 @@ The text lists 200 files. The JSON report has all of them.
   "files": [
     {
       "path": "Orders/Main.xaml",
+      "kind": "file",
       "sha256": "a163cb2c44e87ff070faaf632c08dba417cec672f7f06c628674eef138d3ff90",
       "review": "otherContent",
       "agent": "claude-code",
