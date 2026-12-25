@@ -46,6 +46,28 @@ public sealed class YamlTests : Folder
     }
 
     [Theory]
+    [InlineData("3", typeof(long))]
+    [InlineData("-9223372036854775808", typeof(long))]
+    [InlineData("9223372036854775807", typeof(long))]
+    [InlineData("9223372036854775808", typeof(System.Numerics.BigInteger))]
+    [InlineData("0.5", typeof(double))]
+    [InlineData("0.12345678901234567891", typeof(decimal))]
+    public void ANumberHasTheSmallestType(string yaml, Type type)
+    {
+        var value = ((JValue)Read(yaml)).Value;
+        Assert.IsType(type, value);
+        Assert.Equal(yaml, Convert.ToString(value, CultureInfo.InvariantCulture));
+    }
+
+    // The ends of mappings and lists are no keys or values, so they do not count.
+    [Fact]
+    public void TheLimitCountsKeysAndValues()
+    {
+        Assert.Equal(999_999, ((JArray)Read("[" + string.Concat(Enumerable.Repeat("[],", 999_999)) + "]")).Count);
+        Assert.Contains("more than 1000000 keys and values", Assert.Throws<FormatException>(() => Read("[" + string.Concat(Enumerable.Repeat("[],", 1_000_000)) + "]")).Message);
+    }
+
+    [Theory]
     [InlineData("!!python/object/apply:os.system [\"echo 1\"]")]
     [InlineData("!System.Diagnostics.Process {}")]
     [InlineData("value: !<tag:yaml.org,2002:clr/System.IO.FileInfo> C:\\file")]

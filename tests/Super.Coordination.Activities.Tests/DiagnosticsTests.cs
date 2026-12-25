@@ -281,6 +281,49 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
+    public async Task AbortBeforeTheClosingStepStartsStillEndsTheTestOfACircuit()
+    {
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        await new Job(Circuit(Step(() => throw new HttpRequestException("503")), threshold: 1), server).Start().Fails<HttpRequestException>();
+        clock.Sleep(60);
+        // The server starts the test, but its slow answer keeps the body from running.
+        server.Asking = request =>
+        {
+            if (request.Operation == RecordOperation.Swap)
+            {
+                server.Asking = _ => Task.CompletedTask;
+                clock.Sleep(3);
+            }
+            return Task.CompletedTask;
+        };
+        string Probe() => Activities.Circuit.Read(server.Records.Ask(new(RecordOperation.Read, ResourceKey.Create("circuit", "invoices/api"))).Outputs).Circuit.Probe;
+        var ran = false;
+        var scope = Circuit(Step(() => ran = true));
+        scope.LeaseDuration = TimeSpan.FromSeconds(5);
+        var job = new Job(scope, server);
+        var test = "";
+        using var measure = new MeterListener
+        {
+            InstrumentPublished = (instrument, subscriber) =>
+            {
+                if (instrument.Meter.Name == Source) subscriber.EnableMeasurementEvents(instrument);
+            }
+        };
+        // The scope schedules its closing step right after this callback, and the workflow stops before that step.
+        measure.SetMeasurementEventCallback<double>((_, _, _, _) =>
+        {
+            test = Probe();
+            job.App.Abort();
+        });
+        measure.Start();
+        await Assert.ThrowsAsync<WorkflowApplicationAbortedException>(() => job.Start().Completed);
+        await ManualClock.Eventually(() => Probe().Length == 0 && server.AllClosed);
+        Assert.NotEmpty(test);
+        Assert.False(ran);
+    }
+
+    [Fact]
     public void RecoversWhenAListenerFailsDuringTheFirstPublication()
     {
         const string name = "Super.Coordination.Activities.Tests.Publication";

@@ -210,6 +210,14 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal RunConfiguration ForOperator() => new(runtime: Runtime, environment: _environment, machine: () => _machine.Value,
         state: new() { Policy = (Central, Runtime != null) }) { Announcing = true };
 
+    /// <summary>The same settings without the failure of this run, to report a policy that blocks it.</summary>
+    internal RunConfiguration ForReport()
+    {
+        var run = Copy(new RunConfigurationState { Policy = (Central, Runtime != null), HostDefaults = _state.HostDefaults });
+        run.Announcing = true;
+        return run;
+    }
+
     /// <summary>An operator named a policy, whether or not this run can use it. Never reads the policy.</summary>
     internal bool NamesPolicy
     {
@@ -220,7 +228,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
-    /// <summary>Super Initialize still has to send the event about a policy that blocks the run.</summary>
+    /// <summary>These settings only send the event about a policy that blocks the run.</summary>
     internal bool Announcing { get; set; }
 
     /// <summary>Log that a rule of the policy lowered what this setting asks for.</summary>
@@ -232,11 +240,20 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     // Every way to read a setting ends here, so the policy stands above all sources.
     private ConfigurationValue? Govern(string key, ConfigurationValue? value)
     {
-        if (PolicySetting.Find(key) == null || Central.Rules is not { } rules) return value;
+        if (PolicySetting.Find(key) is not { } setting || Central.Rules is not { } rules) return value;
+        // The reader refuses this value because of its source. With the source of the policy it would pass.
+        if (setting.OperatorOnly && value is { Source: not (ConfigurationSource.Environment or ConfigurationSource.Machine) }) return value;
         var text = value?.GetValue();
         var (result, overrides) = rules.Apply(key, text);
         if (overrides) Central.ReportOverride(this, key, value!.Source.ToString());
         return result == text ? value : new(result!, ConfigurationSource.Policy);
+    }
+
+    /// <summary>The value that applies without the policy, or null if the policy does not name the setting.</summary>
+    internal string? WithoutPolicy(string key)
+    {
+        if (!Enforces(key)) return null;
+        lock (_gate) return Lookup(key, secret: false, environmentVariable: null)?.GetValue();
     }
 
     // For settings that authorize output. A workflow, asset or project can neither

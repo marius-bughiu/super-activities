@@ -180,10 +180,10 @@ internal static class PolicyCommand
                 findings |= overrides;
                 result = string.IsNullOrWhiteSpace(text) ? "has no value, and the policy adds none"
                     : text == current ? $"stays {text}" : current == null ? $"becomes {text}" : $"{(overrides ? "is overridden" : "is extended")} from {current} to {text}";
-                if (key == "Super.Extensions.RedactionPolicy" && TooManyPatterns(text))
+                if (key == "Super.Extensions.RedactionPolicy" && !string.IsNullOrWhiteSpace(text) && !IsRedaction(text))
                 {
                     findings = true;
-                    result += ". More than eight patterns make it invalid, and Super then withholds everything";
+                    result += ". It is invalid, for example because of more than eight patterns, and Super then withholds everything";
                 }
             }
             output.WriteLine($"{key} {Printable.Clean(result, 2000)}");
@@ -251,14 +251,10 @@ internal static class PolicyCommand
         static string Rules(List<int> numbers) => (numbers.Count == 1 ? "rule " : "rules ") + string.Join(", ", numbers);
     }
 
-    private static bool TooManyPatterns(string? redaction)
+    private static bool IsRedaction(string text)
     {
-        try
-        {
-            using var document = JsonDocument.Parse(redaction ?? "{}");
-            return document.RootElement.TryGetProperty("patterns", out var patterns) && patterns.GetArrayLength() > 8;
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return false; }
+        try { RedactionDocument.Parse(text); return true; }
+        catch (FormatException) { return false; }
     }
 
     /// <summary>The form of the machine file. A list or an object can also stand there as JSON.</summary>

@@ -159,7 +159,7 @@ With an operator's [signed policy](../signed-policy.md), Super caches the last v
 | Protection | The same path checks and permissions as the flight recorder. Super checks the signature again on every read. |
 | Contents | The signed policy. It holds no secrets and no data of a job. |
 | Names | `super-policy-<UTC timestamp>-<32 lowercase hexadecimal digits>.jws` |
-| Size and retention | Up to four files of 256 KiB for each source. A new copy deletes older ones. |
+| Size and retention | Up to four files of 256 KiB for each source. A new copy deletes others and keeps the highest version. |
 
 Deleting the folder is safe. The next job reads the policy again. It then cannot notice that somebody put an older version back.
 
