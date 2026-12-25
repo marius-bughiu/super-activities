@@ -61,6 +61,9 @@ public sealed class CredentialFlowTests : IDisposable
     [InlineData("""<ui:Login Password="[New NetworkCredential(&quot;bob&quot;, kennwort).Password]" />""")]
     [InlineData("""<ui:Login Password="[kennwort.Split(&quot;,&quot;)(0)]" />""")]
     [InlineData("""<ui:Login><ui:Login.Password><InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">kennwort + suffix</CSharpValue></InArgument></ui:Login.Password></ui:Login>""")]
+    // An index can only find a part of a text. Another variable with the same name can have entries.
+    [InlineData("""<ui:Login><ui:Login.Password><CSharpValue x:TypeArguments="x:String">kennwort["Password=".Length..]</CSharpValue></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Object" Name="kennwort" /></Sequence.Variables><ui:Login Password="[kennwort.Split(&quot;;&quot;c).ToDictionary(Key, Value)(&quot;Password&quot;)]" /></Sequence>""")]
     [InlineData("""<ui:Login><ui:Login.Password><OutArgument x:TypeArguments="x:String">[kennwort]</OutArgument></ui:Login.Password></ui:Login>""")]
     [InlineData("""<ui:Invoke><ui:Invoke.Arguments><InArgument x:TypeArguments="x:String" x:Key="in_Password">[kennwort]</InArgument></ui:Invoke.Arguments></ui:Invoke>""")]
     // Over another variable, one step at a time.
@@ -243,8 +246,24 @@ public sealed class CredentialFlowTests : IDisposable
     }
 
     // Nothing says which entry is the password, so each of them can be.
-    [Fact]
-    public Task AnyEntryCanBeThePassword() => HiddenAsync(Workflow(Steps(Kennwort + Assign("[kennwort(&quot;first&quot;)]", "{0}") + """<ui:Login Password="[kennwort(name)]" />""")));
+    [Theory]
+    [InlineData("name")]
+    [InlineData("1")]
+    public Task AnyEntryCanBeThePassword(string key) =>
+        HiddenAsync(Workflow(Steps(Kennwort.Replace("x:String", "x:Object") + Assign("[kennwort(&quot;first&quot;)]", "{0}") + $"""<ui:Login Password="[kennwort({key})]" />""")));
+
+    // The text in a call is an argument and no key.
+    [Theory]
+    [InlineData("""kennwort.Replace("Password", "")""")]
+    [InlineData("""kennwort.ToString().Replace("Password", "").Trim()""")]
+    [InlineData("""kennwort.ToString().Substring("Password=".Length)""")]
+    public async Task ACallReadsTheWholeVariable(string code)
+    {
+        string variable = Kennwort.Replace("x:String", "x:Object").Replace("\" />", "\" Default=\"{0}\" />");
+        await HiddenAsync(Workflow(Steps(variable + $"""<ui:Login Password="[{code.Replace("\"", "&quot;")}]" />""")));
+        await HiddenAsync(Workflow(Steps(variable + $"""<ui:Login><ui:Login.Password><CSharpValue x:TypeArguments="x:String">{code}</CSharpValue></ui:Login.Password></ui:Login>""")));
+        await HiddenAsync(Workflow(Steps(variable + $"""<ui:Custom Value="[&quot;Password=&quot; &amp; {code.Replace("\"", "&quot;")}]" />""")));
+    }
 
     // One edit can remove the use and change the value.
     [Fact]

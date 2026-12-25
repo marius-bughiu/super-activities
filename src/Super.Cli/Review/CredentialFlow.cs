@@ -20,6 +20,8 @@ internal sealed partial class CredentialFlow
         internal HashSet<Part> Others { get; } = [];
         /// <summary>The references, expressions and names of arguments in this part.</summary>
         internal List<XamlValue> Uses { get; } = [];
+        /// <summary>A text has no entries. What code finds in it by a key, as in code["Password=".Length..], is a part of the same text.</summary>
+        internal bool IsText { get; set; }
     }
 
     // No useful target of an assignment names as many variables. Many assignments can share a target.
@@ -132,6 +134,8 @@ internal sealed partial class CredentialFlow
             string name = Plain(verbatim);
             _names.Add(name);
             if (!_variables.TryGetValue(name, out part!)) _variables[name] = part = New(Credential(name));
+            string? type = (value.Text("Type") ?? value.Text(XamlObject.TypeArguments))?.Canonical;
+            part.IsText |= type != null && (type == XamlTypeName.String || type.EndsWith("(" + XamlTypeName.String + ")", StringComparison.Ordinal));
         }
         else
         {
@@ -192,7 +196,7 @@ internal sealed partial class CredentialFlow
     private IEnumerable<(int Index, Part Variable)> References(Expression code, bool entries)
     {
         for (int i = 0; i < code.Tokens.Count; i++)
-            if (code.IsRead(i) && _variables.TryGetValue(code.At(i).Value, out var part) && (!code.CSharp || _names.Contains(code.At(i).Value)) && (entries || !IsEntry(code, i + 1)))
+            if (code.IsRead(i) && _variables.TryGetValue(code.At(i).Value, out var part) && (!code.CSharp || _names.Contains(code.At(i).Value)) && (entries || part.IsText || !IsEntry(code, i + 1)))
                 yield return (i, part);
     }
 
@@ -253,15 +257,14 @@ internal sealed partial class CredentialFlow
     [GeneratedRegex(@"\{([0-9]+)[^{}]*\}")]
     private static partial Regex Placeholder();
 
-    // The first key can have any name, as in Config("Login"). Behind it only a credential says that the text is a key, as in
-    // rows(0)("Password"). In text.Split(",")(0) it is none.
-    private bool IsEntry(Expression code, int next)
+    // Only an index has a key, as in Config("Login"), rows(0)("Password") or row.Item("Id"). A call has arguments, as in code.Replace("Password", "").
+    private static bool IsEntry(Expression code, int next)
     {
-        for (bool first = true; ; first = false)
+        for (bool index = true; ; index = true)
         {
-            for (; code.At(next).Is("."); next += 2) first &= code.IsWord(next + 1, "Item");
+            for (; code.At(next).Is("."); next += 2) index = code.IsWord(next + 1, "Item");
             if (!code.At(next).IsOpen) return false;
-            if (code.At(next + 1) is { Kind: TokenKind.Text, IsNumber: false } key && (first || Credential(SafeText.End(key.Value)) != null)) return true;
+            if (index && code.At(next + 1) is { Kind: TokenKind.Text, IsNumber: false }) return true;
             next = code.After(next);
         }
     }
