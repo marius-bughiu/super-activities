@@ -63,17 +63,16 @@ internal sealed class Expression
     internal static Expression FromLiteral(string text) => new(text);
 
     // Reads code of any length. IsComplete is false if it has too many parts, so the values behind them are missing.
-    internal static Expression Whole(string source, bool csharp)
+    internal static Expression Whole(string source, bool csharp, int maxTokens = MaxTokens)
     {
-        var tokens = TokenReader.Read(source, csharp, MaxTokens, out bool complete);
+        var tokens = TokenReader.Read(source, csharp, maxTokens, out bool complete);
         return new(tokens, csharp, null, null) { IsComplete = complete };
     }
 
-    internal bool IsComplete { get; private init; } = true;
+    // Reads code that is already split, such as the tokens of another expression with a text in the place of a value.
+    internal static Expression Of(IReadOnlyList<Token> tokens, bool csharp) => new(tokens, csharp, null, null);
 
-    // The same code with a text in the place of some tokens. Its literals then say what the code does with these values.
-    internal Expression With(IReadOnlyDictionary<int, string> texts) =>
-        new([.. Tokens.Select((token, index) => texts.TryGetValue(index, out string? text) ? new Token(TokenKind.Text, text) : token)], _csharp, _declares, _typeOf);
+    internal bool IsComplete { get; private init; } = true;
 
     // The value depends on text from a variable, an argument or an unknown function.
     internal bool IsDynamic { get; private set; }

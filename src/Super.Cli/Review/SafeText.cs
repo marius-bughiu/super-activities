@@ -36,16 +36,25 @@ internal static class SafeText
     // in Config("DbPassword") is the name of a password and none itself.
     private static string? Code(string source, bool csharp, ReadOnlySpan<string?> names)
     {
-        var tokens = TokenReader.Read(source, csharp, int.MaxValue, out bool complete);
-        if (!complete) return "unchecked text";
-        foreach (var token in tokens)
-            if (token.Kind is TokenKind.Text or TokenKind.Comment && Literal(token.Value, names) is { } found) return found;
+        var code = Expression.Whole(source, csharp, int.MaxValue);
+        if (!code.IsComplete) return "unchecked text";
+        foreach (string text in code.Tokens.Where(token => token.Kind == TokenKind.Text).Select(token => token.Value).Concat(code.Comments))
+            if (Literal(text, names) is { } found) return found;
         // "password=" & "..." is one text, and the code can say what a text is, as in Connect(password:="...").
-        foreach (var literal in new Expression(source, csharp).Literals)
+        var values = new CodeValues(code);
+        foreach (var literal in values.Literals)
         {
             foreach (string part in literal.Text.Split(SecretScanner.Hole))
                 if (Literal(part, [literal.Name]) is { } found) return found;
             if (Parts(literal.Text.Replace($"{SecretScanner.Hole}", ""), [literal.Name, .. names]) is { } joined) return joined;
+        }
+        // Each text in a call can be the one that it returns, or a part of it, as in "Basic " & Encode("..." & "...").
+        foreach (var (places, credential) in values.Credentials)
+        {
+            string name = Scanner.IsCredentialName(credential) ? credential : "password";
+            foreach (int place in places)
+                if (Literal(code.At(place).Value, [name]) is { } found) return found;
+            if (Parts(string.Concat(places.Select(place => code.At(place).Value)), [name]) is { } joined) return joined;
         }
         return Parts(Texts(source, csharp), names);
     }
@@ -82,6 +91,10 @@ internal static class SafeText
         try { return Scanner.CredentialName(End(name)); }
         catch (RegexMatchTimeoutException) { return "password"; }
     }
+
+    /// <summary>The credential that an expression names, such as the target of an assignment. C# can write a letter as its code, as in p\u0061ssword.</summary>
+    internal static string? Credential(XamlText text) => Credential(text.Text)
+        ?? (text.IsExpression ? Credential(string.Concat(TokenReader.Read(text.Text, text.Kind == TextKind.CSharp).Where(token => token.Kind != TokenKind.Comment).Select(token => token.Value))) : null);
 
     /// <summary>The part of a name that says whether it means a credential. A name can be a long expression, but only its letters and digits count.</summary>
     internal static string End(string name) => name.Length > 200 ? string.Concat(name.Where(char.IsLetterOrDigit).TakeLast(200)) : name;

@@ -134,9 +134,9 @@ public sealed class CredentialFlowTests : IDisposable
     public async Task TheEndOfALongExpressionCounts(string use)
     {
         use = use.Replace("{blanks}", new(' ', 250_000)).Replace("{text}", string.Concat(Enumerable.Repeat("text ", 60_000)));
-        string variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="host" Default="db1.example.com" /><Variable x:TypeArguments="x:String" Name="kennwort" Default="{0}" /></Sequence.Variables>""";
+        string variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="host" Default="rainy-Fern" /><Variable x:TypeArguments="x:String" Name="kennwort" Default="{0}" /></Sequence.Variables>""";
         await HiddenAsync(Workflow(Steps(variables + use)));
-        Assert.Contains("var host String = db1.example.com", await DigestAsync(0, _folder.Write("Main.xaml", Workflow(Steps(variables + use)))));
+        Assert.Contains("var host String = rainy-Fern", await DigestAsync(0, _folder.Write("Main.xaml", Workflow(Steps(variables + use)))));
         await HiddenAsync(Workflow(Steps(Kennwort + Assign($"[kennwort{new string(' ', 250_000)}]", "{0}") + use)));
     }
 
@@ -186,18 +186,61 @@ public sealed class CredentialFlowTests : IDisposable
     // The server is no password, although its text has one. Another secret in the text does not hide this one.
     [InlineData("""&quot;Server=&quot; &amp; host &amp; &quot;;Password=&quot; &amp; kennwort &amp; &quot;;App=&quot; &amp; host""", """&quot;Server=&quot; + host + &quot;;Password=&quot; + kennwort + &quot;;App=&quot; + host""")]
     [InlineData("""&quot;Server=&quot; &amp; host &amp; &quot;;Password=Wq5!windy-Fern;Pwd=&quot; &amp; kennwort""", """&quot;Server=&quot; + host + &quot;;Password=Wq5!windy-Fern;Pwd=&quot; + kennwort""")]
+    [InlineData("""&quot;Password=&quot; &amp; Uri.EscapeDataString(CStr(kennwort)) &amp; &quot;;Server=&quot; &amp; host""", """&quot;Password=&quot; + Uri.EscapeDataString((string)kennwort) + &quot;;Server=&quot; + host""")]
+    [InlineData("""&quot;https://bob:&quot; &amp; Uri.EscapeDataString(kennwort) &amp; &quot;@&quot; &amp; host""", """&quot;https://bob:&quot; + Uri.EscapeDataString(kennwort) + &quot;@&quot; + host""")]
+    [InlineData("""&quot;Basic &quot; &amp; Convert.ToBase64String(Encoding.UTF8.GetBytes(&quot;bob:&quot; &amp; kennwort)).Trim""", """&quot;Basic &quot; + Convert.ToBase64String(Encoding.UTF8.GetBytes(&quot;bob:&quot; + kennwort))?.Trim()""")]
+    [InlineData("""&quot;Password=&quot; &amp; If(live, kennwort.Trim, &quot;a;b&quot;) &amp; &quot;;Server=&quot; &amp; host""", """&quot;Password=&quot; + (live ? kennwort.Trim() : &quot;a;b&quot;) + &quot;;Server=&quot; + host""")]
+    [InlineData("""$&quot;Password={If(kennwort, &quot;a;b&quot;)};Server={host}&quot;""", """$&quot;Password={(kennwort ?? &quot;a;b&quot;)};Server={host}&quot;""")]
+    [InlineData("""Connect(password:=Decode(kennwort).Trim, server:=Decode(host))""", """Connect(password: Decode(kennwort).Trim(), server: Decode(host))""")]
+    [InlineData("""New NetworkCredential(&quot;bob&quot;, Decode(kennwort), host)""", """new NetworkCredential(&quot;bob&quot;, Decode(kennwort), host)""")]
+    [InlineData("""New Dictionary(Of String, String) From {{&quot;Password&quot;, Decode(kennwort)}, {&quot;Server&quot;, host}}""", """new Dictionary&lt;string, string&gt; { [&quot;Password&quot;] = Decode(kennwort), [&quot;Server&quot;] = host }""")]
+    [InlineData("""&quot;Password=&quot; &amp; Read(Of String)(kennwort) &amp; &quot;;Server=&quot; &amp; host""", """&quot;Password=&quot; + Read&lt;Dictionary&lt;string, int[]&gt;&gt;(kennwort) + &quot;;Server=&quot; + host""")]
+    [InlineData("""String.Format(CultureInfo.InvariantCulture, &quot;Server=&#123;0};Password={1}&quot;, host, Decode(kennwort))""", """string.Format(CultureInfo.InvariantCulture, &quot;Server=&#123;0};Password={1}&quot;, host, Decode(kennwort))""")]
+    [InlineData("""String.Format(&quot;Server=&#123;0};Password={1}&quot;, New Object() {host, kennwort})""", """string.Format(&quot;Server=&#123;0};Password={1}&quot;, new object[] { host, kennwort })""")]
+    [InlineData("""String.Format(&quot;Server=&#123;0};&quot; &amp; &quot;Password={1}&quot;, host, kennwort)""", """string.Format(&quot;Server=&#123;0};&quot; + (&quot;Password={1}&quot;), host, kennwort)""")]
+    [InlineData("""String.Format(&quot;&#123;0}={1};Server={2}&quot;, &quot;Password&quot;, kennwort, host)""", """string.Format(&quot;&#123;0}={1};Server={2}&quot;, &quot;Password&quot;, kennwort, host)""")]
+    [InlineData("""String.Format(arg0:=kennwort, format:=&quot;Password=&#123;0}&quot;)""", """string.Format(arg0: kennwort, format: &quot;Password=&#123;0}&quot;)""")]
+    [InlineData("""String.Concat(&quot;Server=&quot;, host, &quot;;Password=&quot;, Decode(kennwort))""", """string.Concat(&quot;Server=&quot;, host, &quot;;Password=&quot;, Decode(kennwort))""")]
+    [InlineData("""Connect(&quot;Password=&quot; &amp; kennwort, &quot;Server=&quot; &amp; host)""", """Connect(&quot;Password=&quot; + kennwort, &quot;Server=&quot; + host)""")]
+    [InlineData("""New StringBuilder(&quot;Server=&quot;).Append(host).Append(&quot;;Password=&quot;).Append(kennwort).ToString()""", """new StringBuilder(&quot;Server=&quot;).Append(host).Append(&quot;;Password=&quot;).Append(kennwort).ToString()""")]
+    [InlineData("""&quot;Password=[P];Server=[S]&quot;.Replace(&quot;[S]&quot;, host).Replace(&quot;[P]&quot;, Decode(kennwort))""", """&quot;Password=[P];Server=[S]&quot;.Replace(&quot;[S]&quot;, host).Replace(&quot;[P]&quot;, Decode(kennwort))""")]
+    [InlineData("""{&quot;-Server&quot;, host, &quot;-Password&quot;, kennwort}""", """new[] { &quot;-Server&quot;, host, &quot;-Password&quot;, kennwort }""")]
+    [InlineData("""String.Format(format:=&quot;Password=&#123;0};Port={1}&quot;, arg1:=live, arg0:=kennwort)""", """string.Format(format: &quot;Password=&#123;0};Port={1}&quot;, arg1: live, arg0: kennwort)""")]
+    [InlineData("""String.Concat(If(live, &quot;a&quot;, &quot;b&quot;), &quot;;Password=&quot;, &quot;x&quot;, kennwort)""", """string.Concat(live ? &quot;a&quot; : &quot;b&quot;, &quot;;Password=&quot;, &quot;x&quot;, kennwort)""")]
     public async Task CodeCanSayThatAVariableIsAPassword(string basic, string csharp)
     {
         const string declared = """<x:Members><x:Property Name="other" Type="InArgument(x:String)" /></x:Members>""",
-            variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="host" Default="db1.example.com" /><Variable x:TypeArguments="x:String" Name="kennwort" /></Sequence.Variables>""";
+            variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="host" Default="rainy-Fern" /><Variable x:TypeArguments="x:String" Name="kennwort" /></Sequence.Variables>""";
         foreach (string use in (string[])[$"""<ui:Custom Value="[{basic}]" />""", $"""<ui:Custom><ui:Custom.Value><CSharpValue x:TypeArguments="x:String">{csharp}</CSharpValue></ui:Custom.Value></ui:Custom>"""])
         {
             string value = variables.Replace("""Name="kennwort" """, """Name="kennwort" Default="{0}" """);
             await HiddenAsync(Workflow(declared + Steps(value + use)));
             await HiddenAsync(Workflow(declared + Steps(variables + use + Assign("[kennwort]", "[other]") + Assign("[other]", "{0}"))));
-            Assert.Contains("var host String = db1.example.com", await DigestAsync(0, _folder.Write("Main.xaml", Workflow(declared + Steps(value + use)))));
+            Assert.Contains("var host String = rainy-Fern", await DigestAsync(0, _folder.Write("Main.xaml", Workflow(declared + Steps(value + use)))));
         }
     }
+
+    // No useful expression has as many calls. All of its values then count as a password.
+    [Theory]
+    [InlineData(16, 1, false)]
+    [InlineData(17, 1, true)]
+    [InlineData(10, 100, false)]
+    [InlineData(10, 1000, true)]
+    public async Task TooManyCallsHideEachValue(int depth, int count, bool hidden)
+    {
+        string Code(string value) => string.Join(" & ", Enumerable.Repeat(string.Concat(Enumerable.Repeat("Decode(", depth)) + value + new string(')', depth), count));
+        string digest = await DigestAsync(0, _folder.Write("Main.xaml", Workflow(Steps(Kennwort.Replace("\" />", $"\" Default=\"{First}\" />") + $"""<ui:Custom Value="[{Code("kennwort").Replace("&", "&amp;")}]" />"""))));
+        Assert.Equal(hidden, !digest.Contains(First));
+        Assert.Equal(hidden, SafeText.Secret(Code($"a, \"{First}\""), TextKind.VisualBasic, "Text") != null);
+    }
+
+    // C# can write a letter of a name as its code, and a comment is no part of a name.
+    [Theory]
+    [InlineData("""Settings.p\u0061ssword""")]
+    [InlineData("""row["P\u0061ssword"]""")]
+    [InlineData("""Settings.password /* old */""")]
+    public Task EveryWayToWriteATargetCounts(string target) => HiddenAsync(Workflow(Steps(
+        $"""<Assign><Assign.To><OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">{target}</CSharpReference></OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{"{0}"}</InArgument></Assign.Value></Assign>""")));
 
     // The search marks each variable with a control character. A text can have the same one as an escape sequence.
     [Theory]
@@ -222,7 +265,7 @@ public sealed class CredentialFlowTests : IDisposable
     [Fact]
     public void TheSampleIsASecretOnlyWhereATextWouldBeOne()
     {
-        const string Sample = CredentialFlow.Sample;
+        const string Sample = CodeValues.Sample;
         Assert.Null(SafeText.Secret(Sample));
         Assert.Null(SafeText.Secret("Order " + Sample + " is done.", names: "Message"));
         foreach (string name in (string[])["Password", "ApiToken", "AccessKey", "ClientSecret"]) Assert.NotNull(SafeText.Secret(Sample, names: name));
@@ -295,12 +338,23 @@ public sealed class CredentialFlowTests : IDisposable
     [InlineData("""<ui:Custom Value="[&quot;Password=&quot; &amp; data(&quot;DbPassword&quot;).ToString]" />""")]
     [InlineData("""<ui:Custom Value="[Format(&quot;Password=&#123;0};Server={1};{x}&quot;, code, data)]" />""")]
     [InlineData("""<ui:Custom Value="[Connect(password:=code, user:=data)]" />""")]
+    [InlineData("""<ui:Custom Value="[Connect(password:=Decode(code), user:=Decode(data))]" />""")]
+    [InlineData("""<ui:Custom Value="[String.Format(CultureInfo.InvariantCulture, &quot;Password=&#123;0};Server={1}&quot;, code, data)]" />""")]
+    [InlineData("""<ui:Custom Value="[String.Format(&quot;Password=&#123;0};Server={1}&quot;, {code, data})]" />""")]
+    [InlineData("""<ui:Custom Value="[String.Format(&quot;Server=&#123;0};Password={1}&quot;, {data, code})]" />""")]
+    [InlineData("""<ui:Custom Value="[If(live, &quot;Password=&quot; &amp; Decode(code), Decode(data))]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password=&quot; &amp; Decode(data(&quot;DbPassword&quot;).ToString)]" />""")]
+    [InlineData("""<ui:Custom Value="[String.Concat(&quot;Password=&quot;, code, &quot;;Server=&quot;, data)]" />""")]
+    [InlineData("""<ui:Custom Value="[Send(&quot;Password=&quot; &amp; code, &quot;Server=&quot; &amp; data)]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password=[P];Server=[S]&quot;.Replace(&quot;[P]&quot;, code).Replace(&quot;[S]&quot;, data)]" />""")]
+    [InlineData("""<ui:Custom Value="[{&quot;-Password&quot;, code, &quot;-Server&quot;, data}]" />""")]
+    [InlineData("""<ui:Custom Value="[&quot;Password=&quot; &amp; Decode(data.Length)]" />""")]
     // The value of a case is a condition, and a reference to a step is a connection.
     [InlineData("""<Switch x:TypeArguments="x:String"><Assign x:Key="Password"><Assign.To><OutArgument x:TypeArguments="x:String">[data]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">[data]</InArgument></Assign.Value></Assign></Switch>""")]
     [InlineData("""<Flowchart StartNode="{x:Reference one}"><FlowSwitch x:TypeArguments="x:String" x:Name="one"><FlowStep x:Key="Password" x:Name="two"><Assign><Assign.To><OutArgument x:TypeArguments="x:String">[data]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">[data]</InArgument></Assign.Value></Assign></FlowStep><x:Reference x:Key="DbPassword">two</x:Reference></FlowSwitch></Flowchart>""")]
     public async Task OtherValuesStayVisible(string use)
     {
-        string file = _folder.Write("Main.xaml", Workflow(Steps("""<Sequence.Variables><Variable x:TypeArguments="x:Object" Name="data" Default="rainy-Tulip" /></Sequence.Variables>""" + Holder(Shared.Replace("{0}", "sunny-Tulip")) + Assign("[data]", "windy-Tulip") + use)));
+        string file = _folder.Write("Main.xaml", Workflow(Steps("""<Sequence.Variables><Variable x:TypeArguments="x:Object" Name="data" Default="rainy-Tulip" /><Variable x:TypeArguments="x:String" Name="code" /></Sequence.Variables>""" + Holder(Shared.Replace("{0}", "sunny-Tulip")) + Assign("[data]", "windy-Tulip") + use)));
         string digest = await DigestAsync(0, file);
         foreach (string value in (string[])["rainy-Tulip", "sunny-Tulip", "windy-Tulip"]) Assert.True(digest.Contains(value), digest);
     }

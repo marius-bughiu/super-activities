@@ -7,7 +7,7 @@ internal sealed class AssignmentTarget
 {
     // The largest useful target has about 20 values. Thousands of assignments can share a target, so each of its texts is read once.
     private const int MaxValues = 100;
-    private readonly Dictionary<string, string?> _names = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, string?> _names = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The credentials that the target of an assignment names. Any other object has none.</summary>
     // Studio writes the target as an expression. Other tools write an object that leads to a variable, an argument or a property,
@@ -30,7 +30,7 @@ internal sealed class AssignmentTarget
             // The type of a variable says nothing about its value.
             if (value is XamlText { Kind: not TextKind.Type } text)
             {
-                Name(text.Text);
+                Name(text);
                 texts?.Add(text);
             }
             if (value is XamlReference reference) Name(reference.Name);
@@ -54,10 +54,11 @@ internal sealed class AssignmentTarget
             return true;
         }
 
-        void Name(string? name)
+        // name: A text or an expression.
+        void Name(object? name)
         {
             if (name == null) return;
-            if (!_names.TryGetValue(name, out string? credential)) _names[name] = credential = SafeText.Credential(name);
+            if (!_names.TryGetValue(name, out string? credential)) _names[name] = credential = name is XamlText text ? SafeText.Credential(text) : SafeText.Credential((string)name);
             if (credential != null) found.Add(credential);
         }
     }

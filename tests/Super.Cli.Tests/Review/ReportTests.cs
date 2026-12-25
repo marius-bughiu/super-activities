@@ -425,8 +425,32 @@ public sealed class ReportTests : IDisposable
     [InlineData("C#", """ Connect(password: "Kx7!rainy-Tulip") """)]
     [InlineData("C#", """ "{ \"password\": \"Kx7!rainy-Tulip\" }" """)]
     [InlineData("C#", """ new Login { Password = first ? "Kx7!rainy-Tulip" : other } """)]
+    // A call can return one of its texts or build a new one.
+    [InlineData("VB", """ "Basic " & Convert.ToBase64String(Encoding.UTF8.GetBytes("bob:Kx7!rainy-Tulip")) """)]
+    [InlineData("VB", """ Connect(password:=Tools.Decode("Kx7!rainy-Tulip").Trim) """)]
+    [InlineData("VB", """ Connect(password:=Tools.Build("Kx7", suffix, "!q4")) """)]
+    [InlineData("VB", """ New NetworkCredential("bob", Tools.Decode("Kx7!rainy-Tulip")) """)]
+    [InlineData("VB", """ "https://bob:" & Uri.EscapeDataString("Kx7!rainy-Tulip") & "@example.com" """)]
+    [InlineData("VB", """ String.Concat("Server=", host, ";Password=", "Kx7!rainy-Tulip") """)]
+    [InlineData("VB", """ String.Format("{0}={1}", "password", "Kx7!rainy-Tulip") """)]
+    [InlineData("VB", """ "Login=[X]".Replace("Login", "password").Replace("[X]", "Kx7!rainy-Tulip") """)]
+    [InlineData("VB", """ {"-User", user, "-Password", "Kx7!rainy-Tulip"} """)]
+    [InlineData("C#", """ Connect(password: Decode("Kx7!rainy-Tulip")) """)]
+    [InlineData("C#", """ Connect(password: Decode<string>("Kx7!rainy-Tulip")) """)]
+    [InlineData("C#", """ new StringBuilder("Server=").Append(host).Append(";Password=").Append("Kx7!rainy-Tulip") """)]
     public void ACredentialThatTheExpressionNamesIsHidden(string language, string expression) =>
-        Assert.Equal("password", SafeText.Secret(expression, Kind(language), "Text"));
+        Assert.EndsWith("password", SafeText.Secret(expression, Kind(language), "Text"));
+
+    // The text in a call can be the name of an entry, a column or an encoding.
+    [Theory]
+    [InlineData("VB", """ "Basic " & Convert.ToBase64String(Encoding.GetEncoding("ISO-8859-1").GetBytes(Config("User").ToString & ":" & row.Item("Login").ToString)) """)]
+    [InlineData("VB", """ "Basic " & Encode(rows(0)("Login").ToString, row.Field(Of String)("Secret name")) """)]
+    [InlineData("VB", """ "Bearer " & JObject.Parse(response).SelectToken("access_token").ToString """)]
+    [InlineData("VB", """ table.DefaultView.ToTable(False, "User", "Password", "Server") """)]
+    [InlineData("VB", """ Connect(server:=Tools.Decode("Kx7!rainy-Tulip"), password:=Tools.Decode(code)) """)]
+    [InlineData("C#", """ "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(config["User"] + ":" + row["Login"])) """)]
+    [InlineData("C#", """ Connect(password: Decode(code), port: Parse(4821, 10)) """)]
+    public void ANameInACallStaysVisible(string language, string expression) => Assert.Null(SafeText.Secret(expression, Kind(language), "Text"));
 
     [Theory]
     [InlineData("VB", """ Config("DbPassword").ToString """)]

@@ -155,9 +155,10 @@ name, such as `row("Login")`, is hidden too.
 If a property such as `Password` reads a variable or an argument, or refers to an object with `x:Reference`, the values
 there are hidden too, whatever their own name is. This also works over several steps, as in `Password="[code]"` behind an
 **Assign** of `[text]` to `[code]`, but only within one file, and neither through the items of a **For Each** nor through
-the source in **Invoke Code**. An expression can say the same about a variable, as in `Connect(password:=code)` or
-`"Password=" & code`. The other values of `Config` or `rows` stay visible if only one entry is read, as in
-`Config("DbPassword")` or `rows(0)("Password")`.
+the source in **Invoke Code**. An expression can say the same about a variable or a text, as in `Connect(password:=code)`
+or `"Password=" & code`. A call can return each value that it gets, so in `"Password=" & Decode(first, second)` both count.
+The other values of `Config` or `rows` stay visible if only one entry is read, as in `Config("DbPassword")` or
+`rows(0)("Password")`.
 
 The check also looks at names, annotations, paths and the source in **Invoke Code**. No check finds every secret. Treat
 a report like the workflow itself and keep it out of public logs if the workflow is private.

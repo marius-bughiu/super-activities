@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Super.Cli.Xaml;
 using Super.Shared;
 
@@ -10,7 +8,7 @@ namespace Super.Cli.Review;
 /// shared object in another place of the file, and nothing there says what the value is. Code can also name it, as in
 /// "Password=" &amp; code.
 /// </summary>
-internal sealed partial class CredentialFlow
+internal sealed class CredentialFlow
 {
     /// <summary>A part of a file whose values belong to the same credentials.</summary>
     private sealed class Part
@@ -26,12 +24,6 @@ internal sealed partial class CredentialFlow
 
     // No useful target of an assignment names as many variables. Many assignments can share a target.
     private const int MaxVariables = 100;
-    // No secret alone, but one behind the name of a password or a key, and behind Basic and Bearer.
-    internal const string Sample = "bWU6VHVsaXAtNDgyMS1yYWlu";
-    // One text can join many variables. Above this number they are not told apart.
-    private const int MaxSamples = 20;
-    // Between the settings of a connection string, the parameters of an address and the properties in JSON.
-    private static readonly char[] Separators = [';', '&', '?', ','];
     private readonly List<Part> _parts = [];
     // Stands for every variable and argument, because an expression has too many parts to read all of them. Rather hide too much then.
     private readonly Part _any;
@@ -200,62 +192,18 @@ internal sealed partial class CredentialFlow
                 yield return (i, part);
     }
 
-    // A variable is a credential where a text would be one, as in "Password=" & code or Connect(password:=code). So the check for texts
-    // decides, with a sample in the place of the variable.
+    // Code can say what a variable is, as in "Password=" & code or Connect(password:=code).
     private void Samples(XamlText text)
     {
-        const char mark = '\u0001';
         var code = Code(text);
         if (!code.IsComplete) _any.Names.Add("password");
         // Nothing around the variable says what it is.
-        if (code.Tokens.Count == 1 || References(code, entries: false).ToArray() is not { Length: > 0 } references) return;
-        var texts = new Dictionary<int, string>();
-        // A text can have the same sign as an escape sequence. No other mark may stay.
-        for (int i = 0; i < code.Tokens.Count; i++)
-            if (code.At(i) is { Kind: TokenKind.Text } token && token.Value.Contains(mark)) texts[i] = token.Value.Replace(mark, ' ');
-        var marked = new List<Part[]>();
-        foreach (var (index, variable) in references) texts[index] = Mark([variable]);
-        // A call such as String.Format("Password={0}", code) puts the variables into its text.
-        foreach (var call in references.GroupBy(reference => code.Enclosing(reference.Index)))
-            if (code.At(call.Key + 1) is { Kind: TokenKind.Text } format && code.At(call.Key + 2).Is(","))
-            {
-                var values = call.GroupBy(reference => code.Argument(reference.Index) - 1)
-                    .ToDictionary(argument => argument.Key.ToString(CultureInfo.InvariantCulture), argument => Mark([.. argument.Select(reference => reference.Variable)]));
-                texts[call.Key + 1] = Placeholder().Replace(texts.GetValueOrDefault(call.Key + 1, format.Value), match => values.GetValueOrDefault(match.Groups[1].Value, ""));
-            }
-        foreach (var literal in code.With(texts).Literals)
-            foreach (string value in literal.Text.Split(SecretScanner.Hole))
-            {
-                // Every second part is the number of a variable.
-                string[] parts = value.Split(mark);
-                if (parts.Length < 3 || Secret(Join(0, parts.Length, Sample)) is not { } all) continue;
-                bool known = Secret(Join(0, parts.Length, "")) != null;
-                for (int i = 1; i < parts.Length; i += 2)
-                    if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret)
-                        foreach (var variable in marked[int.Parse(parts[i], CultureInfo.InvariantCulture)]) variable.Names.Add(Credential(secret) ?? "password");
-
-                string Join(int start, int end, string sample) => string.Concat(parts[start..end].Select((part, i) => (start + i) % 2 == 0 ? part : sample));
-                string? Secret(string joined) => SafeText.Secret(joined, names: literal.Name);
-
-                // known: The text has a secret of its own, as in "Server=" & host & ";Password=...". Then only the setting with this variable counts.
-                string Around(int index, bool known)
-                {
-                    string before = Join(0, index, ""), after = Join(index + 1, parts.Length, "");
-                    if (known) (before, after) = (before[(before.LastIndexOfAny(Separators) + 1)..], after.IndexOfAny(Separators) is >= 0 and var end ? after[..end] : after);
-                    return before + Sample + after;
-                }
-            }
-
-        string Mark(Part[] variables)
-        {
-            marked.Add(variables);
-            return $"{mark}{marked.Count - 1}{mark}";
-        }
+        if (code.Tokens.Count == 1) return;
+        var variables = References(code, entries: false).ToDictionary(reference => reference.Index, reference => reference.Variable);
+        if (variables.Count == 0) return;
+        foreach (var (values, credential) in new CodeValues(code, [.. variables.Keys.Order()]).Credentials)
+            foreach (int value in values) variables[value].Names.Add(Credential(credential) ?? "password");
     }
-
-    // {0} or {1,10:N2} in a format.
-    [GeneratedRegex(@"\{([0-9]+)[^{}]*\}")]
-    private static partial Regex Placeholder();
 
     // Only an index has a key, as in Config("Login"), rows(0)("Password") or row.Item("Id"). A call has arguments, as in code.Replace("Password", "").
     private static bool IsEntry(Expression code, int next)
