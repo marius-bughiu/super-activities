@@ -458,8 +458,8 @@ public sealed class AuditTrailTests : IDisposable
             using (var sink = new AuditTrailSink(_job.Settings(flush: 1, stores: [_job.Store, second]), opening, null) { End = AuditChain.Completed })
                 await sink.ExportAsync([Business(opening)], default);
         Assert.Equal(3, _job.Spool.Length);
-        // The first of them blocks the others, so only its own copy could repeat.
-        Assert.Equal(_job.Store.Segments.Length, _job.Store.Segments.DistinctBy(segment => (segment.Chain, segment.Checkpoint)).Count());
+        Assert.Equal(3, _job.Store.Segments.Length);
+        Assert.Equal(3, _job.Store.Segments.DistinctBy(segment => segment.Chain).Count());
         // Someone looks at the local files in the meantime.
         Assert.Empty(_job.VerifyFolder(_job.Folder).Findings);
 
@@ -468,6 +468,41 @@ public sealed class AuditTrailTests : IDisposable
             await Until(() => _job.Spool.Length <= 1 && second.Segments.Length >= 3);
         Assert.Empty(_job.Spool);
         Assert.Equal(_job.Store.Lines, second.Lines);
+        Assert.Empty(_job.Verify().Findings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStoreThatFailsDoesNotHoldUpTheOther(bool answers)
+    {
+        var first = new TestStore { Before = stop => answers ? throw new HttpRequestException() : Task.Delay(Timeout.InfiniteTimeSpan, stop) };
+        string opening = Opening();
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 4, stores: [first, _job.Store]), opening, null) { End = AuditChain.Completed })
+            for (int i = 0; i < 20; i++) await sink.ExportAsync([Business(opening)], default);
+        Assert.Empty(first.Segments);
+        Assert.InRange(_job.Store.Segments.Length, 21, 64);
+        // In order, and each only once.
+        Assert.Equal(Enumerable.Range(1, _job.Store.Segments.Length), _job.Store.Segments.Select(segment => segment.Checkpoint));
+        Assert.Empty(_job.Verify().Findings);
+        Assert.Equal(_job.Store.Segments.Length, _job.Spool.Length);
+    }
+
+    [Fact]
+    public async Task EarlierSegmentsReachTheStoreThatWorks()
+    {
+        var first = new TestStore { Before = _ => throw new HttpRequestException() };
+        _job.Store.Before = first.Before;
+        string opening = Opening();
+        for (int run = 0; run < 3; run++)
+            using (var sink = new AuditTrailSink(_job.Settings(flush: 1, stores: [first, _job.Store]), opening, null) { End = AuditChain.Completed })
+                await sink.ExportAsync([Business(opening)], default);
+        Assert.Empty(_job.Store.Segments);
+        _job.Store.Before = null;
+        using (new AuditTrailSink(_job.Settings(flush: 1, stores: [first, _job.Store]), opening, null) { End = AuditChain.Completed })
+            await Until(() => _job.Store.Segments.Length >= 3);
+        Assert.Equal(4, _job.Store.Segments.DistinctBy(segment => segment.Chain).Count());
+        Assert.Equal(4, _job.Spool.Length);
         Assert.Empty(_job.Verify().Findings);
     }
 
