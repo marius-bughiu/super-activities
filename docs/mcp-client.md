@@ -79,6 +79,9 @@ time for its first answer. Pin 2025-11-25 for a server that hangs on the first q
 - A lost session of 2025-11-25 starts again once. The server answers 404 before it runs anything, so the request can
   go out again. The same holds for a 401 with an OAuth token and for a
   [header that the server misses](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+- A tool with invalid header rules is never called after a list has shown them, also not in that second attempt.
+- [PackageLauncher](../src/Super.Mcp.Activities/PackageLauncher.cs) lists the options of each launcher with and without a value.
+  Add an option only if you know which kind it is. A wrong kind hides the package that runs.
 
 [Shared source](../src/Shared) keeps the parts that other packages use too:
 
@@ -102,6 +105,10 @@ also removes the rest of one that the size limit cut.
   whole group. The program is `/usr/bin/setsid` or `/bin/setsid`. Without it only the kill by parent works.
 - **macOS.** There is no `setsid` program. The kill by parent misses a process whose parent ended before. This matters
   only for development. The package was not tested for robots on macOS.
+
+**Batch files.** Windows starts a `.cmd` or `.bat` file such as `npx.cmd` with the `cmd.exe` of the system on its own, so
+`ChildProcess` does not name `cmd.exe`. The quotes that .NET puts around arguments are not made for `cmd.exe`. `CheckBatch`
+therefore refuses each character that `cmd.exe` could run or replace. A test starts a real batch file with redirected streams.
 
 The tests end servers with a program that a server started and forgot. They run on Windows and Linux in
 [CI](../.github/workflows/ci.yml).
