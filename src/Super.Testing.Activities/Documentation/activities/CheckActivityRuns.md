@@ -17,7 +17,8 @@ step, a name or designer ID was too long, or the recording does not start with t
 not count hidden steps. **Message** says why.
 
 Names must have the same case. Steps with the same name count together. **Match by** Designer ID uses the ID that Studio writes into the
-XAML, such as `Sequence_1`. The host does not always keep it. The check then does not pass and says so.
+XAML, such as `Sequence_1`. The host does not always keep it. The check does not pass and says so if the recording
+has no designer IDs, or if a step of the same type has none and could be the one you look for.
 
 The recorder applies the redaction rules of the run to names. If they change the name you look for, such as one with an email
 address, the check does not pass and says so. Give the step another display name.

@@ -157,6 +157,8 @@ part of the secret. This cannot recall copies already returned or published.
 The project setting **Super Extensions > Test profile** is a second way to turn on the recorder. It keeps the whole
 run in memory with limits of 10,000 transitions and 4 MiB and adds no target. Explicit limits
 from the table above win. Argument values stay out unless **CaptureArguments** is on.
+If the operator turned on the recorder as well, a failed test writes this whole recording to the operator's targets. To
+keep it short, set **MaxTransitions** and **MaxBytes** in the machine file or turn the profile off there.
 
 Read the recording with **Get Flight Recorder** and check it with
 [Check Activity Runs](testing-activities.md#check-which-steps-ran). With this profile, `dropped` also counts transitions that a

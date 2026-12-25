@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Super.Extensions;
 using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
 
@@ -131,6 +132,9 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             var credential = value[(value.IndexOf(' ') + 1)..];
             run.Protect(credential);
             if (value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) ProtectPair(run, Decode(credential).Trim());
+            // Sentry puts its key between other fields of the value.
+            foreach (Match field in Regex.Matches(value, @"\bsentry_(?:key|secret)\s*=\s*([^\s,;""]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                run.Protect(field.Groups[1].Value);
             if (pair.Length < 2 || !Valid(name, value))
                 warn($"OpenTelemetry ignored header {i + 1}. Use name=value pairs and percent-encode commas.");
             else result.Add(new(name, value));

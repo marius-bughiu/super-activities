@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using Xunit;
 
 namespace Super.Diagnostics.Activities.Tests;
@@ -259,6 +260,44 @@ public sealed class FailureLifecycleTests : IDisposable
         Assert.Equal(FlightTarget.None, settings.Targets);
         Assert.NotNull(settings.Failures);
         Assert.False(run.Failed);
+    }
+
+    // The policy names the same setting, but a value that the reader refuses stays refused.
+    [Theory]
+    [InlineData("RetentionDays", "30", false)]
+    [InlineData("IncludeMessages", "true", false)]
+    [InlineData("IncludeStack", "asset:Missing", false)]
+    [InlineData("RetentionDays", "none", true)]
+    [InlineData("IncludeMessages", "perhaps", true)]
+    public void APolicyDoesNotRepairASettingThatTurnsSnapshotsOff(string field, string value, bool machine)
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object>
+        {
+            [FailureSettings.Prefix + "RetentionDays"] = 3, [FailureSettings.Prefix + "IncludeMessages"] = false, [FailureSettings.Prefix + "IncludeStack"] = false
+        });
+        policy.Machine[FailureSettings.Prefix + "Enabled"] = "true";
+        policy.Machine[FailureSettings.Prefix + "Directory"] = _folder.FullName;
+        FailureSettings? Read(Dictionary<string, string> inputs) =>
+            RecorderSettings.Read(new RunConfiguration(inputs: inputs, machine: () => policy.Machine, environment: _ => null)).Failures;
+        var applied = Assert.IsType<FailureSettings>(Read([]));
+        Assert.Equal((3, new FaultDetailOptions(false, false)), (applied.Days, applied.Details));
+        if (machine) policy.Machine[FailureSettings.Prefix + field] = value;
+        Assert.Null(Read(machine ? [] : new() { [FailureSettings.Prefix + field] = value }));
+    }
+
+    [Fact]
+    public void APolicyDoesNotRepairASettingThatTurnsTheRecorderOff()
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object> { [RecorderSettings.Prefix + "RetentionDays"] = 3, [RecorderSettings.Prefix + "CaptureArguments"] = false });
+        RecorderSettings Read(string field, string value) => RecorderSettings.Read(new RunConfiguration(inputs: new()
+        {
+            [RecorderSettings.Prefix + "Enabled"] = "true", [RecorderSettings.Prefix + field] = value
+        }, machine: () => policy.Machine, environment: _ => null));
+        Assert.Equal((true, 3, false), Read("RetentionDays", "30") is var valid ? (valid.Enabled, valid.Days, valid.Arguments) : default);
+        Assert.False(Read("RetentionDays", "none").Enabled);
+        Assert.False(Read("CaptureArguments", "perhaps").Enabled);
     }
 
     [Theory]
