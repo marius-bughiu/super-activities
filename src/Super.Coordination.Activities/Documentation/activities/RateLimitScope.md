@@ -20,6 +20,9 @@ of the body takes one. Permits come back one by one, spread evenly over **Interv
 bodies can start at once after a quiet time, followed by one every six seconds. Set **Burst** to 1 if the system
 counts strictly.
 
+The server spaces the start times. A slow answer or a busy robot can start a body later than its time, but never earlier.
+Two bodies can then start closer together. Set **Permits** a little lower than the limit of a system that counts strictly.
+
 A permit is used up when the server grants it. It does not come back when the body fails or the job is canceled
 while it waits.
 

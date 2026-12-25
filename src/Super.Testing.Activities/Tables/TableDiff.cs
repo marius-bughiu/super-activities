@@ -1,5 +1,4 @@
 using System.Data;
-using System.Numerics;
 
 namespace Super.Testing.Activities;
 
@@ -187,7 +186,7 @@ internal sealed class TableDiff
         if (_options.Rules.ConvertText)
         {
             kind = left.Select(item => item.Row[pair.Expected]).Concat(right.Select(item => item.Row[pair.Actual]))
-                .Select(_cells.Normalize).FirstOrDefault(value => value is decimal or double or BigInteger or DateTime or DateTimeOffset);
+                .Select(_cells.Normalize).FirstOrDefault(value => value is ExactNumber or double or DateTime or DateTimeOffset);
         }
         return (row, expected) => CellComparer.Convert(_cells.Normalize(row[expected ? pair.Expected : pair.Actual]), kind);
     }

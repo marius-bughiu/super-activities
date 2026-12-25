@@ -174,6 +174,8 @@ internal sealed class TestStore : IAuditStore
 {
     private readonly List<SealedSegment> _segments = [];
     internal Func<CancellationToken, Task>? Before { get; set; }
+    /// <summary>Chooses segments that do not arrive.</summary>
+    internal Func<SealedSegment, bool>? Refuse { get; set; }
 
     internal SealedSegment[] Segments
     {
@@ -186,6 +188,7 @@ internal sealed class TestStore : IAuditStore
     public async Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
         if (Before is { } before) await before(cancellation);
+        if (Refuse?.Invoke(segment) == true) throw new HttpRequestException();
         lock (_segments) _segments.Add(segment);
     }
 }
