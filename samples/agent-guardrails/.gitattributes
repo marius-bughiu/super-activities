@@ -1,0 +1,2 @@
+# The same bytes on every machine. Reviews name the committed content, and sh needs LF.
+* text=auto eol=lf

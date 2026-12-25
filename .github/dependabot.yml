@@ -6,8 +6,9 @@ registries:
     url: https://pkgs.uipath.com/official/index.json
 updates:
   # Keeps the commit-SHA pins in .github/workflows current (Dependabot updates the version comments too).
+  # The guardrail kit has the same pins, and a test compares them. The group keeps both in one pull request.
   - package-ecosystem: github-actions
-    directory: /
+    directories: [ /, /samples/agent-guardrails/.github/workflows ]
     schedule:
       interval: weekly
     groups:

@@ -46,6 +46,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Compares signer certificates with `trustedSigners`, which can also ask for SHA-384 or SHA-512 | None | None | Platform | CLI | [SignatureCheck.cs](../../src/Super.Cli/Dependencies/SignatureCheck.cs) | #114 |
 | SHA-256 | Fingerprint that follows an audit finding across reports | None | None | Platform | CLI | [AuditWriter.cs](../../src/Super.Cli/Dependencies/AuditWriter.cs) | #114 |
 | SHA-256 | Finds a damaged copy of an advisory snapshot | None | None | Platform | CLI | [Snapshot.cs](../../src/Super.Cli/Dependencies/Snapshot.cs) | #114 |
+| SHA-256 | Names the committed content that somebody reviewed | None | None | Platform | CLI | [ProvenanceCheck.cs](../../src/Super.Cli/Provenance/ProvenanceCheck.cs) | #61 |
 | SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md), [step](../run-once.md), [rate limit or circuit](../resilience.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70, #74 |

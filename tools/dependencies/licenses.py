@@ -15,6 +15,7 @@ EXCEPTIONS = (
     "pkg:nuget/System.Activities.ViewModels",
     "pkg:nuget/librdkafka.redist@2.16.0",
     "pkg:nuget/Apache.Arrow@18.0.0",
+    "pkg:npm/@uipath/cli",
 )
 
 

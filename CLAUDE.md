@@ -36,7 +36,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
-| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. The [guardrail kit](samples/agent-guardrails/README.md) shows it with hooks and pipelines. |
 
 ## Versioning (MinVer)
 
@@ -99,7 +99,8 @@ an isolated project with `dotnet list package --deprecated`.
   The `lint-workflows` job (Ubuntu) runs [actionlint] and fails if a `run:` block expands a `${{ }}`
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
-  `.github/dependabot.yml` keeps those pins (and their version comments) current.
+  `.github/dependabot.yml` keeps those pins (and their version comments) current. All of this includes the workflow of the
+  [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build and runs every suite. The test matrix sets `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
@@ -581,6 +582,8 @@ Both checks share the SPDX list and the package exceptions in the workflow. Thes
 - `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses).
 - `Apache.Arrow` because its license file is the one of the whole Arrow project. It also lists the terms of code
   that is not in this package. Only the tests of `M.Super.Data.Activities` use it, through ParquetSharp.
+- `@uipath/cli` for its UiPath terms. The UiPath checks and the
+  [guardrail kit](samples/agent-guardrails/README.md) install it from npm. We do not distribute it.
 
 An entry with a version needs a new review for each update.
 

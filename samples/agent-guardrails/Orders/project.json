@@ -1,0 +1,36 @@
+{
+  "name": "Orders",
+  "description": "Synthetic project for the guardrail kit",
+  "main": "Main.xaml",
+  "dependencies": {
+    "M.Super.Extensions": "[2.0.0]",
+    "M.Super.Governance.Activities": "[1.0.0]",
+    "UiPath.System.Activities": "[26.8.2]"
+  },
+  "schemaVersion": "4.0",
+  "projectVersion": "1.0.0",
+  "runtimeOptions": {
+    "isAttended": false,
+    "requiresUserInteraction": false,
+    "executionType": "Workflow",
+    "excludedLoggedData": [
+      "Private:*",
+      "*password*"
+    ]
+  },
+  "designOptions": {
+    "projectProfile": "Development",
+    "outputType": "Process",
+    "modernBehavior": true
+  },
+  "expressionLanguage": "VisualBasic",
+  "entryPoints": [
+    {
+      "filePath": "Main.xaml",
+      "uniqueId": "0d6a3a0e-3f6e-4b0c-9a53-6b1f7f0f6a61",
+      "input": [],
+      "output": []
+    }
+  ],
+  "targetFramework": "Portable"
+}
