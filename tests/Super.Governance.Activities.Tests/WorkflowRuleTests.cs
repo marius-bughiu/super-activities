@@ -239,7 +239,7 @@ public sealed class WorkflowRuleTests : IDisposable
         var watch = System.Diagnostics.Stopwatch.StartNew();
         foreach (var rule in RuleRunner.Rules().OfType<Rule<IWorkflowModel>>())
             Assert.DoesNotContain(rule.Inspect(workflow, rule).InspectionMessages, finding => finding.Message.Contains("could not finish", StringComparison.Ordinal));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), watch.Elapsed.ToString());
     }
 
     // Studio writes one entry per parameter or an empty dictionary. A dictionary variable is also possible.

@@ -50,7 +50,8 @@ internal static class ExactNumber
         if (text.IndexOfAny(['.', 'e', 'E']) < 0)
         {
             var whole = Split(text).Unscaled;
-            return whole >= long.MinValue && whole <= long.MaxValue ? (long)whole : whole;
+            // Without the cast to object, the result is always a BigInteger.
+            return whole >= long.MinValue && whole <= long.MaxValue ? (object)(long)whole : whole;
         }
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double real) && double.IsFinite(real) &&
             Normalize(real.ToString("R", CultureInfo.InvariantCulture)) == (number, scale)) return real;

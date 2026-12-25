@@ -65,7 +65,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
     }
 
-    private static bool IsActive(object extension)
+    /// <summary>Whether an extension that is on takes the records of this run.</summary>
+    internal bool HasRecordSink => Extensions.Any(item =>
+        ExtensionDiscovery.Unwrap(item) is IRunRecordSink sink && !Skip(item) && IsActive(sink));
+
+    private bool IsActive(object extension)
     {
         try
         {
@@ -73,7 +77,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             {
                 // A sink without a destination has no name.
                 ISinkExtension sink => sink.SinkName != null,
-                ISecurityRecordSink sink => sink.IsActive,
+                ISecurityRecordSink sink => sink.IsActive(this),
                 IRunSummarySource source => source.Summarizes,
                 _ => true
             };
