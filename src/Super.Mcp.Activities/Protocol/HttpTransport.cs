@@ -151,10 +151,14 @@ internal sealed class HttpTransport : McpTransport
     {
         var lines = new LineReader(body, McpLimits.MessageBytes, anyBreak: true);
         var data = new MemoryStream();
+        bool first = true;
         try
         {
             while (await lines.ReadAsync(cancellation).ConfigureAwait(false) is { } line)
             {
+                // One byte order mark at the start of the stream does not belong to the first field.
+                if (first && line.Span.StartsWith(Encoding.UTF8.Preamble)) line = line[Encoding.UTF8.Preamble.Length..];
+                first = false;
                 if (line.IsEmpty)
                 {
                     // A server can open the stream with an event without data. Progress and log messages come before the answer.
