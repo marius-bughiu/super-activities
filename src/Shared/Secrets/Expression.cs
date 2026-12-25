@@ -13,6 +13,8 @@ internal readonly record struct Literal(string Text, bool Dynamic = false, strin
 internal sealed class Expression
 {
     private const int MaxTypeArguments = 64;
+    // No useful expression has as many parts. A long text is only one of them.
+    private const int MaxTokens = 50_000;
     private readonly bool _csharp;
     private readonly Func<string, bool?> _declares;
     private readonly Func<string, string?> _typeOf;
@@ -60,6 +62,15 @@ internal sealed class Expression
 
     internal static Expression FromLiteral(string text) => new(text);
 
+    // Reads code of any length. IsComplete is false if it has too many parts, so the values behind them are missing.
+    internal static Expression Whole(string source, bool csharp)
+    {
+        var tokens = TokenReader.Read(source, csharp, MaxTokens, out bool complete);
+        return new(tokens, csharp, null, null) { IsComplete = complete };
+    }
+
+    internal bool IsComplete { get; private init; } = true;
+
     // The same code with a text in the place of some tokens. Its literals then say what the code does with these values.
     internal Expression With(IReadOnlyDictionary<int, string> texts) =>
         new([.. Tokens.Select((token, index) => texts.TryGetValue(index, out string? text) ? new Token(TokenKind.Text, text) : token)], _csharp, _declares, _typeOf);
@@ -67,7 +78,8 @@ internal sealed class Expression
     // The value depends on text from a variable, an argument or an unknown function.
     internal bool IsDynamic { get; private set; }
 
-    internal bool IsReference(int index)
+    // A word that can read a value, whatever it names.
+    internal bool IsRead(int index)
     {
         var token = At(index);
         if (token.Kind != TokenKind.Word || token.Member || _measured[index + 1])
@@ -75,8 +87,14 @@ internal sealed class Expression
         // A named argument, an initializer or an assignment gives a value to a name and does not read it.
         // The name can be that of a variable, as in Connect(password:=password).
         Token previous = At(index - 1), next = At(index + 1);
-        if (next.Is(":=") || _csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))))
+        return !next.Is(":=") && !(_csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))));
+    }
+
+    internal bool IsReference(int index)
+    {
+        if (!IsRead(index))
             return false;
+        var token = Tokens[index];
         if (_locals.TryGetValue(token.Value, out var local))
             return local.Variable;
         if (_declares(token.Value) is { } text)

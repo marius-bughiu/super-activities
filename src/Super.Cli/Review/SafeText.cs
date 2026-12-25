@@ -36,7 +36,9 @@ internal static class SafeText
     // in Config("DbPassword") is the name of a password and none itself.
     private static string? Code(string source, bool csharp, ReadOnlySpan<string?> names)
     {
-        foreach (var token in TokenReader.Read(source, csharp))
+        var tokens = TokenReader.Read(source, csharp, int.MaxValue, out bool complete);
+        if (!complete) return "unchecked text";
+        foreach (var token in tokens)
             if (token.Kind is TokenKind.Text or TokenKind.Comment && Literal(token.Value, names) is { } found) return found;
         // "password=" & "..." is one text, and the code can say what a text is, as in Connect(password:="...").
         foreach (var literal in new Expression(source, csharp).Literals)
@@ -81,8 +83,8 @@ internal static class SafeText
         catch (RegexMatchTimeoutException) { return "password"; }
     }
 
-    /// <summary>The part of a name that says whether it means a credential. A name can be a long expression.</summary>
-    internal static string End(string name) => name.Length > 200 ? name[^200..] : name;
+    /// <summary>The part of a name that says whether it means a credential. A name can be a long expression, but only its letters and digits count.</summary>
+    internal static string End(string name) => name.Length > 200 ? string.Concat(name.Where(char.IsLetterOrDigit).TakeLast(200)) : name;
 
     /// <summary>The credential in the joined texts of values with a target, such as the characters of an array for a password. Null for any others.</summary>
     internal static string? Joined(IEnumerable<PropertyChange> properties)

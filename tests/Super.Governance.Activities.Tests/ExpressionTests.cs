@@ -239,6 +239,7 @@ public sealed class ExpressionTests
     {
         var code = new Expression("total = 1 Rem first\nREM Process.Start(command)\nremark = [Rem] \u2019 third\n\u2018 fourth\nrem", csharp: false);
         Assert.Equal([" first", " Process.Start(command)", " third", " fourth"], code.Comments);
+        Assert.Equal(["a", "b"], new Expression("\uFF02a\uFF02 + \"b\uFF02", csharp: false).Tokens.Where(token => token.Kind == TokenKind.Text).Select(token => token.Value));
         Assert.Equal(["total", "remark", "Rem"], code.Tokens.Where(token => token.Kind == TokenKind.Word).Select(token => token.Value));
         code = new Expression("rem = total;", csharp: true);
         Assert.Empty(code.Comments);
@@ -262,11 +263,60 @@ public sealed class ExpressionTests
         Assert.Equal("a", Assert.Single(new Expression(blanks + "a + b", csharp: true).Tokens, token => token.Kind == TokenKind.Word).Value);
     }
 
+    [Fact]
+    public void ReadsALongSourceUpToANumberOfParts()
+    {
+        string text = new('x', 2 * SecretScanner.MaxText);
+        var code = Expression.Whole($"\"{text}\" & a", csharp: false);
+        Assert.True(code.IsComplete && code.IsReference(2) && code.Tokens.Count == 3);
+        foreach (string many in (string[])[string.Concat(Enumerable.Repeat("1+", 40_000)) + "a", $"$\"{string.Concat(Enumerable.Repeat("{a}", 40_000))}\""])
+        {
+            code = Expression.Whole(many, csharp: true);
+            Assert.False(code.IsComplete);
+            Assert.InRange(code.Tokens.Count, 40_000, 60_000);
+        }
+    }
+
+    // The limit keeps the stack small. The code inside is a text then.
+    [Theory]
+    [InlineData(16, true)]
+    [InlineData(17, false)]
+    [InlineData(100_000, false)]
+    public void ReadsInterpolatedTextsInsideOfEachOther(int depth, bool complete)
+    {
+        string source = string.Concat(Enumerable.Repeat("$\"{", depth)) + "a" + string.Concat(Enumerable.Repeat("}\"", depth));
+        foreach (bool csharp in new[] { false, true })
+        {
+            Assert.NotEmpty(TokenReader.Read(source, csharp, int.MaxValue, out bool all));
+            Assert.Equal(complete, all);
+        }
+    }
+
+    // Both compilers allow more than letters and digits in a name. C# ignores invisible signs and reads \u0063 as c.
+    [Theory]
+    [InlineData("\u0E23\u0E2B\u0E31\u0E2A\u0E1C\u0E48\u0E32\u0E19", null, null)]
+    [InlineData("\u092A\u093E\u0938", null, null)]
+    [InlineData("\u2167\u203Fx", null, null)]
+    [InlineData("a\u200Cb", "ab", "ab")]
+    [InlineData("\\u0063ode", "\\ u0063ode", "code")]
+    [InlineData("c\\u006f\\U00000064e.\\u0061", "c \\ u006f \\ U00000064e . \\ u0061", "code . a")]
+    [InlineData("c\\u002Bd", "c \\ u002Bd", "c \\ u002Bd")]
+    [InlineData("c\\u00", "c \\ u00", "c \\ u00")]
+    [InlineData("c\\", "c \\", "c \\")]
+    [InlineData("a\u3000b\u2192c", "a b \u2192 c", "a b \u2192 c")]
+    public void ReadsEveryKindOfName(string source, string? basic, string? csharp)
+    {
+        Assert.Equal(basic ?? source, string.Join(' ', TokenReader.Read(source, csharp: false).Select(token => token.Value)));
+        Assert.Equal(csharp ?? source, string.Join(' ', TokenReader.Read(source, csharp: true).Select(token => token.Value)));
+    }
+
     // A file from somebody else can hold any text. The time has to grow with its length only.
     [Theory]
     [InlineData("$", "$")]
     [InlineData("\"", "x")]
     [InlineData("@", "x")]
+    [InlineData("\\u0061", "x")]
+    [InlineData("a\u200C", "x")]
     public async Task ReadsALongRunOfSignsQuickly(string sign, string end)
     {
         string run = string.Concat(Enumerable.Repeat(sign, 500_000)), source = run + end + run[1..] + end;

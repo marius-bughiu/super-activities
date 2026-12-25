@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Super.Cli.Xaml;
 using Super.Shared;
 
@@ -9,7 +10,7 @@ namespace Super.Cli.Review;
 /// shared object in another place of the file, and nothing there says what the value is. Code can also name it, as in
 /// "Password=" &amp; code.
 /// </summary>
-internal sealed class CredentialFlow
+internal sealed partial class CredentialFlow
 {
     /// <summary>A part of a file whose values belong to the same credentials.</summary>
     private sealed class Part
@@ -30,6 +31,8 @@ internal sealed class CredentialFlow
     // Between the settings of a connection string, the parameters of an address and the properties in JSON.
     private static readonly char[] Separators = [';', '&', '?', ','];
     private readonly List<Part> _parts = [];
+    // Stands for every variable and argument, because an expression has too many parts to read all of them. Rather hide too much then.
+    private readonly Part _any;
     private readonly Dictionary<XamlObject, Part> _objects = [];
     // Visual Basic ignores the case, C# needs the exact name. Variables with the same name in several activities count as one.
     private readonly Dictionary<string, Part> _variables = new(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +47,9 @@ internal sealed class CredentialFlow
     // isNode: Whether an object is an activity or a step. Its key, such as the value of a case, says nothing about what it does.
     internal CredentialFlow(IEnumerable<IReadOnlyList<XamlMember>> versions, Func<XamlObject, bool> isNode)
     {
+        _any = New();
         foreach (var members in versions) Read(members, isNode);
+        _any.Others.UnionWith(_variables.Values);
         foreach (var (argument, value) in _defaults)
             if (_variables.TryGetValue(argument, out var part)) part.Others.Add(value);
         var known = new Dictionary<XamlText, Part[]>();
@@ -99,7 +104,7 @@ internal sealed class CredentialFlow
                 {
                     var value = New();
                     part.Others.Add(value);
-                    _defaults.Add((place[(place.LastIndexOf('.') + 1)..], value));
+                    _defaults.Add((Plain(member.Name[(member.Name.LastIndexOf('.') + 1)..]), value));
                     part = value;
                 }
                 foreach (var item in member.Items)
@@ -122,8 +127,9 @@ internal sealed class CredentialFlow
     private Part Own(XamlObject value, Part around)
     {
         Part part;
-        if (value.Type is { IsXaml: true, Text: "Property" } or { IsActivityType: true, Text: "Variable" } && value.Text("Name")?.Verbatim is { } name)
+        if (value.Type is { IsXaml: true, Text: "Property" } or { IsActivityType: true, Text: "Variable" } && value.Text("Name")?.Verbatim is { } verbatim)
         {
+            string name = Plain(verbatim);
             _names.Add(name);
             if (!_variables.TryGetValue(name, out part!)) _variables[name] = part = New(Credential(name));
         }
@@ -168,26 +174,26 @@ internal sealed class CredentialFlow
     // a value for any entry counts if the whole variable is a credential.
     private HashSet<Part> Variables(XamlText text, bool entries)
     {
-        var found = new HashSet<Part>();
-        if (!text.IsExpression)
+        if (text.IsExpression)
         {
-            // Such as the ArgumentName of an ArgumentReference or the Name of a Variable.
-            if (_variables.TryGetValue(text.Text, out var named)) found.Add(named);
-            return found;
+            var code = Code(text);
+            return code.IsComplete ? [.. References(code, entries).Select(reference => reference.Variable)] : [_any];
         }
-        found.UnionWith(References(Code(text), entries).Select(reference => reference.Variable));
-        return found;
+        // Such as the ArgumentName of an ArgumentReference or the Name of a Variable.
+        return _variables.TryGetValue(Plain(text.Text), out var named) ? [named] : [];
     }
 
-    // A variable can have the name of a function or a type, such as Text or Path.
-    private Expression Code(XamlText text) => new(text.Text, text.Kind == TextKind.CSharp, name => Variable(name, text.Kind == TextKind.CSharp) != null ? true : null);
+    private static Expression Code(XamlText text) => Expression.Whole(text.Text, text.Kind == TextKind.CSharp);
 
-    private Part? Variable(string name, bool csharp) => !csharp || _names.Contains(name) ? _variables.GetValueOrDefault(name) : null;
+    // C# ignores invisible signs in a name. In Visual Basic two names that look the same count as one.
+    private static string Plain(string name) => name.Any(TokenReader.IsFormatting) ? string.Concat(name.Where(c => !TokenReader.IsFormatting(c))) : name;
 
+    // A variable can have the name of a function, a type or a parameter in the code, such as Text or Path.
     private IEnumerable<(int Index, Part Variable)> References(Expression code, bool entries)
     {
         for (int i = 0; i < code.Tokens.Count; i++)
-            if (code.IsReference(i) && Variable(code.At(i).Value, code.CSharp) is { } part && (entries || !IsEntry(code, i + 1))) yield return (i, part);
+            if (code.IsRead(i) && _variables.TryGetValue(code.At(i).Value, out var part) && (!code.CSharp || _names.Contains(code.At(i).Value)) && (entries || !IsEntry(code, i + 1)))
+                yield return (i, part);
     }
 
     // A variable is a credential where a text would be one, as in "Password=" & code or Connect(password:=code). So the check for texts
@@ -196,13 +202,23 @@ internal sealed class CredentialFlow
     {
         const char mark = '\u0001';
         var code = Code(text);
+        if (!code.IsComplete) _any.Names.Add("password");
         // Nothing around the variable says what it is.
         if (code.Tokens.Count == 1 || References(code, entries: false).ToArray() is not { Length: > 0 } references) return;
         var texts = new Dictionary<int, string>();
-        for (int i = 0; i < references.Length; i++) texts[references[i].Index] = $"{mark}{i}{mark}";
         // A text can have the same sign as an escape sequence. No other mark may stay.
         for (int i = 0; i < code.Tokens.Count; i++)
             if (code.At(i) is { Kind: TokenKind.Text } token && token.Value.Contains(mark)) texts[i] = token.Value.Replace(mark, ' ');
+        var marked = new List<Part[]>();
+        foreach (var (index, variable) in references) texts[index] = Mark([variable]);
+        // A call such as String.Format("Password={0}", code) puts the variables into its text.
+        foreach (var call in references.GroupBy(reference => code.Enclosing(reference.Index)))
+            if (code.At(call.Key + 1) is { Kind: TokenKind.Text } format && code.At(call.Key + 2).Is(","))
+            {
+                var values = call.GroupBy(reference => code.Argument(reference.Index) - 1)
+                    .ToDictionary(argument => argument.Key.ToString(CultureInfo.InvariantCulture), argument => Mark([.. argument.Select(reference => reference.Variable)]));
+                texts[call.Key + 1] = Placeholder().Replace(texts.GetValueOrDefault(call.Key + 1, format.Value), match => values.GetValueOrDefault(match.Groups[1].Value, ""));
+            }
         foreach (var literal in code.With(texts).Literals)
             foreach (string value in literal.Text.Split(SecretScanner.Hole))
             {
@@ -212,7 +228,7 @@ internal sealed class CredentialFlow
                 bool known = Secret(Join(0, parts.Length, "")) != null;
                 for (int i = 1; i < parts.Length; i += 2)
                     if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret)
-                        references[int.Parse(parts[i], CultureInfo.InvariantCulture)].Variable.Names.Add(Credential(secret) ?? "password");
+                        foreach (var variable in marked[int.Parse(parts[i], CultureInfo.InvariantCulture)]) variable.Names.Add(Credential(secret) ?? "password");
 
                 string Join(int start, int end, string sample) => string.Concat(parts[start..end].Select((part, i) => (start + i) % 2 == 0 ? part : sample));
                 string? Secret(string joined) => SafeText.Secret(joined, names: literal.Name);
@@ -225,7 +241,17 @@ internal sealed class CredentialFlow
                     return before + Sample + after;
                 }
             }
+
+        string Mark(Part[] variables)
+        {
+            marked.Add(variables);
+            return $"{mark}{marked.Count - 1}{mark}";
+        }
     }
+
+    // {0} or {1,10:N2} in a format.
+    [GeneratedRegex(@"\{([0-9]+)[^{}]*\}")]
+    private static partial Regex Placeholder();
 
     // The first key can have any name, as in Config("Login"). Behind it only a credential says that the text is a key, as in
     // rows(0)("Password"). In text.Split(",")(0) it is none.

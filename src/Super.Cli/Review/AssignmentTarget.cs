@@ -5,9 +5,9 @@ namespace Super.Cli.Review;
 /// <summary>What a value is assigned to. A target such as password says that the value is a credential, so no report shows it.</summary>
 internal sealed class AssignmentTarget
 {
-    // The largest useful target has about 20 values. Thousands of assignments can share a target.
+    // The largest useful target has about 20 values. Thousands of assignments can share a target, so each of its texts is read once.
     private const int MaxValues = 100;
-    private readonly Dictionary<string, string?> _names = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _names = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The credentials that the target of an assignment names. Any other object has none.</summary>
     // Studio writes the target as an expression. Other tools write an object that leads to a variable, an argument or a property,
@@ -57,7 +57,6 @@ internal sealed class AssignmentTarget
         void Name(string? name)
         {
             if (name == null) return;
-            name = SafeText.End(name);
             if (!_names.TryGetValue(name, out string? credential)) _names[name] = credential = SafeText.Credential(name);
             if (credential != null) found.Add(credential);
         }

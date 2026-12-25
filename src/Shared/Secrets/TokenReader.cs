@@ -26,16 +26,22 @@ internal sealed class TokenReader
     private static readonly string[] Pairs = [":=", "=>", "==", "!=", "<>", "<=", ">=", "&&", "||", "??", "+=", "&="];
     private readonly string _source;
     private readonly bool _csharp;
+    private readonly int _maxTokens;
     private readonly List<Token> _tokens = [];
     private int _index;
     private int _interpolation;
+    private bool _complete = true;
 
-    private TokenReader(string source, bool csharp) => (_source, _csharp) = (source, csharp);
+    private TokenReader(string source, bool csharp, int maxTokens) => (_source, _csharp, _maxTokens) = (source, csharp, maxTokens);
 
-    internal static IReadOnlyList<Token> Read(string source, bool csharp)
+    internal static IReadOnlyList<Token> Read(string source, bool csharp) => Read(source, csharp, int.MaxValue, out _);
+
+    // complete is false if the source has more tokens, or code inside of too many interpolated texts. That code reads as text.
+    internal static IReadOnlyList<Token> Read(string source, bool csharp, int maxTokens, out bool complete)
     {
-        var reader = new TokenReader(source, csharp);
+        var reader = new TokenReader(source, csharp, maxTokens);
         reader.Code(hole: false);
+        complete = reader._complete;
         return reader._tokens;
     }
 
@@ -106,7 +112,9 @@ internal sealed class TokenReader
         }
         int quotes = _csharp && !verbatim && Run('"') is > 2 and var run ? run : 1;
         _index += quotes;
-        Text(quotes, verbatim, _interpolation < MaxInterpolation ? dollars : 0, '"');
+        if (dollars > 0 && _interpolation == MaxInterpolation)
+            (dollars, _complete) = (0, false);
+        Text(quotes, verbatim, dollars, '"');
         // "a"c is a VB character.
         if (!_csharp && Peek(0) is 'c' or 'C' && !IsWord(Peek(1)))
             _index++;
@@ -200,13 +208,14 @@ internal sealed class TokenReader
         // [name] in VB and @name in C# escape a keyword.
         bool escaped = c == (_csharp ? '@' : '[') && IsWord(Peek(1)) && !char.IsDigit(Peek(1));
         int start = _index + (escaped ? 1 : 0);
-        if (!IsWord(Peek(start - _index)))
+        if (!IsWord(Letter(start, out _)))
             return false;
         int end = start;
         bool number = char.IsDigit(_source[start]);
         while (end < _source.Length && (IsWord(_source[end])
             || number && _source[end] == '.' && end + 1 < _source.Length && char.IsDigit(_source[end + 1])))
             end++;
+        string word = number ? _source[start..end] : Name(start, ref end);
         _index = escaped && !_csharp && end < _source.Length ? end + 1 : end;
         // A single underscore continues a VB line. In C# it can be a name.
         if (!_csharp && end - start == 1 && _source[start] == '_')
@@ -215,9 +224,37 @@ internal sealed class TokenReader
                 _index++;
             return true;
         }
-        Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end], number ? Token.Number : escaped ? null : TypeCharacter());
+        Add(number ? TokenKind.Text : TokenKind.Word, word, number ? Token.Number : escaped ? null : TypeCharacter());
         SkipTypeArguments();
         return true;
+    }
+
+    // Invisible formatting signs can stand between the letters of a name. C# ignores them, so no word has them here.
+    private string Name(int start, ref int end)
+    {
+        if (Letter(end, out int next) is var c && !IsWord(c) && !IsFormatting(c))
+            return _source[start..end];
+        var name = new StringBuilder().Append(_source, start, end - start);
+        for (; IsWord(c) || IsFormatting(c); c = Letter(end, out next))
+        {
+            if (!IsFormatting(c))
+                name.Append(c);
+            end = next;
+        }
+        return name.ToString();
+    }
+
+    // The sign at this place and the place behind it. C# can write a letter of a name as \u0063.
+    private char Letter(int index, out int next)
+    {
+        char c = index < _source.Length ? _source[index] : '\uFFFF';
+        next = index + 1;
+        int digits = _csharp && c == '\\' && next < _source.Length ? _source[next] switch { 'u' => 4, 'U' => 8, _ => 0 } : 0;
+        if (digits == 0 || next + digits >= _source.Length
+            || !uint.TryParse(_source.AsSpan(next + 1, digits), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint code) || code > char.MaxValue)
+            return c;
+        next += digits + 1;
+        return (char)code;
     }
 
     // password$ is a String in VB and count% an Integer. An ampersand joins text far more often
@@ -283,12 +320,22 @@ internal sealed class TokenReader
         _index += pair?.Length ?? 1;
     }
 
-    private void Add(TokenKind kind, string value, string? type = null) =>
-        _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is("."), type));
+    private void Add(TokenKind kind, string value, string? type = null)
+    {
+        if (_tokens.Count < _maxTokens)
+            _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is("."), type));
+        else
+            (_index, _complete) = (_source.Length, false);
+    }
 
     private char Peek(int offset) => _index + offset < _source.Length ? _source[_index + offset] : '\uFFFF';
-    private bool IsQuote(char c) => c == '"' || !_csharp && c is '\u201C' or '\u201D';
-    private static bool IsWord(char c) => c == '_' || char.IsLetterOrDigit(c);
+    private bool IsQuote(char c) => c == '"' || !_csharp && c is '\u201C' or '\u201D' or '\uFF02';
+
+    // Thai and Hindi write many vowels as marks. The other categories are rare, but both languages allow them in a name.
+    private static bool IsWord(char c) => c == '_' || char.IsLetterOrDigit(c) || c > '\u007F' && char.GetUnicodeCategory(c) is
+        UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.LetterNumber or UnicodeCategory.ConnectorPunctuation;
+
+    internal static bool IsFormatting(char c) => c > '\u007F' && char.GetUnicodeCategory(c) == UnicodeCategory.Format;
 
     private int Run(char c)
     {
