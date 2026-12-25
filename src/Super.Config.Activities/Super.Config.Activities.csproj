@@ -7,6 +7,7 @@
     <PackageTags>UiPathActivities UiPath RPA configuration settings JSON YAML Excel schema validation</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Yaml/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
     <ProjectReference Include="../Super.Json.Activities/Super.Json.Activities.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />

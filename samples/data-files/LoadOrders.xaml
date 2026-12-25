@@ -1,0 +1,62 @@
+<Activity x:Class="LoadOrders"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:njl="clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json"
+    xmlns:data="clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities">
+  <x:Members>
+    <x:Property Name="in_CsvFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_SettingsFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_ParquetFile" Type="InArgument(x:String)" />
+    <x:Property Name="out_Total" Type="OutArgument(x:Decimal)" />
+    <x:Property Name="out_Rows" Type="OutArgument(x:Int64)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+      <AssemblyReference>System.Private.Xml</AssemblyReference>
+      <AssemblyReference>Newtonsoft.Json</AssemblyReference>
+      <AssemblyReference>Super.Data.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Load the orders of a CSV export">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="njl:JToken" Name="settings" />
+      <Variable x:TypeArguments="scg:Dictionary(x:String, x:String)" Name="types" />
+    </Sequence.Variables>
+    <data:ReadYaml DisplayName="Read the settings" FilePath="[in_SettingsFile]" Result="[settings]" />
+    <Assign x:TypeArguments="scg:Dictionary(x:String, x:String)" DisplayName="Take the column types" To="[types]"
+        Value="[settings(&quot;columns&quot;).ToObject(Of System.Collections.Generic.Dictionary(Of String, String))()]" />
+    <data:ConvertCsvToParquet DisplayName="Store the export with typed columns" SourceFile="[in_CsvFile]"
+        TargetFile="[in_ParquetFile]" ColumnTypes="[types]" Compression="Zstandard" />
+    <data:ForEachDataBatch DisplayName="Add up the open orders" FilePath="[in_ParquetFile]"
+        BatchSize="[CInt(settings(&quot;batchSize&quot;).ToString())]" Columns="[{&quot;Status&quot;, &quot;Amount&quot;}]" RowCount="[out_Rows]">
+      <data:ForEachDataBatch.Body>
+        <ActivityAction x:TypeArguments="sd:DataTable">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="sd:DataTable" Name="batch" />
+          </ActivityAction.Argument>
+          <Sequence DisplayName="Add one batch">
+            <Sequence.Variables>
+              <Variable x:TypeArguments="x:Object" Name="amount" />
+            </Sequence.Variables>
+            <Assign x:TypeArguments="x:Object" DisplayName="Sum of the open amounts" To="[amount]"
+                Value="[batch.Compute(&quot;Sum(Amount)&quot;, &quot;Status = '&quot; + settings(&quot;status&quot;).ToString() + &quot;'&quot;)]" />
+            <If DisplayName="Does the batch have an amount" Condition="[amount IsNot DBNull.Value]">
+              <If.Then>
+                <Assign x:TypeArguments="x:Decimal" DisplayName="Add it" To="[out_Total]" Value="[out_Total + CDec(amount)]" />
+              </If.Then>
+            </If>
+          </Sequence>
+        </ActivityAction>
+      </data:ForEachDataBatch.Body>
+    </data:ForEachDataBatch>
+  </Sequence>
+</Activity>
