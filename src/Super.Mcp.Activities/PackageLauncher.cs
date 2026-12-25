@@ -89,7 +89,8 @@ internal static class PackageLauncher
         string program = NameOf(command).ToLowerInvariant();
         if (program == "cmd") return CheckForCmd(arguments);
         return Launchers.Where(launcher => launcher.Program == program)
-            .Select(launcher => After(launcher.Words, arguments) is { } rest ? Check(rest, launcher.Family, launcher.OnlyExtra) : null)
+            .Select(launcher => After(launcher.Words, arguments) is { } start
+                ? Check([.. PackageOptions(arguments.Take(start).ToList(), launcher.Family), .. arguments.Skip(start)], launcher.Family, launcher.OnlyExtra) : null)
             .FirstOrDefault(problem => problem != null);
     }
 
@@ -111,20 +112,32 @@ internal static class PackageLauncher
     }
 
     /// <summary>
-    /// The arguments after the words that make a program a launcher, or null if it is none. An option before them can have
+    /// The position after the words that make a program a launcher, or null if it is none. An option before them can have
     /// a value, which cannot be told from a word. After an option, the words count wherever they are.
     /// </summary>
-    private static List<string>? After(string[] words, IReadOnlyList<string> arguments)
+    private static int? After(string[] words, IReadOnlyList<string> arguments)
     {
         int found = 0;
         bool option = false;
         for (int i = 0; ; i++)
         {
-            if (found == words.Length) return arguments.Skip(i).ToList();
+            if (found == words.Length) return i;
             if (i == arguments.Count) return null;
             if (arguments[i].StartsWith('-')) option = true;
             else if (arguments[i] == words[found]) found++;
             else if (!option) return null;
+        }
+    }
+
+    // npm and pnpm also read them in front of the word, as in "pnpm --package=name@1.2.3 dlx name". Nothing else counts there.
+    private static IEnumerable<string> PackageOptions(List<string> arguments, Family family)
+    {
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            string option = arguments[i].Split('=')[0];
+            if (!family.Main.Contains(option) && !family.Extra.Contains(option)) continue;
+            yield return arguments[i];
+            if (option.Length == arguments[i].Length) yield return arguments.ElementAtOrDefault(++i) ?? "";
         }
     }
 
