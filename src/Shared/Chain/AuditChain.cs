@@ -70,6 +70,10 @@ internal static class AuditChain
 /// <summary>The line after a checkpoint record. It signs the digest of that record and so every record before it.</summary>
 internal sealed class CheckpointSignature
 {
+    // How every public key on this curve starts. The size alone also fits other curves such as secp256k1, whose signatures are no ES256.
+    private static readonly byte[] P256 = Convert.FromHexString("3059301306072A8648CE3D020106082A8648CE3D030107");
+    internal static bool IsP256(ECDsa key) => key.ExportSubjectPublicKeyInfo().AsSpan().StartsWith(P256);
+
     private const string Prefix = "io.github.marius_bughiu.super.audit.signature.";
     private const string AlgorithmField = Prefix + "algorithm", KeyField = Prefix + "key_id", TimeField = Prefix + "time",
         DigestField = Prefix + "checkpoint_sha256", ValueField = Prefix + "value", TokenField = Prefix + "timestamp_token";

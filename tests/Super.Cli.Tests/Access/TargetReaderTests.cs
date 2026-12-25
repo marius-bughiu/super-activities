@@ -83,7 +83,31 @@ public sealed class TargetReaderTests
         Assert.Empty(Read("file.move", ("activity.clr_type", "UiPath.Core.Activities.RenameFileX"), ("FilePath", local)));
         Assert.Equal(["file.write|"], Read("file.write", ("activity.clr_type", "UiPath.Core.Activities.CopyFile"), ("Path", local)));
         Assert.Empty(Read("file.delete", ("Path", local)));
+
+        // The path has several names.
+        Assert.Empty(Read("file.write", ("Target", local)));
+        Assert.Equal(["file.write|"], Read("file.write", ("Target", "[redacted]")));
+        // A target in another input does not say where the file is.
+        Assert.Equal(["host|api.example.com", "file.write|"], Read("file.write", ("Text", "https://api.example.com/")));
+        Assert.Equal([@"share|\\files\invoices", "file.write|"], Read("file.write", ("Text", share)));
+        Assert.Equal(["host|api.example.com"], Read("file.write", ("Text", "https://api.example.com/"), ("FileName", local)));
+        Assert.Equal(["host|api.example.com", "file.move|"], Read("file.move", ("Path", local), ("Text", "https://api.example.com/")));
     }
+
+    [Fact]
+    public void AnotherInputDoesNotSayWhereAStepWent()
+    {
+        (string, string) url = ("Text", "https://api.example.com/");
+        Assert.Equal(["host|api.example.com", "process.start|"], Read("process.start", url));
+        Assert.Equal(["host|api.example.com", "application|report.exe"], Read("process.start", url, ("FileName", "report.exe")));
+        Assert.Equal(["host|api.example.com", "mail.send|"], Read("mail.send", url));
+        Assert.Equal(["host|api.example.com", "host|mail.example.com"], Read("mail.send", url, ("Server", "mail.example.com")));
+        Assert.Equal([@"share|\\files\data", "database.execute|"], Read("database.execute", ("Sql", @"\\files\data\a.sql")));
+        Assert.Equal(["ai|api.example.com"], Read("mcp.invoke", url));
+        Assert.Equal([@"share|\\files\data", "mcp.invoke|"], Read("mcp.invoke", ("Text", @"\\files\data\a.txt")));
+        // A share that cannot be read stays visible next to a target that can.
+        Assert.Equal(["host|api.example.com", "http.request|"], Read("http.request", url, ("Upload", @"\\[redacted]\data\a.csv")));
+        Assert.Equal(["host|api.example.com"], Read("http.request", url, ("Upload", @"\\?\C:\data\a.csv")));    }
 
     [Theory]
     [InlineData("UiPath.Core.Activities.GetRobotCredential", "credential")]
@@ -167,7 +191,7 @@ public sealed class TargetReaderTests
     public void ACommandLineIsNoNameOfAProgram(string text, string? expected)
     {
         string[] found = expected == null ? [] : ["application|" + expected];
-        Assert.Equal(found, Read("business", ("property.Application", text)));
+        Assert.Equal(expected == null ? ["business|"] : found, Read("business", ("property.Application", text)));
         Assert.Equal(expected == null ? ["ui.target|"] : found, Read("ui.target", ("Application", text)));
         if (text.Contains('\\')) Assert.Equal(expected == null ? ["process.start|"] : found, Read("process.start", ("FileName", text)));
         Assert.Equal(expected == null || text.Contains('\\') || text.Contains('(') ? ["ai.call|"] : ["ai|" + text], Read("ai.call", ("ai.server", text)));
@@ -184,8 +208,13 @@ public sealed class TargetReaderTests
     {
         Assert.Equal(["credential.read|"], Read("credential.read", ("AssetName", text)));
         // A rule can give a step that reads an asset another event. Without its class it can be any kind of asset.
-        Assert.Equal(["asset.read|", "credential.read|", "secret.read|"], Read("http.request", ("AssetName", text)));
-        Assert.Empty(Read("business", ("property.QueueName", text), ("property.StorageBucketName", text), ("property.Application", text)));
+        Assert.Equal(["asset.read|", "http.request|"], Read("http.request", ("AssetName", text)));
+        Assert.Equal(["business|"], Read("business", ("property.QueueName", text), ("property.StorageBucketName", text), ("property.Application", text)));
+        Assert.Equal(["queue|Orders", "business|"], Read("business", ("property.QueueName", "Orders"), ("property.StorageBucketName", text)));
+        Assert.Equal(["queue|Orders", "business|"], Read("business", ("property.QueueName", "Orders"), ("property.RequestUrl", text)));
+        // A property that names no system hides none.
+        Assert.Equal(["queue|Orders"], Read("business", ("property.QueueName", "Orders"), ("property.Customer", text)));
+        Assert.Equal(["ai|ai.example.com", "ai.call|"], Read("ai.call", ("ai.server", "ai.example.com"), ("gen_ai.request.model", text)));
         Assert.Equal(["ai.call|"], Read("ai.call", ("ai.server", text), ("gen_ai.provider.name", text), ("gen_ai.request.model", text)));
         Assert.Equal(["host|intranet.example.com"], Read("http.request", ("RequestUrl", $"https://orders:{text.Replace(" ", "")}@intranet.example.com/export")));
     }
@@ -195,6 +224,9 @@ public sealed class TargetReaderTests
     {
         Assert.Equal(["ai|ai.example.com", "model|example/demo"], Read("ai.call", ("ai.server", "https://ai.example.com/v1?key=Pa55"),
             ("gen_ai.provider.name", "example"), ("gen_ai.request.model", "demo")));
+        Assert.Equal(["model|demo", "ai.call|"], Read("ai.call", ("gen_ai.request.model", "demo")));
+        Assert.Equal(["ai|example", "model|example/demo"], Read("ai.call", ("gen_ai.provider.name", "example"), ("gen_ai.request.model", "demo")));
+        Assert.Equal(["ai|ai.example.com", "model|demo"], Read("ai.call", ("ai.server", "ai.example.com"), ("gen_ai.request.model", "demo")));
         Assert.Equal(["ai|orders-mcp"], Read("ai.call", ("ai.server", "orders-mcp")));
         Assert.Equal(["ai|openai"], Read("ai.call", ("gen_ai.provider.name", "openai")));
         Assert.Equal(["ai|ai.example.com"], Read("ai.invoke", ("Endpoint", "https://ai.example.com/")));
