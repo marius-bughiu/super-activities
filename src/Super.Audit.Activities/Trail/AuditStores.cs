@@ -27,8 +27,9 @@ internal interface IAuditStore
 internal sealed class AzureBlobStore : IAuditStore
 {
     private const string Version = "2022-11-02";
-    // An append blob holds 50,000 blocks. Leave room for repeated ones.
-    private const int BlocksPerBlob = 40000;
+    // super audit verify reads files up to 4 GiB. A segment stays below 4 MiB, so this many need at most half of that.
+    // The rest is for segments that arrive twice because an answer got lost. A blob could hold 50,000 blocks.
+    internal const int SegmentsPerBlob = 500;
     private readonly HttpClient _client;
     private readonly AzureCredential _credential;
     private readonly string _container;
@@ -43,7 +44,7 @@ internal sealed class AzureBlobStore : IAuditStore
 
     public async Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
-        string blob = $"{_container}/{segment.Chain:D}-{segment.Checkpoint / BlocksPerBlob}.jsonl";
+        string blob = $"{_container}/{segment.Chain:D}-{segment.Checkpoint / SegmentsPerBlob}.jsonl";
         var status = await SendAsync(blob + "?comp=appendblock", segment.Content, cancellation).ConfigureAwait(false);
         if (status == HttpStatusCode.NotFound)
         {

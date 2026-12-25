@@ -27,16 +27,17 @@ public sealed class ProvenanceTests : IDisposable
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private static JsonObject Entry(string path, string content, string? reviewer = "employee-7", string agent = "claude-code")
+    private static JsonObject Entry(string path, string content, string? reviewer = "employee-7", string agent = "claude-code", string? kind = null)
     {
         var entry = new JsonObject { ["path"] = path, ["sha256"] = Hash(content), ["agent"] = agent };
+        if (kind != null) entry["kind"] = kind;
         if (reviewer != null) entry["reviewer"] = reviewer;
         return entry;
     }
 
     private string Record(params JsonObject[] entries)
     {
-        string json = new JsonObject { ["version"] = 1, ["files"] = new JsonArray([.. entries]) }.ToJsonString();
+        string json = new JsonObject { ["version"] = 1, ["files"] = new JsonArray([.. entries.Select(entry => entry.DeepClone())]) }.ToJsonString();
         _fixture.Write(".super/provenance.json", json);
         return json;
     }
@@ -104,6 +105,12 @@ public sealed class ProvenanceTests : IDisposable
     [InlineData("reviewer[bot]", "agentReviewer")]
     [InlineData("AI", "agentReviewer")]
     [InlineData("in-house-agent", "agentReviewer")]
+    [InlineData("In-House-Agent <ci@example.com>", "agentReviewer")]
+    [InlineData("in-house-agent:v2", "agentReviewer")]
+    [InlineData("Jo Example <in-house-agent>", "agentReviewer")]
+    [InlineData("House-Model-3 <ci@example.com>", "agentReviewer")]
+    [InlineData("claude-code:claude-opus-5-6 <ci@example.com>", "agentReviewer")]
+    [InlineData("in-house-agent-team <ci@example.com>", "reviewed")]
     [InlineData("Claude Monet", "reviewed")]
     [InlineData("Jo Example <jo@example.com>", "reviewed")]
     [InlineData("4711", "reviewed")]
@@ -111,8 +118,15 @@ public sealed class ProvenanceTests : IDisposable
     {
         _fixture.Write("Main.xaml", "two\n");
         _fixture.Commit("Change it\n\nAssisted-by: in-house-agent:v2");
-        Record(Entry("Main.xaml", "two\n", reviewer, "in-house-agent"));
+        var entry = Entry("Main.xaml", "two\n", reviewer, "in-house-agent <agent@example.com>");
+        entry["model"] = "house-model-3";
+        Record(entry);
         _fixture.Commit("Review");
+        Assert.Equal([$"Main.xaml {state} in-house-agent"], await CheckAsync(_base));
+        // The commit names the agent, also if the entry has another name for it.
+        entry["agent"] = "somebody";
+        Record(entry);
+        _fixture.Commit("Rename the agent");
         Assert.Equal([$"Main.xaml {state} in-house-agent"], await CheckAsync(_base));
     }
 
@@ -304,6 +318,79 @@ public sealed class ProvenanceTests : IDisposable
         Assert.Equal(["Newer.xaml missing gemini-cli"], await CheckAsync(start));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMarkOnANewFileDoesNotReachTheOldOne(bool replaced)
+    {
+        // Git reports a rename to a new name. It reports none if the new name existed before.
+        string old = replaced ? "Main.xaml" : "B.xaml";
+        _fixture.Write("A.xaml", "a person\nwrote\nthis\n");
+        string start = _fixture.Commit("A person adds a file");
+        _fixture.Git("mv", "--force", "A.xaml", old);
+        _fixture.Commit("A person renames it");
+        _fixture.Write("A.xaml", "another\nfile\n");
+        _fixture.Commit("A person uses the name again");
+        Assert.Empty(await CheckAsync(start));
+
+        _fixture.Write("A.xaml", "another\nfile\nagent\n");
+        _fixture.Commit(Agent);
+        Assert.Equal(["A.xaml missing claude-code"], await CheckAsync(start));
+        Record(Entry("A.xaml", "another\nfile\nagent\n"));
+        _fixture.Commit("Review it");
+        Assert.Equal(["A.xaml reviewed claude-code"], await CheckAsync(start));
+
+        // The next rename takes the mark along, and the old file is still free of it.
+        _fixture.Git("mv", "A.xaml", "C.xaml");
+        _fixture.Commit("Rename the new file");
+        Assert.Equal(["C.xaml missing claude-code"], await CheckAsync(start));
+
+        // The hash belongs to the first file, so its later name has the mark. Nothing else says that an agent wrote it.
+        Record(Entry("A.xaml", "a person\nwrote\nthis\n"));
+        _fixture.Commit("Declare the first file");
+        Assert.Equal(new[] { "C.xaml missing claude-code", $"{old} missing claude-code" }.Order(StringComparer.Ordinal), await CheckAsync(start));
+        // No version has this hash, so it can be any of them.
+        Record(Entry("A.xaml", "unknown\n"));
+        _fixture.Commit("Declare an unknown version");
+        Assert.Equal(2, (await CheckAsync(start)).Length);
+    }
+
+    [Fact]
+    public async Task ARenameOnAnotherBranchTakesTheMarkAlong()
+    {
+        string content = string.Concat(Enumerable.Range(1, 50).Select(line => $"line {line}\n"));
+        _fixture.Write("A.xaml", content);
+        string start = _fixture.Commit("A person adds a file");
+        _fixture.Git("switch", "--quiet", "--create", "feature");
+        _fixture.Git("mv", "A.xaml", "B.xaml");
+        _fixture.Commit("A person renames it");
+        _fixture.Git("mv", "B.xaml", "C.xaml");
+        _fixture.Commit("A person renames it again");
+        _fixture.Git("switch", "--quiet", "main");
+        _fixture.Write("A.xaml", content + "agent\n");
+        _fixture.Commit(Agent);
+        _fixture.Git("merge", "--quiet", "--message", "Merge", "feature");
+        Assert.Equal(["C.xaml missing claude-code"], await CheckAsync(start));
+        Record(Entry("C.xaml", content + "agent\n"));
+        _fixture.Commit("Review it");
+        Assert.Equal(["C.xaml reviewed claude-code"], await CheckAsync(start));
+
+        // The file changed so much on the other branch that Git finds no rename in the merge.
+        _fixture.Git("switch", "--quiet", "--create", "rewrite", start);
+        _fixture.Git("mv", "A.xaml", "B.xaml");
+        _fixture.Commit("A person renames it");
+        _fixture.Write("B.xaml", "short\n");
+        _fixture.Commit("A person rewrites it");
+        _fixture.Git("switch", "--quiet", "--create", "agent", start);
+        _fixture.Write("A.xaml", content + "agent\n");
+        _fixture.Commit(Agent);
+        Assert.ThrowsAny<Exception>(() => _fixture.Git("merge", "--quiet", "rewrite"));
+        File.Delete(Path.Combine(_fixture.Root, "A.xaml"));
+        _fixture.Write("B.xaml", "short\nagent\n");
+        _fixture.Commit("A person resolves the conflict");
+        Assert.Equal(["B.xaml missing claude-code"], await CheckAsync(start));
+    }
+
     [Fact]
     public async Task AFileMovedOverAnotherOneIsFollowed()
     {
@@ -361,26 +448,93 @@ public sealed class ProvenanceTests : IDisposable
         Assert.Equal([".gitattributes reviewed claude-code", "Main.xaml reviewed claude-code"], await CheckAsync(_base));
     }
 
+    /// <summary>Puts entries into the index without the file system. No Windows machine can create every one of them.</summary>
+    private void Stage(params (string Mode, string Id, string Path)[] entries) =>
+        _fixture.Git(["update-index", "--add", .. entries.SelectMany(entry => new[] { "--cacheinfo", $"{entry.Mode},{entry.Id},{entry.Path}" })]);
+
+    private string Blob(string content)
+    {
+        string blob = _fixture.Git("hash-object", "-w", _fixture.Write("blob.txt", content));
+        File.Delete(Path.Combine(_fixture.Root, "blob.txt"));
+        return blob;
+    }
+
+    private string CommitIndex(string message, bool records = false)
+    {
+        if (records) _fixture.Git("add", ".super");
+        _fixture.Git("commit", "--quiet", "--message", message);
+        return _fixture.Git("rev-parse", "HEAD");
+    }
+
     [Fact]
     public async Task ALinkAndASubmoduleNeedAReviewOfTheirTarget()
     {
         string target = _fixture.Git("rev-parse", "HEAD");
-        _fixture.Write("target.txt", "Main.xaml");
-        string blob = _fixture.Git("hash-object", "-w", "target.txt");
-        File.Delete(Path.Combine(_fixture.Root, "target.txt"));
-        _fixture.Git("update-index", "--add", "--cacheinfo", $"120000,{blob},link", "--cacheinfo", $"160000,{target},module");
-        _fixture.Git("commit", "--quiet", "--message", Agent);
+        Stage(("120000", Blob("Main.xaml"), "link"), ("160000", target, "module"));
+        CommitIndex(Agent);
         Assert.Equal(["link missing claude-code", "module missing claude-code"], await CheckAsync(_base));
 
-        // The bytes of a file with the same content are no review of the link.
-        Record(Entry("link", "Main.xaml"), Entry("module", "submodule " + target));
-        _fixture.Git("add", ".super");
-        _fixture.Git("commit", "--quiet", "--message", "Review");
-        Assert.Equal(["link otherContent claude-code", "module reviewed claude-code"], await CheckAsync(_base));
-        Record(Entry("link", "link Main.xaml"), Entry("module", "submodule " + target));
-        _fixture.Git("add", ".super");
-        _fixture.Git("commit", "--quiet", "--message", "Review the link");
+        // The hashes are right, but a review of a file with the same content does not cover the link.
+        Record(Entry("link", "Main.xaml"), Entry("module", target, kind: "file"));
+        CommitIndex("Review files", records: true);
+        Assert.Equal(["link otherContent claude-code", "module otherContent claude-code"], await CheckAsync(_base));
+
+        // A person pastes the printed entries.
+        string text = await ReviewFixture.ProvenanceAsync(1, _base, "HEAD", "--repository", _fixture.Root);
+        JsonObject[] entries = [.. text.Split('\n').Where(line => line.StartsWith("  { \"path\"")).Select(line => JsonNode.Parse(line.Replace("\"reviewer\": \"\"", "\"reviewer\": \"employee-7\""))!.AsObject())];
+        Assert.Equal([("link", Hash("Main.xaml")), ("submodule", Hash(target))], entries.Select(entry => ((string)entry["kind"]!, (string)entry["sha256"]!)));
+        Assert.Empty(JsonSchemaValidator.Validate(Record(entries), File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "provenance.schema.json"))));
+        CommitIndex("Review the link", records: true);
         Assert.Equal(["link reviewed claude-code", "module reviewed claude-code"], await CheckAsync(_base));
+        var files = JsonDocument.Parse(await ReviewFixture.ProvenanceAsync(0, _base, "HEAD", "--repository", _fixture.Root, "--format", "json")).RootElement.GetProperty("files");
+        Assert.Equal(["link", "submodule"], files.EnumerateArray().Select(file => file.GetProperty("kind").GetString()));
+    }
+
+    [Theory]
+    [InlineData("Main.xaml")]
+    [InlineData("link Main.xaml")]
+    public async Task AReviewedFileThatBecomesALinkNeedsANewReview(string content)
+    {
+        Stage(("100644", Blob(content), "New.xaml"));
+        CommitIndex(Agent);
+        Record(Entry("New.xaml", content), Entry("New.xaml", "submodule " + _base));
+        string reviewed = CommitIndex("Review", records: true);
+        Assert.Equal(["New.xaml reviewed claude-code"], await CheckAsync(_base));
+        Stage(("120000", Blob("Main.xaml"), "New.xaml"));
+        CommitIndex(Agent);
+        Assert.Equal(["New.xaml otherContent claude-code"], await CheckAsync(reviewed));
+        Stage(("160000", _base, "New.xaml"));
+        CommitIndex(Agent);
+        Assert.Equal(["New.xaml otherContent claude-code"], await CheckAsync(reviewed));
+    }
+
+    [Fact]
+    public async Task OnlyANameThatIsNotUtf8CannotBeReviewed()
+    {
+        const string name = "report\uFFFD.xaml";
+        Stage(("100644", Blob("one\n"), name));
+        CommitIndex(Agent);
+        Assert.Equal([$"{name} missing claude-code"], await CheckAsync(_base));
+        Record(Entry(name, "one\n"));
+        string reviewed = CommitIndex("Review", records: true);
+        Assert.Equal([$"{name} reviewed claude-code"], await CheckAsync(_base));
+
+        // The shell of Git writes the bytes, because no argument of a program can have them here.
+        void Invalid(string mode) => _fixture.Git("-c", $"alias.invalid=!printf '{mode} {Blob("one\n")}\\treport\\377.xaml\\n' | git update-index --index-info", "invalid");
+        Invalid("100644");
+        CommitIndex("A person adds a name with other bytes");
+        // Both names look the same in a report.
+        Assert.StartsWith("A coding agent changed a file whose name is not valid UTF-8.", Assert.Single(await CheckAsync(_base)));
+
+        _fixture.Git("update-index", "--force-remove", name);
+        string start = CommitIndex("Keep only that one");
+        Assert.StartsWith("A coding agent changed a file whose name is not valid UTF-8.", Assert.Single(await CheckAsync(_base)));
+        // The target has no file with this name, although one there looks the same and has the same content.
+        Invalid("0");
+        Stage(("100644", Blob("one\n"), name));
+        Record();
+        CommitIndex(Agent, records: true);
+        Assert.Equal([$"{name} missing claude-code"], await CheckAsync(start));
     }
 
     [Fact]
@@ -421,6 +575,8 @@ public sealed class ProvenanceTests : IDisposable
     [InlineData("""{"version":1,"files":[{"sha256":"0000000000000000000000000000000000000000000000000000000000000000","agent":"x"}]}""", "files[0].path")]
     [InlineData("""{"version":1,"files":[{"path":"a","sha256":"ABC","agent":"x"}]}""", "files[0].sha256")]
     [InlineData("""{"version":1,"files":[{"path":"a","sha256":"0000000000000000000000000000000000000000000000000000000000000000","agent":"x","reviewer":" "}]}""", "files[0].reviewer")]
+    [InlineData("""{"version":1,"files":[{"path":"a","kind":"submodule","sha256":"0000000000000000000000000000000000000000000000000000000000000000","agent":"x"}]}""", null)]
+    [InlineData("""{"version":1,"files":[{"path":"a","kind":"Link","sha256":"0000000000000000000000000000000000000000000000000000000000000000","agent":"x"}]}""", "files[0].kind")]
     [InlineData("""{"version":1,"files":[{"path":"a","sha256":"0000000000000000000000000000000000000000000000000000000000000000","agent":"x","reviewed":"yesterday"}]}""", "files[0].reviewed")]
     public async Task TheSchemaAndTheCheckAgree(string json, string? problem)
     {

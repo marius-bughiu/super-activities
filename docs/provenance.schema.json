@@ -21,7 +21,8 @@
       "required": ["path", "sha256", "agent"],
       "properties": {
         "path": { "type": "string", "maxLength": 4096, "pattern": "\\S", "description": "The path from the root of the repository with forward slashes, exactly as Git stores it." },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the committed content of the file, in lower case. The working copy can have other line ends." },
+        "kind": { "enum": ["file", "link", "submodule"], "default": "file", "description": "What Git has at the path. A review of a file never covers a symbolic link or a submodule." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the committed content of the file, in lower case. For a link this is its target, and for a submodule its commit ID. The working copy can have other line ends." },
         "agent": { "$ref": "#/$defs/name", "description": "The agent that wrote or changed the file, for example claude-code." },
         "model": { "$ref": "#/$defs/name", "description": "The model of the agent." },
         "reviewer": { "$ref": "#/$defs/name", "description": "The person who reviewed this content. Personal data that stays in the history of the repository. Use an ID if the name must not stay there. Without this property the file has no review." },

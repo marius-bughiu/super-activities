@@ -8,7 +8,7 @@ from a coding agent needs a recorded review before it can pass.
 
 | File | Use |
 | --- | --- |
-| [.githooks/pre-commit](.githooks/pre-commit) | Checks what is staged. Works with Git for Windows, macOS and Linux. |
+| [.githooks/pre-commit](.githooks/pre-commit) | Checks what is staged, with the staged script, rules and tool versions. Works with Git for Windows, macOS and Linux. |
 | [.github/workflows/automation-checks.yml](.github/workflows/automation-checks.yml) | GitHub Actions |
 | [azure-pipelines.yml](azure-pipelines.yml) | Azure Pipelines |
 | [checks/check.sh](checks/check.sh) | `super verify`, `super digest` and `uip rpa analyze` for one project. The hook and both pipelines call it. |

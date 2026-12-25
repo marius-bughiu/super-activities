@@ -14,7 +14,8 @@
   Application Insights, OpenTelemetry, the security event files and your own sinks. The numbers are estimates and not billing data. Counting is on by default. The package now depends on
   M.Super.Extensions, which brings the rules SUPER-001 to SUPER-009 along.
 - Add budgets for a job and for a process and day. A used up budget is reported once. An operator can set a limit that
-  a project cannot raise. A [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#settings-with-their-own-rule) can lower it for all robots.
+  a project cannot raise. A budget counts as used up if Super cannot read it or the total of its process.
+  A [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#settings-with-their-own-rule) can lower it for all robots.
 - Add **Get AI Usage Summary** to read the counts, and to stop a workflow before an AI step with
   `AiBudgetExceededException`. The activities of M.Super.Mcp.Activities check the budget themselves.
 - Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Governance.Activities.md)

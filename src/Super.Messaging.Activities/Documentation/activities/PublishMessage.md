@@ -10,7 +10,7 @@ Put **Publish Message** into a connection scope, such as **Kafka Connection**. S
 - **Key** is the Kafka key or the Service Bus session ID. RabbitMQ has no key. Leave it empty
   there and use **Headers**.
 - **Headers** can carry your own `traceparent`. Otherwise the activity adds the current trace, if
-  there is one.
+  there is one. It copies the `tracestate` of this trace as it is, so keep sensitive data out of it.
 
 ## Failures and cancellation
 
