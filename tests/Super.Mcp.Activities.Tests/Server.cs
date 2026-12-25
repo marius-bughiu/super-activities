@@ -56,8 +56,17 @@ internal sealed class Server : IDisposable
     }
 
     /// <summary>What the server received, one JSON object for each message or HTTP request.</summary>
-    internal JsonElement[] Received => !System.IO.File.Exists(Log) ? []
-        : [.. System.IO.File.ReadAllLines(Log).Select(line => JsonSerializer.Deserialize<JsonElement>(line))];
+    internal JsonElement[] Received
+    {
+        get
+        {
+            if (!System.IO.File.Exists(Log)) return [];
+            // The server can be writing the next line.
+            using var log = new StreamReader(new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            string[] lines = log.ReadToEnd().Split('\n');
+            return [.. lines.SkipLast(1).Select(line => JsonSerializer.Deserialize<JsonElement>(line))];
+        }
+    }
 
     internal string[] Methods => [.. Received.Where(item => item.TryGetProperty("method", out _)).Select(item => item.GetProperty("method").GetString()!)];
 

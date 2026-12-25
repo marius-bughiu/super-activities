@@ -24,7 +24,7 @@ internal sealed class AuditTrailSink : ISink, IDisposable
     private string? _previous;
     private long _sequence, _reportedLoss;
     private int _checkpoint = 1, _records;
-    private bool _warned;
+    private readonly HashSet<string> _warned = [];
     private volatile string _end = AuditChain.Released;
 
     internal AuditTrailSink(AuditTrailSettings settings, string opening, Action<string, TraceEventType>? log)
@@ -139,9 +139,7 @@ internal sealed class AuditTrailSink : ISink, IDisposable
 
     private void Warn(string message)
     {
-        if (_warned) return;
-        _warned = true;
-        _log?.Invoke(message, TraceEventType.Warning);
+        if (_warned.Add(message)) _log?.Invoke(message, TraceEventType.Warning);
     }
 
     /// <summary>Write the last checkpoint and wait for its delivery, within the flush limit of the trail.</summary>

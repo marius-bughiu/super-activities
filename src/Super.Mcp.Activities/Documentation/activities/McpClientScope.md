@@ -11,7 +11,8 @@ The job cannot be suspended in the body. An activity that waits for a form or an
 
 Select **Stdio** and set **Command** to a name in the `PATH` of the job or a full path. The scope never looks in the project folder.
 `npx`, `uvx`, `docker` and similar programs need an exact version, such as `@scope/server@1.2.3`, unless you select **Allow unpinned
-package**.
+package**. Write an uncommon option in front of the package as `--option=value`. Otherwise the scope cannot tell its value from the package
+and refuses the command.
 
 The server gets only the variables that you name and those that programs need to start. **Allowed servers and tools**
 must contain each name that you set in **Environment variables** and **Secret environment variables**. It ends with the scope, together

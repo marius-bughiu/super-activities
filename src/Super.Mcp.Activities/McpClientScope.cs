@@ -202,9 +202,12 @@ public sealed class McpClientScope : NativeActivity, ISuppressArgumentCapture, I
         var program = new McpTarget(Or(label, PackageLauncher.NameOf(command)), Command: command, Arguments: arguments,
             Variables: variables.Select(variable => variable.Key).ToList());
         policy.Demand(program);
-        if (!AllowUnpinnedPackage && PackageLauncher.IsUnpinned(command, arguments))
-            throw new McpException($"{program.Label} would run the newest version of a package. Add the exact version to its name, such as " +
-                "@scope/name@1.2.3 for npx, name==1.2.3 for uvx or name@sha256:... for docker, or select \"Allow unpinned package\".");
+        if (!AllowUnpinnedPackage && PackageLauncher.Check(command, arguments) is { } problem)
+            throw new McpException(problem == PackageProblem.Unclear
+                ? $"{program.Label} has an unknown option in front of the package or image, so the scope cannot tell which one runs. " +
+                    "Write the option and its value as one argument, such as --option=value, or select \"Allow unpinned package\"."
+                : $"{program.Label} would run the newest version of a package. Add the exact version to its name, such as " +
+                    "@scope/name@1.2.3 for npx, name==1.2.3 for uvx or name@sha256:... for docker, or select \"Allow unpinned package\".");
         Dictionary<string, string> environment;
         try { environment = ChildEnvironment.Create(variables); }
         // Its message is fixed text of this library.
