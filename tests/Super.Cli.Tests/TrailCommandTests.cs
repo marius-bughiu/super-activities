@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -33,7 +34,8 @@ public sealed class TrailCommandTests : IDisposable
     private string KeyFile => Path.Combine(_root.FullName, "key.pem");
 
     /// <summary>One signed segment for each end, as the robot writes them.</summary>
-    private List<string> Chain(Guid? job = null, Guid? workflow = null, int part = 1, Guid? before = null, bool bareEnd = false, Func<CheckpointSignature, CheckpointSignature>? sign = null, params string[] ends)
+    private List<string> Chain(Guid? job = null, Guid? workflow = null, int part = 1, Guid? before = null, bool bareEnd = false, Func<CheckpointSignature, CheckpointSignature>? sign = null,
+        int records = 1, string? text = null, params string[] ends)
     {
         const string prefix = "io.github.marius_bughiu.super.";
         var source = new JsonObject
@@ -61,7 +63,8 @@ public sealed class TrailCommandTests : IDisposable
         foreach (string end in ends.Length > 0 ? ends : [AuditChain.Completed])
         {
             // A checkpoint can also be the only record of its segment.
-            if (!bareEnd || end != ends[^1]) Add("business");
+            if (!bareEnd || end != ends[^1])
+                for (int i = 0; i < records; i++) Add("business", record => { if (text != null) record[prefix + "security.label"] = text; });
             byte[] last = Add(AuditChain.Sealed, record => record[AuditChain.End] = end);
             var signature = new CheckpointSignature { Algorithm = "ES256", KeyId = "sample/1", Time = "2026-03-19T10:16:00.0000000Z", CheckpointSha256 = AuditChain.Digest(last) };
             signature.Value = _key.SignHash(signature.SigningDigest());
@@ -512,6 +515,98 @@ public sealed class TrailCommandTests : IDisposable
             Assert.Equal((2, "Cannot read one of the files. Check its location and permissions." + Environment.NewLine), (exit, error));
         }
         finally { File.SetUnixFileMode(closed, mode); }
+    }
+
+    // Only the segment with the other copy confirms this line.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task ACopyOfALaterRecordKeepsItsNumber(int record)
+    {
+        var lines = Chain(ends: [AuditChain.Continued, AuditChain.Completed], records: 2);
+        // Records 0 to 3 with their signature, then 4 to 6.
+        string copy = lines[record + 1];
+        Write("chain.jsonl", [lines[0], copy, .. lines[1..]]);
+        var finding = Assert.Single(await Findings());
+        Assert.Equal(("missing", record, 2), (Kind(finding), finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+        Assert.Contains($"record 1 to {record - 1} is missing", finding.GetProperty("message").GetString());
+    }
+
+    // Each chain is as large as one segment of a robot. The process has no room for the records of all of them.
+    [Fact]
+    public async Task TheMemoryDoesNotGrowWithTheNumberOfChains()
+    {
+        const int chains = 48;
+        for (int i = 0; i < chains; i++) Write($"{i}.jsonl", Chain(records: 256, text: new string('x', 4000)));
+        // The last record of an open chain is looked up in all other files.
+        Write("open.jsonl", Chain()[..2]);
+        Assert.True(Directory.GetFiles(Folder).Sum(file => new FileInfo(file).Length) > 48_000_000);
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            ArgumentList = { typeof(Program).Assembly.Location, "audit", "verify", Folder, "--key", KeyFile }
+        };
+        // 64 MiB for all managed objects. A quarter is enough, and the parsed records of all files need more than twice as much.
+        start.Environment["DOTNET_GCHeapHardLimit"] = "0x4000000";
+        using var guard = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var process = Process.Start(start)!;
+        try
+        {
+            var (output, error) = (process.StandardOutput.ReadToEndAsync(guard.Token), process.StandardError.ReadToEndAsync(guard.Token));
+            await process.WaitForExitAsync(guard.Token);
+            Assert.Equal((1, ""), (process.ExitCode, await error));
+            Assert.Contains($"Checked {chains * 258 + 2} records in {chains + 1} chains. 1 problems.", await output);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
+
+    // The robot closes a segment long before this. Such a file lost its signatures or comes from another tool.
+    [Fact]
+    public async Task ManyRecordsWithoutASignatureAreReadInParts()
+    {
+        var lines = Chain(records: 600, text: new string('x', 32_000));
+        Write("chain.jsonl", lines);
+        Assert.True(ChainFiles.Read(Path.Combine(Folder, "chain.jsonl"), default).Count() > 1);
+        var (exit, output, _) = await Run();
+        Assert.Equal((0, "Checked 602 records in 1 chains. 0 problems." + Environment.NewLine), (exit, output));
+        Write("chain.jsonl", lines[..^1]);
+        var finding = Assert.Single(await Findings());
+        Assert.Equal(("unsigned", 0, 1), (Kind(finding), finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+        // The number of the line counts from the start of the file.
+        lines[590] = lines[590].Replace("2026-03-19", "2026-03-18");
+        Write("chain.jsonl", lines);
+        finding = Assert.Single(await Findings());
+        Assert.Equal(("changed", 590, 591), (Kind(finding), finding.GetProperty("sequence").GetInt32(), finding.GetProperty("line").GetInt32()));
+    }
+
+    // The order comes from a first read and the verdict from a second one. Both must see the same records.
+    [Fact]
+    public void AFileThatChangesDuringTheCheckIsNotAVerdict()
+    {
+        var lines = Chain(ends: [AuditChain.Continued, AuditChain.Completed]);
+        string path = Path.Combine(Folder, "chain.jsonl");
+        ChainVerifier Verify(Action change)
+        {
+            Write("chain.jsonl", lines[..5]);
+            // A running robot writes half a line at a time.
+            File.AppendAllText(path, lines[5][..20]);
+            var verifier = new ChainVerifier([new TrustedKey(File.ReadAllText(KeyFile))], []);
+            IEnumerable<ChainSegment> Segments()
+            {
+                foreach (var segment in ChainFiles.Read(path, default)) yield return segment;
+                change();
+            }
+            verifier.Verify(Segments());
+            return verifier;
+        }
+        // More records are normal while the job runs. They belong to the next check.
+        string[] findings = [.. Verify(() => { }).Findings.Select(finding => finding.ToString())];
+        Assert.Equal(findings, Verify(() => File.AppendAllText(path, lines[5][20..] + "\n")).Findings.Select(finding => finding.ToString()));
+        foreach (var other in new List<string>[] { [lines[0], .. lines[2..]], [.. lines[..4], lines[4].Replace("2026-03-19", "2026-03-18"), lines[5]], [] })
+            Assert.Contains("changed during the check", Assert.Throws<InvalidDataException>(() => Verify(() => Write("chain.jsonl", other))).Message);
     }
 
     [Fact]

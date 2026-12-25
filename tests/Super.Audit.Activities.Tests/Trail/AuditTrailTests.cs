@@ -491,10 +491,27 @@ public sealed class AuditTrailTests : IDisposable
         [TelemetrySchema.Prefix + "security.version"] = "1.2.0", [SchemaVersion] = "1.2.0", [JobKey] = _job.Id.ToString()
     }, AuditChain.Started, "Started", DateTime.UtcNow).ToJsonString();
 
-    private static SinkEvent Business(string opening) => new("x", new Dictionary<string, string>
+    private static SinkEvent Business(string opening, int length = 0)
     {
-        ["Record"] = AuditChain.Event(JsonNode.Parse(opening)!.AsObject(), "business", "Reported", DateTime.UtcNow).ToJsonString()
-    });
+        var record = AuditChain.Event(JsonNode.Parse(opening)!.AsObject(), "business", "Reported", DateTime.UtcNow);
+        if (length > 0) record[TelemetrySchema.Prefix + "security.label"] = new string('x', length - record.ToJsonString().Length);
+        return new("x", new Dictionary<string, string> { ["Record"] = record.ToJsonString() });
+    }
+
+    // The stores and super audit verify rely on this limit.
+    [Fact]
+    public async Task TheLargestSegmentStaysBelowFourMebibytes()
+    {
+        string opening = Opening();
+        using (var sink = new AuditTrailSink(_job.Settings(records: 10000), opening, null) { End = AuditChain.Completed })
+        {
+            // Almost enough for a checkpoint, and then a whole batch of the largest records.
+            await sink.ExportAsync([.. Enumerable.Range(0, 15).Select(_ => Business(opening, 65000))], default);
+            await sink.ExportAsync([.. Enumerable.Range(0, AuditTrailSink.BatchSize).Select(_ => Business(opening, 64 * 1024))], default);
+        }
+        Assert.InRange(_job.Store.Segments[0].Content.Length, 2 * AuditTrailSink.SegmentBytes, 4 * 1024 * 1024 - 256 * 1024);
+        Assert.Empty(_job.Verify().Findings);
+    }
 
     // The key is slow at first and then fast enough for everything that is in the queue.
     [Theory]
@@ -502,6 +519,8 @@ public sealed class AuditTrailTests : IDisposable
     [InlineData(20, false)]
     public async Task CheckpointsBeyondTheQueueAreReportedAlsoWhenTheQueueEmptiesItself(int checkpoints, bool full)
     {
+        // This run makes no other attempt.
+        AuditSealer.RetryDelay = TimeSpan.FromHours(1);
         var (busy, ready) = (new TaskCompletionSource(), new TaskCompletionSource());
         _job.Signer.Before = _ =>
         {
@@ -523,7 +542,7 @@ public sealed class AuditTrailTests : IDisposable
         Assert.Contains(messages, message => message.Contains("no timestamp"));
         // The last checkpoint of the run comes on top.
         Assert.Equal(full ? checkpoints - 64 : 0, _job.Spool.Length);
-        Assert.Equal(full ? 1 : 0, messages.Count(message => message.Contains("stay in the local folder for a later run")));
+        Assert.Equal(full ? 1 : 0, messages.Count(message => message.Contains("stay in the local folder for another attempt")));
         Assert.Equal(checkpoints + 1, _job.Store.Segments.Length + _job.Spool.Length);
 
         _job.Signer.Before = null;
@@ -533,6 +552,81 @@ public sealed class AuditTrailTests : IDisposable
             await later.ExportAsync([Business(opening)], default);
             await Until(() => _job.Store.Segments.Length == checkpoints + 1);
         }
+        Assert.Empty(_job.Verify().Findings);
+    }
+
+    // The checkpoints of the current run always arrive. They must not hide that an earlier one still waits.
+    [Fact]
+    public async Task AnEarlierSegmentIsTriedAgainWhileTheRunIsHealthy()
+    {
+        AuditSealer.RetryDelay = TimeSpan.FromMilliseconds(50);
+        var second = new TestStore();
+        var settings = _job.Settings(records: 1, flush: 1, stores: [_job.Store, second]);
+        string opening = Opening();
+        Guid earlier = default;
+        _job.Store.Refuse = second.Refuse = segment =>
+        {
+            earlier = segment.Chain;
+            return true;
+        };
+        using (var sink = new AuditTrailSink(settings, opening, null) { End = AuditChain.Completed }) { }
+        Assert.Single(_job.Spool);
+
+        int attempts = 0;
+        bool closed = true;
+        _job.Store.Refuse = null;
+        second.Refuse = segment => segment.Chain == earlier && (++attempts > 0 & Volatile.Read(ref closed));
+        var messages = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, stores: [_job.Store, second]), opening, (message, _) => messages.Enqueue(message)) { End = AuditChain.Completed })
+        {
+            await Until(() => Volatile.Read(ref attempts) > 0);
+            await sink.ExportAsync([Business(opening)], default);
+            await Until(() => second.Segments.Length == 1 && Volatile.Read(ref attempts) > 3);
+            // Nothing else happens in this run. Only the time brings the next attempt.
+            Volatile.Write(ref closed, false);
+            await Until(() => second.Segments.Length == 2 && _job.Spool.Length == 0);
+        }
+        Assert.Contains("stay in the local folder", Assert.Single(messages));
+        // The store that already had it did not get it with every attempt.
+        Assert.Single(_job.Store.Segments, segment => segment.Chain == earlier);
+        Assert.Equal(_job.Store.Lines, second.Lines);
+        Assert.Empty(_job.Verify().Findings);
+    }
+
+    // An earlier run left more than one attempt takes, or this run closed more than its queue holds.
+    [Theory]
+    [InlineData(25, false)]
+    [InlineData(70, true)]
+    public async Task AHealthyRunEmptiesTheFolder(int checkpoints, bool same)
+    {
+        AuditSealer.RetryDelay = TimeSpan.FromMilliseconds(50);
+        string opening = Opening();
+        var (busy, ready) = (new TaskCompletionSource(), new TaskCompletionSource());
+        _job.Signer.Before = same ? _ =>
+        {
+            busy.TrySetResult();
+            return ready.Task;
+        } : _ => throw new HttpRequestException();
+        async Task Fill(AuditTrailSink sink)
+        {
+            await sink.ExportAsync([Business(opening)], default);
+            // The first one is no longer in the queue of the worker when the others follow.
+            if (same) await busy.Task.WaitAsync(TrailJob.Limit);
+            for (int i = 1; i < checkpoints; i++) await sink.ExportAsync([Business(opening)], default);
+        }
+        if (!same)
+        {
+            using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 1), opening, null) { End = AuditChain.Completed }) await Fill(sink);
+            Assert.Equal(checkpoints + 1, _job.Spool.Length);
+            _job.Signer.Before = null;
+        }
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 30), opening, null) { End = AuditChain.Completed })
+        {
+            if (same) await Fill(sink);
+            ready.SetResult();
+            await Until(() => _job.Spool.Length == 0);
+        }
+        Assert.Equal(checkpoints + (same ? 1 : 2), _job.Store.Segments.Length);
         Assert.Empty(_job.Verify().Findings);
     }
 
@@ -568,10 +662,12 @@ public sealed class AuditTrailTests : IDisposable
     {
         long lost = 0;
         var opening = Opening();
-        using (var sink = new AuditTrailSink(_job.Settings(), opening, null) { Lost = () => lost, End = AuditChain.Completed })
+        var messages = new List<string>();
+        using (var sink = new AuditTrailSink(_job.Settings(), opening, (message, _) => messages.Add(message)) { Lost = () => lost, End = AuditChain.Completed })
         {
             SinkEvent Record() => Business(opening);
             await sink.ExportAsync([Record()], default);
+            Assert.Empty(messages);
             lost = 5;
             await sink.ExportAsync([Record()], default);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await sink.ExportAsync([Record()], new CancellationToken(true)));
@@ -579,9 +675,54 @@ public sealed class AuditTrailTests : IDisposable
             lost = 7;
         }
         Assert.Equal([AuditChain.Started, "business", AuditChain.Gap, "business", AuditChain.Gap, AuditChain.Sealed], _job.Kinds);
+        // Everything else arrived, so this is the only sign of the loss outside the chain.
+        Assert.StartsWith("The audit trail lost records because its queue was full", Assert.Single(messages));
         var gaps = _job.Verify().Findings;
         Assert.Equal([("gap", 2L), ("gap", 4L)], gaps.Select(finding => (finding.Kind, finding.Sequence!.Value)));
         Assert.Contains("lost 5 records", gaps[0].Message);
+    }
+
+    [Fact]
+    public async Task AWriteErrorIsNotReportedAgainWithItsGap()
+    {
+        long lost = 0;
+        string opening = Opening();
+        var messages = new List<string>();
+        using (var sink = new AuditTrailSink(_job.Settings(), opening, (message, _) => messages.Add(message)) { End = AuditChain.Completed })
+        {
+            sink.Lost = () => throw new IOException(Canary);
+            await Assert.ThrowsAsync<IOException>(async () => await sink.ExportAsync([Business(opening)], default));
+            sink.Lost = () => lost;
+            lost = 1;
+            await sink.ExportAsync([Business(opening)], default);
+        }
+        Assert.Contains(AuditChain.Gap, _job.Kinds);
+        Assert.Contains("could not write to its local folder", Assert.Single(messages));
+    }
+
+    [Theory]
+    [InlineData(70_000, 1)]
+    [InlineData(100, 0)]
+    public async Task ARecordThatIsTooLargeIsReportedInTheLog(int length, int warnings)
+    {
+        Assert.Null(_job.Run(new Describe { Length = length }));
+        if (warnings > 0) await Until(() => _job.Messages.Any(message => message.Contains("SUPER-D030")));
+        Assert.Equal(warnings, _job.Kinds.Count(kind => kind == AuditChain.Gap));
+        Assert.Equal(warnings, _job.Messages.Count(message => message.Contains("SUPER-D030") && message.Contains("too large")));
+        Assert.Equal(warnings, _job.Verify().Findings.Count);
+        Assert.Empty(_job.Spool);
+    }
+
+    /// <summary>Reports provenance of a chosen size.</summary>
+    private sealed class Describe : CodeActivity
+    {
+        public int Length { get; init; }
+
+        protected override void Execute(CodeActivityContext context)
+        {
+            var owner = SuperExtensions.TryDispatcherFor(context)!;
+            AuditTrailExtension.In(owner)!.Describe(owner, SuperExtensions.ContextForRun(context)!, "package", $"\"{new string('x', Length)}\"", DateTime.UtcNow);
+        }
     }
 
     [Fact]
