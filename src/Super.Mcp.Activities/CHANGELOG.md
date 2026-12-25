@@ -10,6 +10,7 @@
   one audit record with a keyed hash of its arguments and passes on the trace of the job.
 - Add the project setting **Allowed servers and tools**. A project without it can use no server. The list also names
   the environment variables that a scope may set.
+- The operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#settings-with-their-own-rule) can narrow this list for all robots.
 - Stop before a call with `AiBudgetExceededException` when an
   [AI budget](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of M.Super.Governance.Activities is used up.
 

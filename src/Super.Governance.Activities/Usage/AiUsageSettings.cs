@@ -1,4 +1,5 @@
 using Super.Extensions;
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 
 namespace Super.Governance.Activities;
@@ -27,6 +28,11 @@ internal sealed record AiUsageSettings(AiCatalog Catalog, IReadOnlyDictionary<st
         if (!readable)
             RunHealth.Warn("SUPER-D033", "Super could not read an AI budget, so it counts as used up. " +
                 "Check Super.Governance.AiBudget and Super.Governance.AiBudgetLimit.");
+
+        // The machine's own limit is no news, but its author has to see where the policy overrides a project.
+        if (settings.Central.Rules?.Find(GovernanceSettingKeys.AiBudgetLimit) is { } rule &&
+            AiBudgets.Parse(rule.GetRawText()) is var limits && project.Any(item => limits.TryGetValue(item.Key, out decimal limit) && limit < item.Value))
+            settings.ReportCapped(GovernanceSettingKeys.AiBudget);
 
         // With a limit of the operator, a project must not make a known activity free or stop counting it.
         bool limited = machine.Count > 0 || process.Count > 0 || !readable;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Every event names the ID, version and hash of the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md).
+  A policy that is rejected, cannot be read or cannot be applied in full is an event of its own. These events have the IDs 202 to 204 in the event log.
 - Add the opt-in [Security Event Forwarder](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md).
   It records selected UiPath activities and the start and end of each run in private
   JSON Lines files with a limited count and age. It can also give the records to

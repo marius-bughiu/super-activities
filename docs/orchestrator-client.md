@@ -33,6 +33,9 @@ and tests for refused requests. Returning arbitrary response bodies would
 expose fields such as job arguments. Arbitrary destination URLs and OData
 continuation links could carry a token outside its deployment.
 
+The client reads text assets and bucket files for the [signed policy](signed-policy.md). For a bucket file it follows
+the one address that Orchestrator signs. It requires HTTPS, limits the size and never sends the Orchestrator token to another server.
+
 ## When to use UiPath CLI
 
 For an interactive tool or an existing build step with a managed login,

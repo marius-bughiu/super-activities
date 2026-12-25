@@ -1,3 +1,4 @@
+using Super.Shared;
 using static Super.Extensions.ActivityTelemetryLevel;
 
 namespace Super.Extensions;
@@ -12,18 +13,24 @@ internal interface ICaptureLevelScope
 /// <summary>The run-time part of an activity's level: the override of this process and the administrator's limit.</summary>
 internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTelemetryLevel Limit)
 {
-    internal const string LimitKey = "Super.Extensions.CaptureLevelLimit";
+    internal const string LimitKey = PolicySetting.LevelLimit;
     internal const string RequiredKey = "Super.Extensions.CaptureLevelRequired";
     internal static readonly CaptureLevels None = new(Inherit, Inherit);
     private static readonly CaptureLevels Blocked = new(Off, Off);
 
-    /// <summary>The first of override, scope and rule that names a level, but never more than the limit.</summary>
-    internal ActivityTelemetryLevel Select(ActivityTelemetryLevel rule, ActivityTelemetryLevel scope)
+    /// <summary>The first of override, scope and rule that names a level, but never more than the limit or the cap.</summary>
+    /// <param name="rule">Level of the project's rule for the activity.</param>
+    /// <param name="scope">Level of the nearest enclosing Set Capture Level.</param>
+    /// <param name="cap">Level that a rule of the operator's policy permits at most.</param>
+    internal ActivityTelemetryLevel Select(ActivityTelemetryLevel rule, ActivityTelemetryLevel scope, ActivityTelemetryLevel cap = Inherit)
     {
         var level = Override != Inherit ? Override : scope != Inherit ? scope : rule;
-        // Inherit at the end means the default, which permits everything.
-        return Limit != Inherit && (level == Inherit || level > Limit) ? Limit : level;
+        return Lower(Lower(level, Limit), cap);
     }
+
+    // Inherit at the end means the default, which permits everything.
+    private static ActivityTelemetryLevel Lower(ActivityTelemetryLevel level, ActivityTelemetryLevel limit) =>
+        limit != Inherit && (level == Inherit || level > limit) ? limit : level;
 
     internal static CaptureLevels Read(RunConfiguration run)
     {
@@ -34,8 +41,10 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
         {
             var limit = run.ResolveMachine(LimitKey) is { } text ? ActivitySettings.ParseLevel(text.Trim()) : Inherit;
             required = IsRequired(run);
-            return new(required ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
-                : ReadOptional(run), limit);
+            var level = required ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
+                : ReadOptional(run);
+            if (limit != Inherit && level > limit && run.Enforces(LimitKey)) run.ReportCapped(SuperExtensionsSettingKeys.CaptureLevel);
+            return new(level, limit);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {

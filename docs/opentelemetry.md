@@ -120,6 +120,9 @@ the variable, spans keep their exception events.
 The sampler (`OTEL_TRACES_SAMPLER`), batch (`OTEL_BSP_*`) and span limit variables have no effect.
 Use the [volume policy](#choose-activities) instead.
 
+If a [signed policy](signed-policy.md) requires the exporter, `OTEL_SDK_DISABLED` and `OTEL_TRACES_EXPORTER` have no effect.
+`SUPER_DISABLED` and `SUPER_DISABLED_EXTENSIONS` still turn it off.
+
 ## Name the service
 
 Backends group traces by `service.name`. It is the process name unless you set **Service name** or

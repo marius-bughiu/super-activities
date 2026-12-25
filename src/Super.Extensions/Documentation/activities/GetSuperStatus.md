@@ -22,6 +22,9 @@ unchanged and never retries a failed attachment.
   sends a network request.
 - Use `ConfigurationSources` and `RedactionPolicyId` to check which sources
   and policy the workflow used. Setting values stay private.
+- `PolicyId`, `PolicyVersion` and `PolicySha256` name the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md)
+  if one applies. `PolicyProblem` has a [fixed word](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#reasons)
+  if the policy was rejected or could not be read.
 
 ## Minimal XAML
 

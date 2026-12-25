@@ -24,6 +24,8 @@ public enum ConfigurationSource
     Overlay,
     /// <summary>An explicit Load Configuration input.</summary>
     Override,
+    /// <summary>The operator's signed policy, which tightened the value of another source.</summary>
+    Policy,
 }
 
 /// <summary>A resolved value with a printable origin. Treat its contents as sensitive.</summary>

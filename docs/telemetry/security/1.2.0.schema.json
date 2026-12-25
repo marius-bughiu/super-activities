@@ -33,7 +33,8 @@
         "code.invoke", "powershell.invoke", "python.invoke", "database.execute",
         "ui.target", "ai.invoke", "mcp.invoke", "ai.call", "ai.budget", "ai.usage",
         "agent.command", "run.started", "run.completed", "run.faulted", "business", "test",
-        "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"
+        "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint",
+        "policy.rejected", "policy.unavailable", "policy.gap"
       ]
     },
     "io.github.marius_bughiu.super.security.category_uid": {
@@ -61,6 +62,48 @@
       "description": "Number of fields that were left out of this copy so that it fits its destination. Absent from a complete record. Since 1.1.0.",
       "type": "integer",
       "minimum": 1
+    },
+    "io.github.marius_bughiu.super.policy.id": {
+      "description": "ID of the operator's signed policy that applied to the run. Absent if none did. Since 1.2.0.",
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,62}$"
+    },
+    "io.github.marius_bughiu.super.policy.version": {
+      "description": "Version number of that policy. Since 1.2.0.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "io.github.marius_bughiu.super.policy.sha256": {
+      "description": "SHA-256 of the policy file that its author signed. Since 1.2.0.",
+      "$ref": "#/$defs/sha256"
+    },
+    "io.github.marius_bughiu.super.security.policy_reason": {
+      "description": "Why a policy was rejected, not available or has a gap. Required for the policy events. Since 1.2.0.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "examples": [
+        "too_large", "malformed", "unsupported", "bad_signature", "unknown_key", "invalid_policy", "wrong_id", "old_version", "expired",
+        "configuration", "no_robot", "timeout", "unreachable", "http_404",
+        "unknown_setting", "invalid_value", "extension_missing", "extension_disabled", "extension_inactive", "attach_failed"
+      ]
+    },
+    "io.github.marius_bughiu.super.security.policy_subject": {
+      "description": "Setting key or extension type that a gap concerns. Absent if the whole run could not attach. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.security.policy_source": {
+      "description": "Kind of the store that the operator named. Since 1.2.0.",
+      "enum": ["asset", "bucket", "file"]
+    },
+    "io.github.marius_bughiu.super.security.policy_applied": {
+      "description": "Which policy the run continues with. Since 1.2.0.",
+      "enum": ["current", "cached", "none"]
+    },
+    "io.github.marius_bughiu.super.security.policy_blocked": {
+      "description": "True if Super stopped the run's extensions, because the operator permits no run without the policy. Since 1.2.0.",
+      "type": "boolean"
     },
     "io.github.marius_bughiu.super.workflow.instance.id": {
       "description": "Required on the start and end of a run and on each action of a workflow. Other producers can lack a workflow.",
@@ -365,6 +408,9 @@
     "then": { "pattern": "^io\\.github\\.marius_bughiu\\.super\\.(activity\\.argument|property)\\.[A-Za-z][A-Za-z0-9_-]{0,63}$" }
   },
   "dependentRequired": {
+    "io.github.marius_bughiu.super.policy.id": ["io.github.marius_bughiu.super.policy.version", "io.github.marius_bughiu.super.policy.sha256"],
+    "io.github.marius_bughiu.super.policy.version": ["io.github.marius_bughiu.super.policy.id"],
+    "io.github.marius_bughiu.super.policy.sha256": ["io.github.marius_bughiu.super.policy.id"],
     "io.github.marius_bughiu.super.workflow.instance.id": ["io.github.marius_bughiu.super.trace.id"],
     "io.github.marius_bughiu.super.activity.id": ["io.github.marius_bughiu.super.workflow.instance.id"],
     "io.github.marius_bughiu.super.activity.instance.id": ["io.github.marius_bughiu.super.workflow.instance.id"],
@@ -411,6 +457,14 @@
         },
         "then": {
           "required": ["io.github.marius_bughiu.super.workflow.instance.id", "io.github.marius_bughiu.super.run.ai.calls"]
+        },
+        "else": {
+          "if": {
+            "properties": { "io.github.marius_bughiu.super.security.event": { "pattern": "^policy\\." } }
+          },
+          "then": {
+            "required": ["io.github.marius_bughiu.super.security.policy_reason", "io.github.marius_bughiu.super.security.policy_applied", "io.github.marius_bughiu.super.security.policy_blocked"]
+          }
         }
       }
     }

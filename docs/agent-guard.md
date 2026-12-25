@@ -163,8 +163,8 @@ A file with a syntax error, a duplicate or unknown entry, or a command that is n
 then denies every `uip` command and says what is wrong.
 
 An agent that can write the policy file can change it. Keep it outside the project or protect it with the
-permissions of the operating system. Distribution from a central place is planned in
-[#49](https://github.com/marius-bughiu/super-activities/issues/49).
+permissions of the operating system. The [signed policy](signed-policy.md) for robots
+does not cover this file.
 
 ## Audit records
 

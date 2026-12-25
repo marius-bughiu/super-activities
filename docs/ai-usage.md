@@ -166,7 +166,7 @@ transaction, and the item can succeed tomorrow or with a larger budget. Do not r
 The operator of a machine sets `Super.Governance.AiBudgetLimit` in the [machine file](machine-configuration.md) or
 `SUPER_GOVERNANCE_AI_BUDGET_LIMIT` in the environment. The lowest limit of the machine file, the environment and the project
 counts for each measure. A project can therefore set a lower budget and never a higher one. An asset or a project setting
-with the operator's key is ignored.
+with the operator's key is ignored. A [signed policy](signed-policy.md#settings-with-their-own-rule) can lower the limit for all robots.
 
 As long as there is an operator's limit, **AI catalog** of the project can add entries but not change or remove those of the
 package. The operator replaces entries with `Super.Governance.AiCatalogOverride`. The project's **Allowed extension types** cannot

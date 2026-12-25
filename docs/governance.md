@@ -206,6 +206,11 @@ same analysis with the same file. We have not checked this command yet.
 UiPath.Studio.CommandLine.exe analyze -p "C:\Orders\project.json" -c "C:\Policies\RuleConfig.json"
 ```
 
+## Set rules for running jobs
+
+The analyzer checks a project before it is published. A [signed policy](signed-policy.md) sets rules for the settings of
+Super on the Robot, whatever the project says. Use both. Only the analyzer can enforce that a project has Super Initialize.
+
 ## Add a rule
 
 [rules.json](rules.json) lists every rule ID with its package, scope, default

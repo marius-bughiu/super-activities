@@ -11,7 +11,7 @@ The levels are those of the [activity rules](activity-rules.md#settings): `Off`,
 
 | Order | Source | Where to set it | Effect |
 | --- | --- | --- | --- |
-| Cap | Machine limit | `Super.Extensions.CaptureLevelLimit` in the [machine file](machine-configuration.md) | Lowers any higher result. Nothing below can raise it again. |
+| Cap | Limit of the machine or of the [signed policy](signed-policy.md) | `Super.Extensions.CaptureLevelLimit` in the [machine file](machine-configuration.md) or the policy. The lower one wins. | Lowers any higher result. Nothing below can raise it again. |
 | 1 | Capture level override | `Super.Extensions.CaptureLevel` from any [configuration source](configuration.md) | Applies to every activity of the run. |
 | 2 | **Set Capture Level** | Around steps in the workflow | Applies to the body. The innermost scope wins. |
 | 3 | Activity rule | The `level` of the first matching [rule](activity-rules.md) | Applies to the matching activity. If that rule has no `level`, the default applies. Later rules do not count. |
@@ -96,8 +96,8 @@ activity as **Private** or use the redaction policy.
 
 ## Set a limit for a machine
 
-An administrator can add these keys to the protected [machine file](machine-configuration.md). Super
-ignores them in every other source.
+An administrator can add these keys to the protected [machine file](machine-configuration.md) or, for all
+machines, to a [signed policy](signed-policy.md). Super ignores them in every other source.
 
 | Key | Values | Effect |
 | --- | --- | --- |

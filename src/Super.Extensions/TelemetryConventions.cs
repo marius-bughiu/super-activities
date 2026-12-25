@@ -75,6 +75,12 @@ public static class TelemetryConventions
     public const string RunSegment = TelemetrySchema.Prefix + "run.segment";
     /// <summary>True on the span of a part that ended because the host saved the workflow and released it.</summary>
     public const string RunSuspended = TelemetrySchema.Prefix + "run.suspended";
+    /// <summary>ID of the operator's signed policy that applied to the run. Absent without a policy.</summary>
+    public const string PolicyId = TelemetrySchema.Prefix + "policy.id";
+    /// <summary>Version number of that policy.</summary>
+    public const string PolicyVersion = TelemetrySchema.Prefix + "policy.version";
+    /// <summary>SHA-256 of the policy file that its author signed, in lowercase hexadecimal.</summary>
+    public const string PolicySha256 = TelemetrySchema.Prefix + "policy.sha256";
     /// <summary>JSON document of the run summary, the same text as in the summary record.</summary>
     public const string RunSummary = TelemetrySchema.Prefix + "run.summary";
     /// <summary>Activities that started in this part of the run, whatever the volume policy selected.</summary>

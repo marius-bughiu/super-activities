@@ -12,6 +12,7 @@ directory and inspect every embedded DLL. It needs the .NET 10 SDK. The
 same command.
 Use [`super deps audit`](dependency-audit.md) to check the packages of a project, a process package or a feed for
 known vulnerabilities, licenses, signatures and risky feeds.
+Use [`super policy`](#sign-check-and-test-a-policy) to sign, check and test one policy for all robots.
 Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
 The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.
@@ -243,6 +244,24 @@ not run jobs on a Robot.
 `super audit verify <folder> --key <PEM file>` checks the hash chains and signatures of the
 [audit trail](audit-trail.md#verify-a-trail) and names the first bad record. With `--jobs` or `--orchestrator` it also
 reports jobs without a chain. It exits 0 for complete chains, 1 for a problem and 2 if the check could not run.
+
+## Sign, check and test a policy
+
+A [signed policy](signed-policy.md) sets rules for every robot. The commands work offline and send nothing.
+
+```sh
+super policy lint policy.json
+super policy sign policy.json --key policy-key.pem --out policy.jws
+super policy test policy.jws settings.json
+```
+
+`lint` finds unknown settings and values that a policy cannot have. With `--keys` it also checks who signed. `sign` refuses
+a policy with such problems and prints the key pin for the robots. For a key in a hardware module or a key service,
+[sign in two steps](signed-policy.md#sign-with-a-key-service). `test` shows what a policy makes of a project's settings.
+
+The exit codes are those of `super deps audit`: 0 without findings, 1 with findings, 2 for invalid input or a failure
+and 3 if a result is incomplete. For `test` a finding is a setting that the policy overrides. The guide lists
+[what it compares](signed-policy.md#see-the-effect-on-a-project).
 
 ## List Orchestrator jobs
 

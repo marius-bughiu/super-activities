@@ -413,7 +413,8 @@ characters. How Azure counts text outside ASCII is unverified.
 - **`OTEL_SDK_DISABLED`.** The package uses the OpenTelemetry SDK. If this standard variable is `true` in the
   environment of the Robot process, App Insights is off for the whole job. No request, no Track Event and
   no legacy event leaves. Super logs one `SUPER-D020` warning. If a step sets it during the job, nothing new leaves
-  from then on, and Super logs that telemetry may be lost. To turn off only the
+  from then on, and Super logs that telemetry may be lost. This also holds if a [signed policy](signed-policy.md#what-a-policy-can-set)
+  requires App Insights. The job then reports a gap. To turn off only the
   [OpenTelemetry exporter](opentelemetry.md#settings), use `SUPER_OPENTELEMETRY_ENABLED=false`. A sender that an application
   supplies itself is not affected.
 - **Queue.** The queue of a run with requests holds 12,288 items. The last 64 places are for the request.

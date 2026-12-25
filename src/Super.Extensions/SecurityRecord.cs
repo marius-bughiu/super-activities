@@ -45,6 +45,7 @@ internal sealed partial class SecurityRecord
     {
         (_owner, _run, _time, Kind) = (owner, run, time, kind);
         _fields = SecurityEnvelope.Create(time, kind, Category(kind), outcome, Version);
+        Stamp(run.Policy);
         _fields[WorkflowInstanceId] = run.WorkflowInstanceId;
         _fields[TraceId] = run.TraceId;
         if (run.JobId is { } job) _fields[JobKey] = job;

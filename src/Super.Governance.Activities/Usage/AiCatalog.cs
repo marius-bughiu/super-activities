@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Governance.Activities;
 
@@ -38,9 +39,6 @@ internal sealed class AiCatalog
 
     internal IReadOnlyDictionary<string, AiEntry?> Activities => _activities;
     internal IEnumerable<string> Hosts => _hosts.Where(static host => host.Value).Select(static host => host.Key);
-
-    /// <summary>A unit code of UiPath or a currency code.</summary>
-    internal static bool IsCode(string text) => Regex.IsMatch(text, @"\A[A-Za-z][A-Za-z0-9_]{1,15}\z");
 
     internal static string Resource(string name)
     {
@@ -125,7 +123,7 @@ internal sealed class AiCatalog
                 case "kind": kind = field.Value.GetString(); break;
                 case "units":
                     foreach (var unit in field.Value.EnumerateObject())
-                        if (!IsCode(unit.Name) || !unit.Value.TryGetDecimal(out decimal cost) || cost < 0 ||
+                        if (!AiBudgets.IsCode(unit.Name) || !unit.Value.TryGetDecimal(out decimal cost) || cost < 0 ||
                             !units.TryAdd(unit.Name.ToUpperInvariant(), cost)) throw new FormatException();
                     break;
                 case "hostIn" when activity: host = field.Value.GetString(); break;

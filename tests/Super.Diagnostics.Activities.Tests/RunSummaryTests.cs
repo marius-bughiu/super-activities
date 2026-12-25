@@ -954,6 +954,35 @@ public sealed class RunSummaryTests : IDisposable
         };
     }
 
+    [Fact]
+    public void TheSummaryNamesThePolicyOfTheOperator()
+    {
+        Run(Job());
+        Assert.False(Summary().TryGetProperty("policy"u8, out _));
+        _sink.Records.Clear();
+        using var policy = new PolicyFixture();
+        policy.Publish(new { }, version: 6);
+        policy.UseMachine();
+        Run(Job(), settings: new());
+        var named = Summary().GetProperty("policy"u8);
+        Assert.Equal(("central", 6, 64), (named.GetProperty("id"u8).GetString(), Number(named, "version"), named.GetProperty("sha256"u8).GetString()!.Length));
+    }
+
+    // The policy keeps the summary on, but another setting of the project can still turn it off.
+    [Theory]
+    [InlineData("5", true)]
+    [InlineData("none", false)]
+    public void AnInvalidSettingThatTurnsOffTheSummaryIsAGap(string slowest, bool active)
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object> { ["Super.Diagnostics.RunSummary.Enabled"] = true });
+        policy.UseMachine();
+        var run = new RunConfiguration(new DictionarySettingsReader(new() { ["Super.Diagnostics.RunSummary.MaxSlowest"] = slowest }));
+        using var scope = new RuntimeScope(null, run);
+        Assert.Equal(active, ((IRunSummarySource)new RunSummaryExtension()).Summarizes);
+        Assert.Equal([typeof(RunSummaryExtension).FullName], run.Central.Required);
+    }
+
     private void Run(Activity root, SummarySettings? summary = null, Dictionary<string, object>? settings = null, RawRecords? raw = null)
     {
         var job = new WorkflowInvoker(root).UseSuperExtensions(root, [new RunSummaryExtension(summary ?? new(true)), _sink],

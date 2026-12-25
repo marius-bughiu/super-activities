@@ -2,6 +2,11 @@
 
 ## Migration from 1.0.1
 
+- One [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) for all robots. The operator names an Orchestrator
+  asset, a bucket file or a local file and the trusted keys. The policy stands above all other settings and can only make them
+  stricter. An invalid policy, or one that cannot be read, gives a warning and an event, and with `Super.Policy.FailMode`
+  `Closed` it fails the job. So does a run that cannot attach while a policy applies.
+  Get Super Status, records and events name the policy. New codes are `SUPER-D036` to `SUPER-D038`.
 - The API key of the [OpenTelemetry presets](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md)
   is a credential. Super ignores a literal in the project settings, and SUPER-006 reports it.
 - The project setting **Test profile** turns on fault injection and whole-run recordings for tests. It is off by

@@ -43,7 +43,8 @@ Super writes one startup line for the first initialization attempt, even if it f
 A successful entry starts with `[SuperExtensions] Super attached on` and includes
 the workflow engine, .NET, OS and Super versions, the attach path, the binding phase,
 status, sink labels, configuration source kinds, public redaction policy ID and
-extension inventory. The inventory includes assembly versions and SHA-256 digests
+extension inventory. With a [signed policy](signed-policy.md) it also has the policy's ID, version and hash, or what is
+wrong with it. The inventory includes assembly versions and SHA-256 digests
 when available. A later initialization can report recovery without duplicating
 startup. A disabled run reports the switch once and skips tracking. A reload has
 new services, its own counters and a new startup with `binding=reload`. A workflow that
@@ -156,3 +157,6 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D032` | A budget for AI calls is used up | Read which [budget](ai-usage.md#when-a-budget-is-used-up) it is. Change it, or handle `AiBudgetExceededException` in the workflow. |
 | `SUPER-D033` | An AI budget or a list of AI activities cannot be read | Compare the [settings](ai-usage.md#settings) with their schema. Until then the budget counts as used up. |
 | `SUPER-D034` | The total of a process may be too low | Check the [folder](ai-usage.md#budgets-of-a-process) of the totals. The budget of the job still works. |
+| `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |
+| `SUPER-D037` | A part of the policy does not apply to this run, Super could not attach, or `SUPER_DISABLED` turned the policy off | Look up the [gap](signed-policy.md#gaps). Remove the switch when the emergency is over. |
+| `SUPER-D038` | The policy overrides a setting. An information, once for each key. | Remove the setting from the project if the policy is right. |

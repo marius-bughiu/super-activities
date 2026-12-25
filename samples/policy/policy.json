@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/super-policy.schema.json",
+  "schemaVersion": 1,
+  "id": "contoso-production",
+  "version": 1,
+  "notAfter": "2027-12-31T23:59:59Z",
+  "description": "Baseline for unattended production robots.",
+  "settings": {
+    "Super.Extensions.CaptureLevelLimit": "Span",
+    "Super.Extensions.CaptureOutputArguments": false,
+    "Super.Extensions.SensitiveNames": [
+      "CustomerNumber"
+    ],
+    "Super.Extensions.RequiredExtensionTypes": [
+      "Super.Siem.Activities.SecurityEventForwarder"
+    ],
+    "Super.AppInsights.CaptureExceptionMessages": false,
+    "Super.OpenTelemetry.CaptureExceptionMessages": false,
+    "Super.Siem.Enabled": true,
+    "Super.Siem.File.RetentionDays": 90
+  }
+}

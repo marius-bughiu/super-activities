@@ -102,6 +102,14 @@ internal sealed record SummaryReport
                 json.WriteNull("endTime");
             }
             json.WriteNumber("durationMs", Duration.TotalMilliseconds);
+            if (Status.PolicyId != null)
+            {
+                json.WriteStartObject("policy");
+                json.WriteString("id", Status.PolicyId);
+                json.WriteNumber("version", Status.PolicyVersion!.Value);
+                json.WriteString("sha256", Status.PolicySha256);
+                json.WriteEndObject();
+            }
 
             json.WriteStartObject("activities");
             json.WriteNumber("executed", Executed);
@@ -256,6 +264,7 @@ internal sealed record SummaryReport
         Add("Run", "Job ID", null, Run?.JobId?.ToString("D"));
         Add("Run", "Segment", Segment);
         Add("Run", "Duration (ms)", Duration.TotalMilliseconds);
+        if (Status.PolicyId != null) Add("Run", "Policy version", Status.PolicyVersion, $"{Status.PolicyId}, SHA-256 {Status.PolicySha256}");
         Add("Activities", "Executed", Executed);
         Add("Activities", "Closed", Closed);
         Add("Activities", "Faulted", Faulted);

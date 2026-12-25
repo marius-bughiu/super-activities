@@ -39,6 +39,17 @@
       "minimum": 0,
       "description": "Time between the first and the last record of this segment."
     },
+    "policy": {
+      "type": "object",
+      "description": "The operator's signed policy that applied to the run. Absent without one.",
+      "additionalProperties": false,
+      "required": ["id", "version", "sha256"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 63 },
+        "version": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64 }
+      }
+    },
     "activities": {
       "type": "object",
       "additionalProperties": false,

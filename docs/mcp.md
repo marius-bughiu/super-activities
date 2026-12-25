@@ -77,8 +77,9 @@ as `.npmrc`, can change what `npx` downloads.
 
 The setting follows the usual [order of sources](configuration.md). The environment variable
 `SUPER_MCP_ALLOWED_SERVERS` or the machine file therefore replaces the value of a project. A project could also be
-published with another list, so review the setting like code. A signed policy is planned in
-[#49](https://github.com/marius-bughiu/super-activities/issues/49).
+published with another list, so review the setting like code. The operator's
+[signed policy](signed-policy.md#settings-with-their-own-rule) can narrow the list of every project. It cannot add to it.
+It also stands above the variable and the machine file.
 
 ## Start a local server
 
@@ -255,5 +256,7 @@ run twice without harm.
 | Cannot find the program | A Robot that runs as a service can have another `PATH` than you. Use the full path. |
 | The first start times out, or a slow start uses an [older revision](mcp-client.md#protocol-revisions) | `npx` and `uvx` download the package. Raise **Connect timeout** or install the server beforehand. |
 | `SUPER_DISABLED` is set | The scope fails, because it cannot read the allow-list. Turn off single extensions [instead](configuration.md#start-with-the-two-operations-switches). |
+| A server or tool is refused although the project lists it | The [signed policy](signed-policy.md#settings-with-their-own-rule) of the operator does not. The message and `SUPER-D038` in the log say so. |
+| "There is no valid signed policy" | The operator permits [no run without the policy](signed-policy.md#cache-and-outages). |
 | The server supports none of the revisions | See [which ones work](mcp-client.md#protocol-revisions). |
 | An argument is refused on Windows | `npx` is a `.cmd` file there. `cmd.exe` could read characters such as `&` or `%` as a command, so the scope refuses them. Start `node.exe` with the script of the server instead. |

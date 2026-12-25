@@ -11,8 +11,11 @@ internal sealed partial class SecurityRecord
     internal const string AiCallKind = "ai.call";
     internal const string AiBudgetKind = "ai.budget";
     internal const string AiUsageKind = "ai.usage";
+
     /// <summary>Whether the dispatcher offers this record to every destination itself.</summary>
-    internal static bool IsAboutAi(string kind) => kind is AiCallKind or AiBudgetKind or AiUsageKind;
+    internal static bool IsOfferedToAll(string kind) =>
+        kind is AiCallKind or AiBudgetKind or AiUsageKind || kind.StartsWith("policy.", StringComparison.Ordinal);
+
     internal const string ActivityPath = TelemetrySchema.Prefix + "activity.path";
     internal const string ActivityIdRef = TelemetrySchema.Prefix + "activity.id_ref";
     internal const string Ai = TelemetrySchema.Prefix + "ai.";

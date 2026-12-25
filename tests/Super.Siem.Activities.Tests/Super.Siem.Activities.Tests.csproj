@@ -8,6 +8,9 @@
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/PolicyFixture.cs" Link="PolicyFixture.cs" />
+    <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
+    <None Include="../../samples/policy/policy.json" Link="policy.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Super.AppInsights.Activities.Tests/StubSettingsService.cs" Link="StubSettingsService.cs" />
     <Compile Include="../Super.OpenTelemetry.Activities.Tests/IntegrationFactAttribute.cs" Link="IntegrationFactAttribute.cs" />
     <Compile Include="../Super.TestFixtures/KeepTrying.cs" Link="KeepTrying.cs" />

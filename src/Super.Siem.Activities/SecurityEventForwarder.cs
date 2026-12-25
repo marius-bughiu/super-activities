@@ -79,15 +79,19 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
 
     bool ISecurityRecordSink.Enabled => _settings.Enabled;
 
-    // The dispatcher gives the records about AI to the other extensions itself, so this must not publish them again.
+    // The dispatcher gives the records about AI and the policy to the other extensions itself, so this must not publish them again.
     bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) =>
-        RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: !SecurityRecord.IsAboutAi(record.Kind));
+        RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: !SecurityRecord.IsOfferedToAll(record.Kind));
 
     void IConnectivitySource.RegisterConnectivity(RunConfiguration settings)
     {
         foreach (var destination in _settings.Destinations)
             if (destination.Route is { } route) route.Transport.RegisterSink(settings, route.Name, route.Endpoint);
     }
+
+    // A destination that this machine cannot use has nothing to open.
+    bool ISecurityRecordSink.IsActive => _settings.Enabled &&
+        (_settings.RegisteredSinks || _settings.Destinations.Any(destination => destination.Open != null));
 
     void IBindingCleanup.Release(RunContext binding)
     {

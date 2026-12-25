@@ -111,7 +111,7 @@ is planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22)
 | `file.write`, `file.move` | `dest` | Endpoint, dataset Filesystem | `modified` | `file_path`, if you allow the input |
 | `file.delete` | `dest` | Endpoint, dataset Filesystem | `deleted` | `file_path`, if you allow the input |
 | `process.start`, `powershell.invoke`, `python.invoke`, `code.invoke` | `dest` | Endpoint, dataset Processes | None | `process_name`, if you allow the input |
-| `run.started`, `run.completed`, `run.faulted`, `ui.target`, `business`, `test` | `dest` | No match | None | None |
+| `run.started`, `run.completed`, `run.faulted`, `ui.target`, `business`, `test`, `policy.rejected`, `policy.unavailable`, `policy.gap` | `dest` | No match | None | None |
 
 `ai.call` comes from [AI audit records](ai-audit-records.md), and `ai.budget` and `ai.usage` from the
 [AI usage](ai-usage.md) of a run. The [summary of a run](run-summary.md) and the

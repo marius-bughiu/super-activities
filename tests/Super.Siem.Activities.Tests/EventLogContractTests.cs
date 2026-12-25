@@ -39,7 +39,10 @@ public sealed class EventLogContractTests
         (190, "ai.budget", "AiBudget", EventLevel.Informational),
         (191, "ai.usage", "AiUsage", EventLevel.Informational),
         (200, "business", "Business", EventLevel.Informational),
-        (201, "test", "Test", EventLevel.Informational)
+        (201, "test", "Test", EventLevel.Informational),
+        (202, "policy.rejected", "PolicyRejected", EventLevel.Error),
+        (203, "policy.unavailable", "PolicyUnavailable", EventLevel.Error),
+        (204, "policy.gap", "PolicyGap", EventLevel.Error)
     ];
     private static readonly string[] Payload = ["Message", "Record"];
     private const string Provider = "M.Super.Siem", ProviderId = "e9dfd9e1-0201-51a7-3227-12c37afbd6eb", Log = "SuperActivities";

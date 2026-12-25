@@ -865,6 +865,25 @@ package versions.
 12. **Daily cap.** On a test resource set the cap to its lowest value and run jobs until it is reached. Record what the
     job logs, what **Get Super Status** counts and whether the alert query finds the stop.
 
+## Verify the signed policy
+
+**Every check below is unverified.** The automated tests use a simulated Orchestrator, a simulated Robot and local files. Follow
+the [guide](signed-policy.md#start) with a synthetic policy, a new test key and a private test folder. Record the Robot
+build, the project target and the Orchestrator version.
+
+| Check | Expected result |
+| --- | --- |
+| Read the policy from a text asset on Robot 24.10 and 2026.10, on Windows and cross-platform | The startup line has the ID, version and hash of the policy. Record whether the scope `Orchestrator` works. If not, try others with `Super.Policy.Scope`. |
+| Repeat with a file in an Orchestrator bucket, in Azure and in Amazon S3 | The same line. Record `RequiresAuth` and the header names of the response of `GetReadUri`, without values. |
+| Remove Assets: View, then Storage Files: View from the role of the robot account | `SUPER-D036` with `http_403` or `unreachable`. Record which permissions are really necessary. |
+| Paste a signed policy of about 200 KB as an asset | The hash is the same. Record a limit of the Orchestrator page, if any. |
+| Change one character of the asset, with `Open` and with `Closed` | One `policy.rejected` event each. Only `Closed` faults the job in Super Initialize. |
+| Block Orchestrator after a good run, with `Super.Policy.MaxAgeMinutes` 0 | The cached policy applies. The job waits at most about five seconds longer, also with several workflows. Record whether a workflow that is not isolated reads the policy again. |
+| Put an older version back | `old_version`, on each machine that has a cache |
+| Set `CaptureLevelLimit` in the policy and a higher level in the project | `SUPER-D038` names the key. The telemetry has no arguments. |
+| Require the audit trail and limit the MCP servers and the AI budget in the policy, below the values of the project | The chain has the policy in its records. The MCP call and the call above the budget are refused, and `SUPER-D038` names both keys. |
+| Read the policy as an unattended robot, as an attended user and with a serverless robot | Record where the cache lies and whether it survives between jobs |
+
 ## Verify AI audit records on a licensed test Robot
 
 None of these checks has been run. The automated tests run the [sample](../samples/ai-audit/README.md) with a stand-in for

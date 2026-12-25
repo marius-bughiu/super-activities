@@ -28,6 +28,8 @@ internal readonly struct AppInsightsDimensions(bool versioned)
     internal void AddIdentity(Dictionary<string, string> properties, Guid workflow, RunContext? run, bool automatic)
     {
         properties[Key(Names.WorkflowInstanceId)] = workflow.ToString("D");
+        // An audit needs the policy on every event. Only an operator who set one gets these new dimensions.
+        PolicyFields.AddTo(properties, run?.Policy);
         if (versioned)
         {
             properties[Names.SchemaVersion] = TelemetrySchema.Version;

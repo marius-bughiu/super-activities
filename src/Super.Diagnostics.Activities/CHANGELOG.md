@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The run summary names the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md). A policy can limit messages,
+  stack traces, arguments and the age of the files, and can require the summary.
 - **Set Capture Level** lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
   if its caller passes a trace context, like the other activities of this package.
 - Add an opt-in [flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)

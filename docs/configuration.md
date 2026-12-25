@@ -50,6 +50,8 @@ The [messaging activities](messaging.md) ignore both switches too, because they 
 
 ## Choose a source
 
+A [signed policy](signed-policy.md) of the operator stands above all sources. It can only make a setting stricter.
+
 For each requested logical key the resolver uses the first applicable source.
 
 1. **Process environment.** The Super variable wins over a sink's standard
