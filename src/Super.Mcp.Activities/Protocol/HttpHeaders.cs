@@ -96,13 +96,22 @@ internal static class HttpHeaders
                 JsonValueKind.True => "true",
                 JsonValueKind.False => "false",
                 // A Decimal of the workflow can be 5.0, which is a whole number in JSON Schema too.
-                JsonValueKind.Number when element.TryGetDecimal(out decimal number) && number is >= -SafeInteger and <= SafeInteger && number == Math.Truncate(number) =>
+                JsonValueKind.Number when IsWhole(element.GetRawText()) && element.TryGetDecimal(out decimal number) && number is >= -SafeInteger and <= SafeInteger =>
                     ((long)number).ToString(CultureInfo.InvariantCulture),
                 _ => throw new McpException("An argument that the tool wants in a header is not a text, a whole number or a Boolean.")
             };
             result.Add(new(item.Name, text!));
         }
         return result;
+    }
+
+    // The text decides, because a Decimal rounds 1e-29 to zero. The header would then differ from the body.
+    private static bool IsWhole(string number)
+    {
+        var parts = number.Split('e', 'E');
+        int point = parts[0].IndexOf('.');
+        int places = point < 0 ? 0 : parts[0][(point + 1)..].TrimEnd('0').Length;
+        return parts.Length == 1 ? places == 0 : int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int exponent) && exponent >= places;
     }
 
     // RFC 9110, section 5.6.2

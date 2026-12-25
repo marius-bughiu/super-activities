@@ -5,7 +5,10 @@ namespace Super.Http.Activities;
 internal sealed class OAuthCache
 {
     private const int Capacity = 128;
+    // Protects the memory and is never held while the disk works, because a file can be in use for seconds.
     private readonly object _gate = new();
+    // One disk access at a time. Whoever needs both takes this one first.
+    private readonly SemaphoreSlim _diskTurn = new(1, 1);
     private readonly Func<DateTimeOffset> _now;
     private readonly OAuthDisk _disk;
     private readonly Dictionary<(string Key, bool Disk), OAuthResult> _tokens = new();
@@ -27,10 +30,10 @@ internal sealed class OAuthCache
 
     internal static OAuthCache Shared { get; } = new();
 
-    internal OAuthCache(Func<DateTimeOffset>? now = null, string? testRoot = null)
+    internal OAuthCache(Func<DateTimeOffset>? now = null, OAuthDisk? disk = null)
     {
         _now = now ?? (() => DateTimeOffset.UtcNow);
-        _disk = new OAuthDisk(testRoot);
+        _disk = disk ?? new OAuthDisk();
     }
 
     // nextKey returns the key that the caller will use after it stores a rotated
@@ -43,21 +46,19 @@ internal sealed class OAuthCache
         // A memory-only request must never authorize disk storage, even when
         // another workflow is acquiring a token with identical credentials.
         var id = (key, disk);
+        bool readDisk = disk;
         while (true)
         {
-            Flight flight;
+            Flight? flight;
             bool first = false;
+            long generation;
             lock (_gate)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (!_pending.TryGetValue(id, out flight!))
+                generation = _generation;
+                if (!_pending.TryGetValue(id, out flight) && _tokens.TryGetValue(id, out var hit) && hit.ExpiresAt - _now() > skew) return hit;
+                if (flight == null && !readDisk)
                 {
-                    if (_tokens.TryGetValue(id, out var hit) && hit.ExpiresAt - _now() > skew) return hit;
-                    if (disk && _disk.Read(key) is { } stored && stored.ExpiresAt - _now() > skew)
-                    {
-                        Put(_tokens, Capacity, stored, id);
-                        return stored;
-                    }
                     if (_active >= Capacity)
                         throw new InvalidOperationException("Too many concurrent OAuth token requests.");
                     flight = new Flight(_generation);
@@ -65,7 +66,24 @@ internal sealed class OAuthCache
                     _active++;
                     first = true;
                 }
-                flight.Callers++;
+                if (flight != null) flight.Callers++;
+            }
+            if (flight == null)
+            {
+                OAuthResult? stored = null;
+                await OnDiskAsync(() => stored = _disk.Read(key), cancellation).WaitAsync(cancellation).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    // A token that was read before the cache was cleared must not come back.
+                    if (generation != _generation) continue;
+                    if (stored != null && stored.ExpiresAt - _now() > skew)
+                    {
+                        Put(_tokens, Capacity, stored, id);
+                        return stored;
+                    }
+                }
+                readDisk = false;
+                continue;
             }
             if (first) _ = RunAsync(id, flight, acquire, nextKey);
 
@@ -75,6 +93,14 @@ internal sealed class OAuthCache
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && flight.Done.Task.IsCanceled) { }
             finally { Leave(flight); }
         }
+    }
+
+    // On its own thread, because the wait for a file blocks it.
+    private async Task OnDiskAsync(Action access, CancellationToken cancellation = default)
+    {
+        await _diskTurn.WaitAsync(cancellation).ConfigureAwait(false);
+        try { await Task.Run(access, CancellationToken.None).ConfigureAwait(false); }
+        finally { _diskTurn.Release(); }
     }
 
     private void Leave(Flight flight)
@@ -97,18 +123,29 @@ internal sealed class OAuthCache
             result = await acquire(flight.Stop.Token).ConfigureAwait(false);
             string? next = nextKey?.Invoke(result);
             string[] keys = next == null ? [id.Key] : [id.Key, next];
+            Check();
+            // Keep a complete response even after the last caller has left.
+            // Its grant can be spent. A token without a lifetime is never reused.
+            if (id.Disk && result.ExpiresAt != null)
+                await OnDiskAsync(() =>
+                {
+                    lock (_gate)
+                        if (flight.Generation != _generation) return;
+                    // Clear waits for its turn and then removes what this writes.
+                    _disk.Write(keys, result, _now());
+                }).ConfigureAwait(false);
             lock (_gate)
             {
-                var now = _now();
-                if (!ValidSize(result) || result.ExpiresAt <= now)
-                    throw new InvalidOperationException("The OAuth token is invalid or expired.");
-                // Keep a complete response even after the last caller has left.
-                // Its grant can be spent. A token without a lifetime is never reused.
+                // The token can have expired while the disk was in use.
+                Check();
                 if (flight.Generation == _generation && result.ExpiresAt != null)
-                {
-                    if (id.Disk) _disk.Write(keys, result, now);
                     Put(_tokens, Capacity, result, keys.Select(key => (key, id.Disk)).ToArray());
-                }
+            }
+
+            void Check()
+            {
+                if (!ValidSize(result) || result.ExpiresAt <= _now())
+                    throw new InvalidOperationException("The OAuth token is invalid or expired.");
             }
         }
         catch (Exception error)
@@ -132,14 +169,30 @@ internal sealed class OAuthCache
 
     internal void Clear(bool disk)
     {
-        lock (_gate)
+        if (!disk)
         {
-            // Detached requests can still finish for their original callers.
-            // They cannot replace a newer token or remove its pending request.
-            _generation++;
-            _pending.Clear();
-            _tokens.Clear();
-            if (disk) _disk.Clear();
+            Reset();
+            return;
+        }
+        // Nobody can read a token from the disk between the two steps.
+        _diskTurn.Wait();
+        try
+        {
+            Reset();
+            _disk.Clear();
+        }
+        finally { _diskTurn.Release(); }
+
+        void Reset()
+        {
+            lock (_gate)
+            {
+                // Detached requests can still finish for their original callers.
+                // They cannot replace a newer token or remove its pending request.
+                _generation++;
+                _pending.Clear();
+                _tokens.Clear();
+            }
         }
     }
 

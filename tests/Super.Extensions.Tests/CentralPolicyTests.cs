@@ -204,6 +204,47 @@ public sealed class CentralPolicyTests : IDisposable
         Assert.Equal((3, CentralPolicy.UnavailableKind, "unreachable", false), State(Run()));
     }
 
+    // The answer of the store is older than what another job saved while this one waited for it.
+    [Fact]
+    public async Task ASlowReadNeverReplacesALaterVersionOfAnotherJob()
+    {
+        string first = _fixture.Sign(PolicyFixture.Payload(Rules)), second = _fixture.Sign(PolicyFixture.Payload(Rules, version: 2));
+        string Asset(string document) => JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["@odata.count"] = 1,
+            ["value"] = new[] { new { Id = 4, Name = "SuperPolicy", ValueType = "Text", ValueScope = "Global", StringValue = document } }
+        });
+        var responses = new OutboundTestServer.Replies([.. Enumerable.Range(0, 7).Select(_ => (200, Asset(first)))]);
+        await using var server = new OutboundTestServer { Reply = (stream, headers, token) => responses.Send(stream, headers, token) };
+        var robot = OrchestratorRobot.Create(AccessProvider, AccessProviderV3);
+        robot.Provider.Resource = () => Task.FromResult(server.Endpoint.AbsoluteUri);
+        Machine["Super.Policy.Source"] = "asset:SuperPolicy";
+        Machine["Super.Policy.Folder"] = "71";
+        Machine[SuperExtensionsSettingKeys.OutboundHttp] = JsonSerializer.Serialize(new { caBundle = server.Bundle, proxyMode = "none" });
+        Assert.Equal((1, null, null, false), State(Run(runtime: (IExecutorRuntime)(object)robot)));
+
+        var cache = new PolicyCache(PolicyOptions.Read(name => Machine.GetValueOrDefault("Super.Policy." + name), out _, out _)!);
+        robot.Provider.Resource = () =>
+        {
+            Assert.True(cache.Save(second));
+            return Task.FromResult(server.Endpoint.AbsoluteUri);
+        };
+        Assert.Equal((2, null, null, false), State(Run(runtime: (IExecutorRuntime)(object)robot)));
+        // Jobs that checked just before that save can still write their older copies.
+        for (int i = 0; i < 6; i++) Assert.True(cache.Save(first));
+        Assert.Equal(2, cache.Newest(DateTime.UtcNow)!.Value.Policy.Stamp.Version);
+        Assert.Equal(4, Assert.Single(_fixture.Cache.GetDirectories()).GetFiles().Length);
+    }
+
+    [Fact]
+    public void ManyJobsThatSaveAtTheSameTimeKeepTheHighestVersion()
+    {
+        var options = PolicyOptions.Read(name => Machine.GetValueOrDefault("Super.Policy." + name), out _, out _)!;
+        var documents = Enumerable.Range(1, 8).Select(version => _fixture.Sign(PolicyFixture.Payload(Rules, version))).ToArray();
+        System.Threading.Tasks.Parallel.For(0, 64, i => new PolicyCache(options).Save(documents[(i * 5) % 8]));
+        Assert.Equal(8, new PolicyCache(options).Newest(DateTime.UtcNow)!.Value.Policy.Stamp.Version);
+    }
+
     [Fact]
     public void AnOlderOrReusedVersionAndAnotherPolicyAreRejected()
     {
@@ -381,6 +422,28 @@ public sealed class CentralPolicyTests : IDisposable
         Assert.Equal("timeout", Run(runtime: (IExecutorRuntime)(object)robot).Central.Reason);
         var retry = new RunConfiguration(null, (IExecutorRuntime)(object)robot, environment: _ => null, machine: () => Machine, state: new() { RetryPolicy = true });
         Assert.Equal("unreachable", retry.Central.Reason);
+    }
+
+    // The policy sets drop, but the project asked for pseudonyms that need a key.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=", true)]
+    public void AProjectWithoutItsHmacKeyStillWithholdsEverything(string? key, bool valid)
+    {
+        _fixture.Publish(new Dictionary<string, object> { [SuperExtensionsSettingKeys.RedactionPolicy] = new { mode = "drop" } });
+        var run = new RunConfiguration(new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = "asset:Rules", [SuperExtensionsSettingKeys.RedactionHmacKey] = "asset:Key"
+        }), _runtime, provider: new Assets(new() { ["Rules"] = """{"id":"own","mode":"hmac"}""", ["Key"] = key }), environment: _ => null, machine: () => Machine);
+        var redaction = ValueRedaction.FromSettings(run);
+        Assert.Equal(!valid, run.Failed);
+        Assert.Equal(valid ? "own" : "invalid", redaction.Id);
+        Assert.Equal(valid ? "safe" : null, redaction.Redact("safe"));
+    }
+
+    private sealed class Assets(Dictionary<string, string?> values) : IConfigurationAssetProvider
+    {
+        public string? GetValue(string name) => values.GetValueOrDefault(name);
     }
 
     // The policy alone decides about a switch, so a project cannot stop it with a broken value.

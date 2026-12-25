@@ -148,7 +148,7 @@ public sealed class SentinelTemplateTests
 
         foreach (var (name, (query, parameters)) in inputs)
         {
-            var known = Words.Concat(SentinelRow.Columns.Select(column => column.Name)).Concat(["SuperSecurity_CL", "TimeGenerated", "_BilledSize"]).Concat(parameters)
+            var known = Words.Concat(SentinelRow.Columns.Select(column => column.Name)).Concat(["SuperSecurity_CL", "TimeGenerated", "_BilledSize", "_ItemId"]).Concat(parameters)
                 .Concat(name.StartsWith("guide") ? functions.Keys : []).ToHashSet();
             // The arguments of a call have the names of the caller. AParserTakesTheFiltersOfItsSchema checks them.
             if (name.StartsWith("guide") && query.StartsWith("vim")) known.UnionWith(functions[query.Split('(')[0]]);
@@ -202,9 +202,11 @@ public sealed class SentinelTemplateTests
         Assert.Contains($"{name}({string.Join(", ", expected.Select(filter => $"{filter}={(filter == "disabled" ? "false" : filter)}"))})", Guide);
     }
 
+    // The schema of agents calls EventType and EventUid optional, and Microsoft's test of a parser wants both.
+    // https://github.com/Azure/Azure-Sentinel/blob/master/ASIM/dev/ASimTester/ASimTester.csv
     [Theory]
-    [InlineData("Audit", "EventCount EventStartTime EventEndTime EventType EventResult EventProduct EventVendor EventSchema EventSchemaVersion Dvc Operation Object ObjectType ActorUsernameType")]
-    [InlineData("Agent", "EventCount EventStartTime EventEndTime EventProduct EventVendor EventSchema EventSchemaVersion ActorUsernameType")]
+    [InlineData("Audit", "EventCount EventStartTime EventEndTime EventType EventUid EventResult EventProduct EventVendor EventSchema EventSchemaVersion Dvc Operation Object ObjectType ActorUsernameType")]
+    [InlineData("Agent", "EventCount EventStartTime EventEndTime EventType EventUid EventProduct EventVendor EventSchema EventSchemaVersion ActorUsernameType")]
     public void AParserReturnsTheMandatoryFieldsOfItsSchema(string schema, string mandatory)
     {
         string query = Read($"parsers/vim{schema}EventSuperActivities.kql");
@@ -212,6 +214,7 @@ public sealed class SentinelTemplateTests
         Assert.All(mandatory.Split(' '), field => Assert.Contains(field, result));
         Assert.Contains($"EventSchema = \"{schema}Event\"", query);
         Assert.Contains("TimeGenerated", result);
+        Assert.Contains("EventUid = _ItemId,", query);
         // ASIM translates each record on its own.
         Assert.DoesNotContain("summarize", query);
     }

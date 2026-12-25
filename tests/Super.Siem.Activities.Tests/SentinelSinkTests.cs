@@ -128,6 +128,32 @@ public sealed class SentinelSinkTests : IDisposable
         Assert.InRange(Environment.TickCount64 - start, 900, 15_000);
     }
 
+    [Fact]
+    public async Task TheSinkWaitsAsLongAsTheTokenServiceAsks()
+    {
+        _server.TokenFaults.Enqueue(AzureServer.Answer(429, headers: "Retry-After: 2\r\n"));
+        using var sink = Sink();
+        // The end of a run shortens the own waits of a request, and not one that a server asked for.
+        sink.Hurry(Environment.TickCount64 + 60_000);
+        long start = Environment.TickCount64;
+        Assert.True(await Export(sink, Items(1)));
+        // Without an upper limit, because a busy machine only makes it longer.
+        Assert.True(Environment.TickCount64 - start >= 1900);
+        Assert.Equal((2, 1), (_server.Tokens.Length, _server.Posts.Length));
+    }
+
+    [Fact]
+    public async Task AWaitForATokenHoldsBackTheOtherRequests()
+    {
+        _server.TokenFaults.Enqueue(AzureServer.Answer(503, headers: "Retry-After: 600\r\n"));
+        using var sink = Sink(limit: TimeSpan.FromSeconds(4));
+        Assert.False(await Export(sink, Items(1)));
+        Assert.False(await Export(sink, Items(1)));
+        Assert.Single(_server.Tokens);
+        Assert.Empty(_server.Posts);
+        Assert.Contains("returned HTTP 503", Reports.First());
+    }
+
     [Theory]
     [InlineData(400, "refused the format")]
     [InlineData(401, "refused the token")]

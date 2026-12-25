@@ -111,7 +111,7 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
         }
     }
 
-    internal override async Task LeaveAsync()
+    private protected override async Task ReportEndAsync()
     {
         var reporting = ReportAsync();
         // A cancellation after the end of the body leaves the result as it is and only shortens the wait.

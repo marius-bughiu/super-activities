@@ -11,7 +11,9 @@ public sealed class UnitTests
 {
     [Theory]
     [InlineData("5", "5"), InlineData("5.0", "5"), InlineData("-1e3", "-1000"), InlineData("9007199254740991", "9007199254740991")]
-    [InlineData("5.5", null), InlineData("9007199254740992", null), InlineData("1e99", null)]
+    [InlineData("1.50E+2", "150"), InlineData("0.0", "0"), InlineData("5.000000000000000000000000000000000", "5")]
+    [InlineData("5.5", null), InlineData("9007199254740992", null), InlineData("1e99", null), InlineData("1e99999999999", null)]
+    [InlineData("1e-29", null), InlineData("1.55e1", null), InlineData("5.00000000000000000000000000001", null)]
     public void AWholeNumberInAHeaderHasNoFraction(string json, string? expected)
     {
         var mirrored = new[] { new MirroredArgument("Count", ["count"]) };

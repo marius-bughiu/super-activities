@@ -175,7 +175,12 @@ public sealed class AzureCredentialTests : IDisposable
     [InlineData(429, "<html>", true)]
     [InlineData(503, "<html>", true)]
     [InlineData(500, """{"error":"server_error"}""", true)]
+    [InlineData(429, "[]", true)]
+    [InlineData(503, "null", true)]
+    [InlineData(503, """{"a":1,"a":2}""", true)]
     [InlineData(200, "<html>", false)]
+    [InlineData(200, "[]", false)]
+    [InlineData(403, "[]", false)]
     [InlineData(404, "<html>", false)]
     public async Task ASignInThatCanWorkLaterIsTransient(int status, string body, bool transient)
     {
@@ -189,6 +194,44 @@ public sealed class AzureCredentialTests : IDisposable
         Assert.Equal(transient, AzureCredential.IsTransient(error));
     }
 
+    /// <summary>A service that is busy and says for how long.</summary>
+    private sealed class BusyService(int status, string body, string? retryAfter) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) };
+            if (retryAfter != null) response.Headers.TryAddWithoutValidation("Retry-After", retryAfter);
+            return Task.FromResult(response);
+        }
+    }
+
+    [Theory]
+    [InlineData("vm", 429, "")]
+    [InlineData("arc", 503, "")]
+    [InlineData("federated", 429, """{"error":"slow"}""")]
+    [InlineData("federated", 429, "[]")]
+    [InlineData("federated", 503, "<html>")]
+    [InlineData("federated", 503, "large")]
+    [InlineData("federated", 500, """{"error":"server_error"}""")]
+    public async Task TheWaitThatATokenServiceAsksForIsKept(string kind, int status, string body)
+    {
+        if (body == "large") body = new string(' ', OAuthEndpoint.BodyLimit + 1);
+        async Task<TimeSpan?> Wait(string? retryAfter)
+        {
+            var service = new BusyService(status, body, retryAfter);
+            var credential = kind == "federated"
+                ? new AzureCredential(Profile, new HttpClient(service)) { TenantId = "contoso.example", ClientId = "app", TokenFile = FileWith("token", "a.synthetic.token") }
+                : Managed(service, null, kind == "arc" ? Arc : []);
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => credential.TokenAsync(Resource, default));
+            Assert.True(AzureCredential.IsTransient(error));
+            return AzureCredential.RetryAfter(error);
+        }
+        Assert.Equal(TimeSpan.FromSeconds(60), await Wait("60"));
+        Assert.InRange((await Wait(DateTimeOffset.UtcNow.AddHours(1).ToString("R")))!.Value, TimeSpan.FromMinutes(50), TimeSpan.FromMinutes(61));
+        Assert.Null(await Wait("soon"));
+        Assert.Null(await Wait(null));
+    }
+
     [Theory]
     [InlineData(400, false)]
     [InlineData(403, false)]
@@ -198,7 +241,7 @@ public sealed class AzureCredentialTests : IDisposable
     [InlineData(500, true)]
     public async Task AMetadataServiceThatStartsIsTransient(int status, bool transient)
     {
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Managed(new StubService((status, "synthetic-detail"))).TokenAsync(Resource, default));
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => Managed(new StubService((status, "synthetic-detail"))).TokenAsync(Resource, default));
         Assert.Equal(transient, AzureCredential.IsTransient(error));
         Assert.DoesNotContain("synthetic-detail", error.Message);
     }
