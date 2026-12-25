@@ -122,7 +122,7 @@ internal sealed record ScanCommand(IReadOnlyList<string> Paths, string? Reposito
             if (Directory.Exists(Feed)) await inputs.AddPackagesAsync(Path.GetFullPath(Feed), token);
             else
             {
-                var configuration = new NuGetConfiguration(ConfigFile, workspace);
+                var configuration = new NuGetConfiguration(ConfigFile);
                 var source = configuration.Find(Feed) ?? throw new InvalidDataException("The feed is no folder and no enabled source in the NuGet configuration.");
                 if (configuration.Folder(Feed) is { } folder) await inputs.AddPackagesAsync(folder, token);
                 else
