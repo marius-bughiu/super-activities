@@ -77,6 +77,8 @@ that is removed from the default activity map or gets another event as a breakin
 The [IDs, levels and field order](event-log.md#events) of the Windows events, the name of the log and
 the ETW provider never change after a release. Before a release, check **Test Security Sink** and
 the record of one classified step, and confirm that a disabled forwarder writes nothing.
+The [Orchestrator events](orchestrator-events.md) keep their `security.id` and the format of the checkpoint. A change of
+either makes a new version repeat events or refuse the checkpoint.
 The standalone [coordination activities](coordination.md) for locks, [steps that run once](run-once.md) and [rate limits and circuit breakers](resilience.md) use `M.Super.Coordination.Activities-v`
 tags and start at `1.0` without a validation baseline. They need no other Super package. Jobs
 with different versions share locks, finished steps, limits and circuits, so keep the [stored names](coordination-stores.md#what-each-server-stores)

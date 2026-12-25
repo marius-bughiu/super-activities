@@ -13,7 +13,7 @@ namespace Super.Siem.Activities.Tests;
 internal sealed class RobotJob : IDisposable
 {
     private readonly DirectoryInfo _root = SecurityFileTests.TemporaryFolder();
-    private readonly IExecutorRuntime _runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+    private readonly IExecutorRuntime _runtime;
     internal Guid Id { get; } = Guid.NewGuid();
     internal DirectoryInfo Output => new(Path.Combine(_root.FullName, "events"));
     internal JsonElement[] Records => Output.Exists ? SecurityTestData.Read(Output) : [];
@@ -23,8 +23,9 @@ internal sealed class RobotJob : IDisposable
     internal Dictionary<string, string> ProjectSettings { get; } = [];
     internal Dictionary<string, string> Assets { get; } = [];
 
-    internal RobotJob()
+    internal RobotJob(RecordingExecutorRuntime? runtime = null)
     {
+        _runtime = (IExecutorRuntime?)(object?)runtime ?? DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
         SuperExtensions.Clear();
         var project = _root.CreateSubdirectory("project");
         File.WriteAllText(Path.Combine(project.FullName, "project.json"), """{"dependencies":{"M.Super.Siem.Activities":"[1.0.0]"}}""");

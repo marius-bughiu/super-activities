@@ -93,7 +93,7 @@ can lose the summary.
 
 | Detector ID | Recognition |
 | --- | --- |
-| `card` | 12–19 decimal digits with a valid Luhn checksum. Spaces and hyphens can repeat between groups. The canonical all-zero GUID is excluded. |
+| `card` | 12–19 decimal digits with a valid Luhn checksum. Spaces and hyphens can repeat between groups. The canonical all-zero GUID is excluded. The digits of a random GUID can pass this check, so fields for the ID of a job, a workflow, an organization or an Orchestrator record keep a canonical GUID. |
 | `iban` | Two letters, two check digits and an alphanumeric body, 15–34 characters ignoring spaces, with a valid MOD 97 remainder. No national registry lookup. |
 | `email` | Common address forms with a dotted domain. |
 | `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |

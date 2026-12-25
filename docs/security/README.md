@@ -42,7 +42,7 @@ ask for it.
 | [M.Super.Messaging.ServiceBus.Activities](M.Super.Messaging.ServiceBus.Activities.md) | Your Service Bus namespace | Nothing | The step fails |
 | [M.Super.OpenTelemetry.Activities](M.Super.OpenTelemetry.Activities.md) | **Your OpenTelemetry collector or backend** | Nothing | The job continues |
 | [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | Nothing | Nothing | The step fails |
-| [M.Super.Siem.Activities](M.Super.Siem.Activities.md) | Splunk, on request | Security events, on request | The job continues |
+| [M.Super.Siem.Activities](M.Super.Siem.Activities.md) | Splunk and Orchestrator, on request | Security events, on request | The job continues |
 | [M.Super.Testing.Activities](M.Super.Testing.Activities.md) | Nothing | Snapshots of tests, on request | The step reports it |
 | [M.Super.Governance.Activities](M.Super.Governance.Activities.md) | Nothing | AI usage of a process, on request | AI calls stop at a budget |
 | [M.Super.Cli](M.Super.Cli.md) | Orchestrator, package feeds, public advisories or a trace store | Reports and edited projects | The command fails |
@@ -117,7 +117,7 @@ flowchart TB
 | 5 | A request for the job, its activities and its faults, over HTTPS | [Data](M.Super.AppInsights.Activities.md#data) |
 | 6 | A client ID with a secret or a federated token, or a request to the Azure host, in exchange for a token | [Destinations](M.Super.AppInsights.Activities.md#destinations) |
 | 7 | Usage statistics of the SDK. **On by default** until you set two variables. | [How to stop them](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) |
-| 8 | Read requests for jobs, assets, queues and bucket files of one folder, such as the operator's [signed policy](../signed-policy.md). The Robot also sends its own log there. | [Orchestrator](M.Super.Extensions.Core.md#destinations) |
+| 8 | Read requests for jobs, assets, queues and bucket files of one folder, such as the operator's [signed policy](../signed-policy.md). The forwarder of [Orchestrator events](../orchestrator-events.md) also reads the audit and changes one asset. The Robot also sends its own log there. | [Orchestrator](M.Super.Extensions.Core.md#destinations) |
 | 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
 | 12 | Package names and versions, or a read request for jobs, access rights or a trace | [The super command](M.Super.Cli.md#destinations) |

@@ -2,6 +2,33 @@
   "AssemblyRelativePath": "Super.Siem.Activities.dll",
   "Activities": [
     {
+      "FullName": "Super.Siem.Activities.ForwardOrchestratorEvents",
+      "ShortName": "ForwardOrchestratorEvents",
+      "DisplayNameKey": "Forward Orchestrator Events",
+      "DescriptionKey": "Sends new audit or job events from Orchestrator to the security destinations of this machine and remembers its position in an asset.",
+      "CategoryKey": "Security",
+      "IconKey": "ForwardOrchestratorEvents.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel"
+    },
+    {
+      "FullName": "Super.Siem.Activities.ReadJobEvents",
+      "ShortName": "ReadJobEvents",
+      "DisplayNameKey": "Read Job Events",
+      "DescriptionKey": "Reads when the jobs of a folder were created, started and ended as security events.",
+      "CategoryKey": "Security",
+      "IconKey": "ReadJobEvents.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.ReadJobEventsViewModel"
+    },
+    {
+      "FullName": "Super.Siem.Activities.ReadOrchestratorAuditEvents",
+      "ShortName": "ReadOrchestratorAuditEvents",
+      "DisplayNameKey": "Read Orchestrator Audit Events",
+      "DescriptionKey": "Reads the audit of a tenant or an organization as security events.",
+      "CategoryKey": "Security",
+      "IconKey": "ReadOrchestratorAuditEvents.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel"
+    },
+    {
       "FullName": "Super.Siem.Activities.SendSecurityEvent",
       "ShortName": "SendSecurityEvent",
       "DisplayNameKey": "Send Security Event",

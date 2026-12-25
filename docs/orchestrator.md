@@ -92,6 +92,8 @@ Orchestrator for a signed address of the file and downloads it over HTTPS withou
 password for a short time, so it never appears in a log, an exception or a result. The Orchestrator token stays with
 Orchestrator. If a bucket in its own store requires the token, the client sends it only to the same server.
 
+For audit entries and the history of jobs use the activities in [Forward audit and job events](orchestrator-events.md).
+
 ## Choose a separate identity explicitly
 
 For an external application, register a confidential client. Assign only

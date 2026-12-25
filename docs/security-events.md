@@ -217,6 +217,13 @@ It is false if every destination takes only runs and tests.
 If the operator turned on the [audit trail](audit-trail.md), it records the event too, whether or not the forwarder
 is on. It counts as a destination for **Accepted**, and the same list of business properties applies.
 
+## Forward events from Orchestrator
+
+The events above come from inside a job. **Forward Orchestrator Events** adds what Orchestrator knows: the audit of the
+tenant or organization and the start and end of jobs. It uses the same destinations and moves on only after each of them
+has confirmed the events. See [Forward audit and job events from Orchestrator](orchestrator-events.md) for the permissions,
+the checkpoint and the personal data in these events.
+
 ## Choose the destinations
 
 Turn on one or more of these. They all get the same records and work independently, so a full disk, a
@@ -310,6 +317,7 @@ lost or still wait for a confirmation do not change it.
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
 | `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. For Splunk see [its messages](splunk.md#if-nothing-arrives). |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
+| `SUPER-D040`, `SUPER-D041`, `SUPER-D042` | Forwarding from Orchestrator is incomplete or repeats events | See [If events are missing](orchestrator-events.md#if-events-are-missing). |
 | `SUPER-D014` | A setting or an event name is invalid, a destination is not available on this machine, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |
 
 If the host aborts a run, the actions that were still running are recorded with the outcome
@@ -320,7 +328,7 @@ machine stops, records from the last moment can be lost and there is no `run.com
 ## Limits
 
 - Only runs that start with **Super Initialize** are covered. Enforce it with the
-  [analyzer rules](governance.md) and compare the job keys with Orchestrator to find gaps.
+  [analyzer rules](governance.md) and compare the job keys with [Orchestrator](orchestrator-events.md#events) to find gaps.
 - The contents of Invoke Code, scripts and programs are not visible. Integration Service
   connectors run in UiPath Cloud, so the record shows only the local step.
 - `Closed` on an action does not prove success. A step with **Continue on error** hides its

@@ -45,7 +45,7 @@ internal sealed class OrchestratorFixture : HttpMessageHandler, IConfigurationRe
             UtcNow = () => Now,
             Delay = Wait ?? ((duration, _) => { Waits.Add(duration); Now += duration; return Task.CompletedTask; })
         };
-        return new(transport, OrchestratorTokens.FromSettings(this, tenant.TokenEndpoint, scope, transport));
+        return new(transport, OrchestratorTokens.FromSettings(this, tenant.TokenEndpoint, scope, transport)) { Deployment = tenant };
     }
 
     internal static HttpResponseMessage Json(string body, int status = 200) =>

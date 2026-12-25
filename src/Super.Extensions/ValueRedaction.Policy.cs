@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Super.Shared;
@@ -94,6 +95,9 @@ public sealed partial class ValueRedaction : IRedactionPolicy
 
     internal void Count(string detector) => Totals?.AddOrUpdate(detector, 1, static (_, count) => count + 1);
 
+    /// <summary>Whether a text is a GUID in its usual form. Its random digits can satisfy Luhn, so an ID field keeps it.</summary>
+    internal static bool IsId([NotNullWhen(true)] string? value) => Guid.TryParseExact(value, "D", out _);
+
     // The last check also covers direct producers that bypass activity capture.
     // Keep an unchanged immutable event intact, including its original timestamp.
     internal SinkEvent? Prepare(SinkEvent item)
@@ -106,10 +110,8 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         bool withhold = item.Properties.Any(p => IsLabelName(p.Key) && p.Value != null && LabelValueHides(p.Value));
         foreach (var (key, value) in item.Properties)
         {
-            // Random decimal substrings within framework GUIDs can satisfy Luhn.
             if ((key is TelemetryConventions.JobKey or TelemetryConventions.WorkflowInstanceId or "WorkflowInstanceId"
-                    or TelemetrySchema.Prefix + "job.provenance.id" &&
-                 Guid.TryParseExact(value, "D", out _)) ||
+                    or TelemetryConventions.OrganizationId or TelemetrySchema.Prefix + "job.provenance.id" && IsId(value)) ||
                 (key is TelemetryConventions.TraceId or "OperationId" && Guid.TryParseExact(value, "N", out _)) ||
                 PolicyFields.IsValid(key, value)) continue;
             string? text = value == null || ExcludeName(key) ? null :

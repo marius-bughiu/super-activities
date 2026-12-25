@@ -40,6 +40,7 @@ public sealed class SecuritySchemaTests
     [InlineData("usage", "ai.usage")]
     [InlineData("agent", "agent.command")]
     [InlineData("orchestrator", "orchestrator.audit")]
+    [InlineData("job", "job.faulted")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
     {
         var example = Example(name);
@@ -69,7 +70,7 @@ public sealed class SecuritySchemaTests
             }
         }
         // Audit entries and job events read from Orchestrator can use the same event names without a workflow.
-        foreach (var name in new[] { "agent", "orchestrator" })
+        foreach (var name in new[] { "agent", "orchestrator", "job" })
         {
             var record = Example(name);
             Assert.False(record.ContainsKey(WorkflowInstanceId) || record.ContainsKey(TraceId));

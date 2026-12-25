@@ -36,6 +36,19 @@ continuation links could carry a token outside its deployment.
 The client reads text assets and bucket files for the [signed policy](signed-policy.md). For a bucket file it follows
 the one address that Orchestrator signs. It requires HTTPS, limits the size and never sends the Orchestrator token to another server.
 
+The client can change one thing: the value of an existing text asset. The [Orchestrator forwarder](orchestrator-events.md) keeps
+its checkpoint there. This method is internal. New changes follow the same rules:
+
+- A change is repeated only after HTTP 429 or one 401, because Orchestrator refused those requests. After a timeout, a lost
+  connection or a server error it can have taken effect, so the error says so and the caller decides.
+- The value must be absolute. Then a repeated call does no harm, and a caller that finds its own value is done.
+- Read the object first and send it back complete, because `PUT` replaces all fields. Compare the old value with the expected one.
+  Orchestrator offers no condition on a change, so another writer between both requests stays unnoticed.
+- Require the Edit permission only, never Create or Delete.
+
+The lists of audit and job events are internal too. They prove that their pages fit together and start again if the
+list moved. They never request job arguments or use an export endpoint.
+
 ## When to use UiPath CLI
 
 For an interactive tool or an existing build step with a managed login,

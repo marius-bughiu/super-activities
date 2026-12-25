@@ -1,0 +1,18 @@
+{
+  "io.github.marius_bughiu.super.security.time": "2026-03-19T12:31:47.5870000Z",
+  "io.github.marius_bughiu.super.security.id": "0c9be0f4-7a51-8d0e-9c1b-2f54a1c3d7e8",
+  "io.github.marius_bughiu.super.security.event": "job.faulted",
+  "io.github.marius_bughiu.super.security.category_uid": 6,
+  "io.github.marius_bughiu.super.security.outcome": "Faulted",
+  "io.github.marius_bughiu.super.security.version": "1.2.0",
+  "io.github.marius_bughiu.super.schema.version": "1.2.0",
+  "io.github.marius_bughiu.super.orchestrator.source": "jobs",
+  "io.github.marius_bughiu.super.orchestrator.url": "https://cloud.uipath.com/demo/training/orchestrator_/",
+  "io.github.marius_bughiu.super.orchestrator.record_id": "125161",
+  "io.github.marius_bughiu.super.job.key": "e29e472d-5d51-4369-9c15-af867e6dd580",
+  "service.name": "Demo_Invoices",
+  "host.name": "DEMO-ROBOT-01",
+  "io.github.marius_bughiu.super.folder.name": "Training",
+  "io.github.marius_bughiu.super.orchestrator.job_source": "Schedule",
+  "io.github.marius_bughiu.super.orchestrator.job_state": "Faulted"
+}

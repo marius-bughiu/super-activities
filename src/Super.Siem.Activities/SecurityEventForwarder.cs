@@ -140,6 +140,19 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         SuperExtensions.TryDispatcherFor(context) is { Ready: true } owner && In(owner) is { } sender &&
         Report(owner, context, "test", (run, record) => sender.For(owner, run).Deliver(record));
 
+    /// <summary>
+    /// A way to deliver records of another system from any thread. It returns true once every destination that takes all
+    /// events has confirmed them. Null if there is none, or if one of them cannot confirm. Sinks of other packages do
+    /// not take part, because they only say that they accepted a record.
+    /// </summary>
+    internal static Func<IReadOnlyList<SecurityRecord>, CancellationToken, Task<bool>>? OpenDelivery(ActivityContext context)
+    {
+        if (SuperExtensions.TryDispatcherFor(context) is not { Ready: true } owner || In(owner) is not { } sender) return null;
+        using var scope = new RuntimeScope(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
+        var session = sender.For(owner, owner.ContextFor(context.WorkflowInstanceId));
+        return session.CanConfirm ? session.ConfirmAsync : null;
+    }
+
     /// <summary>The forwarder of a run, if the operator turned it on.</summary>
     private static SecurityEventForwarder? In(ExtensionDispatchTrackingParticipant owner) =>
         owner.Configuration?.IsDisabled(typeof(SecurityEventForwarder)) == true ? null :
@@ -168,6 +181,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     // The destinations of one run. A further destination is one more entry in the settings.
     private sealed class Session(ExtensionDispatchTrackingParticipant owner, SecuritySettings settings) : IDisposable
     {
+        private static readonly TimeSpan MaxConfirmation = TimeSpan.FromMinutes(15);
         private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations = Open(settings.Destinations);
         internal SecurityActivityTracker Actions => _actions ??= new(owner, settings.Map, settings.CaptureInputs,
             fingerprints: false, record => Offer(record));
@@ -234,6 +248,40 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             Trace(record, item);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
             return delivered;
+        }
+
+        private IEnumerable<(SecurityDestination Settings, SinkPipeline? Pipeline)> Complete => _destinations.Where(destination => destination.Settings.AllEvents);
+
+        internal bool CanConfirm => Complete.Any() && Complete.All(destination => destination is { Settings.Confirms: true, Pipeline: not null });
+
+        /// <summary>Whether every destination has written all of the records. This never blocks a thread while it waits.</summary>
+        internal async Task<bool> ConfirmAsync(IReadOnlyList<SecurityRecord> records, CancellationToken cancellation)
+        {
+            if (Begin(records) is not { } sent) return false;
+            // Splunk can take minutes to index a batch. Its own limits end the wait earlier.
+            long until = Environment.TickCount64 + (long)MaxConfirmation.TotalMilliseconds;
+            foreach (var (pipeline, through, _) in sent)
+                while (!pipeline.HasSettled(through))
+                {
+                    if (pipeline.IsClosing || Environment.TickCount64 > until) return false;
+                    await Task.Delay(20, cancellation).ConfigureAwait(false);
+                }
+            // Another event of this run can have failed as well. Then the batch is sent again without need.
+            return sent.All(item => item.Pipeline.FailedCount == item.Failed);
+        }
+
+        private (SinkPipeline Pipeline, long Through, long Failed)[]? Begin(IReadOnlyList<SecurityRecord> records)
+        {
+            using var scope = new RuntimeScope(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
+            var pipelines = Complete.Select(destination => destination.Pipeline!).ToArray();
+            var failed = pipelines.Select(pipeline => pipeline.FailedCount).ToArray();
+            foreach (var record in records)
+            {
+                if (Finish(record) is not { } item || !pipelines.All(pipeline => pipeline.TryEnqueuePrepared(item))) return null;
+                Trace(record, item);
+            }
+            long start = Environment.TickCount64;
+            return [.. pipelines.Select((pipeline, index) => (pipeline, pipeline.BeginFlush(start), failed[index]))];
         }
 
         // The destinations that take this record. One that this machine cannot use has no pipeline.

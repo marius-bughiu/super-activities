@@ -1,0 +1,27 @@
+{
+  "auditEvents": [
+    {
+      "id": "5a4e2f0c-73a1-4b0e-8e6e-3c0b7c8f3d10",
+      "createdOn": "2025-03-24T18:35:38.122Z",
+      "organizationId": "0d5c1f7e-9b1d-4d1f-8a35-1f6ad3a2c611",
+      "organizationName": "sample",
+      "tenantId": null,
+      "tenantName": "DefaultTenant",
+      "actorId": "17",
+      "actorName": "Sample Admin",
+      "actorEmail": "admin@example.com",
+      "eventType": "Update",
+      "eventSource": "Identity",
+      "eventTarget": "Group",
+      "eventDetails": "{\"group\":\"Auditors\"}",
+      "eventSummary": "Sample Admin updated the group Auditors",
+      "status": 0,
+      "clientInfo": {
+        "ipAddress": "192.0.2.10",
+        "ipCountry": "RO"
+      }
+    }
+  ],
+  "next": null,
+  "previous": null
+}
