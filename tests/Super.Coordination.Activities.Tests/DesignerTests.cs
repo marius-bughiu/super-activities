@@ -13,6 +13,7 @@ namespace Super.Coordination.Activities.Tests;
 public sealed class DesignerTests
 {
     private static readonly string[] Settings = ["Provider", "ConnectionString", "WaitTimeout", "LeaseDuration"];
+    private static readonly string[] State = ["SharedBy", "Provider", "ConnectionString"];
     private static readonly string[] Key = ["Key", "KeyScope", "QueueItem"];
 
     [Fact]
@@ -81,6 +82,35 @@ public sealed class DesignerTests
     public async Task ClearIdempotencyKeyReportsTheResult() =>
         (await VerifyStep<ClearIdempotencyKeyViewModel>(new ClearIdempotencyKey { WasCleared = Output<bool>("cleared") },
             "Clear Idempotency Key", "WasCleared")).Dispose();
+
+    [Fact]
+    public async Task RateLimitScopeShowsTheLimitBeforeTheServer()
+    {
+        using var model = await Verify<RateLimitScopeViewModel>(Make.Limit(new Sequence()), "Rate Limit Scope",
+            ["Body", "Resource", "Permits", "Interval", .. State, "WaitTimeout", "Burst"], required: ["Body", "Resource"],
+            principal: ["Body", "Resource", "Permits", "Interval", .. State]);
+        Assert.Equal(ViewModelWidgetType.Container, model.Body.Widget.Type);
+        Assert.Equal(["All jobs", "This job"], model.SharedBy.DataSource.Items.Select(item => item.Label));
+        // Azure Blob keeps locks only.
+        Assert.Equal(["SQL Server", "PostgreSQL", "Redis"], model.Provider.DataSource.Items.Select(item => item.Label));
+    }
+
+    [Fact]
+    public async Task CircuitBreakerScopeShowsWhenItOpens() =>
+        (await Verify<CircuitBreakerScopeViewModel>(Make.Circuit(new Sequence()), "Circuit Breaker Scope",
+            ["Body", "Resource", "FailureThreshold", "BreakDuration", .. State, "FailureWindow", "LeaseDuration", "CountOn", "NeverCountOn"],
+            required: ["Body", "Resource"],
+            principal: ["Body", "Resource", "FailureThreshold", "BreakDuration", .. State])).Dispose();
+
+    [Fact]
+    public async Task GetCircuitStateReturnsTwoResults() =>
+        (await Verify<GetCircuitStateViewModel>(new GetCircuitState { Resource = "api", State = Output<CircuitState>("state"), RetryAfter = Output<TimeSpan>("time") },
+            "Get Circuit State", ["Resource", .. State, "State", "RetryAfter"], required: ["Resource"], principal: ["Resource", .. State])).Dispose();
+
+    [Fact]
+    public async Task ResetCircuitReportsTheResult() =>
+        (await Verify<ResetCircuitViewModel>(new ResetCircuit { Resource = "api", WasOpen = Output<bool>("open") },
+            "Reset Circuit", ["Resource", .. State, "WasOpen"], required: ["Resource"], principal: ["Resource", .. State])).Dispose();
 
     private static Task<TModel> VerifyStep<TModel>(StepActivity activity, string title, params string[] own) where TModel : StepViewModel
     {

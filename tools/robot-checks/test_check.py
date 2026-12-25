@@ -452,16 +452,20 @@ class RobotCheckTests(unittest.TestCase):
                 variables, *steps = gate.find("{*}If.Then/{*}Sequence")
                 self.assertEqual({item.get("Name"): item.get(types) for item in variables},
                                  {"server": "sec:SecureString", "handle": "coord:LockHandle",
+                                  "state": "coord:CircuitState",
                                   "outputs": "scg:Dictionary(x:String, x:Object)"})
                 self.assertEqual([step.tag.removeprefix(coordination) for step in steps],
                                  ["LockScope", "SemaphoreScope", "EnsureSingleInstance", "AcquireLock", "ReleaseLock",
-                                  "RunOnce", "MarkStepDone", "WasStepDone", "ClearIdempotencyKey"])
-                for step in (*steps[:3], steps[5]):
+                                  "RunOnce", "MarkStepDone", "WasStepDone", "ClearIdempotencyKey",
+                                  "RateLimitScope", "CircuitBreakerScope", "GetCircuitState", "ResetCircuit"])
+                for step in (*steps[:3], steps[5], *steps[9:11]):
                     self.assertIsNotNone(step.find("{*}" + step.tag.removeprefix(coordination) +
                                                    ".Body/{*}ActivityAction/{*}WriteLine"))
-                for step in (*steps[:4], *steps[5:]):
+                for step in (*steps[:4], *steps[5:9], *steps[10:]):
                     self.assertEqual(step.get("ConnectionString"), "[server]")
                 self.assertEqual({step.get("Handle") for step in steps[3:5]}, {"[handle]"})
+                # State of one job needs no server.
+                self.assertEqual((steps[9].get("SharedBy"), steps[9].get("ConnectionString")), ("ThisJob", None))
 
     def test_every_package_has_a_project_with_its_own_dependencies(self):
         self.assertEqual(check.FEATURES["Json"], check.JSON_ACTIVITIES)

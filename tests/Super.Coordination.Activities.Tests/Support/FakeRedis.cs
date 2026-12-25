@@ -19,7 +19,7 @@ internal sealed class FakeRedis : IDisposable
     private readonly Dictionary<string, string> _scripts = [];
     private readonly Dictionary<string, Dictionary<string, long>> _keys = [];
 
-    internal Records Records { get; } = new(Clock.System);
+    internal Records Records { get; init; } = new(Clock.System);
 
     internal FakeRedis()
     {
@@ -177,7 +177,8 @@ internal sealed class FakeRedis : IDisposable
             if (RedisStore.Statements.FirstOrDefault(one => one.Value == script) is { Value: not null } statement)
             {
                 var (state, outputs) = Records.Ask(new(statement.Key, values[0], values[1],
-                    TimeSpan.FromMilliseconds(long.Parse(values[2])), values[3].Length == 0 ? null : values[3]));
+                    TimeSpan.FromMilliseconds(long.Parse(values[2])), values[3].Length == 0 ? null : values[3],
+                    TimeSpan.FromMilliseconds(long.Parse(values[4])), values[5]));
                 return Silent ? null : Bulk($"{(int)state}{outputs}");
             }
             var (key, holder) = (values[0], values[1]);

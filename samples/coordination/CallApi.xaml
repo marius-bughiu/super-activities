@@ -1,0 +1,84 @@
+<Activity x:Class="CallApi"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:retry="clr-namespace:Super.Activities;assembly=Super.Activities"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <x:Members>
+    <x:Property Name="in_Connection" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="in_StatusCode" Type="InArgument(x:Int32)" />
+    <x:Property Name="out_Called" Type="OutArgument(x:Boolean)" />
+    <x:Property Name="out_RetryAfter" Type="OutArgument(x:TimeSpan)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Net.Http</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Activities</AssemblyReference>
+      <AssemblyReference>Super.Coordination.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <TryCatch DisplayName="Give up while the API is down">
+    <TryCatch.Try>
+      <Sequence DisplayName="Call the API">
+        <retry:RetryWithBackoff DisplayName="Repeat failed calls" MaxAttempts="5" InitialDelay="0:00:02">
+          <retry:RetryWithBackoff.Body>
+            <ActivityAction>
+              <super:CircuitBreakerScope DisplayName="Stop when the API is down" Provider="Redis"
+                  ConnectionString="[in_Connection]" Resource="invoices/api" FailureThreshold="3">
+                <super:CircuitBreakerScope.Body>
+                  <ActivityAction>
+                    <super:RateLimitScope DisplayName="Ten calls per minute" Provider="Redis"
+                        ConnectionString="[in_Connection]" Resource="invoices/api" Permits="10" Interval="0:01:00">
+                      <super:RateLimitScope.Body>
+                        <ActivityAction>
+                          <Sequence DisplayName="One call">
+                            <WriteLine DisplayName="Replace with HTTP Request" Text="API called" />
+                            <If DisplayName="Did the API fail?" Condition="[in_StatusCode = 429 OrElse in_StatusCode &gt;= 500]">
+                              <If.Then>
+                                <Throw DisplayName="Report the failure"
+                                    Exception="[New System.Net.Http.HttpRequestException(&quot;The API answered with status &quot; &amp; in_StatusCode.ToString() &amp; &quot;.&quot;)]" />
+                              </If.Then>
+                            </If>
+                          </Sequence>
+                        </ActivityAction>
+                      </super:RateLimitScope.Body>
+                    </super:RateLimitScope>
+                  </ActivityAction>
+                </super:CircuitBreakerScope.Body>
+              </super:CircuitBreakerScope>
+            </ActivityAction>
+          </retry:RetryWithBackoff.Body>
+        </retry:RetryWithBackoff>
+        <Assign DisplayName="The call succeeded">
+          <Assign.To>
+            <OutArgument x:TypeArguments="x:Boolean">[out_Called]</OutArgument>
+          </Assign.To>
+          <Assign.Value>
+            <InArgument x:TypeArguments="x:Boolean">True</InArgument>
+          </Assign.Value>
+        </Assign>
+      </Sequence>
+    </TryCatch.Try>
+    <TryCatch.Catches>
+      <Catch x:TypeArguments="super:CircuitOpenException">
+        <ActivityAction x:TypeArguments="super:CircuitOpenException">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="super:CircuitOpenException" Name="circuit" />
+          </ActivityAction.Argument>
+          <Assign DisplayName="When to try again">
+            <Assign.To>
+              <OutArgument x:TypeArguments="x:TimeSpan">[out_RetryAfter]</OutArgument>
+            </Assign.To>
+            <Assign.Value>
+              <InArgument x:TypeArguments="x:TimeSpan">[circuit.RetryAfter]</InArgument>
+            </Assign.Value>
+          </Assign>
+        </ActivityAction>
+      </Catch>
+    </TryCatch.Catches>
+  </TryCatch>
+</Activity>

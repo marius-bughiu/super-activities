@@ -4,7 +4,8 @@ Use [M.Super.Coordination.Activities](../src/Super.Coordination.Activities/READM
 on different robots share something that only one or a few of them may use at a time. Examples
 are a ledger file, an account in a target application and a license with two seats.
 The activities work in Windows and cross-platform projects without Super Initialize. The same
-package has [Run Once](run-once.md), which keeps a retried job from repeating a side effect.
+package has [Run Once](run-once.md), which keeps a retried job from repeating a side effect, and
+[rate limits and circuit breakers](resilience.md) for calls to a shared system.
 
 | Activity | Use it to |
 | --- | --- |
@@ -260,8 +261,8 @@ short hash instead of the resource name.
 
 | Tag | Signals | Values |
 | --- | --- | --- |
-| `coordination.primitive` | All | `lock`, `semaphore`, `instance` or [`step`](run-once.md#read-the-job-log-and-telemetry) |
-| `coordination.provider` | All | `sql_server`, `postgresql`, `redis` or `azure_blob` |
+| `coordination.primitive` | All | `lock`, `semaphore`, `instance`, [`step`](run-once.md#read-the-job-log-and-telemetry), or [`limit` and `circuit`](resilience.md#read-the-job-log-and-telemetry) |
+| `coordination.provider` | All | `sql_server`, `postgresql`, `redis` or `azure_blob`. State that only one job shares is `in_memory`. |
 | `coordination.outcome` | Histogram and span | `acquired`, `busy`, `done`, `failed` or `canceled`. A skipped Run Once is `done`. |
 | `coordination.contended` | Histogram and span | `true` when other jobs held the resource at one attempt or more |
 | `coordination.resource` | Span | The short hash from the job log |

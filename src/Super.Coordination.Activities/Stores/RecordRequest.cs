@@ -25,12 +25,27 @@ internal enum RecordOperation
     Mark,
 
     /// <summary>Removes a result.</summary>
-    Clear
+    Clear,
+
+    /// <summary>
+    /// Takes one permit of a rate limit. The record ends when all permits are free again, and each one moves
+    /// that end by the given time. Changes nothing when the end would be further away than the limit. The
+    /// outputs of the answer are the milliseconds until the end that the permit has or would have.
+    /// </summary>
+    Take,
+
+    /// <summary>Changes nothing. The outputs are the server's time and a live record, see <see cref="Circuit.Read"/>.</summary>
+    Read,
+
+    /// <summary>
+    /// Replaces the outputs and the owner unless a live record belongs to somebody else than the previous owner.
+    /// </summary>
+    Swap
 }
 
 /// <summary>One operation. The key comes from <see cref="ResourceKey"/>. The time counts on the server's clock.</summary>
 internal sealed record RecordRequest(RecordOperation Operation, string Key, string Owner = "", TimeSpan Time = default,
-    string? Outputs = null);
+    string? Outputs = null, TimeSpan Limit = default, string Previous = "");
 
 /// <summary>What the server did, or the live record that kept it from doing it. The stores return these digits.</summary>
 internal enum RecordState

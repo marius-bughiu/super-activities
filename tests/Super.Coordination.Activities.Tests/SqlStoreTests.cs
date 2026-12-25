@@ -178,8 +178,11 @@ public sealed class SqlStoreTests
     }
 
     [Fact]
-    public async Task RecordsFollowTheContract() =>
+    public async Task RecordsFollowTheContract()
+    {
         await RecordContract.Check(() => new SqlStore(Connection, _server), Task.Delay, TimeSpan.FromMilliseconds(300));
+        await RecordContract.CheckState(() => new SqlStore(Connection, _server), Task.Delay, slow: TimeSpan.FromSeconds(9));
+    }
 
     [Fact]
     public async Task ClaimSurvivesABrokenConnection()

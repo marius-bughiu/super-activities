@@ -45,7 +45,7 @@ allow-list and the network settings. No server starts and no request is sent.
 
 The [coordination activities](coordination.md) ignore both switches. A job that skipped its
 lock would work at the same time as the jobs that still wait for it, and without
-[Run Once](run-once.md) it would repeat finished steps.
+[Run Once](run-once.md) it would repeat finished steps. [Rate limits and circuits](resilience.md) also stay on.
 
 ## Choose a source
 

@@ -24,12 +24,17 @@ public sealed class PostgresStoreTests
     }
 
     [Fact]
-    public async Task RecordsFollowTheContract() =>
-        await RecordContract.Check(() => new PostgresStore(Connection, _server), time =>
+    public async Task RecordsFollowTheContract()
+    {
+        Task Pass(TimeSpan time)
         {
             _clock.Sleep(time.TotalSeconds);
             return Task.CompletedTask;
-        }, TimeSpan.FromSeconds(5));
+        }
+        await RecordContract.Check(() => new PostgresStore(Connection, _server), Pass, TimeSpan.FromSeconds(5));
+        await RecordContract.CheckState(() => new PostgresStore(Connection, _server), Pass, slow: TimeSpan.Zero);
+        await RecordContract.CheckLimitRace(() => new PostgresStore(Connection, _server), Pass, jobs: 8, rounds: 10);
+    }
 
     [Fact]
     public async Task LockIsARowThatExpires()
@@ -129,6 +134,8 @@ public sealed class PostgresStoreTests
     [Theory]
     [InlineData(nameof(RecordOperation.Claim), 2)]
     [InlineData(nameof(RecordOperation.Mark), 2)]
+    [InlineData(nameof(RecordOperation.Take), 2)]
+    [InlineData(nameof(RecordOperation.Swap), 1)]
     [InlineData(nameof(RecordOperation.Renew), 1)]
     public async Task RowThatAppearsDuringTheStatementIsReadAgain(string operation, int statements)
     {
@@ -137,6 +144,20 @@ public sealed class PostgresStoreTests
         _server.Hidden = () => ++asked == 1;
         await store.AskAsync(new(Enum.Parse<RecordOperation>(operation), "key", "a", TimeSpan.FromMinutes(1)), default);
         Assert.Equal(statements, asked);
+    }
+
+    [Fact]
+    public async Task PermitIsAskedForAgainWhileOtherJobsTakeTheFreeOnes()
+    {
+        await using var store = await Open();
+        var asked = 0;
+        _server.Hidden = () => ++asked <= 5;
+        var (state, outputs) = await store.AskAsync(new(RecordOperation.Take, "key", Time: TimeSpan.FromSeconds(6), Limit: TimeSpan.Zero), default);
+        Assert.Equal((RecordState.Claimed, "6000", 6), (state, outputs, asked));
+        // It does not go on forever.
+        _server.Hidden = () => ++asked > 0;
+        Assert.Equal(default, await store.AskAsync(new(RecordOperation.Take, "key", Time: TimeSpan.FromSeconds(6)), default));
+        Assert.Equal(26, asked);
     }
 
     [Theory]

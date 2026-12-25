@@ -1,4 +1,4 @@
--- Table of M.Super.Coordination.Activities for Run Once and the other step activities on SQL Server.
+-- Table of M.Super.Coordination.Activities for steps, rate limits and circuits on SQL Server.
 -- Run it as an administrator in the database that the connection strings name. Running it again is safe.
 IF SCHEMA_ID(N'super') IS NULL EXEC (N'CREATE SCHEMA super AUTHORIZATION dbo;');
 

@@ -15,11 +15,23 @@ public sealed class SampleTests
 
     public SampleTests() => _server = new(_clock);
 
+    private static readonly Dictionary<string, Activity> Workflows = [];
+
+    // The tests of one class run one after the other. Compiling a file takes much longer than running it.
+    private static Activity Load(string name)
+    {
+        if (Workflows.TryGetValue(name, out var workflow)) return workflow;
+        var path = Path.Combine(AppContext.BaseDirectory, "Sample", name + ".xaml");
+        var settings = new ActivityXamlServicesSettings { CompileExpressions = true };
+        try { workflow = ActivityXamlServices.Load(path, settings); }
+        // The Visual Basic compiler occasionally fails on Arm64 while it reads metadata, before any workflow runs.
+        catch (NullReferenceException error) when (error.Source == "Microsoft.CodeAnalysis") { workflow = ActivityXamlServices.Load(path, settings); }
+        return Workflows[name] = workflow;
+    }
+
     private Job Run(string name, Dictionary<string, object>? more = null)
     {
-        var workflow = ActivityXamlServices.Load(Path.Combine(AppContext.BaseDirectory, "Sample", name + ".xaml"),
-            new ActivityXamlServicesSettings { CompileExpressions = true });
-        var job = new Job(workflow, _server, _robot.Runtime, inputs: new(more ?? []) { ["in_Connection"] = Make.Secret(Make.Connection) });
+        var job = new Job(Load(name), _server, _robot.Runtime, inputs: new(more ?? []) { ["in_Connection"] = Make.Secret(Make.Connection) });
         job.App.Extensions.Add<TextWriter>(() => _output);
         return job.Start();
     }
@@ -103,6 +115,34 @@ public sealed class SampleTests
         // Items without a reference would share their steps. The guide promises an error instead.
         Assert.Contains("needs a queue item", (await Process("").Fails<ArgumentException>()).Message);
         Assert.Equal(3, _output.Lines.Count);
+    }
+
+    [Fact]
+    public async Task FailingApiIsLeftAloneByAllJobs()
+    {
+        // Retry With Backoff waits in real time between the three attempts.
+        Job Call(int status) => Run("CallApi", new() { ["in_StatusCode"] = status });
+        var outputs = await Call(503).Succeeds();
+        Assert.False((bool)outputs["out_Called"]);
+        Assert.Equal(TimeSpan.FromMinutes(1), outputs["out_RetryAfter"]);
+        Assert.Equal(3, _output.Lines.Count);
+        outputs = await Call(200).Succeeds();
+        Assert.False((bool)outputs["out_Called"]);
+        Assert.Equal(3, _output.Lines.Count);
+
+        // The first call after the break closes the circuit.
+        _clock.Sleep(60);
+        for (var call = 0; call < 10; call++) Assert.True((bool)(await Call(200).Succeeds())["out_Called"]);
+        Assert.Equal(13, _output.Lines.Count);
+        // The tenth permit is gone, so the next job gets its own start time.
+        var waiting = Call(200);
+        await _clock.Advance(6);
+        await waiting.Succeeds();
+        Assert.Contains("Ten calls per minute waits 6 s for limit", _robot.Texts(System.Diagnostics.TraceEventType.Information).Last());
+        // A client error says nothing about the health of the API.
+        waiting = Call(404);
+        await _clock.Advance(6);
+        Assert.True((bool)(await waiting.Succeeds())["out_Called"]);
     }
 
     /// <summary>Receives the text of the Write Line steps.</summary>

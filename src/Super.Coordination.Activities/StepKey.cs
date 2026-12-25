@@ -32,7 +32,8 @@ internal static class StepKey
         {
             KeyScope.Global => ("global", ""),
             KeyScope.QueueItem => ("queue_item", queueItem),
-            KeyScope.Job => ("job", GetJobId(context)),
+            KeyScope.Job => ("job", GetJobId(context) is var id && id != Guid.Empty ? id.ToString("N")
+                : throw new InvalidOperationException("The Robot did not report a job ID. Use another key scope.")),
             _ => throw new ArgumentOutOfRangeException(nameof(scope), "Unknown key scope.")
         };
         // Without this check all items without a reference would share their keys. It needs the reference alone, so
@@ -46,17 +47,16 @@ internal static class StepKey
         retention >= TimeSpan.FromMinutes(1) && retention <= TimeSpan.FromDays(3650) ? retention
             : throw new ArgumentOutOfRangeException(nameof(retention), "Use a retention from one minute to 3650 days.");
 
-    private static string GetJobId(ActivityContext context)
+    /// <summary>Empty when the host reports none.</summary>
+    internal static Guid GetJobId(ActivityContext context)
     {
-        var id = Guid.Empty;
         try
         {
             var runtime = context.GetExtension<IExecutorRuntime>();
             if (runtime?.HasFeature(ExecutorFeatureKeys.RunningJobInformation) == true)
-                id = runtime.RunningJobInformation?.JobId ?? Guid.Empty;
+                return runtime.RunningJobInformation?.JobId ?? Guid.Empty;
         }
         catch (Exception) { }
-        return id != Guid.Empty ? id.ToString("N")
-            : throw new InvalidOperationException("The Robot did not report a job ID. Use another key scope.");
+        return Guid.Empty;
     }
 }

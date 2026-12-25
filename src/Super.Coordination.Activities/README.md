@@ -5,6 +5,7 @@
 **Lock Scope** lets one job at a time run its body, on any number of robots. **Semaphore Scope**
 admits a limited number of jobs. **Ensure Single Instance** skips, delays or fails a job while
 another job of the same process runs. **Run Once** keeps a retried job from repeating a side effect.
+**Rate Limit Scope** and **Circuit Breaker Scope** protect a system that many robots call.
 Your SQL Server, PostgreSQL, Redis or Azure Blob container decides who enters. The package works in Windows and cross-platform projects without Super Initialize.
 
 ## Protect a step
@@ -24,7 +25,7 @@ Your SQL Server, PostgreSQL, Redis or Azure Blob container decides who enters. T
 The scope waits up to five minutes for other jobs and then throws `LockNotAcquiredException`.
 It releases the lock when the body succeeds, fails or is canceled.
 The [sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/coordination)
-uses the lock activities and **Run Once**.
+uses the lock activities, **Run Once** and the scopes for API calls.
 
 ## Run a side effect once
 
@@ -41,6 +42,23 @@ A crash between the side effect and the end of the body repeats the step. Send t
 target system as well if it accepts idempotency keys. The
 [Run Once guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-once.md)
 explains how to choose keys and how to return values from a skipped step.
+
+## Protect a system from too many calls
+
+1. Put the call into **Rate Limit Scope**. Set **Permits** and **Interval** to what the system allows for all jobs
+   together. Waiting jobs get their start times in order. After five minutes without a permit the scope
+   throws `RateLimitExceededException`.
+2. Put that scope into **Circuit Breaker Scope**. After five failures within one minute in any job no new call starts for
+   one minute, and jobs get a `CircuitOpenException` instead. This includes jobs that wait for a permit. Then one job tests
+   the system for all others.
+3. Put both into **Retry With Backoff** of
+   [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities) if a call should be repeated. It stops when the
+   circuit is open.
+
+Redis, SQL Server 2016 or later and PostgreSQL can share this state. Azure Blob cannot. Set **Shared by** to This job
+to keep it in the memory of one job without a server. **Get Circuit State** and **Reset Circuit** help to monitor and repair.
+The [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/resilience.md) explains which failures
+count and how to set up **HTTP Request**.
 
 ## Know the limits
 

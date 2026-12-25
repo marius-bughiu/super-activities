@@ -6,7 +6,8 @@ namespace Super.Coordination.Activities;
 
 /// <summary>
 /// Leases in one Redis or Valkey primary. Each resource is a sorted set of random holder IDs scored by
-/// their expiry. Each step is a hash that expires. Scripts use the server's clock, so the clocks of the
+/// their expiry. Each step or circuit is a hash that expires, and each rate
+/// limit a number. Scripts use the server's clock, so the clocks of the
 /// robots do not matter.
 /// </summary>
 internal sealed class RedisStore : ICoordinationStore
@@ -84,7 +85,21 @@ internal sealed class RedisStore : ICoordinationStore
             if not done then return '2' end
             redis.call('DEL', KEYS[1])
             return '1'
-            """
+            """,
+        // A rate limit is one number, the time when all its permits are free again.
+        [RecordOperation.Take] = Now + """
+            local full = math.max(tonumber(redis.call('GET', KEYS[1]) or now), now) + ARGV[2]
+            local left = string.format('%.0f', full - now)
+            if full - now > tonumber(ARGV[4]) then return '2' .. left end
+            redis.call('SET', KEYS[1], string.format('%.0f', full), 'PX', left)
+            return '1' .. left
+            """,
+        [RecordOperation.Read] = Now + Read + """
+            local stamp = string.format('%.0f', now)
+            if not owner then return '0' .. stamp end
+            return '3' .. stamp .. '|' .. owner .. '|' .. outputs
+            """,
+        [RecordOperation.Swap] = Read + "if owner and owner ~= ARGV[5] then return '0' end\n" + Finish
     };
 
     internal static IEnumerable<KeyValuePair<RecordOperation, string>> Statements => Records;
@@ -160,7 +175,7 @@ internal sealed class RedisStore : ICoordinationStore
     // Sends one request only, so the time before the call is exact enough.
     public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null) =>
         RecordAnswer.Parse((string?)await RunAsync(Records[request.Operation], request.Key,
-            [request.Owner, Milliseconds(request.Time), request.Outputs ?? ""], cancellation).ConfigureAwait(false));
+            [request.Owner, Milliseconds(request.Time), request.Outputs ?? "", Milliseconds(request.Limit), request.Previous], cancellation).ConfigureAwait(false));
 
     private static RedisValue Milliseconds(TimeSpan time) => ((long)time.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
 

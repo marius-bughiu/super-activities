@@ -55,11 +55,11 @@ public abstract class StepActivity : AsyncCodeActivity
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException($"'{DisplayName}' needs a connection string.");
         var target = new LeaseTarget(Provider, StepKey.Primitive, ResourceKey.Create(StepKey.Primitive, name));
         var (request, failure) = Prepare(context, target.Key);
-        var services = context.GetExtension<CoordinationServices>() ?? CoordinationServices.Shared;
+        var (services, provider) = (context.GetExtension<CoordinationServices>() ?? CoordinationServices.Shared, Provider);
         var run = new Run(target, failure);
         context.UserState = run;
         // Not every driver reacts to a cancellation in time.
-        return AsyncStep.Begin(() => AskAsync(services, target.Provider, connection, request, run.Cancel.Token)
+        return AsyncStep.Begin(() => AskAsync(services, provider, connection, request, run.Cancel.Token)
             .WaitAsync(run.Cancel.Token), run.Cancel, callback, state);
     }
 
