@@ -58,7 +58,7 @@ The kinds are `ChangedCell`, `MissingRow`, `ExtraRow`, `MovedRow`, `MissingColum
 | Numbers | An Int32, a Double and a Decimal with the same value are equal, and all their digits count. The Double `0.1` is equal to the Decimal `0.1`. The Double result of `0.1 + 0.2` is `0.30000000000000004` and differs from `0.3` without a tolerance. **Numeric tolerance** includes its limit and applies to the exact difference, whatever the size of the numbers. |
 | Dates | **Date tolerance** includes its limit. |
 | Text | Exact by default. **Ignore case** and **Trim text** apply to key columns too. |
-| Text and numbers | `"10.5"` and `10.5` differ. **Convert text** compares them by value with a decimal point and ISO 8601 dates, whatever the language of the Robot. All digits of the text count, also those that a Double or a Decimal cannot hold. |
+| Text and numbers | `"10.5"` and `10.5` differ. **Convert text** compares them by value with a decimal point and ISO 8601 dates, whatever the language of the Robot. Do not mix dates with and without a time zone in one key column. All digits of the text count, also those that a Double or a Decimal cannot hold. |
 | DBNull and empty text | Different. **Empty equals null** treats them as equal. |
 | Tolerances and keys | A tolerance never applies to a key column. |
 
@@ -164,6 +164,7 @@ A check never passes with an empty or incomplete recording. **Message** gives th
 | Too many steps ran before **Super Initialize**. | Put it first. |
 | The recorder ran without the test profile, or it started in the middle of the run. | Turn on the profile and put **Super Initialize** first. |
 | The display name of any step has more than 256 characters, or its designer ID more than 128. The recorder cuts it. | Shorten the name. |
+| The designer ID is not in the recording, but a step of the same type has no ID there. It could be the step you look for. | Match by display name. |
 | The [redaction rules](telemetry-capture.md) change the name of a step, for example an email address in it. | Give the step another display name. |
 
 A step whose input cannot be evaluated is in the recording as a failed run, although its own work never began. The

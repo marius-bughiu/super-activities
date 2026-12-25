@@ -219,6 +219,27 @@ public sealed class CircuitBreakerTests
     }
 
     [Fact]
+    public async Task AbortWhileTheClosingStepRunsReportsNothingTwice()
+    {
+        var (reports, reporting, answer) = (0, new TaskCompletionSource(), new TaskCompletionSource());
+        _server.Asking = request =>
+        {
+            if (request.Operation != RecordOperation.Swap) return Task.CompletedTask;
+            Interlocked.Increment(ref reports);
+            reporting.TrySetResult();
+            return answer.Task;
+        };
+        var job = Start(Circuit(Fails(), threshold: 2));
+        await reporting.Task.WaitAsync(Job.Limit);
+        job.App.Abort();
+        await Assert.ThrowsAsync<WorkflowApplicationAbortedException>(() => job.Completed);
+        answer.SetResult();
+        await ManualClock.Eventually(() => Stored.Failures.Length > 0 && _server.AllClosed);
+        // Two failures would open the circuit.
+        Assert.Equal((1, CircuitState.Closed), (reports, Stored.GetState((long)_clock.Now.TotalMilliseconds)));
+    }
+
+    [Fact]
     public async Task TestThatStartsAfterTheCancellationIsReleased()
     {
         await OpenCircuit();

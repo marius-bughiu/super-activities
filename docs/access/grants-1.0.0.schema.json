@@ -96,7 +96,7 @@
                   "$ref": "#/$defs/name"
                 },
                 "type": {
-                  "description": "Credential, Secret, or the type of a plain value.",
+                  "description": "Credential, Secret, or the type of a plain value. An asset without a type, or with one that is not listed here, can be of each kind.",
                   "type": "string",
                   "examples": [
                     "Credential",

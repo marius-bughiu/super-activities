@@ -166,7 +166,7 @@ The trail writes one object for each checkpoint, `<prefix>/<chain ID>/00000001.j
 has a token over its signature. This is the only time in the trail that does not depend on the Robot. The authority
 receives a digest and nothing else. If it does not answer within half of `FlushSeconds`, and at most five seconds, the
 checkpoint is sent without a token and `super audit verify --timestamp-ca` reports it. The trail then does not ask again
-for 30 seconds, so more checkpoints can lack a token.
+for 30 seconds, so more checkpoints can lack a token. An authority that refuses at once is asked again for the next checkpoint.
 
 ## What the chain holds
 
@@ -235,6 +235,7 @@ is reported.
 | Event | Result |
 | --- | --- |
 | The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds, also with files that an earlier run left. Its own files go first. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
+| One of two destinations fails | The other one still gets every checkpoint. The files stay in the directory until both have them. |
 | The process ends early | The next run adds a checkpoint with the end `abandoned` and signs it. Verify reports it, because nobody watched the file in between. |
 | The disk is full, or the folder reached `MaxMegabytes` or 10,000 files | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
 | More events than the queue of 2,048 records can hold, or a record above 64 KiB | The same gap record, and `SUPER-D030` in the log |
