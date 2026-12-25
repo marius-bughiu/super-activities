@@ -36,6 +36,10 @@ kind, the provider, the outcome, the wait and the first 12 characters of the has
 
 None. Run the two scripts in the package yourself to create the table for SQL Server or PostgreSQL.
 
+On Windows the SQL Server driver loads the native library `Microsoft.Data.SqlClient.SNI.dll`. If .NET does not find it, the
+package looks for `Microsoft.Data.SqlClient.SNI.runtime` in the NuGet folder of the driver, then in `NUGET_PACKAGES` and in the
+profile of the user. [Protect these folders](host-hardening.md#super-h004).
+
 ## Secrets
 
 The connection string or SAS address is a `SecureString` input. Keep it in a credential asset. If the server refuses, the error

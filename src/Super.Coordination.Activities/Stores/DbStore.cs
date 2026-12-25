@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Super.Shared;
 
 namespace Super.Coordination.Activities;
 
@@ -119,6 +120,9 @@ internal abstract class DbStore : ICoordinationStore
     {
         // The driver reports a canceled request as an ordinary error.
         if (cancellation.IsCancellationRequested) return new OperationCanceledException(cancellation);
+        if (NativePackage.IsMissing(ex))
+            return new CoordinationStoreException($"The {_server} driver could not load its native library for {NativePackage.Rid}. " +
+                "Restore the packages of this project.");
         var (code, noTable) = Explain(ex);
         // Driver messages can name the server, the database and the login.
         return new CoordinationStoreException(noTable
