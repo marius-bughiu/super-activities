@@ -7,7 +7,7 @@ namespace Super.Extensions;
 /// </summary>
 internal sealed class SegmentStore
 {
-    private const int MaxFiles = 10000, MaxDays = 3650;
+    private const int MaxFiles = 10000;
     // Far above what a writer puts in one segment. A larger file is not one of ours.
     private const long MaxSegment = 64 * 1024 * 1024;
     private readonly PrivateFiles _family;
@@ -26,12 +26,21 @@ internal sealed class SegmentStore
     /// <summary>Start an empty segment. A full store is an <see cref="IOException"/>.</summary>
     internal Segment Create()
     {
-        var files = Files();
-        // The family's own retention starts at MaxFiles and would delete the oldest one.
-        if (files.Length >= MaxFiles - 1 || files.Sum(static file => file.Length) >= _maxBytes)
-            throw new IOException("The local segment store is full.");
-        var (stream, path) = _family.Open(_directory, MaxFiles, MaxDays, DateTime.UtcNow);
-        return new(stream, path);
+        var (stream, path) = _family.OpenAndKeep(_directory, DateTime.UtcNow);
+        var segment = new Segment(stream, path);
+        try
+        {
+            // Other processes use this folder too. Count after the file exists, so that whoever comes last sees all of them.
+            var files = Files();
+            if (files.Length <= MaxFiles && files.Sum(static file => file.Length) < _maxBytes) return segment;
+            segment.Delete();
+        }
+        catch
+        {
+            segment.Dispose();
+            throw;
+        }
+        throw new IOException("The local segment store is full.");
     }
 
     /// <summary>Take over the segments that no process has open, oldest first. The caller disposes each one.</summary>

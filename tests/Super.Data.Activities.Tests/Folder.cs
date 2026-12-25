@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 
 namespace Super.Data.Activities.Tests;
 
@@ -29,6 +30,32 @@ internal static class Make
     }
 
     internal static Dictionary<string, string> Types(string column, string type) => new() { [column] = type };
+
+    /// <summary>
+    /// Random decimals with up to 38 digits. A third ends in zeros, which .NET can drop, and a third has a last digit behind such zeros.
+    /// </summary>
+    internal static string[] Decimals(Random random, int scale, int count = 300) => [.. Enumerable.Range(0, count).Select(i =>
+    {
+        string digits = string.Concat(Enumerable.Range(0, random.Next(1, 39)).Select(_ => random.Next(10)));
+        if (i % 3 > 0) digits = digits[..random.Next(1, digits.Length + 1)].PadRight(digits.Length, '0');
+        if (i % 3 == 2) digits = digits[..^1] + random.Next(1, 10);
+        // The files have no form of their own for a negative zero.
+        bool negative = random.Next(2) == 0 && digits.Trim('0').Length > 0;
+        digits = digits.TrimStart('0').PadLeft(scale + 1, '0');
+        return (negative ? "-" : "") + (scale == 0 ? digits : digits.Insert(digits.Length - scale, "."));
+    })];
+
+    /// <summary>The same number in .NET, or null if .NET would round it or cannot hold it.</summary>
+    internal static decimal? Exact(string digits)
+    {
+        static string Trim(string text) => text.Contains('.') ? text.TrimEnd('0').TrimEnd('.') : text;
+        return decimal.TryParse(digits, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) &&
+            Trim(value.ToString(CultureInfo.InvariantCulture)) == Trim(digits) ? value : null;
+    }
+
+    /// <summary>Random times of all years that .NET knows, with the first and the last one.</summary>
+    internal static DateTime[] Times(Random random, long step, int count = 300) => [new(0), new(step), new(DateTime.MaxValue.Ticks / step * step),
+        .. Enumerable.Range(0, count).Select(_ => new DateTime(random.NextInt64(DateTime.MaxValue.Ticks) / step * step))];
 
     /// <summary>One column for each supported .NET type, with a row of common values, a row of limits and a row of nulls.</summary>
     internal static DataTable EveryType(bool wholeMicroseconds = false)

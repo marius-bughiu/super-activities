@@ -205,6 +205,8 @@ internal sealed class AvroWriter
     private void Primitive(Cell cell, AvroSchema schema, ColumnType type)
     {
         if (schema.OwnScale) throw new FormatException("has the type big-decimal, which is only supported for reading");
+        // A uint64 is a decimal in the file.
+        byte[] bytes = type.Kind == ColumnKind.UInt64 ? new System.Numerics.BigInteger(unchecked((ulong)cell.Bits)).ToByteArray(isBigEndian: true) : cell.Bytes;
         Span<byte> buffer = stackalloc byte[8];
         switch (schema.Kind)
         {
@@ -226,18 +228,15 @@ internal sealed class AvroWriter
                 Long(symbol >= 0 ? symbol : throw new FormatException("is not a symbol of the enum in the schema"));
                 break;
             case AvroKind.Fixed when schema.Type!.Kind == ColumnKind.Decimal:
-                if (cell.Bytes.Length > schema.Size) throw new FormatException("does not fit into the fixed size in the schema");
-                for (int i = cell.Bytes.Length; i < schema.Size; i++) _block.WriteByte(cell.Bytes[0] >= 128 ? (byte)255 : (byte)0);
-                _block.Write(cell.Bytes);
+                if (bytes.Length > schema.Size) throw new FormatException("does not fit into the fixed size in the schema");
+                for (int i = bytes.Length; i < schema.Size; i++) _block.WriteByte(bytes[0] >= 128 ? (byte)255 : (byte)0);
+                _block.Write(bytes);
                 break;
             case AvroKind.Fixed:
-                if (cell.Bytes.Length != schema.Size) throw new FormatException("does not have the fixed size in the schema");
-                _block.Write(cell.Bytes);
+                if (bytes.Length != schema.Size) throw new FormatException("does not have the fixed size in the schema");
+                _block.Write(bytes);
                 break;
-            default:
-                // A uint64 is a decimal in the file.
-                Sized(type.Kind == ColumnKind.UInt64 ? new System.Numerics.BigInteger(unchecked((ulong)cell.Bits)).ToByteArray(isBigEndian: true) : cell.Bytes);
-                break;
+            default: Sized(bytes); break;
         }
     }
 
@@ -298,10 +297,16 @@ internal sealed class AvroWriter
         {
             case JsonValueKind.True or JsonValueKind.False when type.Kind == ColumnKind.Boolean: return new(json.GetBoolean() ? 1 : 0, []);
             // Defaults of dates and times are the stored numbers.
-            case JsonValueKind.Number when isDefault && schema.Kind is AvroKind.Int or AvroKind.Long: return new(json.GetInt64(), []);
+            case JsonValueKind.Number when isDefault && schema.Kind is AvroKind.Int or AvroKind.Long:
+                return Cell.From(json.GetRawText(), new(schema.Kind == AvroKind.Int ? ColumnKind.Int32 : ColumnKind.Int64));
             case JsonValueKind.Number when type.Kind is ColumnKind.Int32 or ColumnKind.Int64 or ColumnKind.Float or ColumnKind.Double or ColumnKind.Decimal:
                 return Cell.From(json.GetRawText(), type);
-            case JsonValueKind.String when isDefault && schema.Kind is AvroKind.Bytes or AvroKind.Fixed: return new(0, Encoding.Latin1.GetBytes(json.GetString()!));
+            // One character stands for one byte.
+            case JsonValueKind.String when isDefault && schema.Kind is AvroKind.Bytes or AvroKind.Fixed:
+                string characters = json.GetString()!;
+                if (characters.Any(one => one > 255)) throw new FormatException("has a character that is not a byte");
+                if (schema.Kind == AvroKind.Fixed && characters.Length != schema.Size) throw new FormatException("does not have the fixed size in the schema");
+                return new(0, Encoding.Latin1.GetBytes(characters));
             case JsonValueKind.String when text || type.Kind is not (ColumnKind.Boolean or ColumnKind.Int32 or ColumnKind.Int64):
                 return Cell.From(json.GetString()!, type);
             default: throw new FormatException($"has a JSON value that is not a {type}");

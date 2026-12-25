@@ -17,8 +17,9 @@ delivered again in a later job.
   back. Another job may already be working on it.
 - `System.TimeoutException` means that there was no answer within the **Timeout** of the scope.
 
-After a broker error or a timeout, you can try again while the scope is open. If the message
-stays open, it is delivered again.
+After a broker error or a timeout, you can try again while the scope is open. If the client of the
+broker does not stop its first attempt, the scope refuses the second one. If the message stays open,
+it is delivered again.
 
 RabbitMQ sends no answer to an acknowledgement. If the connection breaks at that moment, the
 activity can succeed although the message comes back. Use the `MessageId` to detect such a duplicate.

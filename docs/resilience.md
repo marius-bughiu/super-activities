@@ -122,11 +122,16 @@ robot dies, other jobs wait until the lease ends, 30 seconds by default. Then on
 test. If the testing job only lost its connection, its body continues beside the new test. The scope does not
 cancel it, because one more call does little harm.
 
+A server that answers slowly uses up part of the lease before the body starts. If less than half of it is left, the
+scope throws `CoordinationStoreException` and the body does not run. The next job can test at once.
+
 ### When the coordination server fails
 
 - Before the body the scope throws `CoordinationStoreException`, and the body does not run.
 - After the body its result or exception stays as it is. The scope tries to report it for up to five seconds and
   then writes a warning to the job log. The circuit may then open too late, or a new test follows after the lease.
+- If the job is canceled during this report, the scope waits for two more seconds at most. The report continues in the
+  background while the process lives.
 
 ### Check or reset a circuit
 
@@ -220,6 +225,7 @@ resource name, and [this command](coordination.md#find-the-holder) calculates it
 | `is inside another scope for` | An outer scope has the same resource name. The inner one would take a second permit or see its own circuit. |
 | `Azure Blob can keep locks but no limits or circuits` | Select another provider, or share the state in this job only. |
 | `The stored circuit cannot be read` | Use the same version of the package in all processes. Then delete the [record](coordination.md#find-the-holder), whose key starts with `super:circuit:`. |
+| `The server answered too slowly to keep other jobs out of the test` | Raise **Lease duration**, or find out why the server is slow. |
 | `Other jobs kept changing the circuit` | Many jobs failed in the same moment. The circuit opens with the next failures. |
 
 [Locks between robots](coordination.md#solve-problems) lists the errors of the servers. The

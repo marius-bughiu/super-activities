@@ -149,7 +149,7 @@ internal sealed class HttpTransport : McpTransport
     // https://html.spec.whatwg.org/multipage/server-sent-events.html
     private async Task<McpReply> ListenAsync(Stream body, McpRequest request, CancellationToken cancellation)
     {
-        var lines = new LineReader(body, McpLimits.MessageBytes);
+        var lines = new LineReader(body, McpLimits.MessageBytes, anyBreak: true);
         var data = new MemoryStream();
         try
         {

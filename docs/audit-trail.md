@@ -75,7 +75,7 @@ set environment variables for the process in Orchestrator therefore counts as an
 | --- | --- | --- |
 | `Enabled` | `false` | Turns the trail on |
 | `Directory` | Required | Absolute local folder. Records wait here until they are delivered. |
-| `MaxMegabytes` | 256 | Limit for waiting files, 1 to 10240. A full folder loses new records and leaves a [gap](#behavior-when-something-fails). |
+| `MaxMegabytes` | 256 | Limit for waiting files, 1 to 10240. There can also be at most 10,000 of them. A full folder loses new records and leaves a [gap](#behavior-when-something-fails). |
 | `CheckpointRecords` | 200 | Sign after this many records, 1 to 10000. A checkpoint also follows after 1 MiB. |
 | `CheckpointSeconds` | 60 | Sign at the latest this long after the first unsigned record, 1 to 3600 |
 | `FlushSeconds` | 5 | Longest wait at the end of a workflow, 1 to 60 |
@@ -235,8 +235,9 @@ is reported.
 | --- | --- |
 | The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
 | The process ends early | The next run adds a checkpoint with the end `abandoned` and signs it. Verify reports it, because nobody watched the file in between. |
-| The disk is full or the folder reached `MaxMegabytes` | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
+| The disk is full, or the folder reached `MaxMegabytes` or 10,000 files | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
 | More events than the queue of 2,048 records can hold | The same gap record |
+| More than 64 checkpoints wait for a slow key or storage | The run sends 64 of them and leaves the others in the directory for a later run, with `SUPER-D030` in the log. |
 | Someone deletes local files before they were sent | The chain has a missing or no last part. If the files held a whole chain, the [limits above](#what-it-proves) apply. |
 
 Verify reports all of these, except for a whole chain within those limits. Records are written to disk within about a second of the event and then flushed. The trail
@@ -270,10 +271,10 @@ not run.
 
 | Finding | Meaning |
 | --- | --- |
-| `changed` | The first record that does not fit, with its chain, position, file and line. Super judges nothing after it. |
+| `changed` | The first record that does not fit, with its chain, position, file and line. If one of two records was changed and no trusted signature shows which, the message names both. Super judges nothing after it. |
 | `missing` | Records are gone before this one, a part of a suspended workflow has no chain, or an earlier chain of the same process is not here |
 | `unsigned` | No signed checkpoint covers the chain from this record on |
-| `signature` | None of your keys made the signature, or it belongs to another checkpoint |
+| `signature` | None of your keys made the signature, or it belongs to another checkpoint. Then the signature or a record since the last valid one was changed. |
 | `timestamp` | A token is missing or invalid. Only with `--timestamp-ca`. |
 | `gap` | The Robot itself reported lost records |
 | `open` | The chain has no end. The job still runs, its process ended early or somebody removed the end. |
@@ -293,13 +294,14 @@ super audit verify trail --key key.pem --jobs jobs.json --from-job 120034
 
 `super jobs` always lists the whole folder, so download the trail from the first compared job on. `--from-job` leaves out
 jobs with a lower ID, such as those from before the trail was turned on. `--to-job` leaves out jobs with a higher ID, for
-example those that started after the download. Take both IDs from the saved list.
+example those that started after the download. Take both IDs from the saved list. A range without any listed job is
+an error.
 
 `--orchestrator` does both in one step. Put the options of [`super jobs`](cli.md#list-orchestrator-jobs) after it, at
 the end.
-A list that Orchestrator returned only in part is refused, because a job that is missing there would never be missed
-here. Pending jobs do not need a chain. A job that is still active gets a note instead of a problem.
-This compares jobs only. A job with one chain counts as covered, whatever became of its [other
+A list is refused if its count is not the number of its jobs or if it has a job twice, because a job that is missing
+there would never be missed here. Pending jobs do not need a chain. A job that is still active gets a note instead of
+a problem. This compares jobs only. A job with one chain counts as covered, whatever became of its [other
 chains](#what-it-proves).
 Take the list with an identity that cannot delete jobs, and as often as your Orchestrator retention requires.
 
@@ -352,7 +354,8 @@ A segment is an append-only file `super-audit-<UTC time>-<GUID>.jsonl` with comp
 - Each append is flushed to the disk. A partial last line of a crashed process does not count and is overwritten by
   the next append.
 - Files are private to the current user, as described in the [file inventory](security/local-artifacts.md#audit-trail).
-- A full store is an error for the writer. The store never deletes a segment by itself.
+- A full store is an error for the writer. It counts its files after it created a new one and removes that one if there
+  are too many. Processes that start one at the same moment can all be refused, but none deletes the file of another.
 
 ### Remote signers
 
