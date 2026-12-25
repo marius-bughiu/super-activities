@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/Scopes/*.cs" LinkBase="Scopes" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
     <PackageReference Include="System.Activities.ViewModels" />

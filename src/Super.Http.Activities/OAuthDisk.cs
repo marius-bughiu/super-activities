@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Http.Activities;
 

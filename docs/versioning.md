@@ -46,6 +46,11 @@ The [OAuth activities](oauth.md) use `M.Super.Http.Activities-v` tags and start 
 without a validation baseline. Release the matching Extensions package first. Review
 changes to token outputs, cache isolation and expiry for compatibility.
 
+The [MCP activities](mcp.md) use `M.Super.Mcp.Activities-v` tags and start at `1.0` without a validation
+baseline. Release the matching Extensions package first. Review changes to the format of the allow-list and to
+the [supported protocol revisions](mcp-client.md#protocol-revisions) for compatibility. A change that lets a
+workflow reach more servers or tools with the same setting is a breaking change.
+
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
 it supplies the span tree. Check setting names, their variables, the span fields and the

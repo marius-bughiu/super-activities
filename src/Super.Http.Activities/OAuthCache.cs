@@ -1,3 +1,5 @@
+using Super.Shared;
+
 namespace Super.Http.Activities;
 
 internal sealed class OAuthCache

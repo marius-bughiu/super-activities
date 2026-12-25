@@ -1,4 +1,4 @@
-namespace Super.Http.Activities;
+namespace Super.Shared;
 
 // Never use records for credentials. Their generated ToString includes field values.
 // ExpiresAt is null when the provider reports no lifetime. That token is never cached.

@@ -69,6 +69,9 @@ public sealed class AiCall
     /// <summary>The exact answer or result. A record contains a keyed hash, or none when the run has no key, and a redacted preview only if the project turns that on.</summary>
     public string? Output { get; set; }
 
+    // For companion packages whose texts must never leave the job, also not as a preview.
+    internal bool WithoutPreviews { get; init; }
+
     /// <summary>Input tokens as the provider reports them. Do not count or estimate them yourself.</summary>
     public long? InputTokens { get; set; }
 

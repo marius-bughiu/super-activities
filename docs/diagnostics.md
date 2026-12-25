@@ -143,3 +143,5 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D021` | OpenTelemetry activation or setting issue | Correct the [setting](opentelemetry.md#if-no-trace-arrives) that the message names. |
 | `SUPER-D022` | Trace context missing, malformed or not recorded by the caller | See [If the parts are not connected](trace-context.md#if-the-parts-are-not-connected). |
 | `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |
+| `SUPER-D027` | A [local MCP server](mcp.md#read-the-errors-of-a-server) did not get ready | Read the end of its error output in the message. Check the command, its version and the variables that it needs. |
+| `SUPER-D028` | An MCP server describes tools that a client must leave out | Ask the operator of the server to correct the `x-mcp-header` entries of these tools. Call MCP Tool does not run them. The other tools work. |

@@ -1,9 +1,9 @@
-using System.Net;
 using System.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Http.Activities;
 
@@ -33,48 +33,15 @@ internal sealed class OAuthRequest
     internal bool Disk { get; init; }
     internal int Skew { get; init; } = 60;
 
-    // Keep provider-specific query parameters. OAuth fields belong in the
-    // POST body or Authorization header, never in the identity endpoint URL.
-    private static readonly HashSet<string> OAuthFields = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "grant_type", "client_id", "client_secret", "client_assertion_type", "client_assertion",
-        "assertion", "scope", "refresh_token", "access_token", "device_code", "user_code",
-        "code", "code_verifier", "username", "password"
-    };
-
-    private static bool HasOAuthFields(Uri endpoint)
-    {
-        if (endpoint.Query.Length <= 1) return false;
-        foreach (string field in endpoint.Query[1..].Split('&', ';'))
-            if (OAuthFields.Contains(WebUtility.UrlDecode(field.Split('=', 2)[0]))) return true;
-        return false;
-    }
-
-    internal static Uri Https(string? input)
-    {
-        if (input is not { Length: > 0 and <= 2048 } || input.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ||
-            input.Contains('\\') || input.Contains('#') || !Uri.TryCreate(input, UriKind.Absolute, out var url) ||
-            url.Scheme != Uri.UriSchemeHttps || url.Host.Length == 0 || url.UserInfo.Length != 0 ||
-            !input.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || input[8..].Split('/', '?')[0].Contains('@'))
-            throw OAuthFailure.Invalid();
-        return url;
-    }
-
-    internal static bool ValidScopes(string value) =>
-        value.Length <= 4096 && (value.Length == 0 || (value[0] != ' ' && value[^1] != ' ' && !value.Contains("  ") &&
-        value.All(c => c is >= ' ' and <= '~' and not '"' and not '\\')));
-
-    internal static string? Read(SecureString? input) => input == null ? null : new NetworkCredential("", input).Password;
-
     internal void Validate()
     {
         bool signing = Authentication == OAuthClientAuthentication.PrivateKeyJwt;
         bool secret = Authentication is OAuthClientAuthentication.Basic or OAuthClientAuthentication.ClientSecretPost;
         bool certificate = signing || MutualTls;
-        if (Endpoint == null || HasOAuthFields(Endpoint) || !Enum.IsDefined(Grant) || !Enum.IsDefined(Authentication) ||
+        if (Endpoint == null || OAuthEndpoint.HasFields(Endpoint) || !Enum.IsDefined(Grant) || !Enum.IsDefined(Authentication) ||
             !Enum.IsDefined(SigningAlgorithm) ||
             string.IsNullOrWhiteSpace(Client) || Client.Length > 1024 || Client.Any(char.IsControl) ||
-            !ValidScopes(Scopes) || Skew is < 0 or > 3600 ||
+            !OAuthEndpoint.ValidScopes(Scopes) || Skew is < 0 or > 3600 ||
             !Matches(Secret, secret) || !Matches(Refresh, Grant == OAuthGrant.RefreshToken) ||
             !Matches(Assertion, Grant == OAuthGrant.JwtBearer) ||
             (Grant == OAuthGrant.ClientCredentials && Authentication == OAuthClientAuthentication.None && !MutualTls) ||
@@ -87,8 +54,8 @@ internal sealed class OAuthRequest
         if (Grant == OAuthGrant.DeviceCode)
         {
             if (AttendedWorkflow is null || AttendedWorkflow == Guid.Empty) throw OAuthFailure.Attended();
-            var device = Https(DeviceUrl);
-            if (Disk || Authentication != OAuthClientAuthentication.None || MutualTls || HasOAuthFields(device) ||
+            var device = OAuthEndpoint.Https(DeviceUrl);
+            if (Disk || Authentication != OAuthClientAuthentication.None || MutualTls || OAuthEndpoint.HasFields(device) ||
                 device.GetLeftPart(UriPartial.Authority) != Endpoint.GetLeftPart(UriPartial.Authority))
                 throw OAuthFailure.Invalid();
         }
@@ -148,7 +115,7 @@ internal sealed class OAuthRequest
         using (certificate)
         {
             using var client = MutualTls ? Profile.CreateIdentityClient(certificate!) : Profile.CreateIdentityClient();
-            client.MaxResponseContentBufferSize = OAuthProtocol.BodyLimit;
+            client.MaxResponseContentBufferSize = OAuthEndpoint.BodyLimit;
             return await new OAuthProtocol(client).AcquireAsync(this, certificate, cancellation).ConfigureAwait(false);
         }
     }

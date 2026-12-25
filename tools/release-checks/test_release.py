@@ -205,6 +205,27 @@ class TrainTests(unittest.TestCase):
         self.git("commit", "-m", "Shared business exception change")
         self.assertEqual({OTHER: "", json_activities: ""}, release.preview(self.root, packages))
 
+    def test_linked_folders_preview_every_package_that_compiles_them(self):
+        packages = {**PACKAGES, **{package: [] for users in release.SHARED.values() for package in users}}
+        for package in packages:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        for folder, expected in release.SHARED.items():
+            with self.subTest(folder=folder):
+                for package in packages:
+                    self.git("tag", "--force", package + "-v1.0.1")
+                shared = Path("src/Shared", folder, "Code.cs")
+                (self.root / shared.parent).mkdir(parents=True)
+                (self.root / shared).write_text("// change")
+                self.git("add", shared)
+                self.git("commit", "-m", "Change " + folder)
+                self.assertEqual(set(expected), set(release.preview(self.root, packages)))
+                # The list above must match the projects.
+                links = {"M." + project.stem for project in (release.ROOT / "src").glob("*/*.csproj")
+                         if f"Shared/{folder}/*.cs" in project.read_text(encoding="utf-8").replace("\\", "/")}
+                self.assertEqual(set(expected), links)
+
     @staticmethod
     def parent(path, child, pin):
         version = path.name.removeprefix(CORE + ".").removesuffix(".nupkg")

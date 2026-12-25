@@ -9,7 +9,7 @@ python3 tools/robot-checks/binding/check.py
 python3 tools/robot-checks/binding/check.py --target net8.0 --target net10.0
 ```
 
-The driver builds five temporary console projects outside the solution. It copies
+The driver builds six temporary console projects outside the solution. It copies
 the repository's `nuget.config` for package restore. Only the diagnostic pins the
 candidate package versions in [check.py](check.py). Restore needs access to the
 configured feeds or an existing package cache. The `super` candidate references

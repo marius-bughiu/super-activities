@@ -551,7 +551,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     {
         while (_captureParents != null && _captureParents.TryGetValue(activity, out var owner))
         {
-            if (Policy.Excludes(owner)) return true;
+            if (owner is IOpenBody scope && scope.IsBody(activity) ? Policy.HidesText(owner) : Policy.Excludes(owner)) return true;
             activity = owner;
         }
         return false;

@@ -26,6 +26,7 @@ public sealed class HttpClientConstructionTests
     [InlineData("Super.Http.Activities")]
     [InlineData("Super.Coordination.Activities")]
     [InlineData("Super.DataProtection.Activities")]
+    [InlineData("Super.Mcp.Activities")]
     [InlineData("Super.OpenTelemetry.Activities")]
     [InlineData("Super.SecOps.Activities")]
 #endif

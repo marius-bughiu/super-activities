@@ -26,6 +26,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
@@ -103,6 +104,8 @@ an isolated project with `dotnet list package --deprecated`.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image. Linux jobs use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
+  The MCP suite starts [Super.Mcp.TestServer](tests/Super.Mcp.TestServer), a .NET 10 program with the MCP SDK, so
+  the .NET 8 jobs need the .NET 10 runtime too.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
   [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
@@ -269,6 +272,11 @@ Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
 
+Release **M.Super.Mcp.Activities** after its **M.Super.Extensions** dependency.
+Check that the archive depends only on Extensions and the designer library. Call one tool of a
+[local and a remote server](docs/robot-compatibility.md#check-the-mcp-activities) and confirm that a tool outside
+the allow-list is never called.
+
 Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
 Check that the archive depends only on Extensions and the designer library, send the
 [sample](samples/opentelemetry/README.md) and the [custom spans](samples/custom-spans/README.md)
@@ -310,6 +318,8 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
+HTTP and MCP compile `src/Shared/OAuth/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
+compiles `src/Shared/Processes/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
