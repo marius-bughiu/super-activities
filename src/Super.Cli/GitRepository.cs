@@ -9,10 +9,10 @@ internal enum EntryKind { File, Link, Submodule, Other }
 internal sealed record GitCommit(string Id, string[] Parents, string Author, string Committer, string Message);
 
 /// <summary>
-/// One changed path of a commit against one of its parents, which Parent only tells apart. OldPath is set for a renamed
+/// One changed path of a commit against one of its parents. Parent is empty for a first commit. OldPath is set for a renamed
 /// and for a copied file.
 /// </summary>
-internal sealed record GitChange(string Commit, int Parent, string? OldPath, bool Copied, string Path, EntryKind Kind, string Before, string After);
+internal sealed record GitChange(string Commit, string Parent, string? OldPath, bool Copied, string Path, EntryKind OldKind, EntryKind Kind, string Before, string After);
 
 /// <summary>Starts Git for a folder without a prompt, a pager or settings of another repository.</summary>
 internal static class GitRepository
@@ -112,11 +112,11 @@ internal static class GitRepository
         (await RunAsync(Read(folder, ["merge-base", "--all", first, .. others]), "Git cannot compare the commits. Fetch the complete history.", token, noResult: 1))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>The commits that the head has and none of the others.</summary>
+    /// <summary>The commits that the head has and none of the others. Every commit comes before its parents.</summary>
     internal static async Task<List<GitCommit>> CommitsAsync(string folder, string head, string? without, int limit, CancellationToken token)
     {
         // A person can have log.showSignature on, which would start another program. No name can contain a line break.
-        string text = await RunAsync(Read(folder, ["log", "-z", "--no-show-signature", "--no-notes", "--no-color", "--encoding=UTF-8", $"--max-count={limit + 1}",
+        string text = await RunAsync(Read(folder, ["log", "-z", "--topo-order", "--no-show-signature", "--no-notes", "--no-color", "--encoding=UTF-8", $"--max-count={limit + 1}",
             "--format=format:%H%n%P%n%an <%ae>%n%cn <%ce>%n%B", head, .. without == null ? Array.Empty<string>() : ["^" + without], "--"]),
             "Git cannot list the commits. Fetch the complete history.", token);
         var commits = new List<GitCommit>();
@@ -132,31 +132,30 @@ internal static class GitRepository
     /// What each commit changed, compared with every parent on its own. Git finds a renamed file by its content, for up to
     /// 1000 new files in one commit.
     /// </summary>
-    internal static async Task<List<GitChange>> ChangesAsync(string folder, IEnumerable<string> commits, CancellationToken token)
+    internal static async Task<List<GitChange>> ChangesAsync(string folder, IEnumerable<GitCommit> commits, CancellationToken token)
     {
-        string text = await RunAsync(Read(folder, "diff-tree", "--stdin", "-r", "-m", "-M", "-l1000", "--root", "-z", "--raw", "--no-abbrev", "--ignore-submodules=none"),
-            "Git cannot compare the commits. Fetch the complete history with all files.", token, string.Join('\n', commits) + "\n");
+        // One line for each parent, because Git does not say which parent of a merge a part belongs to. --always starts a part
+        // also without a difference.
+        var pairs = commits.SelectMany(commit => commit.Parents.DefaultIfEmpty("").Select(parent => (Commit: commit.Id, Parent: parent))).ToList();
+        string text = await RunAsync(Read(folder, "diff-tree", "--stdin", "--always", "-r", "-M", "-l1000", "--root", "-z", "--raw", "--no-abbrev", "--ignore-submodules=none"),
+            "Git cannot compare the commits. Fetch the complete history with all files.", token, string.Concat(pairs.Select(pair => $"{pair.Commit} {pair.Parent}".TrimEnd() + "\n")));
         var changes = new List<GitChange>();
         string[] parts = text.Split('\0');
-        string commit = "";
-        int parent = 0;
+        int pair = -1;
         for (int i = 0; i < parts.Length; i++)
         {
             if (!parts[i].StartsWith(':'))
             {
-                if (parts[i].Length == 0) continue;
-                // A merge has one part for each parent that differs, always with its own ID in front.
-                parent = parts[i] == commit ? parent + 1 : 0;
-                commit = parts[i];
+                if (parts[i].Length != 0 && (++pair == pairs.Count || parts[i] != pairs[pair].Commit)) throw new InvalidDataException("Git returned an unexpected answer.");
                 continue;
             }
-            if (parts[i].Split(' ') is not [_, var mode, var before, var after, [var status, ..]]) throw new InvalidDataException("Git returned an unexpected answer.");
+            if (parts[i].Split(' ') is not [[':', .. var oldMode], var mode, var before, var after, [var status, ..]] || pair < 0) throw new InvalidDataException("Git returned an unexpected answer.");
             bool two = status is 'R' or 'C';
             if (i + (two ? 2 : 1) >= parts.Length) throw new InvalidDataException("Git returned an unexpected answer.");
             string path = parts[++i];
-            changes.Add(new(commit, parent, two ? path : null, status == 'C', two ? parts[++i] : path, Kind(mode), before, after));
+            changes.Add(new(pairs[pair].Commit, pairs[pair].Parent, two ? path : null, status == 'C', two ? parts[++i] : path, Kind(oldMode), Kind(mode), before, after));
         }
-        return changes;
+        return pair == pairs.Count - 1 ? changes : throw new InvalidDataException("Git returned an unexpected answer.");
     }
 
     /// <summary>The paths that differ between the two commits of each pair. A renamed file has both of its names here.</summary>

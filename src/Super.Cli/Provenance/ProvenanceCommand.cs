@@ -97,11 +97,13 @@ internal sealed record ProvenanceCommand(string? Base, string Head, string Repos
         Line($"A person reviews each file, adds an entry like this to the files in {ProvenanceFile.Path}, fills in the");
         Line("reviewer and commits it without a coding agent. The name stays in the history. An ID works too.");
         foreach (var file in open.Take(MaxListed))
-            Line($"  {{ \"path\": {Quote(file.Path)}, \"sha256\": \"{file.Sha256}\", \"agent\": {Quote(file.Agent)}, \"reviewer\": \"\" }}");
+            Line($"  {{ \"path\": {Quote(file.Path)}, {(file.Kind == EntryKind.File ? "" : $"\"kind\": \"{Kind(file)}\", ")}\"sha256\": \"{file.Sha256}\", \"agent\": {Quote(file.Agent)}, \"reviewer\": \"\" }}");
         return text.ToString();
 
         static string Quote(string value) => Escape(JsonSerializer.Serialize(SafeText.Whole(value)));
     }
+
+    private static string Kind(AgentFile file) => JsonNamingPolicy.CamelCase.ConvertName(file.Kind.ToString());
 
     private static string Reason(ReviewState state) => state switch
     {
@@ -125,6 +127,7 @@ internal sealed record ProvenanceCommand(string? Base, string Head, string Repos
             ["files"] = new JsonArray([.. report.Files.Select(file => new JsonObject
             {
                 ["path"] = Value(file.Path),
+                ["kind"] = Kind(file),
                 ["sha256"] = file.Sha256,
                 ["review"] = JsonNamingPolicy.CamelCase.ConvertName(file.State.ToString()),
                 ["agent"] = Value(file.Agent),

@@ -82,7 +82,7 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
             {
                 connect ??= Connect;
                 if (options.Verb == "audit") return await options.AuditAsync(workspace.FullName, output, connect, now, token);
-                var configuration = new NuGetConfiguration(options.ConfigFile, workspace.FullName);
+                var configuration = new NuGetConfiguration(options.ConfigFile);
                 using var client = connect();
                 var web = new WebReader(client);
                 await Dependencies.Snapshot.CreateAsync(options.Target!, web,
@@ -112,7 +112,7 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         // Fail on a bad policy or snapshot before a long restore.
         var policy = Policy.Load(PolicyFile);
         var snapshot = Snapshot == null ? null : Dependencies.Snapshot.Load(Snapshot);
-        var configuration = new NuGetConfiguration(ConfigFile, workspace);
+        var configuration = new NuGetConfiguration(ConfigFile);
         using var client = snapshot == null ? connect() : null;
         var web = client == null ? null : new WebReader(client);
         string? folder = Feed == null ? null : Directory.Exists(Feed) ? Path.GetFullPath(Feed) : configuration.Folder(Feed);

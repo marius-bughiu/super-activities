@@ -21,9 +21,10 @@ all [commands](../cli.md).
 
 Links to `https://osv.dev` and `https://github.com` in a report are only text. No command requests them.
 
-- Without `--configfile`, `super sbom` reads the NuGet settings of the user and the machine, and a `nuget.config` in the root
-  of the system drive if there is one. It reads none from the project or from the temporary folder.
-  [A test](../../tests/Super.Cli.Tests/SbomCommandTests.cs) checks the temporary folder.
+- Without `--configfile`, `super sbom` and `super deps` read the NuGet settings of the user and the machine, and a `nuget.config` in the root
+  of the system drive if there is one. They read none from the project or from the temporary folder.
+  Tests check the temporary folder for [`super sbom`](../../tests/Super.Cli.Tests/SbomCommandTests.cs) and
+  [`super deps audit`](../../tests/Super.Cli.Tests/Dependencies/SignatureTests.cs).
 - `super sbom --offline` uses only the local folder that you name and turns off the requests about certificates.
   `super deps audit --offline` uses only the snapshot and the package folder.
 - `super deps audit` restores packages like `super sbom` and can cause the same requests about certificates.
@@ -68,6 +69,8 @@ Links to `https://osv.dev` and `https://github.com` in a report are only text. N
 
 `sbom` uses a temporary folder `super-sbom-*` and `deps audit` one named `super-deps-*`. Both delete it. The .NET SDK writes the list of resolved packages there, in
 `project.assets.json`. Super adds a `global.json`, so the SDK does not use one from a folder above.
+If the NuGet settings require signatures or name trusted signers, `deps audit` also writes a copy of them there, `restore.config`. **The copy has the
+sign-ins for feeds that are in the settings.** A password that comes from an environment variable does not get into it.
 
 The tables `default-policy.json`, `known-agents.json`, `known-ids.txt` and `uip-commands.json` are part of the tool and are never written.
 

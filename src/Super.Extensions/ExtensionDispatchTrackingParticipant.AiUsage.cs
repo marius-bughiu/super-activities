@@ -1,3 +1,4 @@
+using System.Activities;
 using System.Activities.Tracking;
 
 namespace Super.Extensions;
@@ -60,6 +61,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var live = new ActivityStateRecord(record.InstanceId, record.RecordNumber, record.Activity, record.State);
         return live.Arguments.TryGetValue(name, out var value) ? value as string : null;
     }
+
+    /// <summary>The activity of a step, or null if this run does not follow it.</summary>
+    internal Activity? DefinitionOf(string id) => EnsureMap().TryGetValue(id, out var step) ? step.Activity : null;
 
     /// <summary>
     /// The innermost parallel branch around a step, or null outside of one. Its other branches run at the same time.

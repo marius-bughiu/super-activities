@@ -93,7 +93,8 @@ same **Message ID**.
 
 If `System.Diagnostics.Activity.Current` exists and uses the W3C format, the activity adds its
 `traceparent` header, and `tracestate` if there is one. Set `traceparent` in **Headers** to
-forward another trace. If something listens to the source `RabbitMQ.Client.Publisher`, the
+forward another trace. The `tracestate` is copied as it is, so nobody should put a secret or
+personal data into it. If something listens to the source `RabbitMQ.Client.Publisher`, the
 RabbitMQ client replaces the header with a child of the current trace.
 
 To send the [trace of the job](trace-context.md#pass-the-context-on), run **Inject Trace Context** on the

@@ -44,11 +44,15 @@ public sealed class AuditStoreTests
     }
 
     [Fact]
-    public async Task ALongChainGetsAnotherBlobBeforeTheBlockLimit()
+    public async Task ALongChainGetsAnotherBlobBeforeTheVerifierRefusesIt()
     {
-        var service = new StubService((201, ""));
-        await new AzureBlobStore(service.Client, Azure(), Container + "/robots").SaveAsync(Segment with { Checkpoint = 40000 }, default);
-        Assert.Equal($"PUT {Container}/robots/ef1ecb06-5b3a-419e-91b5-b074dadc3924-1.jsonl?comp=appendblock", Assert.Single(service.Requests).Line);
+        var service = new StubService((201, ""), (201, ""));
+        var store = new AzureBlobStore(service.Client, Azure(), Container + "/robots");
+        await store.SaveAsync(Segment with { Checkpoint = 499 }, default);
+        await store.SaveAsync(Segment with { Checkpoint = 500 }, default);
+        Assert.Equal(new[] { 0, 1 }.Select(blob => $"PUT {Container}/robots/ef1ecb06-5b3a-419e-91b5-b074dadc3924-{blob}.jsonl?comp=appendblock"), service.Requests.Select(request => request.Line));
+        // Every segment can arrive twice.
+        Assert.True(2L * AzureBlobStore.SegmentsPerBlob * 4 * 1024 * 1024 <= Super.Cli.Trail.ChainFiles.MaxFile);
     }
 
     [Theory]

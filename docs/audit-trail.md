@@ -137,8 +137,9 @@ with only the sign action.
    deletion by that person. A locked policy can only be extended, at most five times, and its append setting is
    fixed. Try the setup in a test container first, because you cannot undo this step.
 
-The trail writes one append blob for each chain, `<chain ID>-0.jsonl`, and adds one block for each checkpoint. The
-retention time of a blob counts from its last block.
+The trail writes an append blob for each chain, `<chain ID>-0.jsonl`, and adds one block for each checkpoint. A long
+chain continues in `<chain ID>-1.jsonl` at checkpoint 500, so that a blob stays below the 4 GiB that `super audit
+verify` reads from one file. The retention time of a blob counts from its last block.
 
 ### AWS
 
@@ -236,12 +237,12 @@ is reported.
 
 | Event | Result |
 | --- | --- |
-| The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
+| The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds, also with files that an earlier run left. Its own files go first. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
 | The process ends early | The next run adds a checkpoint with the end `abandoned` and signs it. Verify reports it, because nobody watched the file in between. |
 | The operator permits [no run without the policy](signed-policy.md#cache-and-outages), and there is none | The job fails in **Super Initialize**. Its chain has the policy event and no end, and Verify reports `open`. |
 | The disk is full, or the folder reached `MaxMegabytes` or 10,000 files | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
-| More events than the queue of 2,048 records can hold | The same gap record |
-| More than 64 checkpoints wait for a slow key or storage | The run sends 64 of them and leaves the others in the directory for a later run, with `SUPER-D030` in the log. |
+| More events than the queue of 2,048 records can hold, or a record above 64 KiB | The same gap record, and `SUPER-D030` in the log |
+| More than 64 checkpoints wait for a slow key or storage | The run sends 64 of them first and leaves the others in the directory, with `SUPER-D030` in the log. It tries these again every 30 seconds, and a later run delivers what is left. |
 | Someone deletes local files before they were sent | The chain has a missing or no last part. If the files held a whole chain, the [limits above](#what-it-proves) apply. |
 
 Verify reports all of these, except for a whole chain within those limits. Records are written to disk within about a second of the event and then flushed. The trail
@@ -272,6 +273,10 @@ timestamp on each checkpoint, from an authority below the CA certificates in tha
 `--json`
 writes the same result for a program. The exit code is 0 for complete chains, 1 for a problem and 2 if the check could
 not run.
+
+The command reads each file at least twice and holds one signed part at a time in memory, so a trail can be much larger
+than the memory of the machine. Check a finished download. If a file changes in the meantime, the command says so and
+ends with exit code 2.
 
 | Finding | Meaning |
 | --- | --- |

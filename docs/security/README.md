@@ -123,7 +123,7 @@ flowchart TB
 | 12 | Package names and versions, or a read request for jobs, access rights or a trace | [The super command](M.Super.Cli.md#destinations) |
 | 13 | Spans or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, and signed records | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
-| 15 | What the workflow sends: messages, names of locks, arguments of tools | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
+| 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
 
 By default the requests in flows 5 to 9 and 12 to 14 go through the [proxy of the machine](M.Super.Extensions.Core.md#proxy). For flow 15 the
 page of each package says what applies. The diagram leaves the proxy out. A request to the Azure host for a token never uses a proxy.

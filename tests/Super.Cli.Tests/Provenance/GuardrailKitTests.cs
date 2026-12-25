@@ -36,6 +36,10 @@ public sealed partial class GuardrailKitTests : IDisposable
             """);
         Tool("uip", """
             printf '%s\n' "$*" > "$UIP_REPORT.args"
+            while [ $# -gt 0 ]; do
+              if [ "$1" = --policy-file ] && [ -n "${UIP_RULES:-}" ]; then cat "$2" > "$UIP_RULES"; fi
+              shift
+            done
             cat "$UIP_REPORT"
             exit "$UIP_EXIT"
             """);
@@ -212,6 +216,30 @@ public sealed partial class GuardrailKitTests : IDisposable
         Assert.Contains("Import orders", text); // The outline.
         string args = File.ReadAllText(_environment["UIP_REPORT"] + ".args");
         Assert.Matches(@"^rpa analyze \S.*[/\\]repository[/\\]Orders --policy-file-type Studio --policy-file \S.*/checks/RuleConfig\.json --stop-on-rule-violation --log-level info --output json$", args.Trim());
+
+        // The staged script and rules count too, and not the ones in the folder.
+        string script = File.ReadAllText(Path.Combine(_repository.Root, "checks/check.sh"));
+        Edit("checks/RuleConfig.json", "\"ErrorLevel\": \"Error\"", "\"ErrorLevel\": \"Warning\"");
+        _repository.Write("checks/check.sh", "exit 0\n");
+        _repository.Git("add", "Orders");
+        _repository.Write("Orders/Next.xaml", File.ReadAllText(Path.Combine(_repository.Root, "Orders/Main.xaml")));
+        _repository.Git("add", "Orders");
+        _environment["UIP_RULES"] = _tools.Write("rules.json", "");
+        Analyzer(1, "Error");
+        (exit, text) = await GitAsync("commit", "--quiet", "--message", "With weak rules in the folder");
+        Assert.Equal(1, exit);
+        Assert.Contains("1   TEST-ERROR", text);
+        Assert.Equal(File.ReadAllText(Path.Combine(Kit, "checks/RuleConfig.json")), File.ReadAllText(_environment["UIP_RULES"]));
+        _repository.Write("checks/check.sh", "echo 'The staged script.'\nexit 1\n");
+        _repository.Git("add", "checks");
+        _repository.Write("checks/check.sh", script);
+        (exit, text) = await GitAsync("commit", "--quiet", "--message", "With another script");
+        Assert.Equal(1, exit);
+        Assert.Contains("The staged script.", text);
+        _repository.Git("add", "checks");
+        Analyzer(0);
+        await CommitAsync("Change the rules");
+        Assert.Contains("\"ErrorLevel\": \"Warning\"", File.ReadAllText(_environment["UIP_RULES"]));
 
         // A commit without a project file does not wait for the analyzer.
         Analyzer(1, "Error");
