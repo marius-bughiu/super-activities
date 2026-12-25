@@ -117,6 +117,27 @@ public sealed class ObjectRepositoryTests : IDisposable
         Assert.Equal("- Changed Element 'Button'\n  - Two/Text: 'two' -> 'three'", await ChangesAsync());
     }
 
+    // Only a text is an ID, a name or a type, and an element of the same name in another namespace is no picture.
+    [Fact]
+    public void ValuesThatNobodyExpectsStayVisible()
+    {
+        const string metadata = """{ "Name": "1", "Type": "2", "Id": "3", "Updated": "4" }""",
+            target = """<Target xmlns="http://schemas.uipath.com/workflow/activities/uix" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Target.Data><Anchor x:Key="Target" Selector="a"><imageRef attrName="InformativeScreenshot" xmlns="">1.png</imageRef></Anchor></Target.Data></Target>""";
+        Assert.Equal(0, Changes(metadata, metadata.Replace("\"4\"", "5"), target, target.Replace("1.png", "2.png")));
+        string other = target.Replace("xmlns=\"\"", "xmlns=\"urn:contoso\"");
+        Assert.Equal(1, Changes(metadata, metadata, target, other));
+        Assert.Equal(1, Changes(metadata, metadata, other, other.Replace("1.png", "2.png")));
+        foreach (var (name, number) in new[] { ("Name", "1"), ("Type", "2"), ("Id", "3") })
+        {
+            string[] texts = [.. new[] { $"\"{number}\"", number, $"[\"{number}\"]", "null", "\"\"" }.Select(value => metadata.Replace($"\"{name}\": \"{number}\"", $"\"{name}\": {value}")), metadata.Replace($"\"{name}\": \"{number}\", ", "")];
+            Assert.Equal(6, texts.Distinct().Count());
+            Assert.All(texts, before => Assert.All(texts, after => Assert.Equal(before == after, Changes(before, after, target, target) == 0)));
+        }
+
+        static int Changes(string before, string after, string oldTarget, string newTarget) => ObjectRepository.Compare(Read(before, oldTarget), Read(after, newTarget)).Count;
+        static List<RepositoryObject> Read(string metadata, string target) => ObjectRepository.Read(new Dictionary<string, string> { ["A/.metadata"] = metadata, ["A/.data/Target/.content"] = target });
+    }
+
     [Fact]
     public void EveryChangeOfTheRepositoryIsReported()
     {

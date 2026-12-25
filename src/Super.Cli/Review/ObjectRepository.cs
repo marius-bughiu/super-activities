@@ -29,7 +29,7 @@ internal static class ObjectRepository
     // Bookkeeping that changes with every save, or that follows from the place of the object.
     private static readonly HashSet<string> Bookkeeping = new(StringComparer.Ordinal)
     {
-        "Id", "Name", "Type", "Reference", "ParentRef", "Created", "CreatedBy", "Updated", "UpdatedBy"
+        "Reference", "ParentRef", "Created", "CreatedBy", "Updated", "UpdatedBy"
     };
 
     // files: The path below .objects and the text of each file.
@@ -52,12 +52,15 @@ internal static class ObjectRepository
             var data = metadata.GetValueOrDefault(folder) ?? JsonValues.NewObject();
             // Two parts of a damaged object can have the same name. An object collects both.
             var properties = JsonValues.NewObject();
-            foreach (var member in data.Members.Where(member => !Bookkeeping.Contains(member.Key)).Concat(contents[folder].OrderBy(file => file.Kind, StringComparer.Ordinal).SelectMany(file => Descriptor(file.Kind, file.Value))))
+            foreach (var member in data.Members.Where(member => !IsKnown(member)).Concat(contents[folder].OrderBy(file => file.Kind, StringComparer.Ordinal).SelectMany(file => Descriptor(file.Kind, file.Value))))
                 properties.Add(member.Key, member.Name).Items.AddRange(member.Items);
             objects[folder] = new(Text(data, "Id") ?? folder, folder, Text(data, "Type") ?? "object", Text(data, "Name") ?? Text(data, "Type") ?? folder, parent, properties.Members);
         }
         return [.. objects.Values];
 
+        // The ID, the name and the type have their own place in the report, but only as a text.
+        static bool IsKnown(XamlMember member) => Bookkeeping.Contains(member.Key)
+            || member.Key is "Id" or "Name" or "Type" && member.Items is [XamlText { Type.Key: "string", Text.Length: > 0 }];
         static string Folder(string path) => path.LastIndexOf('/') is > 0 and var slash ? path[..slash] : "";
         static string? Text(XamlObject data, string name) => data.Text(name) is { Text.Length: > 0 } text ? text.Text : null;
         // The object that a descriptor belongs to, and the kind of data, such as ObjectRepositoryTargetData.
@@ -96,7 +99,7 @@ internal static class ObjectRepository
                 // A picture of the element for the designer is a reference to a file.
                 if (item is XamlObject target && target.Member(XamlObject.Content) is { } content)
                 {
-                    content.Items.RemoveAll(entry => entry is XamlObject { Type.Text: "imageRef" } image && XamlObjectReader.IsCapture(image.Text("attrName")?.Text));
+                    content.Items.RemoveAll(entry => entry is XamlObject { Type.Key: "{}imageRef" } image && XamlObjectReader.IsCapture(image.Text("attrName")?.Text));
                     target.RemoveEmpty();
                 }
                 var part = new XamlMember($"{kind}.{item.Key!.Index}", item.Key.Text);
