@@ -238,7 +238,7 @@ internal sealed class XamlObjectReader
             Count(key);
             var member = owner.Add(key, display);
             set.Add((key, display));
-            foreach (var item in items) member.Items.Add(item as XamlValue ?? (HoldsType(owner.Type, key, (string)item) ? TypeText((string)item, line) : null) ?? Meaning(owner.Type, key, Parse((string)item)));
+            foreach (var item in items) member.Items.Add(item as XamlValue ?? (HoldsType(owner.Type, key, (string)item) ? TypeText((string)item, line, isMember: key == "Member") : null) ?? Meaning(owner.Type, key, Parse((string)item)));
         }
         XamlValue Parse(string text) => attribute ? ParseAttribute(text, line) : ParseContent(text, line);
         static string? Text(object[] items) => items is [string text] ? text : items is [XamlText value] ? value.Text : null;
@@ -409,10 +409,11 @@ internal sealed class XamlObjectReader
     }
 
     // list: Whether the text can name several types.
-    private XamlText? TypeText(string text, int line, bool list = false)
+    // isMember: Whether it names a member of a type.
+    private XamlText? TypeText(string text, int line, bool list = false, bool isMember = false)
     {
         if (XamlTypeName.Parse(text, Namespace) is not { } types || types.Count > 1 && !list || list && text.Contains('+')) return null;
-        string canonical = string.Join(",", types.Select(type => type.Key));
+        string canonical = isMember ? XamlTypeName.MemberKey(types[0].Key) : string.Join(",", types.Select(type => type.Key));
         Count(canonical);
         return new(TextKind.Type, string.Join(", ", types.Select(type => type.Text)), canonical: canonical) { Line = line, IsList = types.Count > 1 };
     }

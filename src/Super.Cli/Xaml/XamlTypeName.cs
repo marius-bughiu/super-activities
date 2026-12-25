@@ -121,6 +121,13 @@ internal sealed record XamlTypeName(string Key, string Text)
         }
     }
 
+    /// <summary>The key of a member such as s:String.Empty, which <see cref="Parse"/> reads as one name. Its type has the same key as in any other place.</summary>
+    internal static string MemberKey(string key)
+    {
+        int end = key.LastIndexOf('}'), dot = key.IndexOf('.', end + 1);
+        return dot < 0 ? key : Of(key[1..end], key[(end + 1)..dot]).Key + key[dot..];
+    }
+
     /// <summary>Whether a reader of XAML accepts the text as the name of a type, a property or an object.</summary>
     internal static bool IsName(string text) => text.Length > 0 && !text.Where((c, at) => !IsNameChar(c, at == 0)).Any();
 

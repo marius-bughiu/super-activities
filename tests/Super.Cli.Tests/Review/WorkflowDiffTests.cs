@@ -1324,6 +1324,36 @@ public sealed class WorkflowDiffTests
         string With(string assembly) => Header.Replace("x:Class", $"xmlns:t=\"clr-namespace:{space};assembly={assembly}\" x:Class")
             + $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="t:{type}" Name="v" /></Sequence.Variables></Sequence></Activity>""";
         Assert.Equal(differs, Diff(With(before), With(after)).Count == 1);
+        // A constant or a value of an enumeration belongs to its type.
+        if (type.Contains('(')) return;
+        string Kind(string assembly, string member) => Header.Replace("x:Class", $"xmlns:t=\"clr-namespace:{space};assembly={assembly}\" x:Class")
+            + $$"""<Sequence><ui:Custom DisplayName="Custom" Kind="{x:Static t:{{type}}.{{member}}}" /></Sequence></Activity>""";
+        Assert.Equal(differs, Diff(Kind(before, "One"), Kind(after, "One")).Count == 1);
+        Assert.Single(Diff(Kind(before, "One"), Kind(after, "Two")));
+    }
+
+    // One edit can change a value and its type, and the value alone does not show both.
+    [Theory]
+    [InlineData("""<InArgument x:TypeArguments="x:Int32">5</InArgument>""", """<InArgument x:TypeArguments="x:String">6</InArgument>""", "Any", "Any type")]
+    [InlineData("""<InArgument x:TypeArguments="x:Int32">5</InArgument>""", """<InArgument x:TypeArguments="x:String">[name]</InArgument>""", "Any", "Any type")]
+    [InlineData("<x:Int32>5</x:Int32>", "<x:Double>6</x:Double>", "Any", "Any type")]
+    [InlineData("5", "<x:Int32>6</x:Int32>", "Any", "Any type")]
+    [InlineData("a:Level.Info", "b:Level.Warn", "Any", "Any namespace")]
+    [InlineData("a:Level.Info", "Warn", "Any")]
+    [InlineData("a:Level.Info", "a:Level.Warn", "Any")]
+    [InlineData("5", "<x:String>6</x:String>", "Any")]
+    [InlineData("""<InArgument x:TypeArguments="x:Int32">5</InArgument>""", """<InArgument x:TypeArguments="x:Int32">6</InArgument>""", "Any")]
+    public void ANewTypeIsListedNextToANewValue(string before, string after, params string[] names)
+    {
+        static string With(string value) => Header.Replace("x:Class", """xmlns:a="clr-namespace:A;assembly=A" xmlns:b="clr-namespace:B;assembly=B" x:Class""")
+            + $"""<Sequence><ui:Custom DisplayName="Custom"><ui:Custom.Any>{value}</ui:Custom.Any></ui:Custom></Sequence></Activity>""";
+        foreach (var (first, second) in new[] { (before, after), (after, before) })
+            Assert.Equal(names, Assert.Single(Diff(With(first), With(second))).Properties.Select(property => property.Name));
+        // The type of a hidden value is no secret.
+        if (names[^1] != "Any type") return;
+        string text = new DiffText(markdown: false).Write(Report([.. Diff(With(before).Replace("Custom.Any", "Custom.Password").Replace("5<", "rainy-Tulip-5<"), With(after).Replace("Custom.Any", "Custom.Password"))]), null);
+        Assert.Contains("Password type: ", text);
+        Assert.DoesNotContain("Tulip", text);
     }
 
     [Fact]

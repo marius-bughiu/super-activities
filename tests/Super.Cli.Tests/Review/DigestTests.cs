@@ -96,6 +96,11 @@ public sealed class DigestTests : IDisposable
         Assert.StartsWith("super digest <file.xaml", await DigestAsync(2, "a", "b"));
         _folder.Write("project.json", "{");
         Assert.Contains("Invalid JSON.", await DigestAsync(2, _folder.Root));
+        foreach (string root in new[] { "[]", "5", "null", "\"text\"", """[{ "name": "a" }]""" })
+        {
+            _folder.Write("project.json", root);
+            Assert.Contains("project.json has no JSON object.", await DigestAsync(2, _folder.Root));
+        }
         _folder.Write("project.json", "{}");
         Assert.Equal("Project \"\" (Process, Windows - Legacy, VisualBasic), main not set\n", await DigestAsync(0, _folder.Root));
         _folder.Write("Bad.xaml", "<a");

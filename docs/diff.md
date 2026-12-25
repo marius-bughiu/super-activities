@@ -88,6 +88,7 @@ A few details:
 - A reader cannot see from an attribute which type the property has. The element form states it. Such a pair is
   equal, because the property has only one type. A number such as `<x:Int32>5</x:Int32>` is the exception. Studio writes it for a
   property that takes any object, where the attribute `5` is a text.
+- A new value can have a new type too. The report then lists both, such as `Value` and `Value type`.
 - A reference, such as the next step of a flowchart or the variable of a **Variable Value**, changes if it leads to another
   object or if something in its object changed. Two objects with the same content are told apart by their place in the file.
   Studio writes an object at its first use and refers to it later. Which of the two places has the object itself is no change.

@@ -178,10 +178,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
             // The only text of a list is not the list.
             string Place(XamlObject value) => both && value.Members is [{ Name: "", Items.Count: 1 }] ? path + "[0]" : path;
         }
-        else if (before is XamlText first && after is XamlText second && first.Kind == second.Kind && first.Canonical == second.Canonical)
+        else if (before is XamlText first && after is XamlText second)
         {
+            bool same = first.Kind == second.Kind && first.Canonical == second.Canonical;
+            if (!same) result.Add(new(path, first, second) { Targets = targets });
+            // The new value does not say that it has another type too, or that its prefix stands for another namespace.
             if (!SameType(first, second)) result.Add(new(path + " type", first.Type is { } from ? TypeText(from) : null, second.Type is { } to ? TypeText(to) : null));
-            if (!SameNamespaces(first, second)) result.Add(new(path + " namespace", Other(first, second), Other(second, first)));
+            if (!SameNamespaces(first, second) && (same || first.Namespaces.Count > 0 && second.Namespaces.Count > 0)) result.Add(new(path + " namespace", Other(first, second), Other(second, first)));
 
             static XamlText? Other(XamlText one, XamlText other) => Text(one.Namespaces.Except(other.Namespaces, StringComparer.Ordinal).FirstOrDefault() ?? one.Namespaces.FirstOrDefault());
         }

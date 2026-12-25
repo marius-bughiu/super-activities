@@ -72,6 +72,7 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
             catch (InvalidDataException) { throw new InvalidDataException("project.json cannot be opened. Check its permissions and whether another program locks it."); }
             if (manifest == null) throw new InvalidDataException("project.json is larger than 32 MiB.");
             using var document = JsonDocument.Parse(SourceFile.Decode("project.json", manifest).Text, ManifestEntries.Options);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("project.json has no JSON object.");
             project = Describe(document.RootElement);
             entries.Add(Relative(Text(document.RootElement, "main")));
             entries.AddRange(Workflows(document.RootElement).Select(path => Relative(path)));
