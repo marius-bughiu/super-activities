@@ -40,6 +40,9 @@ because it cannot read the approved proxy and trust settings. If workflows
 depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 **Clear Token Cache** continues to work.
 
+[MCP Client Scope](mcp.md) fails under the global switch because it cannot read its
+allow-list and the network settings. No server starts and no request is sent.
+
 The [coordination activities](coordination.md) ignore both switches. A job that skipped its
 lock would work at the same time as the jobs that still wait for it, and without
 [Run Once](run-once.md) it would repeat finished steps.
@@ -126,6 +129,7 @@ case-insensitive hosts.
 | [`Super.Extensions.AiPreviews`](ai-audit-records.md#turn-on-previews) | `SUPER_EXTENSIONS_AI_PREVIEWS` |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
+| [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |
 
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the
 [trace context of the job's caller](trace-context.md#continue-the-callers-trace).

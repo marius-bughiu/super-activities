@@ -163,6 +163,10 @@ with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
 CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
 
+**Mcp** (`SuperMcp{platform}{major}`) references only `M.Super.Mcp.Activities`. It compiles all six
+[MCP activities](mcp.md) with a local and a remote server in a branch that never runs, so it starts no program
+and sends no request. [What only a Robot can show](#check-the-mcp-activities) is still open.
+
 **OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
 requests the hierarchy and fault events. The workflow compiles the four activities for
 [custom spans](custom-spans.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
@@ -551,6 +555,28 @@ and driver versions with a sanitized result to
     both items and compare it with `Key` and `UniqueKey` in the API.
 12. **Job ID.** Use **Key scope** Job. Note whether the ID stays the same after a suspension and resume and
     whether it changes after a restart. Check that a debug run in Studio reports an ID.
+
+## Check the MCP activities
+
+The [tests](../tests/Super.Mcp.Activities.Tests) run whole workflows against a server built with the official SDK, in a
+.NET test host on Windows and Linux. None of the following checks has been done. Use synthetic data and attach the
+Robot, Studio and server versions with a sanitized result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Local server.** Run the [sample](../samples/mcp-client/README.md) on a Robot with a standalone Orchestrator, in a
+   Windows and in a cross-platform project, with Robot 24.10 and 2026.10. Expect `Echo: ` and the text. This also
+   shows whether `npx.cmd` starts from the `PATH` of a service-mode Robot.
+2. **Remote server.** Call a tool of a Streamable HTTP server behind the company proxy, once with a bearer token
+   and once with client credentials from a Credential asset.
+3. **Allow-list.** Remove the tool from the setting. Expect `McpNotAllowedException`, one `blocked` record and no
+   request in the log of the server. Set the list through an asset too.
+4. **End of the server.** Note the process IDs of a server that starts a second program. Both must be gone after
+   the scope, after a failed body, after **Stop** with a body that reacts to **Should Stop** and after **Kill**.
+   Repeat in a Linux container. Look for the server after ending the executor process itself.
+5. **Records.** Compare the audit records of these runs with the calls. Expect one for each and no arguments in it or in
+   the Robot log at level Information.
+6. **Studio.** In 2024.10, 2025.10 and 2026.10 check icons, tooltips, both dictionary editors and the list for
+   **Arguments** of all six activities. Save and reopen. Check the project setting and its error for invalid JSON.
 
 ## Check the data protection activities
 

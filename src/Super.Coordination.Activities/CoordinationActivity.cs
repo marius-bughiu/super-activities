@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Security;
+using Super.Shared;
 
 namespace Super.Coordination.Activities;
 

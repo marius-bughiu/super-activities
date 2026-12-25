@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Runtime.DurableInstancing;
 using System.Activities.Statements;
 using System.Security;
+using Super.Shared;
 using UiPath.Robot.Activities.Api;
 using Xunit;
 

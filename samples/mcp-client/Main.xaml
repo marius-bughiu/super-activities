@@ -1,0 +1,57 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:mcp="clr-namespace:Super.Mcp.Activities;assembly=Super.Mcp.Activities">
+  <x:Members>
+    <x:Property Name="in_Message" Type="InArgument(x:String)" />
+    <x:Property Name="out_Answer" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.Collections.Generic</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>Super.Mcp.Activities</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+      <AssemblyReference>Super.Mcp.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Ask the everything server">
+    <super:SuperInitialize DisplayName="Super Initialize" />
+    <mcp:McpClientScope DisplayName="Everything server" Command="npx"
+        Arguments="[{&quot;-y&quot;, &quot;@modelcontextprotocol/server-everything@2.5.0&quot;, &quot;stdio&quot;}]"
+        ServerName="everything">
+      <mcp:McpClientScope.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Private: Use the tools">
+            <Sequence.Variables>
+              <Variable x:TypeArguments="mcp:McpTool[]" Name="tools" />
+              <Variable x:TypeArguments="x:Boolean" Name="failed" />
+            </Sequence.Variables>
+            <mcp:ListMcpTools DisplayName="List the tools" Tools="[tools]" />
+            <WriteLine DisplayName="Show the allowed tools"
+                Text="[&quot;Allowed tools: &quot; &amp; String.Join(&quot;, &quot;, tools.Where(Function(tool) tool.IsAllowed).Select(Function(tool) tool.Name))]" />
+            <mcp:CallMcpTool DisplayName="Private: Call echo" Tool="echo"
+                Arguments="[New Dictionary(Of String, Object) From {{&quot;message&quot;, in_Message}}]"
+                Text="[out_Answer]" IsError="[failed]" />
+            <If DisplayName="Did the tool fail?" Condition="[failed]">
+              <If.Then>
+                <Throw DisplayName="Stop" Exception="[New InvalidOperationException(&quot;The echo tool reported an error.&quot;)]" />
+              </If.Then>
+            </If>
+          </Sequence>
+        </ActivityAction>
+      </mcp:McpClientScope.Body>
+    </mcp:McpClientScope>
+  </Sequence>
+</Activity>

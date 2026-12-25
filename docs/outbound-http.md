@@ -27,6 +27,10 @@ connection for token and device requests. Its own **Mutual TLS** option opens
 a new connection for each request with the certificate from that activity.
 The API call that uses the token follows the settings of UiPath's HTTP Request.
 
+[MCP Client Scope](mcp.md#connect-to-a-remote-server) uses this profile for remote servers and the separate
+identity connection for its access tokens. It connects to a loopback address without any proxy. Its own
+**Request timeout** replaces `requestTimeoutMs` for calls to the server.
+
 The [coordination activities](coordination.md) do not depend on Super Extensions and
 do not read this profile. Azure Blob uses the system proxy and trust store.
 

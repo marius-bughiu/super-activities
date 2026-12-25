@@ -1,0 +1,214 @@
+#nullable enable
+Super.Mcp.Activities.CallMcpTool
+Super.Mcp.Activities.CallMcpTool.Arguments.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Mcp.Activities.CallMcpTool.Arguments.set -> void
+Super.Mcp.Activities.CallMcpTool.ArgumentsJson.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.CallMcpTool.ArgumentsJson.set -> void
+Super.Mcp.Activities.CallMcpTool.CallMcpTool() -> void
+Super.Mcp.Activities.CallMcpTool.Content.get -> System.Activities.OutArgument<string!>?
+Super.Mcp.Activities.CallMcpTool.Content.set -> void
+Super.Mcp.Activities.CallMcpTool.IsError.get -> System.Activities.OutArgument<bool>?
+Super.Mcp.Activities.CallMcpTool.IsError.set -> void
+Super.Mcp.Activities.CallMcpTool.StructuredContent.get -> System.Activities.OutArgument<string!>?
+Super.Mcp.Activities.CallMcpTool.StructuredContent.set -> void
+Super.Mcp.Activities.CallMcpTool.Text.get -> System.Activities.OutArgument<string!>?
+Super.Mcp.Activities.CallMcpTool.Text.set -> void
+Super.Mcp.Activities.CallMcpTool.Tool.get -> System.Activities.InArgument<string!>!
+Super.Mcp.Activities.CallMcpTool.Tool.set -> void
+Super.Mcp.Activities.GetMcpPrompt
+Super.Mcp.Activities.GetMcpPrompt.Arguments.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Mcp.Activities.GetMcpPrompt.Arguments.set -> void
+Super.Mcp.Activities.GetMcpPrompt.GetMcpPrompt() -> void
+Super.Mcp.Activities.GetMcpPrompt.Messages.get -> System.Activities.OutArgument<Super.Mcp.Activities.McpPromptMessage![]!>?
+Super.Mcp.Activities.GetMcpPrompt.Messages.set -> void
+Super.Mcp.Activities.GetMcpPrompt.Prompt.get -> System.Activities.InArgument<string!>!
+Super.Mcp.Activities.GetMcpPrompt.Prompt.set -> void
+Super.Mcp.Activities.GetMcpPrompt.Text.get -> System.Activities.OutArgument<string!>?
+Super.Mcp.Activities.GetMcpPrompt.Text.set -> void
+Super.Mcp.Activities.ListMcpResources
+Super.Mcp.Activities.ListMcpResources.ListMcpResources() -> void
+Super.Mcp.Activities.ListMcpResources.Resources.get -> System.Activities.OutArgument<Super.Mcp.Activities.McpResource![]!>?
+Super.Mcp.Activities.ListMcpResources.Resources.set -> void
+Super.Mcp.Activities.ListMcpTools
+Super.Mcp.Activities.ListMcpTools.ListMcpTools() -> void
+Super.Mcp.Activities.ListMcpTools.Tools.get -> System.Activities.OutArgument<Super.Mcp.Activities.McpTool![]!>?
+Super.Mcp.Activities.ListMcpTools.Tools.set -> void
+Super.Mcp.Activities.McpActivity
+Super.Mcp.Activities.McpClientScope
+Super.Mcp.Activities.McpClientScope.AllowUnpinnedPackage.get -> bool
+Super.Mcp.Activities.McpClientScope.AllowUnpinnedPackage.set -> void
+Super.Mcp.Activities.McpClientScope.Arguments.get -> System.Activities.InArgument<string![]!>?
+Super.Mcp.Activities.McpClientScope.Arguments.set -> void
+Super.Mcp.Activities.McpClientScope.BearerToken.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Mcp.Activities.McpClientScope.BearerToken.set -> void
+Super.Mcp.Activities.McpClientScope.Body.get -> System.Activities.ActivityAction?
+Super.Mcp.Activities.McpClientScope.Body.set -> void
+Super.Mcp.Activities.McpClientScope.ClientId.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.ClientId.set -> void
+Super.Mcp.Activities.McpClientScope.ClientSecret.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Mcp.Activities.McpClientScope.ClientSecret.set -> void
+Super.Mcp.Activities.McpClientScope.Command.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.Command.set -> void
+Super.Mcp.Activities.McpClientScope.ConnectTimeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Mcp.Activities.McpClientScope.ConnectTimeout.set -> void
+Super.Mcp.Activities.McpClientScope.EnvironmentVariables.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Mcp.Activities.McpClientScope.EnvironmentVariables.set -> void
+Super.Mcp.Activities.McpClientScope.Headers.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Mcp.Activities.McpClientScope.Headers.set -> void
+Super.Mcp.Activities.McpClientScope.McpClientScope() -> void
+Super.Mcp.Activities.McpClientScope.ProtocolVersion.get -> Super.Mcp.Activities.McpProtocolVersion
+Super.Mcp.Activities.McpClientScope.ProtocolVersion.set -> void
+Super.Mcp.Activities.McpClientScope.RequestTimeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Mcp.Activities.McpClientScope.RequestTimeout.set -> void
+Super.Mcp.Activities.McpClientScope.Scopes.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.Scopes.set -> void
+Super.Mcp.Activities.McpClientScope.SecretHeaders.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>?
+Super.Mcp.Activities.McpClientScope.SecretHeaders.set -> void
+Super.Mcp.Activities.McpClientScope.SecretVariables.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>?
+Super.Mcp.Activities.McpClientScope.SecretVariables.set -> void
+Super.Mcp.Activities.McpClientScope.ServerName.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.ServerName.set -> void
+Super.Mcp.Activities.McpClientScope.TokenEndpoint.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.TokenEndpoint.set -> void
+Super.Mcp.Activities.McpClientScope.Transport.get -> Super.Mcp.Activities.McpServerTransport
+Super.Mcp.Activities.McpClientScope.Transport.set -> void
+Super.Mcp.Activities.McpClientScope.Url.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.Url.set -> void
+Super.Mcp.Activities.McpClientScope.WorkingFolder.get -> System.Activities.InArgument<string!>?
+Super.Mcp.Activities.McpClientScope.WorkingFolder.set -> void
+Super.Mcp.Activities.McpConnectionException
+Super.Mcp.Activities.McpDesignRegistration
+Super.Mcp.Activities.McpDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Mcp.Activities.McpDesignRegistration.McpDesignRegistration() -> void
+Super.Mcp.Activities.McpException
+Super.Mcp.Activities.McpNotAllowedException
+Super.Mcp.Activities.McpPromptMessage
+Super.Mcp.Activities.McpPromptMessage.Content.get -> string!
+Super.Mcp.Activities.McpPromptMessage.Role.get -> string!
+Super.Mcp.Activities.McpPromptMessage.Text.get -> string?
+Super.Mcp.Activities.McpProtocolVersion
+Super.Mcp.Activities.McpProtocolVersion.Automatic = 0 -> Super.Mcp.Activities.McpProtocolVersion
+Super.Mcp.Activities.McpProtocolVersion.V2025_11_25 = 2 -> Super.Mcp.Activities.McpProtocolVersion
+Super.Mcp.Activities.McpProtocolVersion.V2026_07_28 = 1 -> Super.Mcp.Activities.McpProtocolVersion
+Super.Mcp.Activities.McpRequestException
+Super.Mcp.Activities.McpRequestException.Code.get -> int
+Super.Mcp.Activities.McpRequestException.ServerMessage.get -> string?
+Super.Mcp.Activities.McpResource
+Super.Mcp.Activities.McpResource.Description.get -> string?
+Super.Mcp.Activities.McpResource.MimeType.get -> string?
+Super.Mcp.Activities.McpResource.Name.get -> string?
+Super.Mcp.Activities.McpResource.Size.get -> long?
+Super.Mcp.Activities.McpResource.Title.get -> string?
+Super.Mcp.Activities.McpResource.Uri.get -> string!
+Super.Mcp.Activities.McpResourceContent
+Super.Mcp.Activities.McpResourceContent.Data.get -> byte[]?
+Super.Mcp.Activities.McpResourceContent.MimeType.get -> string?
+Super.Mcp.Activities.McpResourceContent.Text.get -> string?
+Super.Mcp.Activities.McpResourceContent.Uri.get -> string!
+Super.Mcp.Activities.McpServerTransport
+Super.Mcp.Activities.McpServerTransport.Stdio = 0 -> Super.Mcp.Activities.McpServerTransport
+Super.Mcp.Activities.McpServerTransport.StreamableHttp = 1 -> Super.Mcp.Activities.McpServerTransport
+Super.Mcp.Activities.McpSettingKeys
+Super.Mcp.Activities.McpTimeoutException
+Super.Mcp.Activities.McpTool
+Super.Mcp.Activities.McpTool.Description.get -> string?
+Super.Mcp.Activities.McpTool.InputSchema.get -> string?
+Super.Mcp.Activities.McpTool.IsAllowed.get -> bool
+Super.Mcp.Activities.McpTool.Name.get -> string!
+Super.Mcp.Activities.McpTool.OutputSchema.get -> string?
+Super.Mcp.Activities.McpTool.Title.get -> string?
+Super.Mcp.Activities.ReadMcpResource
+Super.Mcp.Activities.ReadMcpResource.Contents.get -> System.Activities.OutArgument<Super.Mcp.Activities.McpResourceContent![]!>?
+Super.Mcp.Activities.ReadMcpResource.Contents.set -> void
+Super.Mcp.Activities.ReadMcpResource.ReadMcpResource() -> void
+Super.Mcp.Activities.ReadMcpResource.Text.get -> System.Activities.OutArgument<string!>?
+Super.Mcp.Activities.ReadMcpResource.Text.set -> void
+Super.Mcp.Activities.ReadMcpResource.Uri.get -> System.Activities.InArgument<string!>!
+Super.Mcp.Activities.ReadMcpResource.Uri.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Arguments.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Arguments.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.ArgumentsJson.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.ArgumentsJson.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.CallMcpToolViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Content.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Content.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.IsError.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.IsError.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.StructuredContent.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.StructuredContent.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Text.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Text.set -> void
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Tool.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.CallMcpToolViewModel.Tool.set -> void
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Arguments.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Arguments.set -> void
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.GetMcpPromptViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Messages.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Mcp.Activities.McpPromptMessage![]!>!
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Messages.set -> void
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Prompt.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Prompt.set -> void
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Text.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel.Text.set -> void
+Super.Mcp.Activities.ViewModels.ListMcpResourcesViewModel
+Super.Mcp.Activities.ViewModels.ListMcpResourcesViewModel.ListMcpResourcesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.ListMcpResourcesViewModel.Resources.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Mcp.Activities.McpResource![]!>!
+Super.Mcp.Activities.ViewModels.ListMcpResourcesViewModel.Resources.set -> void
+Super.Mcp.Activities.ViewModels.ListMcpToolsViewModel
+Super.Mcp.Activities.ViewModels.ListMcpToolsViewModel.ListMcpToolsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.ListMcpToolsViewModel.Tools.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Mcp.Activities.McpTool![]!>!
+Super.Mcp.Activities.ViewModels.ListMcpToolsViewModel.Tools.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.AllowUnpinnedPackage.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.AllowUnpinnedPackage.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Arguments.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Arguments.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.BearerToken.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.BearerToken.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Body.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ClientId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ClientId.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ClientSecret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ClientSecret.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Command.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Command.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ConnectTimeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ConnectTimeout.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.EnvironmentVariables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.EnvironmentVariables.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Headers.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Headers.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.McpClientScopeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ProtocolVersion.get -> System.Activities.DesignViewModels.DesignProperty<Super.Mcp.Activities.McpProtocolVersion>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ProtocolVersion.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.RequestTimeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.RequestTimeout.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Scopes.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Scopes.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.SecretHeaders.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.SecretHeaders.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.SecretVariables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.SecretVariables.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ServerName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.ServerName.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.TokenEndpoint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.TokenEndpoint.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Transport.get -> System.Activities.DesignViewModels.DesignProperty<Super.Mcp.Activities.McpServerTransport>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Transport.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Url.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.Url.set -> void
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.WorkingFolder.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.McpClientScopeViewModel.WorkingFolder.set -> void
+Super.Mcp.Activities.ViewModels.McpViewModel
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Contents.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Mcp.Activities.McpResourceContent![]!>!
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Contents.set -> void
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.ReadMcpResourceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Text.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Text.set -> void
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Uri.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel.Uri.set -> void
+const Super.Mcp.Activities.McpSettingKeys.AllowedServers = "Super.Mcp.AllowedServers" -> string!
+const Super.Mcp.Activities.McpSettingKeys.Category = "Super.Mcp" -> string!

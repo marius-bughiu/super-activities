@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Super.Extensions;
+using Super.Shared;
 using UiPath.Robot.Activities.Api;
 
 namespace Super.Http.Activities;

@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Super.Governance.Activities\Super.Governance.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Mcp.Activities\Super.Mcp.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.OpenTelemetry.Activities\Super.OpenTelemetry.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.SecOps.Activities\Super.SecOps.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Siem.Activities\Super.Siem.Activities.csproj" />

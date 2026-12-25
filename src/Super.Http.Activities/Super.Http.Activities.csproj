@@ -7,6 +7,7 @@
     <PackageTags>UiPathActivities UiPath RPA REST HTTP OAuth OAuth2 authentication</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/OAuth/*.cs" LinkBase="OAuth" />
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
