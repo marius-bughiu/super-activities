@@ -159,7 +159,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D031` | Names or values were too long for Application Insights and arrived shortened, in a workflow without Super Initialize | Look for the [`.length` dimensions](app-insights-transactions.md#long-names-and-values). Send shorter values or raise the limit on values. |
 | `SUPER-D032` | A budget for AI calls is used up | Read which [budget](ai-usage.md#when-a-budget-is-used-up) it is. Change it, or handle `AiBudgetExceededException` in the workflow. |
 | `SUPER-D033` | An AI budget or a list of AI activities cannot be read | Compare the [settings](ai-usage.md#settings) with their schema. Until then the budget counts as used up. |
-| `SUPER-D034` | The total of a process may be too low | Check the [folder](ai-usage.md#budgets-of-a-process) of the totals. The budget of the job still works. |
+| `SUPER-D034` | The AI total of a process may be too low, or cannot be read and counts as used up | Check the [folder](ai-usage.md#budgets-of-a-process) of the totals and delete a damaged file. The budget of the job still works. |
 | `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |
 | `SUPER-D037` | A part of the policy does not apply to this run, Super could not attach, or `SUPER_DISABLED` turned the policy off | Look up the [gap](signed-policy.md#gaps). Remove the switch when the emergency is over. |
 | `SUPER-D038` | The policy overrides a setting. An information, once for each key. | Remove the setting from the project if the policy is right. |

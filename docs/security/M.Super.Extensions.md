@@ -23,8 +23,10 @@ names a proxy, Super signs in to it with the user name in that setting and the p
 - **Reads argument values** only if an extension asks for them. In every Super package this is off by
   default. The [capture rules](../telemetry-capture.md) filter the values first. If one extension turns capture
   on, every extension that applies to the activity sees the filtered values.
-- **Joins** the trace of a caller. **Inject Trace Context** and **Get Trace Context** give the workflow random IDs that it can hand on.
-  The variable `TRACEPARENT` can supply them.
+- **Joins** the trace of a caller. **Inject Trace Context** and **Get Trace Context** give the workflow the trace ID and a span ID
+  that it can hand on. The variable `TRACEPARENT` can supply them. The `tracestate` of the caller, up to 512 characters of
+  **text that the caller chose**, goes along unchanged and passes no redaction rule. `TRACESTATE` can supply it. Never put a secret or
+  personal data there.
 - **Passes** all of this to the loaded extensions. They run inside the job process with all of its rights,
   so install only extensions that you trust.
 - **Writes** to the Robot log: a startup line with versions, setting sources, loaded extensions and the ID of

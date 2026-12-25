@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Super.Cli.Provenance;
 
 /// <summary>One entry of the file. The hash names the content that the agent wrote and that the reviewer saw.</summary>
-internal sealed record ProvenanceEntry(string Path, string Sha256, string Agent, string? Model, string? Reviewer, string? Reviewed);
+internal sealed record ProvenanceEntry(string Path, EntryKind Kind, string Sha256, string Agent, string? Model, string? Reviewer, string? Reviewed);
 
 /// <summary>Reads .super/provenance.json. The format is docs/provenance.schema.json.</summary>
 internal static class ProvenanceFile
@@ -39,6 +39,7 @@ internal static class ProvenanceFile
                 }
                 static bool Name(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= MaxName;
                 entries.Add(new(Text("path", true, value => !string.IsNullOrWhiteSpace(value) && value.Length <= MaxPath)!,
+                    Text("kind", false, value => value is "file" or "link" or "submodule") switch { "link" => EntryKind.Link, "submodule" => EntryKind.Submodule, _ => EntryKind.File },
                     Text("sha256", true, value => value.Length == 64 && value.All(char.IsAsciiHexDigitLower))!,
                     Text("agent", true, Name)!, Text("model", false, Name), Text("reviewer", false, Name),
                     Text("reviewed", false, value => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))));

@@ -46,13 +46,11 @@ public sealed class AiUsageExtension : IStaticActivityFilter, IAiUsageSource
         // The runtime also ends activities that it scheduled and never ran. A failed call can still have cost something.
         if (context.NeverRan || RuntimeScope.Dispatcher is not { } owner ||
             !_entries.TryGetValue(context.Definition, out var entry)) return;
-        if (entry.HostIn is { } url)
-        {
-            if (_settings.Catalog.HostOf(owner.PeekInput(context, url)) is not { } host) return;
-            entry = entry with { Name = host };
-        }
-        else if (entry.AgentIn is { } name && !_settings.Catalog.IsAgent(owner.PeekInput(context, name))) return;
-        For(owner).Ended(owner, context, entry);
+        string? host = entry.HostIn is { } url ? _settings.Catalog.HostOf(owner.PeekInput(context, url)) : null;
+        bool counts = entry.HostIn != null ? host != null
+            : entry.AgentIn is not { } name || _settings.Catalog.IsAgent(owner.PeekInput(context, name));
+        if (counts) For(owner).Ended(owner, context, host == null ? entry : entry with { Name = host });
+        else For(owner).Skipped(context.InstanceId);
     }
 
     void IAiUsageSource.Report(ExtensionDispatchTrackingParticipant owner, ActivityInfo step, AiCall call) =>
