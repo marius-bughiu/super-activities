@@ -30,6 +30,19 @@ internal enum PolicyMerge
     ActivityRules,
 }
 
+/// <summary>
+/// What the reader of a setting does with a text that is no valid value. A policy must not turn on again what such a text turns off.
+/// </summary>
+internal enum InvalidValue
+{
+    /// <summary>It turns off a feature or stops the run. The policy leaves the text as it is.</summary>
+    Refused,
+    /// <summary>The same, but an empty text counts as no value.</summary>
+    RefusedUnlessEmpty,
+    /// <summary>It uses the default or turns off what the policy turns on. The policy replaces the text.</summary>
+    Ignored,
+}
+
 /// <summary>The value to use, and whether the policy took something away from the other source.</summary>
 internal readonly record struct PolicyResult(string? Text, bool Overrides);
 
@@ -40,7 +53,10 @@ internal readonly record struct PolicyResult(string? Text, bool Overrides);
 /// <param name="Max">The largest number that the setting accepts.</param>
 /// <param name="Types">Whether a list holds CLR type names, whose square brackets belong to them.</param>
 /// <param name="Extension">The extension type that applies the setting. Without it the setting does nothing.</param>
-internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default = 0, int Max = 0, bool Types = false, string? Extension = null)
+/// <param name="Invalid">What an unreadable number or switch does.</param>
+/// <param name="OperatorOnly">Whether the reader refuses a value that is not from the environment or the machine file.</param>
+internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default = 0, int Max = 0, bool Types = false, string? Extension = null,
+    InvalidValue Invalid = InvalidValue.Refused, bool OperatorOnly = false)
 {
     internal const string LevelLimit = "Super.Extensions.CaptureLevelLimit";
     internal const string AllowedTypes = "Super.Extensions.AllowedExtensionTypes";
@@ -49,6 +65,7 @@ internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default 
     internal const string Rules = "Super.Extensions.ActivityRules";
     internal const string BudgetLimit = "Super.Governance.AiBudgetLimit";
     private const string Trail = "Super.Audit.Trail.", Budgets = "Super.Governance.Activities.AiUsageExtension";
+    private const InvalidValue Ignored = InvalidValue.Ignored, OrEmpty = InvalidValue.RefusedUnlessEmpty;
 
     /// <summary>
     /// Every setting that a policy can contain. For a new one, add a row here and in docs/super-policy.schema.json.
@@ -62,39 +79,39 @@ internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default 
         new("Super.Extensions.AiPreviews", PolicyMerge.OnlyFalse),
         new("Super.Extensions.SensitiveNames", PolicyMerge.Union),
         new("Super.Extensions.SensitiveTypes", PolicyMerge.Union, Types: true),
-        new("Super.Extensions.MaxValueLength", PolicyMerge.Lowest, Default: 1024, Max: 1_000_000),
+        new("Super.Extensions.MaxValueLength", PolicyMerge.Lowest, Default: 1024, Max: 1_000_000, Invalid: Ignored),
         new("Super.Extensions.RedactionPolicy", PolicyMerge.Redaction),
         new(Rules, PolicyMerge.ActivityRules),
         new(AllowedTypes, PolicyMerge.Intersection, Types: true),
         new(RequiredTypes, PolicyMerge.Union, Types: true),
         new(ForbiddenTypes, PolicyMerge.Union, Types: true),
-        new("Super.Extensions.FailJobOnAttachFailure", PolicyMerge.OnlyTrue),
+        new("Super.Extensions.FailJobOnAttachFailure", PolicyMerge.OnlyTrue, Invalid: Ignored),
         new("Super.Extensions.TestProfile", PolicyMerge.OnlyFalse),
-        new("Super.AppInsights.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.AppInsights.Activities.AppInsightsActivityExtension"),
+        new("Super.AppInsights.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.AppInsights.Activities.AppInsightsActivityExtension", Invalid: Ignored),
         new("Super.AppInsights.CaptureArguments", PolicyMerge.OnlyFalse),
         new("Super.AppInsights.CaptureExceptionMessages", PolicyMerge.OnlyFalse),
-        new("Super.OpenTelemetry.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.OpenTelemetry.Activities.OpenTelemetryExtension"),
+        new("Super.OpenTelemetry.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.OpenTelemetry.Activities.OpenTelemetryExtension", Invalid: Ignored),
         new("Super.OpenTelemetry.AllowPlainHttp", PolicyMerge.OnlyFalse),
         new("Super.OpenTelemetry.CaptureArguments", PolicyMerge.OnlyFalse),
         new("Super.OpenTelemetry.CaptureExceptionMessages", PolicyMerge.OnlyFalse),
-        new("Super.Siem.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Siem.Activities.SecurityEventForwarder"),
+        new("Super.Siem.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Siem.Activities.SecurityEventForwarder", Invalid: Ignored),
         new("Super.Siem.CaptureInputs", PolicyMerge.OnlyFalse),
         new("Super.Siem.File.RetentionDays", PolicyMerge.Highest, Default: 7, Max: 3650),
-        new(Trail + "Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Audit.Activities.AuditTrailExtension"),
+        new(Trail + "Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Audit.Activities.AuditTrailExtension", Invalid: Ignored),
         new(Trail + "CaptureInputs", PolicyMerge.OnlyFalse),
-        new(Trail + "CheckpointRecords", PolicyMerge.Lowest, Default: 200, Max: 10_000),
-        new(Trail + "CheckpointSeconds", PolicyMerge.Lowest, Default: 60, Max: 3600),
-        new(Trail + "LocalRetentionDays", PolicyMerge.Highest, Default: 30, Max: 3650),
-        new(Trail + "Aws.RetentionDays", PolicyMerge.Highest, Default: 1, Max: 36_500),
+        new(Trail + "CheckpointRecords", PolicyMerge.Lowest, Default: 200, Max: 10_000, Invalid: OrEmpty),
+        new(Trail + "CheckpointSeconds", PolicyMerge.Lowest, Default: 60, Max: 3600, Invalid: OrEmpty),
+        new(Trail + "LocalRetentionDays", PolicyMerge.Highest, Default: 30, Max: 3650, Invalid: OrEmpty),
+        new(Trail + "Aws.RetentionDays", PolicyMerge.Highest, Default: 1, Max: 36_500, Invalid: OrEmpty),
         new(BudgetLimit, PolicyMerge.LowestBudget, Extension: Budgets),
         new("Super.Mcp.AllowedServers", PolicyMerge.McpServers),
-        new("Super.Diagnostics.RunSummary.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Diagnostics.Activities.RunSummaryExtension"),
+        new("Super.Diagnostics.RunSummary.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Diagnostics.Activities.RunSummaryExtension", Invalid: Ignored),
         new("Super.Diagnostics.RunSummary.IncludeMessages", PolicyMerge.OnlyFalse),
         new("Super.Diagnostics.FlightRecorder.CaptureArguments", PolicyMerge.OnlyFalse),
         new("Super.Diagnostics.FlightRecorder.RetentionDays", PolicyMerge.Lowest, Default: 7, Max: 3650),
-        new("Super.Diagnostics.FailureSnapshot.IncludeMessages", PolicyMerge.OnlyFalse),
-        new("Super.Diagnostics.FailureSnapshot.IncludeStack", PolicyMerge.OnlyFalse),
-        new("Super.Diagnostics.FailureSnapshot.RetentionDays", PolicyMerge.Lowest, Default: 7, Max: 3650),
+        new("Super.Diagnostics.FailureSnapshot.IncludeMessages", PolicyMerge.OnlyFalse, OperatorOnly: true),
+        new("Super.Diagnostics.FailureSnapshot.IncludeStack", PolicyMerge.OnlyFalse, OperatorOnly: true),
+        new("Super.Diagnostics.FailureSnapshot.RetentionDays", PolicyMerge.Lowest, Default: 7, Max: 3650, OperatorOnly: true),
     ];
 
     private static readonly Dictionary<string, PolicySetting> ByKey = All.ToDictionary(static item => item.Key, StringComparer.Ordinal);
@@ -105,7 +122,7 @@ internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default 
     internal static PolicySetting? Find(string key) => ByKey.GetValueOrDefault(key);
 
     /// <summary>The policy alone decides, so nobody needs to know the value of another source.</summary>
-    internal bool Decides => Merge is PolicyMerge.OnlyTrue or PolicyMerge.OnlyFalse;
+    internal bool Decides => !OperatorOnly && (Merge is PolicyMerge.OnlyTrue or PolicyMerge.OnlyFalse);
 
     /// <summary>What is wrong with the value in a policy, or null.</summary>
     internal string? Check(JsonElement value) => Merge switch
@@ -133,18 +150,23 @@ internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default 
             case PolicyMerge.OnlyTrue or PolicyMerge.OnlyFalse:
                 bool wanted = Merge == PolicyMerge.OnlyTrue;
                 bool set = bool.TryParse(current, out bool flag);
-                return set && flag == wanted ? new(current, false) : new(wanted ? "true" : "false", current != null);
+                if (set ? flag == wanted : current != null && Invalid != InvalidValue.Ignored) return new(current, false);
+                return new(wanted ? "true" : "false", current != null);
             case PolicyMerge.Lowest or PolicyMerge.Highest:
-                // A value that nobody can read has the effect of the default at most.
-                bool valid = int.TryParse(current, NumberStyles.Integer, CultureInfo.InvariantCulture, out int own) && own > 0;
+                // Read the number exactly as its reader does.
+                bool ignored = Invalid == InvalidValue.Ignored;
+                bool valid = int.TryParse(current, ignored ? NumberStyles.Integer : NumberStyles.None, CultureInfo.InvariantCulture, out int own) &&
+                    own > 0 && (ignored || own <= Max);
+                bool unset = current == null || Invalid == InvalidValue.RefusedUnlessEmpty && string.IsNullOrWhiteSpace(current);
+                if (!valid && !unset && !ignored) return new(current, false);
                 if (!valid) own = Default;
                 int limit = rule.GetInt32();
                 int result = Merge == PolicyMerge.Lowest ? Math.Min(own, limit) : Math.Max(own, limit);
-                return valid && result == own ? new(current, false) : new(result.ToString(CultureInfo.InvariantCulture), current != null);
+                return valid && result == own ? new(current, false) : new(result.ToString(CultureInfo.InvariantCulture), !unset);
             case PolicyMerge.LowestLevel:
-                if (string.IsNullOrWhiteSpace(current) || current.Trim() == "Inherit") return new(rule.GetString(), false);
+                if (current == null || current.Trim() == "Inherit") return new(rule.GetString(), false);
                 int chosen = LevelIndex(current.Trim());
-                // The reader rejects a limit that it does not know. The policy must not repair it with a weaker one.
+                // The reader rejects a limit that it does not know, also an empty one. The policy must not repair it with a weaker one.
                 return chosen <= Level(rule) ? new(current, false) : new(rule.GetString(), true);
             case PolicyMerge.Union:
                 return new(Write(Split(current).Concat(Entries(rule))), false);

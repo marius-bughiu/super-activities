@@ -164,6 +164,31 @@ public sealed class PresetTests
         });
     }
 
+    [Theory]
+    [InlineData("Sentry", "x-sentry-auth=sentry%20sentry_key=" + Token, "sentry sentry_key=" + Token)]
+    [InlineData("Sentry", "X-Sentry-Auth=Sentry%20sentry_version%3D7%2C%20sentry_key%3D" + Token + "%2C%20sentry_client%3Drpa",
+        "Sentry sentry_version=7, sentry_key=" + Token + ", sentry_client=rpa")]
+    [InlineData("Generic OTLP", "x-sentry-auth=Sentry sentry_secret=" + Token, "Sentry sentry_secret=" + Token)]
+    public void AnExplicitSentryHeaderAlsoProtectsItsKey(string preset, string header, string value)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.Preset] = preset;
+        job.Settings[Keys.CaptureArguments] = true;
+        // The key of the preset is not needed, so its missing asset does not matter.
+        job.Settings[Keys.ApiKey] = "asset:Missing";
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", header), ("SUPER_DIAGNOSTICS", "Verbose")))
+            job.Run(Workflow(Work("Step", "Sent " + Token)));
+
+        Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(Token));
+        Assert.Contains(receiver.Spans, span => span.Name == "Step");
+        Assert.All(receiver.Requests, request =>
+        {
+            Assert.Equal(value, request.Headers["x-sentry-auth"]);
+            Assert.DoesNotContain(Token, Encoding.UTF8.GetString(request.Body));
+        });
+    }
+
     [Fact]
     public void ForEachSettingTheHigherSourceWins()
     {

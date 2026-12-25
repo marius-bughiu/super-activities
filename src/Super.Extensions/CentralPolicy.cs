@@ -102,8 +102,12 @@ internal sealed class CentralPolicy
             if ((options.Id ?? cached?.Policy.Stamp.Id ?? policy.Stamp.Id) != policy.Stamp.Id) throw new PolicyException("wrong_id", "");
             if (cached?.Policy.Stamp is { } known && (policy.Stamp.Version < known.Version ||
                 policy.Stamp.Version == known.Version && policy.Stamp.Sha256 != known.Sha256)) throw new PolicyException("old_version", "");
+            // Another job can have saved a later version since this one asked. That one applies here too.
+            var later = cache.Newest(DateTime.UtcNow)?.Policy;
+            bool overtaken = later?.Stamp.Id == policy.Stamp.Id && later.Stamp.Version > policy.Stamp.Version;
+            if (overtaken) policy = later!;
             if (policy.Expired(now)) throw new PolicyException("expired", "");
-            if (!cache.Save(document))
+            if (!overtaken && !cache.Save(document))
                 DiagnosticLog.Write(run.Runtime, "SUPER-D014", "Could not cache the policy. Later runs need its store, and Super " +
                     "cannot notice an older version. Check Super.Policy.CacheDirectory.", TraceEventType.Warning);
             return new(options, policy);

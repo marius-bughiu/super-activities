@@ -130,8 +130,8 @@ count, or that is canceled, decides nothing. The next job can test at once.
 
 The testing job confirms its test every third of **Lease duration**, so a long body stays the only one. If the
 robot dies, other jobs wait until the lease ends, 30 seconds by default. Then one of them starts a new
-test. If the testing job only lost its connection, its body continues beside the new test. The scope does not
-cancel it, because one more call does little harm.
+test. If the testing job only lost its connection, its body starts or continues beside the new test. The scope does
+not stop it, because one more call does little harm.
 
 A server that answers slowly uses up part of the lease before the body starts. If less than half of it is left, the
 scope throws `CoordinationStoreException` and the body does not run. The next job can test at once.

@@ -450,14 +450,14 @@ public sealed class FeedTests : IDisposable
             <config><add key="http_proxy" value="http://near.example.com" /></config>
             <packageSources><add key="Shared" value="../near feed" /><add key="near" value="https://near.example.com/index.json" protocolVersion="3" /></packageSources>
             <disabledPackageSources><clear /><add key="near" value="true" /></disabledPackageSources>
-            <packageSourceCredentials><near><add key="Username" value="near" /><add key="ClearTextPassword" value="%SUPER_TEST_FEED%" /></near></packageSourceCredentials>
+            <packageSourceCredentials><near><add key="Username" value="near" /><add key="ClearTextPassword" value="%SUPER_TEST_FEED%" /></near><Middle><add key="Username" value="other" /><add key="ClearTextPassword" value="old" /></Middle></packageSourceCredentials>
             <packageSourceMapping><packageSource key="shared"><package pattern="Near.*" /></packageSource></packageSourceMapping>
             """);
         string middle = Settings("middle", """
             <config><add key="http_proxy" value="http://middle.example.com" /><add key="maxHttpRequestsPerSource" value="3" /></config>
-            <packageSources><clear /><add key="shared" value="https://middle.example.com/index.json" /><add key="middle" value="feed" /></packageSources>
+            <packageSources><clear /><add key="shared" value="https://middle.example.com/index.json" /><add key="middle" value="feed" /><add key="My feed" value="https://my.example.com/index.json" /></packageSources>
             <disabledPackageSources><add key="middle" value="true" /></disabledPackageSources>
-            <packageSourceCredentials><near><add key="Username" value="middle" /><add key="ClearTextPassword" value="old" /></near></packageSourceCredentials>
+            <packageSourceCredentials><near><add key="Username" value="middle" /><add key="ClearTextPassword" value="old" /></near><middle><add key="Username" value="reader" /><add key="ClearTextPassword" value="old" /></middle><My_x0020_feed><add key="Username" value="me" /><add key="ClearTextPassword" value="old" /></My_x0020_feed></packageSourceCredentials>
             <packageSourceMapping><packageSource key="shared"><package pattern="Middle.*" /></packageSource><packageSource key="middle"><package pattern="*" /></packageSource></packageSourceMapping>
             <fallbackPackageFolders><add key="folder" value="packages" /></fallbackPackageFolders>
             """);
@@ -474,6 +474,9 @@ public sealed class FeedTests : IDisposable
         string[] expected = Read(NuGet.Configuration.Settings.LoadSettingsGivenConfigPaths([near, middle, far]));
         Assert.Contains(expected, line => line.StartsWith("Shared", StringComparison.Ordinal) && line.Contains("near feed"));
         Assert.DoesNotContain(expected, line => line.StartsWith("far", StringComparison.Ordinal));
+        // Middle is no other spelling of middle for the credentials.
+        foreach (var (feed, user) in new[] { ("middle", "reader"), ("My feed", "me") })
+            Assert.Contains(expected, line => line.StartsWith(feed, StringComparison.Ordinal) && line.EndsWith($"{user} old"));
         Assert.Equal(expected, Read(NuGet.Configuration.Settings.LoadSpecificSettings(_fixture.Root, "copy.config")));
 
         static string[] Read(NuGet.Configuration.ISettings settings)

@@ -98,6 +98,14 @@ internal static class SuperAttacher
             // exporter that lacks an asset must not fail them, and they can still load their own settings.
             bool separate = resumed?.Automatic == true;
             resolver = separate ? state.Current?.Copy(state) : state.Current;
+            if (resolver is { Failed: true, Central.Blocks: true })
+            {
+                // A policy that blocks the run stops the attach before it changes anything else. So a retry only has to ask the
+                // store again. What Load Configuration read stays, and everything else is new below.
+                state.Policy = null;
+                state.RetryPolicy = true;
+                if (resolver.Layers != null) state.Current = resolver = resolver.Copy(state);
+            }
             if (resolver?.Layers != null)
             {
                 settings = resolver;
@@ -111,12 +119,6 @@ internal static class SuperAttacher
             }
             // A host can receive callbacks before any workflow services are available.
             // At explicit initialization bind those services and the Robot's project.
-            if (resolver is { Failed: true, Central.Blocks: true })
-            {
-                // A retry can find the store again.
-                state.Policy = null;
-                state.RetryPolicy = true;
-            }
             if (resolver == null || resolver.Failed ||
                 (!resolver.Disabled && !resolver.Bound &&
                     (inputs != null || credentials != null || state.HostOnly)))
@@ -151,9 +153,10 @@ internal static class SuperAttacher
             // Log it at the start of the run, also when no activity asks for it.
             _ = resolver.TestProfile;
             step = "apply the operator's policy";
-            // Without a valid policy a strict operator stops the run. Its sinks still get one event that says so.
-            resolver.Announcing = true;
-            bool blocked = resolver.Central.Blocks;
+            // Without a valid policy a strict operator stops the run. ReportUnattached still sends one event that says so.
+            if (resolver.Central.Blocks)
+                resolver.Reject($"There is no valid policy ({resolver.Central.Reason}), and Super.Policy.FailMode does not permit a run without one.");
+            resolver.EnsureValid();
 
             step = "attach the dispatcher";
             var previous = resumed ?? SuperExtensions.DispatcherFor(context!);
@@ -217,14 +220,6 @@ internal static class SuperAttacher
             if (policy != null)
                 record.Dispatcher.ApplyConfiguration(resolver, policy, threshold);
             record.Dispatcher.AnnouncePolicy(resolver, id);
-            if (blocked)
-            {
-                step = "apply the operator's policy";
-                resolver.Health.Sinks.Settle();
-                resolver.Reject($"There is no valid policy ({resolver.Central.Reason}), and Super.Policy.FailMode does not permit a run without one.");
-                resolver.EnsureValid();
-            }
-            resolver.Announcing = false;
             record.Dispatcher.ResumeSpans(earlier?.OpenSpans);
 
             // Replay only after the registry, settings, failure threshold and policy are final.
@@ -263,7 +258,6 @@ internal static class SuperAttacher
         }
         finally
         {
-            if (resolver != null) resolver.Announcing = false;
             if (pending != null)
             {
                 using var scope = new RuntimeScope(runtime, settings);
@@ -299,7 +293,8 @@ internal static class SuperAttacher
     }
 
     // A run that cannot attach delivers nothing. If a setting of the project is the reason, the project would get rid of
-    // the policy without a trace. So the extensions of the project report it once with the operator's settings alone.
+    // the policy without a trace. So the extensions of the project report it once with the operator's settings alone. If the
+    // policy itself is the reason, the settings of the project still apply to this one event.
     private static void ReportUnattached(Guid id, IExecutorRuntime? runtime, RunConfiguration failed,
         ExtensionDispatchTrackingParticipant? resumed, CodeActivityContext? context, Func<Type, object?>? reload)
     {
@@ -313,14 +308,24 @@ internal static class SuperAttacher
             var previous = resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false);
             IReadOnlySet<string>? allowed;
             using (new RuntimeScope(runtime, failed, context, reload)) allowed = SuperExtensionsSettings.ReadAllowedExtensionTypes(failed);
-            var run = failed.ForOperator();
-            using var scope = new RuntimeScope(runtime, run, context, reload);
             var job = JobInformation.Read(runtime);
-            var directory = runtime == null ? null : ProjectDirectory(job);
+            string? directory;
+            using (new RuntimeScope(runtime, failed, context, reload)) directory = runtime == null ? null : ProjectDirectory(job);
+            CapturePolicy Capture(RunConfiguration run)
+            {
+                using var scope = new RuntimeScope(runtime, run, context, reload);
+                return CapturePolicy.Create(run, runtime == null
+                    ? CapturePolicy.SelfHostedProjectDirectory() : directory ?? Environment.CurrentDirectory, runtime);
+            }
+            var run = failed.Central.Blocks ? failed.ForReport() : failed.ForOperator();
+            var policy = Capture(run);
+            if (run.Failed) policy = Capture(run = failed.ForOperator());
+            using var scope = new RuntimeScope(runtime, run, context, reload);
             var registry = ExtensionDiscovery.Discover(runtime == null ? [] : ExtensionDiscovery.Dependencies(directory), allowed,
                 previous is { Initialized: false } ? previous.Extensions : null, run);
             using var dispatcher = ExtensionDispatchTrackingParticipant.ForCode(
                 new(new CodeWorkflow("Policy"), 0, null) { Id = ExtensionDispatchTrackingParticipant.CodeRootId }, registry, run);
+            dispatcher.Policy = policy;
             dispatcher.Initialize(registry, id, job, runtime, run);
             dispatcher.AnnouncePolicy(run, id, unattached: true);
             run.Health.Sinks.Settle();

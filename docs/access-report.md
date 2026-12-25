@@ -85,8 +85,8 @@ Every 1.x version of the [record format](telemetry/security/1.2.0.md) works, and
 that hold no such record are counted. Their text is never shown. JSON Lines and CSV files can be larger than
 the memory. One JSON document can have up to 128 MiB and one line or CSV record up to 1 MiB.
 
-The results of a preview are skipped, because they are not final. If a file has only a preview, the report is incomplete.
-Leave out such a file if you also pass the final result.
+The results of a preview are skipped, because they are not final. If a file has only a preview, or if a preview reports a problem,
+the report is incomplete. Leave out a file with only a preview if you also pass the final result.
 
 A field of a row can have only one value. Splunk returns a list if it found a field twice. If the values of the list differ, or
 if two columns stand for the same field and differ, the row is unreadable. The same applies to a cell of a CSV file with
@@ -240,14 +240,17 @@ A target has one of these kinds:
 | `model` | Provider and model | `gen_ai.request.model` |
 
 The `folder` of an asset is the one that the step recorded, or else the folder of the job.
-An attempt counts, whether it succeeded or not. An event without a recognizable target is counted per process. So is one
-with a recognizable target and an input that hides another one, such as a URL without a readable host.
+If neither the event nor the class of the step says what kind of asset it read, the kind is `asset`.
+An attempt counts, whether it succeeded or not. An event without a recognizable target is counted per process. So is one that
+names a target and hides another one, such as a URL without a readable host or a `QueueName` that reads `[redacted]`. This also applies to
+business events. An AI call with only a model does not say where the model runs, so it counts too. So does a step
+whose only target comes from an input that does not say where the step went, such as a URL in the text for a file.
 
 The class of a step decides whether it reads an asset, a credential or a secret, even if an
 [activity rule](security-events.md#change-what-counts-as-an-event) gives it another event.
 
 Local files are not listed. A file is local if its path starts with a drive or is relative, or if it starts with one slash.
-The report reads it from `FileName`, `FilePath`, `Path`, `Destination`, `From` or `To`. If such an input is
+The report reads it from `FileName`, `FilePath`, `Path`, `Destination`, `From`, `To` or `Target`. If such an input is
 missing, hidden or not a clear path, the operation counts as one without a target. A move or a copy needs both paths.
 
 ### Status of an access
@@ -264,6 +267,10 @@ An event leaves something open more often than you may expect:
 - A read without a recorded folder can belong to any folder. An asset with the same name in another folder is therefore
   `possibly-used`, and so is the role that the account needs there. If the read has no name either, this applies to every asset of its kind.
 - **Get Username/Password** never records the name of its credential, and by default not its folder.
+- An event with a name but no kind of asset can mean an asset, a credential or a secret. A business event with `AssetName` is an
+  example. An asset without a known type in the grants can also be of each kind.
+- An event with the folder of a step still shows the folder of the job. If that one is missing or a short name, the roles
+  in each folder that it can mean are `possibly-used`.
 - A `FolderPath` that starts with `/` or `.` depends on the [folder of the job](https://docs.uipath.com/activities/other/latest/workflow/get-robot-asset).
   The report does not resolve it.
 - Super can [replace a name](redaction-policy.md) in the event, for example with `[redacted]` if it looks like an email address.
@@ -297,7 +304,10 @@ Use the JSON file if you need such a name unchanged.
 [observed-inventory-1.0.0.schema.json](access/observed-inventory-1.0.0.schema.json) describes `observed-inventory.json`, and the
 [sample](../samples/access-report/expected/observed-inventory.json) is an example. Processes are sorted by name and
 targets by kind, folder and name. The file does not name accounts. Later 1.x versions can add fields and
-kinds, so ignore those that you do not know. `withoutTarget` counts events that did not say everything that they reached. A comparison with a
+kinds, so ignore those that you do not know.
+
+`withoutTarget` counts events that did not say everything that they reached, or whose folder is hidden. Each event counts once.
+A target with a `[withheld]` name is not listed, and its event counts here too. A comparison with a
 declaration cannot be complete while this list has entries. An empty list does not prove that the inventory is complete. Steps
 that the event map does not cover, such as those for queues, leave no trace in it.
 
@@ -307,7 +317,8 @@ The files hold names and never values. From a URL only the host and the port are
 the server and the database, and from a path only the share. User information, queries, commands and other
 settings are dropped. A program or an application with arguments has no name in the report, because an argument can be a
 password. A name that the [secret detectors](redaction-policy.md) recognize becomes `[withheld]` and is counted. They cannot know every secret, so do not put one into the name of an
-asset, a process or a folder. Control characters are replaced.
+asset, a process or a folder. Control characters are replaced, and a name above 1000 characters is shortened. The report compares
+the full names. Two names that look the same in a file stay two rows.
 
 The report still shows how your robots work and which accounts exist. Store it like other access review evidence.
 

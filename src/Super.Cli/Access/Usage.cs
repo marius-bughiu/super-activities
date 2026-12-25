@@ -10,10 +10,12 @@ internal sealed record Window(DateTime End, int Days)
 }
 
 /// <summary>
-/// One line of the integration map. Without a target, Kind is the event that named none. FromStep is false if the folder is
-/// the one of the job. The step can then have used another folder without a record of it.
+/// One kind of evidence. The names are the full ones from the export and can hold a secret, so <see cref="SafeText"/> has to
+/// clean them before anybody reads them. FromStep is false if the folder is the one of the job. The step can then have used
+/// another folder without a record of it. AnyKind is the one of <see cref="Access.Target"/>.
+/// For the kind folder, Folder is the one of the job and Target the one of the step. Both together are one event.
 /// </summary>
-internal readonly record struct UsageKey(string? Process, string? Account, string? Folder, string Kind, string? Target, bool FromStep = false);
+internal readonly record struct UsageKey(string? Process, string? Account, string? Folder, string Kind, string? Target, bool FromStep = false, bool AnyKind = false);
 
 internal sealed class Usage
 {
@@ -39,6 +41,8 @@ internal sealed class ProcessUsage
     internal HashSet<int> Days { get; } = [];
     /// <summary>Whether an event shows an action and not only that a job ran.</summary>
     internal bool HasActions { get; set; }
+    /// <summary>How many events of each kind did not say everything that they reached.</summary>
+    internal SortedDictionary<string, long> WithoutTarget { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -49,8 +53,7 @@ internal sealed class UsageLog(Window window, Func<string?, string?, string?> ac
 {
     internal const int MaxTargets = 100_000;
 
-    private readonly SafeText _text = new();
-
+    internal SafeText Text { get; } = new();
     internal Window Window => window;
     internal Dictionary<UsageKey, Usage> Targets { get; } = [];
     // A process without a name has the empty text as its key.
@@ -77,13 +80,13 @@ internal sealed class UsageLog(Window window, Func<string?, string?, string?> ac
             return;
         }
 
-        string? process = Clean(record.Process);
-        string? who = Clean(account(record.Robot, record.User));
+        string? process = Name(record.Process);
+        string? who = Name(account(record.Robot, record.User));
         // A step can read an asset of another folder than the one the job runs in.
         string? home = Folder(record.FolderLabel);
         string? path = record.Values.Find(value => value.Name is "FolderPath" or "OrchestratorFolderPath").Value;
         bool fromStep = !string.IsNullOrWhiteSpace(path);
-        string? folder = fromStep ? Folder(path) : home;
+        string? step = Folder(path);
         Events.Add(time);
         if (!Processes.TryGetValue(process ?? "", out var usage)) Processes.Add(process ?? "", usage = new());
         usage.Events.Add(time);
@@ -94,11 +97,17 @@ internal sealed class UsageLog(Window window, Func<string?, string?, string?> ac
             if (who != null) ActiveAccounts.Add(who);
         }
 
-        // Says that the account worked in this folder, or that the folder is unknown.
-        Count(new(process, who, folder, "folder", folder, fromStep), time);
-        if (home != null && home != folder) Count(new(process, who, home, "folder", home), time);
-        foreach (var (type, name) in TargetReader.Read(record))
-            Count(new(process, who, HasFolder(type) ? folder : null, type, Clean(name), fromStep && HasFolder(type)), time);
+        // Says where the account worked, or that nobody can tell.
+        Count(new(process, who, home, "folder", step, fromStep), time);
+        // A folder that is not recorded shows as missing. One that is hidden is a target that nobody can see.
+        bool open = IsUnknown(record.FolderLabel) || IsUnknown(path);
+        foreach (var (type, name, anyKind) in TargetReader.Read(record))
+        {
+            bool placed = HasFolder(type);
+            Count(new(process, who, !placed ? null : fromStep ? step : home, type, Name(name), fromStep && placed, anyKind), time);
+            open |= name == null || IsUnknown(name);
+        }
+        if (open) usage.WithoutTarget[kind] = usage.WithoutTarget.GetValueOrDefault(kind) + 1;
     }
 
     /// <summary>Whether two folders can hold different things with the same name.</summary>
@@ -118,14 +127,17 @@ internal sealed class UsageLog(Window window, Func<string?, string?, string?> ac
         usage.Add(time);
     }
 
-    // A folder that Super hid can be any folder.
-    private string? Folder(string? text) => text != null && SafeText.IsHidden(text) ? null : Clean(text);
+    private bool IsUnknown(string? text) => text != null && (SafeText.IsHidden(text) || Text.IsSecret(text.Trim()));
 
-    private string? Clean(string? text)
+    // A folder that Super hid can be any folder.
+    private string? Folder(string? text) => text != null && SafeText.IsHidden(text) ? null : Name(text);
+
+    // The full name, because two names can look the same after they are cleaned.
+    private string? Name(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        string clean = _text.Clean(text.Trim());
-        if (clean == SafeText.Withheld) Withheld++;
-        return clean;
+        string name = text.Trim();
+        if (Text.IsSecret(name)) Withheld++;
+        return name;
     }
 }

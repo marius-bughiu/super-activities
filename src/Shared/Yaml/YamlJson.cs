@@ -119,6 +119,7 @@ internal sealed class YamlJson
     {
         var open = new Stack<int>();
         var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
+        int count = 0;
         while (parser.MoveNext())
         {
             cancellation.ThrowIfCancellationRequested();
@@ -130,7 +131,7 @@ internal sealed class YamlJson
                     _documents.Add(_nodes.Count);
                     break;
                 case NodeEvent or AnchorAlias:
-                    if (_nodes.Count >= _limits.MaxNodes) throw Fail($"has more than {_limits.MaxNodes} keys and values", item.Start);
+                    if (++count > _limits.MaxNodes) throw Fail($"has more than {_limits.MaxNodes} keys and values", item.Start);
                     int index = _nodes.Count, target = -1;
                     if (item is AnchorAlias alias)
                     {
@@ -155,7 +156,7 @@ internal sealed class YamlJson
                     Deeper(item, open.Count);
                     break;
                 case MappingEnd or SequenceEnd:
-                    // The end takes a slot too, so that the index after it starts the next node.
+                    // The end takes a slot too, so that the index after it starts the next node. It is no key or value.
                     _nodes.Add(new(item, _nodes.Count + 1, -1));
                     int start = open.Pop();
                     _nodes[start] = _nodes[start] with { End = _nodes.Count };
