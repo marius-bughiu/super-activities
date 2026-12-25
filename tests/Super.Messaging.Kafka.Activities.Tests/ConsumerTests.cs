@@ -207,15 +207,27 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         Assert.Equal(1, cluster.Committed(_group, topic));
     }
 
-    [Fact]
-    public void AStuckWorkflowGivesItsPartitionsBack()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStuckWorkflowGivesItsPartitionsBack(bool commitFails)
     {
+        const short offsetCommit = 8;
         var topic = Topic("a");
         // The simulation lets the next member wait for this long.
         var settings = new Dictionary<string, string>(MockCluster.ShortSession) { ["session.timeout.ms"] = "3000" };
         var scope = Scope(messages =>
         [
             Receive(topic, messages),
+            // The message is still open after a failed commit, also when the workflow goes on without a retry.
+            commitFails ? new Sequence
+            {
+                Activities =
+                {
+                    new Step(() => cluster.Fail(offsetCommit, ErrorCode.GroupAuthorizationFailed)),
+                    Expect(Acknowledge(messages, 0), error => Assert.Equal("GroupAuthorizationFailed", error.Code))
+                }
+            } : new Sequence(),
             new Step(() =>
             {
                 using var other = MockCluster.Consumer(cluster.Address, _group, settings);
@@ -233,7 +245,8 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
             Receive(topic, messages, seconds: 1.5), Bodies(messages, "a"), Acknowledge(messages, 0)
         ]);
         scope.ClientSettings = new InArgument<Dictionary<string, string>>(_ => settings);
-        scope.MaxProcessingTime = TimeSpan.FromSeconds(1);
+        // The failed commit must come before the limit.
+        scope.MaxProcessingTime = TimeSpan.FromSeconds(commitFails ? 5 : 1);
         WorkflowInvoker.Invoke(scope, Job.Limit);
         Assert.Equal(1, cluster.Committed(_group, topic));
     }
