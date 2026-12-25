@@ -57,11 +57,18 @@ public sealed class MemoryTests(ITestOutputHelper output) : Folder
                     await Task.Delay(50);
                 }
             });
-            var types = new Dictionary<string, string> { ["Id"] = "int64", ["Amount"] = "decimal(18,2)" };
-            Assert.Equal(lines, CsvConversion.ToParquet(At("a.csv"), At("a.parquet"), new(',', true), types, default, 100_000, default));
-            Assert.Equal(lines, CsvConversion.FromParquet(At("a.parquet"), At("b.csv"), new(',', true), null, default));
-            stop.Cancel();
-            await watch;
+            try
+            {
+                var types = new Dictionary<string, string> { ["Id"] = "int64", ["Amount"] = "decimal(18,2)" };
+                Assert.Equal(lines, CsvConversion.ToParquet(At("a.csv"), At("a.parquet"), new(',', true), types, default, 100_000, default));
+                Assert.Equal(lines, CsvConversion.FromParquet(At("a.parquet"), At("b.csv"), new(',', true), null, default));
+            }
+            finally
+            {
+                // The collections would slow down the other tests.
+                stop.Cancel();
+                await watch;
+            }
         }
         output.WriteLine($"{lines} rows, live heap {peak >> 20} MiB");
         Assert.InRange(peak, 0, Limit);

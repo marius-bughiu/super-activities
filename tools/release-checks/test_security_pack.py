@@ -137,6 +137,11 @@ class PackTests(unittest.TestCase):
         self.assertEqual([], problems(self.root))
         self.write(PAGE, self.page + "It uses `Some.Library` 1.2.2.\n")
         self.assertIn("describes Some.Library 1.2.2, but src/Super.Probe.Activities restores another", *problems(self.root))
+        self.write(PAGE, self.page + "It uses `Some.Library` 1.2.3-rc.1.\n")
+        self.assertIn("describes Some.Library 1.2.3-rc.1, but src/Super.Probe.Activities restores another", *problems(self.root))
+        lock = "src/Super.Probe.Activities/packages.lock.json"
+        self.write(lock, (self.root / lock).read_text(encoding="utf-8").replace("1.2.3", "1.2.3-rc.1"))
+        self.assertEqual([], problems(self.root))
         self.write(PAGE, self.page.replace("thumbprint", "value"))
         self.assertIn(f"does not mention SHA-1 thumbprint under '## Cryptography'. {INVENTORY} lists it for {CODE}",
                       *problems(self.root))
