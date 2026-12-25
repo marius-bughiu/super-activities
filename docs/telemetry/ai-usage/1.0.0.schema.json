@@ -29,7 +29,7 @@
     },
     "partial": {
       "type": "boolean",
-      "description": "True until this part of the run has ended."
+      "description": "True until this part of the run has ended. Its last record has false."
     },
     "workflowInstanceId": {
       "$ref": "#/$defs/guid"

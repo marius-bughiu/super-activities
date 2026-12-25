@@ -187,7 +187,7 @@ public sealed class FeedTests : IDisposable
     private async Task<AuditReport> RunAsync(PackageSet set, string config, string policy)
     {
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);
-        return await new Audit(Policy.Parse(policy), new NuGetConfiguration(config, _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+        return await new Audit(Policy.Parse(policy), new NuGetConfiguration(config), new WebReader(client), null, AuditFixture.Now)
             .RunAsync("test", true, set, default);
     }
 
@@ -423,7 +423,7 @@ public sealed class FeedTests : IDisposable
     public void TheConfigurationKeepsAddressesAndPasswordsOutOfReports()
     {
         string file = _fixture.Config("<add key='tenant' value='https://packages.example.com/key-sentinel/index.json'/>", Credentials("tenant"));
-        var configuration = new NuGetConfiguration(file, _fixture.Root);
+        var configuration = new NuGetConfiguration(file);
         Assert.Equal("tenant (packages.example.com)", configuration.Describe("https://packages.example.com/key-sentinel/index.json/"));
         Assert.Equal("other.example.com", configuration.Describe("https://other.example.com/key-sentinel"));
         Assert.Equal("private (local folder)", configuration.Describe(_fixture.Feed));
@@ -433,8 +433,61 @@ public sealed class FeedTests : IDisposable
         // An encrypted password belongs to one Windows user.
         if (OperatingSystem.IsWindows()) return;
         string encrypted = File.ReadAllText(file).Replace("ClearTextPassword", "Password").Replace(Password, "AQAAANCMnd8");
-        var error = Assert.Throws<UnavailableException>(() => new NuGetConfiguration(_fixture.Write("encrypted.config", encrypted), _fixture.Root).Credential("tenant"));
+        var error = Assert.Throws<UnavailableException>(() => new NuGetConfiguration(_fixture.Write("encrypted.config", encrypted)).Credential("tenant"));
         Assert.DoesNotContain("AQAAANCMnd8", error.Message);
+    }
+
+    // The copy for a restore must mean the same to NuGet as the files that it replaces.
+    [Fact]
+    public void CombinesConfigurationFilesLikeNuGet()
+    {
+        string Settings(string folder, string text)
+        {
+            Directory.CreateDirectory(Path.Combine(_fixture.Root, folder));
+            return _fixture.Write(Path.Combine(folder, "NuGet.Config"), $"<configuration>{text}</configuration>");
+        }
+        string near = Settings("near", """
+            <config><add key="http_proxy" value="http://near.example.com" /></config>
+            <packageSources><add key="Shared" value="../near feed" /><add key="near" value="https://near.example.com/index.json" protocolVersion="3" /></packageSources>
+            <disabledPackageSources><clear /><add key="near" value="true" /></disabledPackageSources>
+            <packageSourceCredentials><near><add key="Username" value="near" /><add key="ClearTextPassword" value="%SUPER_TEST_FEED%" /></near></packageSourceCredentials>
+            <packageSourceMapping><packageSource key="shared"><package pattern="Near.*" /></packageSource></packageSourceMapping>
+            """);
+        string middle = Settings("middle", """
+            <config><add key="http_proxy" value="http://middle.example.com" /><add key="maxHttpRequestsPerSource" value="3" /></config>
+            <packageSources><clear /><add key="shared" value="https://middle.example.com/index.json" /><add key="middle" value="feed" /></packageSources>
+            <disabledPackageSources><add key="middle" value="true" /></disabledPackageSources>
+            <packageSourceCredentials><near><add key="Username" value="middle" /><add key="ClearTextPassword" value="old" /></near></packageSourceCredentials>
+            <packageSourceMapping><packageSource key="shared"><package pattern="Middle.*" /></packageSource><packageSource key="middle"><package pattern="*" /></packageSource></packageSourceMapping>
+            <fallbackPackageFolders><add key="folder" value="packages" /></fallbackPackageFolders>
+            """);
+        string far = Settings("far", """
+            <packageSources><add key="far" value="https://far.example.com/index.json" /></packageSources>
+            <fallbackPackageFolders><add key="folder" value="lost" /><add key="more" value="more" /></fallbackPackageFolders>
+            """);
+
+        var copy = NuGetConfiguration.Merge([near, middle, far]);
+        // The copy names the variable and not the password that is in it.
+        Assert.Contains("%SUPER_TEST_FEED%", copy.ToString());
+        string file = Path.Combine(_fixture.Root, "copy.config");
+        copy.Save(file);
+        string[] expected = Read(NuGet.Configuration.Settings.LoadSettingsGivenConfigPaths([near, middle, far]));
+        Assert.Contains(expected, line => line.StartsWith("Shared", StringComparison.Ordinal) && line.Contains("near feed"));
+        Assert.DoesNotContain(expected, line => line.StartsWith("far", StringComparison.Ordinal));
+        Assert.Equal(expected, Read(NuGet.Configuration.Settings.LoadSpecificSettings(_fixture.Root, "copy.config")));
+
+        static string[] Read(NuGet.Configuration.ISettings settings)
+        {
+            var mapping = NuGet.Configuration.PackageSourceMapping.GetPackageSourceMapping(settings);
+            return
+            [
+                .. new NuGet.Configuration.PackageSourceProvider(settings).LoadPackageSources().Select(source =>
+                    $"{source.Name} {source.Source} {source.ProtocolVersion} {source.IsEnabled} {source.Credentials?.Username} {source.Credentials?.PasswordText}"),
+                .. NuGet.Configuration.SettingsUtility.GetFallbackPackageFolders(settings),
+                .. new[] { "Near.A", "Middle.A", "Other" }.Select(id => string.Join(' ', mapping.GetConfiguredPackageSources(id))),
+                .. new[] { "http_proxy", "maxHttpRequestsPerSource" }.Select(key => NuGet.Configuration.SettingsUtility.GetConfigValue(settings, key) ?? "")
+            ];
+        }
     }
 
     private WebReader Reader() => new(new HttpClient(_fixture.Services, disposeHandler: false));

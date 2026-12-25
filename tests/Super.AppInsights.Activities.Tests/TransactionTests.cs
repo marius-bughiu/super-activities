@@ -95,14 +95,27 @@ public sealed class TransactionTests
     public async Task TheEnvelopesHoldOnlyTheFieldsOnTheSecurityPage()
     {
         var job = new TransactionJob { Settings = { [AppInsightsSettingKeys.LegacyEvents] = true, [AppInsightsSettingKeys.CaptureArguments] = true } };
-        var root = Workflow(new TrackEvent { EventName = "OrderPlaced" }, Handled(Fault()), Work("Save"));
+        var item = new Dictionary<string, object> { [TraceContext.TraceParentKey] = $"00-{Trace}-{Span}-01" };
+        var queued = new Sequence
+        {
+            DisplayName = "Process invoice",
+            Activities =
+            {
+                new LinkTraceFromItem
+                {
+                    SpecificContent = new InArgument<Dictionary<string, object>>(_ => item), QueueName = "Invoices", ItemId = "42",
+                },
+                Handled(Fault()),
+            },
+        };
+        var root = Workflow(new TrackEvent { EventName = "OrderPlaced" }, queued, Work("Save"));
         var start = (SuperInitialize)root.Activities[0];
         start.FolderName = "Finance";
         start.RobotName = "Robot 7";
         start.TenantName = "Test";
         start.OrganizationId = "acme";
         var items = await job.Run(root);
-        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "security-page.md"));
+        Assert.Contains(items, sent => sent[Names.QueueName] == "Invoices" && sent[Names.MessagingMessageId] == "42" && sent["_MS.links"] != null);
 
         var columns = new Dictionary<string, string>
         {
@@ -112,20 +125,38 @@ public sealed class TransactionTests
             ["EventData"] = "name ver",
         };
         Assert.Equal(columns.Keys.Order(), items.Select(item => item.Kind).Distinct().Order());
-        foreach (var item in items)
+        foreach (var sent in items)
         {
-            using var json = JsonDocument.Parse(item.Raw);
+            using var json = JsonDocument.Parse(sent.Raw);
             var fields = Fields(json.RootElement).Distinct().Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(["data/baseType", "iKey", "name", "time"], fields.Where(field =>
                 !field.StartsWith("tags/", StringComparison.Ordinal) && !field.StartsWith("data/baseData/", StringComparison.Ordinal)));
             const string data = "data/baseData/", properties = data + "properties/";
-            Assert.Equal(columns[item.Kind].Split(' '), fields.Where(field => field.StartsWith(data, StringComparison.Ordinal) &&
+            Assert.Equal(columns[sent.Kind].Split(' '), fields.Where(field => field.StartsWith(data, StringComparison.Ordinal) &&
                 !field.StartsWith(properties, StringComparison.Ordinal)).Select(field => field[data.Length..]));
-            foreach (var name in fields.Where(field => field.StartsWith("tags/", StringComparison.Ordinal)).Select(field => field["tags/".Length..])
-                .Concat(fields.Where(field => field.StartsWith(properties, StringComparison.Ordinal)).Select(field => field[properties.Length..])))
-                Assert.Contains("`" + name.Replace(Names.ArgumentPrefix + "Message", "activity.argument.<name>").Replace("Arg.Message", "Arg.<name>")
-                    .Replace("io.github.marius_bughiu.super.", "") + "`", page);
+            OnTheSecurityPage(fields.Where(field => field.StartsWith("tags/", StringComparison.Ordinal)).Select(field => field["tags/".Length..])
+                .Concat(fields.Where(field => field.StartsWith(properties, StringComparison.Ordinal)).Select(field => field[properties.Length..])));
         }
+    }
+
+    [Fact]
+    public void ASignedPolicyAddsOnlyFieldsOnTheSecurityPage()
+    {
+        var run = new RunContext(Guid.NewGuid(), new RunMetadata { Policy = new("central", 17, new string('a', 64)) }, ValueRedaction.Default);
+        var now = DateTime.UtcNow;
+        var span = new SpanRecord(run, Span, run.Trace.SpanId, "Save", now, now) { Attributes = [new(Names.ActivityStarted, false)] };
+        var names = SpanActivity.Convert(span, new AppInsightsSettings(), CloudRole.Of(run), out _).TagObjects.Select(tag => tag.Key)
+            .Where(name => name.StartsWith(TelemetrySchema.Prefix, StringComparison.Ordinal)).ToArray();
+        Assert.Superset(new HashSet<string> { Names.PolicyId, Names.PolicyVersion, Names.PolicySha256, Names.ActivityStarted }, names.ToHashSet());
+        OnTheSecurityPage(names);
+    }
+
+    private static void OnTheSecurityPage(IEnumerable<string> names)
+    {
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "security-page.md"));
+        foreach (var name in names)
+            Assert.Contains("`" + name.Replace(Names.ArgumentPrefix + "Message", "activity.argument.<name>").Replace("Arg.Message", "Arg.<name>")
+                .Replace(TelemetrySchema.Prefix, "") + "`", page);
     }
 
     private static IEnumerable<string> Fields(JsonElement element, string path = "") => element.ValueKind switch
