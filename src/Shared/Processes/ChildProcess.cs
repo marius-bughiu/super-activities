@@ -80,9 +80,8 @@ internal sealed class ChildProcess
         if (folder != null && !Directory.Exists(folder)) throw new ProgramStartException("The working folder does not exist.");
         if (arguments.Any(argument => argument is null || argument.Contains('\0')))
             throw new ProgramStartException("An argument of the program is missing or invalid.");
-        if (ProgramPath.IsBatch(program) && arguments.Any(argument => argument.IndexOfAny(BatchCharacters) >= 0))
-            throw new ProgramStartException($"Windows runs {Path.GetFileName(program)} with cmd.exe, which could read a part of an argument " +
-                "as a command. Remove \" % & | < > ^ ! and line breaks from the arguments, or start the .exe file directly.");
+        // Windows starts cmd.exe for a batch file on its own.
+        if (ProgramPath.IsBatch(program)) CheckBatch(program, arguments);
 
         var launcher = PosixProcess.GroupLauncher;
         var start = new ProcessStartInfo(launcher ?? program)
@@ -104,6 +103,18 @@ internal sealed class ChildProcess
         {
             throw new ProgramStartException($"{Path.GetFileName(program)} did not start. The system reports error {error.NativeErrorCode}.");
         }
+    }
+
+    /// <summary>Refuses what cmd.exe would change or run. The quotes that .NET adds do not protect against it.</summary>
+    internal static void CheckBatch(string program, IEnumerable<string> arguments)
+    {
+        // The program always has quotes. A variable in it could still name another file.
+        if (program.IndexOfAny(['%', '!']) >= 0)
+            throw new ProgramStartException("Windows runs the program with cmd.exe, which could read a part of its path as a variable. " +
+                "Move it to a folder without % and ! in its name.");
+        if (arguments.Any(argument => argument.IndexOfAny(BatchCharacters) >= 0))
+            throw new ProgramStartException($"Windows runs {Path.GetFileName(program)} with cmd.exe, which could read a part of an argument " +
+                "as a command. Remove \" % & | < > ^ ! and line breaks from the arguments, or start the .exe file directly.");
     }
 
     /// <summary>The last complete lines that the program wrote to its error stream.</summary>

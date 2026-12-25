@@ -11,7 +11,8 @@ Use [For Each Data Batch](ForEachDataBatch.md) for large files.
 ## Values that .NET cannot hold
 
 A Decimal has 28 to 29 digits and a DateTime has steps of 100 nanoseconds. A file can hold more. Such a value
-stops the activity. Add the column to **Text columns** to get its exact text instead.
+stops the activity. Add the column to **Text columns** to get its exact text instead. A date or timestamp outside the
+years 1 to 9999 has no such text, so you get the number in the file.
 
 Lists, maps and groups become JSON text. Read them with **Query JSON** from M.Super.Json.Activities or with
 **Deserialize JSON**.

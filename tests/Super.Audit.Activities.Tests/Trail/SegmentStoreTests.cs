@@ -72,6 +72,50 @@ public sealed class SegmentStoreTests : IDisposable
         store.Create().Dispose();
     }
 
+    private string[] Waiting(int count, DateTime latest)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_root.FullName, "spool")).FullName;
+        var files = Enumerable.Range(0, count).Select(index => Path.Combine(folder, $"super-audit-{latest.AddSeconds(-index):yyyyMMdd'T'HHmmssfffffff'Z'}-{Guid.NewGuid():N}.jsonl")).ToArray();
+        foreach (string file in files) File.Create(file).Dispose();
+        return files;
+    }
+
+    [Fact]
+    public void AnOldFileThatWaitsIsNeverDeleted()
+    {
+        // Older than the retention of any other private file.
+        string[] waiting = Waiting(3, new(2010, 3, 19, 10, 15, 30, DateTimeKind.Utc));
+        Store().Create().Dispose();
+        Assert.All(waiting, file => Assert.True(File.Exists(file)));
+        Assert.Equal(4, Files().Length);
+    }
+
+    // Each store stands for a process, because nothing between them is shared but the folder.
+    [Fact]
+    public async Task ConcurrentWritersAtTheLimitDeleteNothingAndStayBelowIt()
+    {
+        string[] waiting = Waiting(9998, DateTime.UtcNow);
+        using var start = new Barrier(8);
+        var writers = Enumerable.Range(0, start.ParticipantCount).Select(_ => Task.Factory.StartNew(() =>
+        {
+            var store = Store();
+            start.SignalAndWait();
+            try { return store.Create(); }
+            catch (IOException) { return null; }
+        }, TaskCreationOptions.LongRunning)).ToArray();
+        var created = (await Task.WhenAll(writers)).OfType<Segment>().ToList();
+        var left = Files().Select(file => file.FullName).ToHashSet();
+        Assert.All(waiting, file => Assert.Contains(file, left));
+        Assert.InRange(created.Count, 0, 2);
+        Assert.Equal(waiting.Length + created.Count, left.Count);
+
+        // One writer alone can use what is left, and not more.
+        while (created.Count < 2) created.Add(Store().Create());
+        Assert.Throws<IOException>(() => Store().Create());
+        Assert.Equal(10000, Files().Length);
+        foreach (var segment in created) segment.Dispose();
+    }
+
     [Fact]
     public void ANetworkFolderIsRefused() =>
         Assert.Throws<ArgumentException>(() => new SegmentStore(PrivateFiles.Audit, "//server/share", 1));

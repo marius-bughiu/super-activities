@@ -89,6 +89,36 @@ public sealed class UnitTests
         await Assert.ThrowsAsync<LineTooLongException>(async () => await new LineReader(new Slow("12345678901\n"), 10).ReadAsync(default));
     }
 
+    [Theory]
+    [InlineData("a\r\rb\r", "a||b")]
+    [InlineData("a\n\nb\n", "a||b")]
+    [InlineData("a\r\n\r\nb\r\n", "a||b")]
+    [InlineData("a\r\n\rb\n\rc", "a||b||c")]
+    [InlineData("\r\n", "")]
+    public async Task AStreamOfEventsHasThreeLineBreaks(string text, string expected)
+    {
+        // Each length of a read divides CRLF in another place.
+        for (int size = 1; size <= 4; size++)
+        {
+            var reader = new LineReader(new Slow(text, size), 10, anyBreak: true);
+            var lines = new List<string>();
+            while (await reader.ReadAsync(default) is { } line) lines.Add(Encoding.UTF8.GetString(line.Span));
+            Assert.Equal(expected.Split('|'), lines);
+        }
+        await Assert.ThrowsAsync<LineTooLongException>(async () => await new LineReader(new Slow("12345678901\r"), 10, anyBreak: true).ReadAsync(default));
+    }
+
+    [Fact]
+    public async Task ACarriageReturnEndsALineOfAnEventWithoutMoreData()
+    {
+        var reader = new LineReader(new Slow("a\r") { StaysOpen = true }, 10, anyBreak: true);
+        var line = await reader.ReadAsync(default).AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal("a", Encoding.UTF8.GetString(line!.Value.Span));
+        // The messages of a program end only with a line feed.
+        reader = new LineReader(new Slow("a\rb\n"), 10);
+        Assert.Equal("a\rb", Encoding.UTF8.GetString((await reader.ReadAsync(default))!.Value.Span));
+    }
+
     [Fact]
     public void PathHasOnlyFullFolders()
     {
@@ -133,18 +163,43 @@ public sealed class UnitTests
         try
         {
             var environment = ChildEnvironment.Create([]);
-            foreach (var argument in new[] { "a&calc", "%PATH%", "a\"b", "a|b", "a\nb" })
-                Assert.Throws<ProgramStartException>(() => ChildProcess.Start(file, [argument], environment));
+            foreach (var argument in Refused) Assert.Throws<ProgramStartException>(() => ChildProcess.Start(file, [argument], environment));
             var process = ChildProcess.Start(file, ["-y", "server@1.2.3", "C:\\Program Files\\data"], environment);
             Assert.Equal(0, await process.Exited.WaitAsync(TimeSpan.FromSeconds(20)));
+            await process.CloseAsync(TimeSpan.FromSeconds(5));
         }
         finally { File.Delete(file); }
     }
 
-    /// <summary>Returns a few bytes at a time, as a pipe does.</summary>
-    private sealed class Slow(string text) : MemoryStream(Encoding.UTF8.GetBytes(text))
+    private static readonly string[] Refused =
+        ["a&calc", "a b&calc", "a|b", "a<b", "a>b", "a^b", "%PATH%", "!PATH!", "a\"b", "\" & calc & \"", "a\nb", "a\rb"];
+
+    [Fact]
+    public void WhatCmdCouldRunIsRefusedForABatchFile()
     {
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellation = default) =>
-            base.ReadAsync(buffer[..Math.Min(buffer.Length, 3)], cancellation);
+        const string file = "C:\\R&D (new)\\npx.cmd";
+        ChildProcess.CheckBatch(file, ["-y", "@scope/server@1.2.3", "C:\\Program Files\\data\\", "--option=value", ""]);
+        foreach (var argument in Refused)
+        {
+            var error = Assert.Throws<ProgramStartException>(() => ChildProcess.CheckBatch(file, ["-y", argument]));
+            Assert.Contains("npx.cmd", error.Message);
+            Assert.DoesNotContain("calc", error.Message);
+            Assert.DoesNotContain("PATH", error.Message);
+        }
+        foreach (var path in new[] { "C:\\%TEMP%\\npx.cmd", "C:\\!TEMP!\\npx.cmd" })
+            Assert.DoesNotContain("TEMP", Assert.Throws<ProgramStartException>(() => ChildProcess.CheckBatch(path, [])).Message);
+    }
+
+    /// <summary>Returns a few bytes at a time, as a pipe does.</summary>
+    private sealed class Slow(string text, int size = 3) : MemoryStream(Encoding.UTF8.GetBytes(text))
+    {
+        /// <summary>Whether it waits at the end, as a connection does.</summary>
+        internal bool StaysOpen { get; init; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellation = default)
+        {
+            if (StaysOpen && Position == Length) await Task.Delay(Timeout.Infinite, cancellation);
+            return await base.ReadAsync(buffer[..Math.Min(buffer.Length, size)], cancellation);
+        }
     }
 }

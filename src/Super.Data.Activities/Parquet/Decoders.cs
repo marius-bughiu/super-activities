@@ -147,12 +147,12 @@ internal sealed class ValueDictionary
         return size + (sized ? 4L * count : 0);
     }
 
-    /// <summary>Converted value, if it was kept. Repeated text is then one string in memory.</summary>
+    /// <summary>Converted value, if it was kept. Repeated text is then one string in memory. An array is never kept, because a workflow can change it.</summary>
     internal object? Kept(int index) => _objects?[index];
 
     internal void Keep(int index, object value)
     {
-        if (_objects is not null && _budget.TryKeep(value switch { string text => 32 + 2L * text.Length, byte[] bytes => 32 + bytes.Length, _ => 32 })) _objects[index] = value;
+        if (_objects is not null && value is not byte[] && _budget.TryKeep(value is string text ? 32 + 2L * text.Length : 32)) _objects[index] = value;
     }
 
     internal ReadOnlySpan<byte> this[int index]
