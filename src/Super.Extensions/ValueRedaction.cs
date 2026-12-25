@@ -294,6 +294,7 @@ public sealed partial class ValueRedaction
 
     internal bool ExcludeName(string name)
     {
+        using var time = new SearchTime(this);
         if (!NameMayHideSecret(name)) return Redact(name) != name;
         Count("name");
         return true;
@@ -340,6 +341,7 @@ public sealed partial class ValueRedaction
         {
             return true;
         }
+        using var time = new SearchTime(this);
         try
         {
             return LabelHides(ToNode(label, 0, NewWalk()));
@@ -355,6 +357,7 @@ public sealed partial class ValueRedaction
 
     internal string? TryWrite(object? value, bool serializeObjects = false, ActivityContext? context = null)
     {
+        using var time = new SearchTime(this);
         string text;
         try
         {

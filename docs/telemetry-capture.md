@@ -104,4 +104,7 @@ beyond four layers. Before copying a Newtonsoft token tree, Super charges 32 uni
 plus text against a 4,000,000-unit budget. Unreadable values and cycles can produce
 `[unformattable:<type>]`. An unreadable label can withhold its paired value.
 
+**A slow pattern cannot hold up a job for long.** All [searches](redaction-policy.md) in one value share one second. Super
+withholds the texts of the value that it has not checked by then.
+
 Run [SafeCaptureTests](../tests/Super.Extensions.Tests/SafeCaptureTests.cs) for the value and exclusion rules and [SafeTelemetryTests](../tests/Super.AppInsights.Activities.Tests/SafeTelemetryTests.cs) for assertions against recorded telemetry. Review your own extension outputs and access controls before using real data.

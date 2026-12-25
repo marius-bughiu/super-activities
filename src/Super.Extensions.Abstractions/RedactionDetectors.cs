@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Super.Shared;
@@ -153,19 +154,49 @@ public sealed class RedactionDetectors : IRedactionDetector
     {
         ArgumentNullException.ThrowIfNull(text);
         cancellationToken.ThrowIfCancellationRequested();
+        return Find(text, new End(cancellationToken, long.MaxValue));
+    }
+
+    /// <summary>
+    /// As <see cref="Find(string)"/>, with a time limit for the whole search. After it the whole text is one match named
+    /// limit. A text can have many matches, and each regular expression operation has only its own limit. The time is
+    /// checked before each of them, so a search ends at most one operation later. Without any time left, only a text
+    /// that needs no regular expression is checked.
+    /// </summary>
+    public IReadOnlyList<RedactionMatch> Find(string text, TimeSpan timeLimit)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        double ticks = timeLimit.TotalSeconds * Stopwatch.Frequency;
+        return Find(text, new End(default, ticks < long.MaxValue / 2 ? Stopwatch.GetTimestamp() + (long)ticks : long.MaxValue));
+    }
+
+    /// <summary>When a search stops early, with an exception after a cancellation or without a result after the time.</summary>
+    /// <param name="Token">Throws.</param>
+    /// <param name="Time">A timestamp of <see cref="Stopwatch"/>, or the largest number for no limit.</param>
+    private readonly record struct End(CancellationToken Token, long Time)
+    {
+        internal bool HasCome()
+        {
+            Token.ThrowIfCancellationRequested();
+            return Time != long.MaxValue && Stopwatch.GetTimestamp() >= Time;
+        }
+    }
+
+    private IReadOnlyList<RedactionMatch> Find(string text, End end)
+    {
         if (text.Length > MaxTextLength)
             return Limit(text);
 
         List<RedactionMatch>? hits = null;
         try
         {
-            if (!Scan(text, ref hits, cancellationToken))
+            if (!Scan(text, ref hits, end))
                 return Limit(text);
             // In JSON and log lines a value can follow \n or \t. The letter must not look like a part of it.
             if (text.Contains('\\') && LineEscape.Replace(text, "\n\n") is var spaced && !ReferenceEquals(spaced, text))
             {
                 List<RedactionMatch>? more = null;
-                if (!Scan(spaced, ref more, cancellationToken))
+                if (!Scan(spaced, ref more, end))
                     return Limit(text);
                 if (more != null)
                     hits = hits == null ? more : hits.Union(more).ToList();
@@ -182,8 +213,8 @@ public sealed class RedactionDetectors : IRedactionDetector
         return hits is null ? Array.Empty<RedactionMatch>() : Merge(hits);
     }
 
-    // False if the text has too many candidates or a pattern matches without a character.
-    private bool Scan(string text, ref List<RedactionMatch>? hits, CancellationToken cancellationToken)
+    // False if the text has too many candidates, a pattern matches without a character or the time is over.
+    private bool Scan(string text, ref List<RedactionMatch>? hits, End end)
     {
         // Only digits or letters start candidates. Even a long separator run is
         // visited from at most the preceding 19 card digits or 34 IBAN characters.
@@ -224,11 +255,11 @@ public sealed class RedactionDetectors : IRedactionDetector
                 continue;
             foreach (var (format, pattern) in formats)
                 if (Uses(format.Detector) && format.MayMatch(text) &&
-                    !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits, cancellationToken))
+                    !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits, end))
                     return false;
         }
         foreach (var (name, pattern) in _custom)
-            if (!Collect(text, name, pattern, static match => match, ref hits, cancellationToken))
+            if (!Collect(text, name, pattern, static match => match, ref hits, end))
                 return false;
         return true;
     }
@@ -236,22 +267,22 @@ public sealed class RedactionDetectors : IRedactionDetector
     private static RedactionMatch[] Limit(string text) => [new("limit", 0, text.Length)];
 
     private static bool Collect(string text, string name, Regex pattern, Func<Match, Capture> secret,
-        ref List<RedactionMatch>? hits, CancellationToken cancellationToken)
+        ref List<RedactionMatch>? hits, End end)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        if (end.HasCome())
+            return false;
         for (var match = pattern.Match(text); match.Success; match = match.NextMatch())
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (match.Length == 0 || hits?.Count == MaxMatches)
+            if (end.HasCome() || match.Length == 0 || hits?.Count == MaxMatches)
                 return false;
             var range = secret(match);
-            int start = range.Index, end = start + range.Length;
+            int start = range.Index, stop = start + range.Length;
             // A custom pattern can match half of an emoji. The other half alone would be no valid text.
             if (SplitsPair(text, start))
                 start--;
-            if (SplitsPair(text, end))
-                end++;
-            (hits ??= []).Add(new(name, start, end - start));
+            if (SplitsPair(text, stop))
+                stop++;
+            (hits ??= []).Add(new(name, start, stop - start));
         }
         return true;
     }

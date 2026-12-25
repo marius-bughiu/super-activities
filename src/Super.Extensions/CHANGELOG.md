@@ -36,7 +36,8 @@
   `CodedRun.TraceParent` passes it on. `IRunRecordSink` implementations also receive the events
   of `SuperCode.Track`, which have no `Record` property.
 - [Redaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)
-  also masks passwords in connection strings and URLs, and tokens of more providers.
+  also masks passwords in connection strings and URLs, and tokens of more providers. All searches in one
+  value share one second. Super withholds the texts that it has not checked by then.
 
 - SUPER-005 now also recognizes Get Username/Password, and Get Credential from
   UiPath.Credentials.Activities. The rule had a type name for Get Username/Password that

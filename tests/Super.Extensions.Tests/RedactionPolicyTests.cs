@@ -54,6 +54,137 @@ public sealed class RedactionPolicyTests
         Assert.Empty(ValueRedaction.Default.Counts);
     }
 
+    // A search in one of these texts always takes its whole 50 ms.
+    private const string Slow = """{"id":"slow-v1","mode":"mask","patterns":["^(a+)+$"]}""";
+    private static readonly string SlowText = new string('a', 27) + "!";
+
+    [Fact]
+    public void AllSearchesOfAValueShareOneSecond()
+    {
+        var policy = Create(Slow);
+        string[] texts = [.. Enumerable.Repeat(SlowText, 40), "harmless"];
+        string json = JsonSerializer.Serialize(texts), withheld = JsonSerializer.Serialize(Enumerable.Repeat("[redacted]", texts.Length));
+        Assert.Equal(withheld, policy.Serialize(texts));
+        Assert.Equal(withheld, policy.Format(json));
+        Assert.Equal(withheld, policy.Redact(json));
+        // The next value has a second of its own.
+        Assert.Equal("harmless", policy.Redact("harmless"));
+        Assert.Equal("""["[redacted]","harmless"]""", policy.Serialize(texts[^2..]));
+    }
+
+    // Super searches a JSON text part by part and then as a whole. A name goes through several checks on top. None of them
+    // has a time of its own. Each search takes one second of the clock here.
+    [Theory]
+    [InlineData("mask", "text", 2)]
+    [InlineData("mask", "value", 2)]
+    [InlineData("mask", "object", 2)]
+    [InlineData("mask", "exception", 2)]
+    [InlineData("mask", "event", 2)]
+    [InlineData("drop", "event", 3)]
+    [InlineData("mask", "name", 3)]
+    [InlineData("drop", "name", 3)]
+    [InlineData("mask", "label", 1)]
+    public void AllChecksOfAValueOrNameShareItsTime(string mode, string place, int searches)
+    {
+        var policy = Create(Slow.Replace("mask", mode));
+        long now = 0;
+        policy.Clock = () => now += System.Diagnostics.Stopwatch.Frequency;
+        const string Json = """["harmless"]""";
+        bool IsKept() => place switch
+        {
+            "text" => policy.Redact(Json) == Json,
+            "value" => policy.TryWrite(Json) == Json,
+            "object" => policy.TryWrite(new[] { "harmless" }, serializeObjects: true) == Json,
+            "exception" => policy.TryWrite(new InvalidOperationException(Json))?.EndsWith(Json) == true,
+            "event" => policy.RedactEventName(Json) == Json,
+            "name" => !policy.ExcludeName(Json),
+            _ => !policy.PairWithholdsValue(new Dictionary<string, object?> { ["Name"] = Json, ["Value"] = "harmless" }),
+        };
+        policy.SearchLimit = TimeSpan.FromSeconds(searches);
+        Assert.True(IsKept());
+        // The next value or name begins with the whole time again.
+        Assert.True(IsKept());
+        policy.SearchLimit = TimeSpan.FromSeconds(searches - 1);
+        Assert.False(IsKept());
+    }
+
+    [Fact]
+    public void ManyMatchesInOneTextHaveTheSameLimit()
+    {
+        var policy = Create(Slow.Replace("^(a+)+$", "(a+)+b|x"));
+        string text = string.Concat(Enumerable.Repeat(new string('a', 12) + "!x ", 250));
+        // It is fast, but a busy machine can need more than the second.
+        policy.SearchLimit = TimeSpan.FromMinutes(1);
+        Assert.Equal(text.Replace("x", "[redacted]"), policy.Redact(text));
+        policy.SearchLimit = TimeSpan.FromMilliseconds(5);
+        Assert.Equal("[redacted]", policy.Redact(text));
+    }
+
+    // Super also reads names and keys that contain JSON, and the label of a value.
+    [Theory]
+    [InlineData("event")]
+    [InlineData("name")]
+    [InlineData("label")]
+    [InlineData("keys")]
+    public void AlsoTheSearchesOfANameEndAfterASecond(string place)
+    {
+        var policy = Create(Slow.Replace("mask", "drop"));
+        // Super does not read a label or keys that are much longer than this.
+        string json = JsonSerializer.Serialize(Enumerable.Repeat(SlowText, 150));
+        var keys = Enumerable.Range(0, 150).ToDictionary(i => $"[{i},\"{SlowText}\"]");
+        // Super reads the clock before and after each search.
+        int reads = 0;
+        policy.Clock = () =>
+        {
+            reads++;
+            return System.Diagnostics.Stopwatch.GetTimestamp();
+        };
+        if (place == "event") Assert.Null(policy.RedactEventName(json));
+        else if (place == "name") Assert.True(policy.ExcludeName(json));
+        else if (place == "keys") Assert.DoesNotContain("aaa", policy.Serialize(keys));
+        else Assert.True(policy.PairWithholdsValue(new Dictionary<string, object?> { ["Name"] = json, ["Value"] = "harmless" }));
+        // A search in one of the 150 texts takes 50 ms, so about 20 of them fit into the second. A key has a number too.
+        Assert.InRange(reads / 2, 1, 75);
+    }
+
+    [Fact]
+    public void TheTimeOfAGetterDoesNotCount()
+    {
+        string text = Create(Slow).Serialize(new SlowOrder());
+        Assert.Contains("first", text);
+        Assert.Contains("harmless", text);
+    }
+
+    // Reading a value can run code of the workflow, and that code can format another value.
+    [Fact]
+    public void AValueInsideAnotherOneHasNoTimeOfItsOwn()
+    {
+        var policy = Create(Slow);
+        Assert.DoesNotContain("harmless", policy.Serialize(new Outer(policy, 40)));
+        // It does not end the time of the outer one either.
+        Assert.Equal("""{"First":"first","Texts":[],"Last":"harmless"}""", policy.Serialize(new Outer(policy, 0)));
+    }
+
+    private sealed class Outer(ValueRedaction policy, int texts)
+    {
+        public string First => policy.Format("first");
+        public string[] Texts => [.. Enumerable.Repeat(SlowText, texts)];
+        public string Last => "harmless";
+    }
+
+    private sealed class SlowOrder
+    {
+        public string First
+        {
+            get
+            {
+                Thread.Sleep(1_500);
+                return "first";
+            }
+        }
+        public string Second => "harmless";
+    }
+
     [Fact]
     public void FormattingPreparedJsonAndNestedNewtonsoftValuesKeepsTheOriginalToken()
     {

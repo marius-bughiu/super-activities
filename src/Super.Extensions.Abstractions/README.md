@@ -40,7 +40,8 @@ use the same experimental diagnostic as observers.
 
 Use the experimental `RedactionDetectors.Default.Find(text)` to locate common patterns offline.
 Pass names from `RedactionDetectors.Names` to the constructor to use only those detectors, and a
-time limit to search long documents.
+time limit to search long documents. The limit of the constructor counts for each regular expression
+operation. Pass another one to `Find` to limit the whole search.
 Each result describes a range in the original text. Use `IRedactionPolicy.Redact` for the
 run's configured replacement or omission. Review the
 [detectors and limits](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)

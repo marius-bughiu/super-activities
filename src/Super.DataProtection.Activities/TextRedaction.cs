@@ -186,7 +186,11 @@ internal sealed class TextRedaction
         // never do. In the text as written they would only find parts of an escape sequence.
         var matches = rules.Patterns?.Find(text, rules.Stop) ?? [];
         if (matches.Count == 1 && matches[0].Detector == "limit") return Withhold(text);
-        foreach (var match in matches) result.Hide(match);
+        foreach (var match in matches)
+        {
+            rules.Stop.ThrowIfCancellationRequested();
+            result.Hide(match);
+        }
         result._findings.Sort((a, b) => a.Index.CompareTo(b.Index));
         return result;
     }
@@ -238,11 +242,12 @@ internal sealed class TextRedaction
             || Hide(index, end) is not { } hidden) return;
         // One finding takes the place of all that it touches, with everything they have hidden.
         var (first, last) = (hidden.Start, hidden.End);
-        foreach (var one in _findings.Where(one => one.Index < hidden.End && one.Index + one.Length > hidden.Start).ToArray())
+        _findings.RemoveAll(one =>
         {
+            if (one.Index >= hidden.End || one.Index + one.Length <= hidden.Start) return false;
             (first, last) = (Math.Min(first, one.Index), Math.Max(last, one.Index + one.Length));
-            _findings.Remove(one);
-        }
+            return true;
+        });
         _findings.Add(new(hidden.Again ? "overlap" : match.Detector, first, last - first));
     }
 

@@ -239,6 +239,9 @@ public sealed class RedactTests
         // The finding goes from the customer number to the end of the card number.
         Assert.Equal(["overlap at 13, length 55"], findings.Select(one => one.ToString()));
         Assert.Equal(["regex-1", "email", "card"], Redact(text, patterns: ["C-[0-9]+"]).Findings.Select(one => one.Type));
+        // The first match ends where the address starts, and the second one follows it. They stay three findings.
+        Assert.Equal(["regex-1", "email", "regex-2"],
+            Redact("""{"mail":"ana@example.org","id":"C-17"}""", patterns: ["\"mail\":\"", "\"id\":\"C"]).Findings.Select(one => one.Type));
         Assert.Equal("[redacted]", Redact(text, patterns: ["[a-z]?"]).Text);
         // The first pattern widens the card, and the second one then touches both values.
         (redacted, findings) = Redact("""{"card":"4111 1111 1111 1111","mail":"ana@example.org"}""", patterns: ["\"card\":\"4111", "1111\",\"mail\":\"ana"]);
