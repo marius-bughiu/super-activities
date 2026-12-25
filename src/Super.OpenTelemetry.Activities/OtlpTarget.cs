@@ -6,9 +6,10 @@ namespace Super.OpenTelemetry.Activities;
 
 #pragma warning disable SUPEREXP001
 /// <summary>
-/// Where and how a run sends one signal. For each value a SUPER_ variable ranks above the standard variables, these
-/// above the project settings, and the preset comes last. The temporality is what the backend expects for metrics, or
-/// null if it documents no preference.
+/// Where and how a run sends one signal. For the address and the headers a SUPER_ variable ranks above the standard
+/// variables, these above the project settings, and the preset comes last. The temporality is only the preset's default:
+/// what the backend expects for metrics, or null if it documents no preference. The settings of a metric exporter must
+/// rank OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE above it.
 /// </summary>
 internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string, string>> Headers, string? Temporality)
 {
