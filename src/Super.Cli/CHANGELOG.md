@@ -19,6 +19,8 @@
   the first bad record and with a job list each job without a chain.
 - Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0 with `super sarif`.
 - Generate a CycloneDX or SPDX inventory of a UiPath project or process package with `super sbom`.
+  Without `--configfile` it uses the NuGet settings of the user and the machine. It ignores settings
+  in the project and in the temporary folder.
   Only SPDX reports use SHA-1, because the format requires it. If the operating system refuses
   SHA-1, the command says so and writes no report.
 - Sign, check and test one [policy for all robots](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) with
@@ -34,3 +36,5 @@
 - Git and the .NET SDK are started from the folders in `PATH` only, never from the current folder.
 - Check XAML entry points and test cases with `super verify`. Use `--json` for source locations.
 - Preview a change with `super inject --dry-run` and apply it locally to a project, tree or repository list.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Cli.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

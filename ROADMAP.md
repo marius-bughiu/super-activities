@@ -382,7 +382,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 ### Harden the Super runtime
 
 <!-- GEN:EPIC:FND -->
-Make `Super Initialize` safe to put in every production workflow. Attaching Super must never fault, abort or duplicate a job, and any degradation must be visible rather than silent. Only extensions the project explicitly depends on may load, and the packages must run on the Robot lines customers use in 2027 (.NET 6, .NET 8 and .NET 10), with documentation that claims only what is tested and a security review pack that customers can give their reviewers.
+Make `Super Initialize` safe to put in every production workflow. Attaching Super must never fault, abort or duplicate a job, and any degradation must be visible rather than silent. Only extensions the project explicitly depends on may load, and the packages must run on the Robot lines customers use in 2027 (.NET 6, .NET 8 and .NET 10), with documentation that claims only what is tested and a [security review pack](docs/security/README.md) that customers can give their reviewers.
 
 Tracking issue: [#168](https://github.com/marius-bughiu/super-activities/issues/168)
 

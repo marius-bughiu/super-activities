@@ -107,6 +107,9 @@ an isolated project with `dotnet list package --deprecated`.
   [cryptography check](tools/release-checks/test_crypto.py) runs with the .NET 10 tool tests. It compares
   the [inventory](docs/security/cryptography.md) with `src/` and proves that weak algorithms stop the
   build of every shipped project.
+  The [security pack check](tools/release-checks/test_security_pack.py) runs in the same step. It fails if a package
+  in release.json has no page in the [security review pack](docs/security/README.md), or if a page lacks a
+  section or a name from the code. It also restores a package with the example NuGet.config.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image. Linux jobs use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
@@ -394,7 +397,13 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    Plan the standalone package and CLI independently. Preview again on the intended commit. A planned preview
    uses the requested versions before their tags exist, including planned Core and Abstractions
    versions in the CLI bundle. Inspect the artifact and each pin.
-3. For an approved release, tag the exact reviewed commit with all planned versions.
+3. In the same PR, review the [security pack](docs/security/README.md#keep-this-pack-current). Do this for a
+   single package too. For each package to ship, compare `git diff <last tag> -- src/<Project> src/Shared` with its page.
+   Most packages compile a part of `src/Shared`. The project file names it. Look for new destinations, data, local files,
+   secrets, permissions, cryptography and failure behavior.
+   Then set **Last review** in the overview and check the [dated facts](docs/security/README.md#facts-that-expire).
+   If the pack changed, say so in the changelog of the package. The changelog becomes the release notes.
+4. For an approved release, tag the exact reviewed commit with all planned versions.
    Push the tags together and dispatch once on a member tag. For the example above, from a clean
    checkout of the reviewed commit, the following commands **start a real release**.
 
@@ -409,13 +418,13 @@ git push --atomic origin refs/tags/M.Super.Extensions.Abstractions-v1.0.0 \
 gh workflow run release.yml --ref M.Super.Extensions-v2.0.0 -f package=train -f publish=true
 ```
 
-4. All member tags must point at this commit. Check the CI results, `plan.json`, archives and
+5. All member tags must point at this commit. Check the CI results, `plan.json`, archives and
    notes before approving the deployment. The publisher checks for duplicate versions and uses
    [NuGet registration metadata](https://learn.microsoft.com/en-us/nuget/api/registration-base-url-resource)
    to verify every external pin before the first upload. It allows 30 seconds for external
    indexing, and up to 10 minutes per new in-train dependency before uploading a consumer.
    The 40-minute total budget leaves time within the trusted publishing grant.
-5. Verify the [published packages and symbols](docs/versioning.md#symbols-and-publication),
+6. Verify the [published packages and symbols](docs/versioning.md#symbols-and-publication),
    then clear `train` back to `{}` when updating the stable baselines.
 
 **Recovery.** An existing version, even an unlisted one, stops publication. Inspect NuGet,

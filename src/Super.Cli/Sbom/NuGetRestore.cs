@@ -23,6 +23,10 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
             + "Do not install this file. Download the package again from its original feed."
         : null;
 
+    // NuGet, MSBuild and the SDK also read settings from every parent folder. The workspace is in the temporary
+    // folder, which other users can share. Only administrators can add files to the root of the system drive.
+    private static readonly string Root = OperatingSystem.IsWindows() ? Path.GetPathRoot(Environment.SystemDirectory)! : "/";
+
     private string? _refused;
 
     internal async Task<Inventory> ResolveAsync(Automation project, CancellationToken token)
@@ -46,13 +50,17 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
                 new XElement("DisableImplicitFrameworkReferences", true), new XElement("EnableWindowsTargeting", true),
                 new XElement("AutomaticallyUseReferenceAssemblyPackages", false), new XElement("UseRidGraph", false),
                 new XElement("RestoreEnablePackagePruning", false), new XElement("NuGetAudit", false),
+                new XElement("RestoreRootConfigDirectory", Root),
                 new XElement("TargetFramework", project.Framework), new XElement("RuntimeIdentifier", project.Runtime)),
             Import("Sdk.props"),
             new XElement("ItemGroup", project.Packages.Select(pair => new XElement("PackageReference",
                 new XAttribute("Include", pair.Key), new XAttribute("Version", pair.Value), new XAttribute("IncludeAssets", "runtime")))),
             Import("Sdk.targets"));
-        input.Save(Path.Combine(directory, "Inventory.csproj"));
-        if (!await RunAsync(["restore", "Inventory.csproj", "--packages", _cache, "--no-http-cache", "-v:q"], token))
+        var file = Path.Combine(directory, "Inventory.csproj");
+        input.Save(file);
+        // The SDK uses the first global.json that it finds on the way up.
+        await File.WriteAllTextAsync(Path.Combine(directory, "global.json"), "{}", token);
+        if (!await RunAsync(["restore", file, "--packages", _cache, "--no-http-cache", "-v:q", "-noAutoResponse"], token))
             throw new InvalidDataException(_refused ?? "NuGet restore failed. Check the .NET SDK, runtime, version ranges, package sources and access.");
 
         using var assets = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "obj", "project.assets.json"), token));
@@ -174,7 +182,7 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
     {
         var start = new ProcessStartInfo(ProgramPath.Find("dotnet"))
         {
-            WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true,
+            WorkingDirectory = Root, UseShellExecute = false, RedirectStandardOutput = true,
             RedirectStandardError = true, RedirectStandardInput = true, CreateNoWindow = true
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);

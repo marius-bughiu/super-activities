@@ -27,5 +27,7 @@
 - Build batch sinks and declare extensions without installing a workflow runtime.
 - Opt into experimental activity and lifecycle observations, run context, ordering,
   enrichment and redaction with the SUPEREXP001 diagnostic.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.Abstractions.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

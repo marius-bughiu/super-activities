@@ -189,6 +189,11 @@ before enabling capture. See [security advisories](https://github.com/marius-bug
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.
 
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
+
 ## Verify the package
 
 Use the [release verification guide](https://github.com/marius-bughiu/super-activities/blob/main/SECURITY.md#verify-a-release)

@@ -105,6 +105,11 @@ public sealed class TelemetryConventionTests
                 .Replace("Caller key", "Count"))
             .Select(key => versioned ? TelemetrySchema.Prefix + key : key);
         Assert.Equal(keys.Order(), fields.Order());
+
+        // The security review pack promises reviewers the same fields. Count is a name from the author.
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "security-page.md"));
+        Assert.All(keys.Where(key => key != "Count"), key => Assert.Contains("`" + key
+            .Replace(TelemetrySchema.Prefix, "").Replace("When", "<name>").Replace("Count", "<name>") + "`", page));
     }
 
     [Fact]

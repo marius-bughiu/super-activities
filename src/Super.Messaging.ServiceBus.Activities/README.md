@@ -35,3 +35,8 @@ The package uses [Azure.Messaging.ServiceBus 7.20.1](https://www.nuget.org/packa
 The guide explains [why it is not the newest version](https://github.com/marius-bughiu/super-activities/blob/main/docs/messaging.md#packages-and-versions).
 The automated tests replace the Azure client. A real namespace, Studio and a live Robot have not been
 checked yet.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.ServiceBus.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

@@ -123,12 +123,12 @@ internal static class MachineConfiguration
         var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
         if (!Trusted(descriptor.Owner) || descriptor.DiscretionaryAcl is not { } acl) return false;
 
-        // CommonApplicationData can allow creation of unrelated directories. The
-        // product directory and file must also restrict creation, writes and appends.
+        // By default CommonApplicationData lets users create entries and write the attributes
+        // of the folder itself. Neither right replaces an existing entry. The product directory
+        // and file must also restrict creation, writes, appends and attributes.
         const int genericWriteOrAll = 0x40000000 | 0x10000000;
         var denied = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
-            FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership |
-            FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes;
+            FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
         if (!ancestor) denied |= FileSystemRights.Write;
         foreach (GenericAce ace in acl)
         {

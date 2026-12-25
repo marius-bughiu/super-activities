@@ -41,3 +41,8 @@ operations that your broker supports. The guide
 
 The automated tests use a simulated broker. The activities have not been checked in Studio
 or on a live Robot yet.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

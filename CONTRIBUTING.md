@@ -162,6 +162,10 @@ with .NET 8 and 10. Identify any [Studio or Robot checks](docs/robot-compatibili
 For new or changed cryptography, follow the [rules](docs/security/cryptography.md#rules) and update the
 inventory on that page. `python3 -B tools/release-checks/crypto.py` prints the rows that need a change.
 
+Security reviewers read one page for each package in the [security review pack](docs/security/README.md). Update
+that page when you add or change a destination, a field that leaves the machine, a local file, a secret, a permission
+or what happens on failure. A new package needs a new page. `python3 -B tools/release-checks/security_pack.py` prints its outline.
+
 Update the relevant docs and include a short changelog entry in the pull request for users.
 Follow the [versioning and deprecation policy](docs/versioning.md) for public APIs.
 Each package has its own `README.md`, `CHANGELOG.md` and `THIRD-PARTY-NOTICES` in its project

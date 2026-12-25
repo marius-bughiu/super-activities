@@ -6,6 +6,14 @@ for affected and patched versions.
 
 ## Unreleased
 
+- The [security review pack](docs/security/README.md) has a page for each package with its
+  connections, data, local files, secrets, permissions and failure behavior. It adds a threat
+  model, a [hardening checklist](docs/security/host-hardening.md) for Robot machines with a
+  tested NuGet.config, and a [control mapping](docs/security/control-mapping.md) for four standards.
+  The Azure SDK in M.Super.AppInsights.Activities makes requests of its own, such as usage statistics
+  to Microsoft. The pack names [two variables](docs/security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds)
+  that stop them.
+
 - [One signed policy for all robots](docs/signed-policy.md). Publish it as an Orchestrator asset, a bucket file or a local file.
   Every job applies it above its own settings, and it can only make them stricter. `super policy` signs, checks and tests it.
   Reads from a real Orchestrator are [not verified yet](docs/robot-compatibility.md#verify-the-signed-policy).

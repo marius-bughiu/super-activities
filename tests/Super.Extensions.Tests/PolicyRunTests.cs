@@ -291,5 +291,7 @@ public sealed class PolicyRunTests : IDisposable
         Assert.Null(Run());
         Assert.Empty(_recording.Events);
         Assert.DoesNotContain(Host.Messages, line => line.Contains("private path"));
+        // docs/security/host-hardening.md tells the operator to alert on this text.
+        Assert.Contains(Lines("SUPER-D004"), line => line.Contains("Cannot read trusted machine configuration"));
     }
 }

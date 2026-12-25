@@ -3,6 +3,7 @@ using System.Activities.Statements;
 using System.Activities.Tracking;
 using System.Activities.XamlIntegration;
 using System.Diagnostics;
+using System.Text.Json;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -87,6 +88,54 @@ public sealed class TransactionTests
         });
         Assert.Empty(job.Robot.Problems);
     }
+
+    // docs/security/M.Super.AppInsights.Activities.md lists all data that leaves the Robot. If this fails after an
+    // upgrade of the SDK or a new dimension, update that page.
+    [Fact]
+    public async Task TheEnvelopesHoldOnlyTheFieldsOnTheSecurityPage()
+    {
+        var job = new TransactionJob { Settings = { [AppInsightsSettingKeys.LegacyEvents] = true, [AppInsightsSettingKeys.CaptureArguments] = true } };
+        var root = Workflow(new TrackEvent { EventName = "OrderPlaced" }, Handled(Fault()), Work("Save"));
+        var start = (SuperInitialize)root.Activities[0];
+        start.FolderName = "Finance";
+        start.RobotName = "Robot 7";
+        start.TenantName = "Test";
+        start.OrganizationId = "acme";
+        var items = await job.Run(root);
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "security-page.md"));
+
+        var columns = new Dictionary<string, string>
+        {
+            ["RequestData"] = "duration id name responseCode success ver",
+            ["RemoteDependencyData"] = "duration id name resultCode success type ver",
+            ["ExceptionData"] = "exceptions/hasFullStack exceptions/message exceptions/typeName ver",
+            ["EventData"] = "name ver",
+        };
+        Assert.Equal(columns.Keys.Order(), items.Select(item => item.Kind).Distinct().Order());
+        foreach (var item in items)
+        {
+            using var json = JsonDocument.Parse(item.Raw);
+            var fields = Fields(json.RootElement).Distinct().Order(StringComparer.Ordinal).ToArray();
+            Assert.Equal(["data/baseType", "iKey", "name", "time"], fields.Where(field =>
+                !field.StartsWith("tags/", StringComparison.Ordinal) && !field.StartsWith("data/baseData/", StringComparison.Ordinal)));
+            const string data = "data/baseData/", properties = data + "properties/";
+            Assert.Equal(columns[item.Kind].Split(' '), fields.Where(field => field.StartsWith(data, StringComparison.Ordinal) &&
+                !field.StartsWith(properties, StringComparison.Ordinal)).Select(field => field[data.Length..]));
+            foreach (var name in fields.Where(field => field.StartsWith("tags/", StringComparison.Ordinal)).Select(field => field["tags/".Length..])
+                .Concat(fields.Where(field => field.StartsWith(properties, StringComparison.Ordinal)).Select(field => field[properties.Length..])))
+                Assert.Contains("`" + name.Replace(Names.ArgumentPrefix + "Message", "activity.argument.<name>").Replace("Arg.Message", "Arg.<name>")
+                    .Replace("io.github.marius_bughiu.super.", "") + "`", page);
+        }
+    }
+
+    private static IEnumerable<string> Fields(JsonElement element, string path = "") => element.ValueKind switch
+    {
+        JsonValueKind.Null => [],
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(item => Fields(item, path)),
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(property =>
+            Fields(property.Value, path.Length == 0 ? property.Name : path + "/" + property.Name)),
+        _ => [path],
+    };
 
     [Fact]
     public async Task AFaultCaughtByTryCatchIsAHandledExceptionInASuccessfulRequest()

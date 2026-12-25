@@ -10,3 +10,5 @@
 - Reject **Persist** and UiPath's activities that suspend the job inside a connection scope, before it connects.
 - Send the current W3C trace context with each published message.
 - Keep payloads and credentials out of Super's argument capture.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

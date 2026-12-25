@@ -10,6 +10,8 @@
   .NET code can call `ActivityRecording.Parse`.
 - Each activity lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
   if its caller passes a trace context.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Testing.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/testing-activities.md) for the rules and the setup.
 

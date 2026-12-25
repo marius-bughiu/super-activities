@@ -68,6 +68,12 @@ SUPER_DIAGNOSTICS_FLIGHT_RECORDER_MAX_FILES=5
 SUPER_DIAGNOSTICS_FLIGHT_RECORDER_RETENTION_DAYS=2
 ```
 
+**If the operator enables the recorder, project settings and workflow inputs do not count.** An operator is
+whoever sets the environment or the [machine file](machine-configuration.md). Super then uses only the
+operator's values and the defaults in the table, so a project can neither turn the recorder off nor change
+where it writes. If the operator says nothing, a project can enable the recorder and choose everything except
+**Directory**.
+
 An invalid option disables the recorder for that activation. Check
 `SUPER-D014` and the global disable settings. A failing target cannot change
 the workflow outcome or prevent an attempt at the next target.

@@ -1,5 +1,6 @@
 """Verify the README checks against synthetic NuGet archives."""
 
+import re
 import runpy
 import tempfile
 import unittest
@@ -24,11 +25,12 @@ class PackageReadmeTests(unittest.TestCase):
         (self.root / "assets/super-activities.png").write_bytes(b"logo")
 
     def verify(self, package_id="M.Super.Extensions", *, image=logo, title=None, links=support, notes=None,
-               packed=None, icon=b"logo", readme="README.md", sample=""):
+               packed=None, icon=b"logo", readme="README.md", sample="", review=True):
         package = self.root / f"{package_id}.1.0.0.nupkg"
         project = self.root / "src" / package_id.removeprefix("M.")
         project.mkdir(parents=True, exist_ok=True)
         source = project / "README.md"
+        links = (*links, f"{checker['REPO']}/blob/main/docs/security/{package_id}.md") if review else links
         body = " ".join(f"[Link]({url})" for url in links)
         source.write_text(f"{image}\n\n# {title or package_id}\n\n{body}\n{sample}", encoding="utf-8")
         notes = " ".join(f"[Link]({url})" for url in support) if notes is None else notes
@@ -81,6 +83,12 @@ class PackageReadmeTests(unittest.TestCase):
         self.verify(sample="```csharp\nactions[0]();\n```\n")
         with self.assertRaisesRegex(SystemExit, "relative"):
             self.verify(links=(*support, "../../docs/robot-compatibility.md"))
+
+    def test_every_package_links_its_security_page(self):
+        for package_id in ("M.Super.Activities", "M.Super.Extensions", "M.Super.New.Activities"):
+            page = re.escape(f"/docs/security/{package_id}.md")
+            with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, f"must link to .*{page}"):
+                self.verify(package_id, review=False)
 
     def test_support_urls_required_in_telemetry_packages(self):
         for package_id in telemetry:

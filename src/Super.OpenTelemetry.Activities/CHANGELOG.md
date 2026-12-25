@@ -34,6 +34,8 @@
   address through a proxy.
 - Encode OTLP in the package. No OpenTelemetry, protobuf or gRPC library is loaded into the
   Robot. See the [decision](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-exporter.md).
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.OpenTelemetry.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

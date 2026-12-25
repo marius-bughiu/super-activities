@@ -22,6 +22,9 @@ internal sealed class TestIngestion : IDisposable
 
     internal JsonElement Single(string kind) => Xunit.Assert.Single(All(kind));
 
+    /// <summary>Answer the first request with a redirect to this address.</summary>
+    internal string? Redirect { get; set; }
+
     internal TestIngestion() => Transport = new HttpClientTransport(new Receiver(this));
 
     private sealed class Receiver(TestIngestion owner) : HttpMessageHandler
@@ -43,6 +46,15 @@ internal sealed class TestIngestion : IDisposable
         {
             using var json = JsonDocument.Parse(line);
             Events.Enqueue(json.RootElement.Clone());
+        }
+        if (Redirect is { } target)
+        {
+            Redirect = null;
+            return new HttpResponseMessage(HttpStatusCode.TemporaryRedirect)
+            {
+                RequestMessage = request,
+                Headers = { Location = new Uri(target) },
+            };
         }
         return new HttpResponseMessage(Status)
         {

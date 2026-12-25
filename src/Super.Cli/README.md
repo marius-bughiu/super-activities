@@ -57,3 +57,8 @@ The [trace guide](https://github.com/marius-bughiu/super-activities/blob/main/do
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Cli.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

@@ -55,3 +55,8 @@ and check [version compatibility](https://github.com/marius-bughiu/super-activit
 before upgrading. This package contributes no activities or designer pages.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.Abstractions.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

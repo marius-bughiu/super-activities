@@ -175,7 +175,7 @@ for US Government or China.
 | --- | --- | --- |
 | Azure | `https://monitor.azure.com` | `login.microsoftonline.com` |
 | US Government | `https://monitor.azure.us` | `login.microsoftonline.us` |
-| China | `https://monitor.azure.cn` | `login.chinacloudapi.cn` |
+| China | `https://monitor.azure.cn` | `login.chinacloudapi.cn` and `login.partner.microsoftonline.cn` |
 
 ## Track Event
 
@@ -311,10 +311,11 @@ under your retention policy.
 The [exporter](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/README.md)
 limits a store to 50 MiB. Ingestion rejects events older than 48 hours. A later run must stay
 alive long enough to retry. Disk failures, a full queue, expired events and forced termination can
-lose data. A retry can duplicate events. The SDK's [Statsbeat diagnostics](app-insights-exporter.md#http-transport)
-use independent HTTP clients outside Super's proxy and trust settings. To disable them for
-the executor, set `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` or
-`APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` before launch. Leave the SDK's multi-endpoint
+lose data. A retry can duplicate events. The SDK also sends
+[usage statistics](security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) to Microsoft
+through independent HTTP clients outside Super's proxy and trust settings. To turn them off for the
+executor, set `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` and
+`APPLICATIONINSIGHTS_SDKSTATS_DISABLED=true` before launch. Leave the SDK's multi-endpoint
 routing switch off. Super uses one destination per workflow.
 
 ## Verification

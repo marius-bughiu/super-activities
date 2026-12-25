@@ -7,21 +7,13 @@ internal sealed record FailureSettings(string Directory, int Files, int Days, Fa
 {
     internal const string Prefix = "Super.Diagnostics.FailureSnapshot.";
 
-#pragma warning disable SUPEREXP001
-    internal static FailureSettings? Read(IConfigurationResolver resolver)
+    internal static FailureSettings? Read(RunConfiguration settings)
     {
         try
         {
-            // The workflow cannot authorize extra exception content, choose
-            // where to write files or lower the operator's retention limits.
-            string? Operator(string name)
-            {
-                var value = resolver.Resolve(Prefix + name);
-                if (value == null) return null;
-                if (value.Source is not (ConfigurationSource.Machine or ConfigurationSource.Environment or ConfigurationSource.Policy))
-                    throw new FormatException();
-                return value.GetValue();
-            }
+            // The workflow cannot authorize extra exception content, choose where to write files, lower the
+            // operator's retention limits or turn snapshots off with a value of its own.
+            string? Operator(string name) => settings.ResolveOperator(Prefix + name);
 
             if (!RecorderSettings.Flag(Operator("Enabled"))) return null;
             var directory = Operator("Directory");
@@ -44,5 +36,4 @@ internal sealed record FailureSettings(string Directory, int Files, int Days, Fa
             return null;
         }
     }
-#pragma warning restore SUPEREXP001
 }
