@@ -34,9 +34,10 @@ internal sealed partial class CodeValues
     private readonly HashSet<int> _named = [];
     private readonly List<int[]> _marks = [];
     private readonly Dictionary<(int Start, int End), string> _known = [];
-    // Texts with the values that a call puts into them, and the brackets of these calls.
+    private readonly HashSet<(int Mark, string Credential)> _found = [];
+    // Texts with the values that a call puts into them, and the arguments of these calls. A format can have its values in a list.
     private readonly Dictionary<int, string> _filled = [];
-    private readonly Dictionary<int, List<(int Start, int End)>> _formats = [];
+    private readonly Dictionary<int, List<(int Start, int End)>> _formats = [], _lists = [];
 
     /// <summary>The texts that the expression builds. A hole stands for each value that is no text.</summary>
     internal IReadOnlyList<Literal> Literals { get; }
@@ -202,11 +203,16 @@ internal sealed partial class CodeValues
         int first = _code.Argument(index) + 1;
         if (first >= arguments.Count && !named) return text;
         _formats[call] = arguments;
-        var values = named ? [] : arguments[first..];
+        var values = arguments;
         // String.Format("Password={0}", New Object() {code}) has the values in a list.
-        if (values is [var (_, end)] && _code.At(end - 1).Is("}") && _code.Open(end - 1) is >= 0 and var list) values = [.. _code.Arguments(list)];
+        if (!named && first == arguments.Count - 1 && _code.At(arguments[first].End - 1).Is("}") && _code.Open(arguments[first].End - 1) is >= 0 and var list)
+        {
+            if (!_lists.TryGetValue(list, out values)) _lists[list] = values = [.. _code.Arguments(list)];
+            first = 0;
+        }
         // Any value can stand in a place without an argument, such as the ones of an array in a variable.
-        return Put(text, Placeholder(), match => int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out int number) && number < values.Count ? Value(values[number]) : Marked(call + 1, arguments[^1].End));
+        return Put(text, Placeholder(), match => !named && int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out int number) && number < values.Count - first
+            ? Value(values[first + number]) : Marked(call + 1, arguments[^1].End));
     }
 
     private string Value((int Start, int End) argument) => Alone(argument) ?? Marked(argument.Start, argument.End);
@@ -237,8 +243,8 @@ internal sealed partial class CodeValues
             if (parts.Length < 3 || Secret(Join(0, parts.Length, Sample)) is not { } all) continue;
             bool known = Secret(Join(0, parts.Length, "")) != null;
             for (int i = 1; i < parts.Length; i += 2)
-                if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret)
-                    found.Add((_marks[int.Parse(parts[i], CultureInfo.InvariantCulture)], secret));
+                if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret && int.Parse(parts[i], CultureInfo.InvariantCulture) is var mark && _found.Add((mark, secret)))
+                    found.Add((_marks[mark], secret));
 
             string Join(int start, int end, string sample) => string.Concat(parts[start..end].Select((part, i) => (start + i) % 2 == 0 ? part : sample));
             string? Secret(string joined) => SafeText.Secret(joined, names: literal.Name);

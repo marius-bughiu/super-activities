@@ -234,6 +234,27 @@ public sealed class CredentialFlowTests : IDisposable
         Assert.Equal(hidden, SafeText.Secret(Code($"a, \"{First}\""), TextKind.VisualBasic, "Text") != null);
     }
 
+    // Each argument is read once, however many texts and places a call has.
+    [Fact]
+    public void ManyFormatsInACallNeedLittleTimeAndMemory()
+    {
+        const int Count = 8_000;
+        string Many(string part, string sign) => string.Join(sign, Enumerable.Repeat(part, Count));
+        foreach (string source in (string[])[
+            $"F({Many("\"Password={0};\"", " & ")}, {{{Many("code", ", ")}}})",
+            $"F({Many("\"Password={0};\"", ", ")}, {Many("code", ", ")})",
+            $"F(format:=\"{Many("Password={0};", "")}\", {Many("value:=code", ", ")})"])
+        {
+            var code = Super.Shared.Expression.Whole(source, csharp: false);
+            int[] values = [.. Enumerable.Range(0, code.Tokens.Count).Where(i => code.At(i).Value == "code")];
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var credentials = new CodeValues(code, values).Credentials;
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 150_000_000);
+            Assert.NotEmpty(credentials);
+            Assert.InRange(credentials.Sum(found => found.Values.Length), 1, 3 * Count);
+        }
+    }
+
     // C# can write a letter of a name as its code, and a comment is no part of a name.
     [Theory]
     [InlineData("""Settings.p\u0061ssword""")]
