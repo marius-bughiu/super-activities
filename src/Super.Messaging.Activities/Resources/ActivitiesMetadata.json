@@ -1,0 +1,59 @@
+{
+  "AssemblyRelativePath": "Super.Messaging.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Messaging.Activities.PublishMessage",
+      "ShortName": "PublishMessage",
+      "DisplayNameKey": "Publish Message",
+      "DescriptionKey": "Sends a message through the enclosing broker connection and waits for confirmation.",
+      "CategoryKey": "Messaging",
+      "IconKey": "PublishMessage.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.PublishMessageViewModel"
+    },
+    {
+      "FullName": "Super.Messaging.Activities.ReceiveMessages",
+      "ShortName": "ReceiveMessages",
+      "DisplayNameKey": "Receive Messages",
+      "DescriptionKey": "Receives up to a number of messages within a maximum wait. Unacknowledged messages are delivered again.",
+      "CategoryKey": "Messaging",
+      "IconKey": "ReceiveMessages.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel"
+    },
+    {
+      "FullName": "Super.Messaging.Activities.AcknowledgeMessage",
+      "ShortName": "AcknowledgeMessage",
+      "DisplayNameKey": "Acknowledge Message",
+      "DescriptionKey": "Marks a received message as done so that the broker does not deliver it again.",
+      "CategoryKey": "Messaging",
+      "IconKey": "AcknowledgeMessage.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.AcknowledgeMessageViewModel"
+    },
+    {
+      "FullName": "Super.Messaging.Activities.AbandonMessage",
+      "ShortName": "AbandonMessage",
+      "DisplayNameKey": "Abandon Message",
+      "DescriptionKey": "Returns a received message to the queue for another delivery. Available for RabbitMQ and Azure Service Bus.",
+      "CategoryKey": "Messaging",
+      "IconKey": "AbandonMessage.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.AbandonMessageViewModel"
+    },
+    {
+      "FullName": "Super.Messaging.Activities.DeadLetterMessage",
+      "ShortName": "DeadLetterMessage",
+      "DisplayNameKey": "Dead-letter Message",
+      "DescriptionKey": "Moves a received message aside for investigation and records the reason with it.",
+      "CategoryKey": "Messaging",
+      "IconKey": "DeadLetterMessage.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel"
+    },
+    {
+      "FullName": "Super.Messaging.Activities.PeekMessages",
+      "ShortName": "PeekMessages",
+      "DisplayNameKey": "Peek Messages",
+      "DescriptionKey": "Reads messages without taking or locking them. Available for Azure Service Bus.",
+      "CategoryKey": "Messaging",
+      "IconKey": "PeekMessages.svg",
+      "ViewModelType": "Super.Messaging.Activities.ViewModels.PeekMessagesViewModel"
+    }
+  ]
+}

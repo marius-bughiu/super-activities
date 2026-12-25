@@ -1,0 +1,175 @@
+#nullable enable
+Super.Messaging.Activities.AbandonMessage
+Super.Messaging.Activities.AbandonMessage.AbandonMessage() -> void
+Super.Messaging.Activities.AbandonMessage.Message.get -> System.Activities.InArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.AbandonMessage.Message.set -> void
+Super.Messaging.Activities.AcknowledgeMessage
+Super.Messaging.Activities.AcknowledgeMessage.AcknowledgeMessage() -> void
+Super.Messaging.Activities.AcknowledgeMessage.Message.get -> System.Activities.InArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.AcknowledgeMessage.Message.set -> void
+Super.Messaging.Activities.BrokerActivity
+Super.Messaging.Activities.BrokerActivity.Private.get -> bool
+Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.Abandon = 8 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.Acknowledge = 4 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.DeadLetter = 16 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.None = 0 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.Peek = 32 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.Publish = 1 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerCapabilities.Receive = 2 -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerConnection
+Super.Messaging.Activities.BrokerConnection.Body.get -> System.Activities.ActivityAction?
+Super.Messaging.Activities.BrokerConnection.Body.set -> void
+Super.Messaging.Activities.BrokerConnection.BrokerConnection(string! title) -> void
+Super.Messaging.Activities.BrokerConnection.Private.get -> bool
+Super.Messaging.Activities.BrokerConnection.Timeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Messaging.Activities.BrokerConnection.Timeout.set -> void
+Super.Messaging.Activities.BrokerDelivery
+Super.Messaging.Activities.BrokerDelivery.BrokerDelivery(Super.Messaging.Activities.BrokerMessage! message) -> void
+Super.Messaging.Activities.BrokerDelivery.Message.get -> Super.Messaging.Activities.BrokerMessage!
+Super.Messaging.Activities.BrokerException
+Super.Messaging.Activities.BrokerException.BrokerException(string! message, string? code = null) -> void
+Super.Messaging.Activities.BrokerException.Code.get -> string?
+Super.Messaging.Activities.BrokerMessage
+Super.Messaging.Activities.BrokerMessage.Body.get -> System.ReadOnlyMemory<byte>
+Super.Messaging.Activities.BrokerMessage.BrokerMessage(byte[]! body) -> void
+Super.Messaging.Activities.BrokerMessage.ContentType.get -> string?
+Super.Messaging.Activities.BrokerMessage.ContentType.init -> void
+Super.Messaging.Activities.BrokerMessage.CorrelationId.get -> string?
+Super.Messaging.Activities.BrokerMessage.CorrelationId.init -> void
+Super.Messaging.Activities.BrokerMessage.DeliveryCount.get -> int?
+Super.Messaging.Activities.BrokerMessage.DeliveryCount.init -> void
+Super.Messaging.Activities.BrokerMessage.Headers.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Super.Messaging.Activities.BrokerMessage.Headers.init -> void
+Super.Messaging.Activities.BrokerMessage.Key.get -> string?
+Super.Messaging.Activities.BrokerMessage.Key.init -> void
+Super.Messaging.Activities.BrokerMessage.MessageId.get -> string?
+Super.Messaging.Activities.BrokerMessage.MessageId.init -> void
+Super.Messaging.Activities.BrokerMessage.ReadJson() -> Newtonsoft.Json.Linq.JToken!
+Super.Messaging.Activities.BrokerMessage.Redelivered.get -> bool
+Super.Messaging.Activities.BrokerMessage.Redelivered.init -> void
+Super.Messaging.Activities.BrokerMessage.Source.get -> string?
+Super.Messaging.Activities.BrokerMessage.Source.init -> void
+Super.Messaging.Activities.BrokerMessage.Text.get -> string!
+Super.Messaging.Activities.BrokerSession
+Super.Messaging.Activities.BrokerSession.BrokerSession(string! provider, Super.Messaging.Activities.BrokerCapabilities capabilities) -> void
+Super.Messaging.Activities.BrokerSession.Capabilities.get -> Super.Messaging.Activities.BrokerCapabilities
+Super.Messaging.Activities.BrokerSession.Provider.get -> string!
+Super.Messaging.Activities.DeadLetterHeaders
+Super.Messaging.Activities.DeadLetterMessage
+Super.Messaging.Activities.DeadLetterMessage.DeadLetterMessage() -> void
+Super.Messaging.Activities.DeadLetterMessage.Description.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.DeadLetterMessage.Description.set -> void
+Super.Messaging.Activities.DeadLetterMessage.Message.get -> System.Activities.InArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.DeadLetterMessage.Message.set -> void
+Super.Messaging.Activities.DeadLetterMessage.Reason.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.DeadLetterMessage.Reason.set -> void
+Super.Messaging.Activities.PeekMessages
+Super.Messaging.Activities.PeekMessages.MaxMessages.get -> System.Activities.InArgument<int>!
+Super.Messaging.Activities.PeekMessages.MaxMessages.set -> void
+Super.Messaging.Activities.PeekMessages.Messages.get -> System.Activities.OutArgument<Super.Messaging.Activities.BrokerMessage![]!>!
+Super.Messaging.Activities.PeekMessages.Messages.set -> void
+Super.Messaging.Activities.PeekMessages.PeekMessages() -> void
+Super.Messaging.Activities.PeekMessages.Source.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PeekMessages.Source.set -> void
+Super.Messaging.Activities.PublishMessage
+Super.Messaging.Activities.PublishMessage.Body.get -> System.Activities.InArgument<object!>!
+Super.Messaging.Activities.PublishMessage.Body.set -> void
+Super.Messaging.Activities.PublishMessage.ContentType.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PublishMessage.ContentType.set -> void
+Super.Messaging.Activities.PublishMessage.CorrelationId.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PublishMessage.CorrelationId.set -> void
+Super.Messaging.Activities.PublishMessage.Destination.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PublishMessage.Destination.set -> void
+Super.Messaging.Activities.PublishMessage.Headers.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Messaging.Activities.PublishMessage.Headers.set -> void
+Super.Messaging.Activities.PublishMessage.Key.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PublishMessage.Key.set -> void
+Super.Messaging.Activities.PublishMessage.MessageId.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.PublishMessage.MessageId.set -> void
+Super.Messaging.Activities.PublishMessage.PublishMessage() -> void
+Super.Messaging.Activities.ReceiveMessages
+Super.Messaging.Activities.ReceiveMessages.MaxMessages.get -> System.Activities.InArgument<int>!
+Super.Messaging.Activities.ReceiveMessages.MaxMessages.set -> void
+Super.Messaging.Activities.ReceiveMessages.MaxWait.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Messaging.Activities.ReceiveMessages.MaxWait.set -> void
+Super.Messaging.Activities.ReceiveMessages.Messages.get -> System.Activities.OutArgument<Super.Messaging.Activities.BrokerMessage![]!>!
+Super.Messaging.Activities.ReceiveMessages.Messages.set -> void
+Super.Messaging.Activities.ReceiveMessages.ReceiveMessages() -> void
+Super.Messaging.Activities.ReceiveMessages.Source.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Activities.ReceiveMessages.Source.set -> void
+Super.Messaging.Activities.ViewModels.AbandonMessageViewModel
+Super.Messaging.Activities.ViewModels.AbandonMessageViewModel.AbandonMessageViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.AbandonMessageViewModel.Message.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.ViewModels.AbandonMessageViewModel.Message.set -> void
+Super.Messaging.Activities.ViewModels.AcknowledgeMessageViewModel
+Super.Messaging.Activities.ViewModels.AcknowledgeMessageViewModel.AcknowledgeMessageViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.AcknowledgeMessageViewModel.Message.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.ViewModels.AcknowledgeMessageViewModel.Message.set -> void
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.Body.set -> void
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.BrokerConnectionViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.Timeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.Timeout.set -> void
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.DeadLetterMessageViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Description.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Description.set -> void
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Message.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Messaging.Activities.BrokerMessage!>!
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Message.set -> void
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Reason.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.DeadLetterMessageViewModel.Reason.set -> void
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.MaxMessages.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.MaxMessages.set -> void
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.Messages.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Messaging.Activities.BrokerMessage![]!>!
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.Messages.set -> void
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.PeekMessagesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.Source.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PeekMessagesViewModel.Source.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Body.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Body.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.ContentType.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.ContentType.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.CorrelationId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.CorrelationId.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Destination.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Destination.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Headers.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Headers.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.Key.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.MessageId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.MessageId.set -> void
+Super.Messaging.Activities.ViewModels.PublishMessageViewModel.PublishMessageViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.MaxMessages.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.MaxMessages.set -> void
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.MaxWait.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.MaxWait.set -> void
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.Messages.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Messaging.Activities.BrokerMessage![]!>!
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.Messages.set -> void
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.ReceiveMessagesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.Source.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Activities.ViewModels.ReceiveMessagesViewModel.Source.set -> void
+abstract Super.Messaging.Activities.BrokerConnection.PrepareSession(System.Activities.NativeActivityContext! context, System.TimeSpan timeout) -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Super.Messaging.Activities.BrokerSession!>!>!
+abstract Super.Messaging.Activities.BrokerSession.DisposeAsync() -> System.Threading.Tasks.ValueTask
+const Super.Messaging.Activities.DeadLetterHeaders.Description = "dead-letter-description" -> string!
+const Super.Messaging.Activities.DeadLetterHeaders.Reason = "dead-letter-reason" -> string!
+const Super.Messaging.Activities.DeadLetterHeaders.Source = "dead-letter-source" -> string!
+override Super.Messaging.Activities.BrokerConnection.CacheMetadata(System.Activities.NativeActivityMetadata metadata) -> void
+override Super.Messaging.Activities.BrokerException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
+override Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.InitializeModel() -> void
+override sealed Super.Messaging.Activities.BrokerConnection.Abort(System.Activities.NativeActivityAbortContext! context) -> void
+override sealed Super.Messaging.Activities.BrokerConnection.Cancel(System.Activities.NativeActivityContext! context) -> void
+override sealed Super.Messaging.Activities.BrokerConnection.Execute(System.Activities.NativeActivityContext! context) -> void
+static Super.Messaging.Activities.ViewModels.BrokerConnectionViewModel.Configure(System.Activities.DesignViewModels.DesignProperty! property, int order, string! label, string! description, bool principal = false, bool required = false) -> void
+virtual Super.Messaging.Activities.BrokerSession.AbandonAsync(Super.Messaging.Activities.BrokerDelivery! delivery, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+virtual Super.Messaging.Activities.BrokerSession.AcknowledgeAsync(Super.Messaging.Activities.BrokerDelivery! delivery, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+virtual Super.Messaging.Activities.BrokerSession.DeadLetterAsync(Super.Messaging.Activities.BrokerDelivery! delivery, string! reason, string? description, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+virtual Super.Messaging.Activities.BrokerSession.GetAlternative(Super.Messaging.Activities.BrokerCapabilities operation) -> string?
+virtual Super.Messaging.Activities.BrokerSession.PeekAsync(string! source, int maxMessages, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Super.Messaging.Activities.BrokerMessage!>!>!
+virtual Super.Messaging.Activities.BrokerSession.PublishAsync(string! destination, Super.Messaging.Activities.BrokerMessage! message, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
+virtual Super.Messaging.Activities.BrokerSession.ReceiveAsync(string! source, int maxMessages, System.TimeSpan maxWait, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Super.Messaging.Activities.BrokerDelivery!>!>!

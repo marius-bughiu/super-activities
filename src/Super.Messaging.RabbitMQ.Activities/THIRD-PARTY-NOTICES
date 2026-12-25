@@ -1,0 +1,18 @@
+Third-party notices for M.Super.Messaging.RabbitMQ.Activities
+
+Public NuGet runtime dependencies resolved for net6.0, including transitive
+packages and framework placeholders. The consumer may resolve different versions.
+See each dependency package for its own license and additional notices.
+
+Package | Version | Declared license or location | Attribution
+Microsoft.Bcl.AsyncInterfaces | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+RabbitMQ.Client | 7.2.2 | Apache-2.0 OR MPL-2.0 | Copyright (c) 2007-2026 Broadcom. All Rights Reserved. The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
+System.Activities.ViewModels | 1.20251103.2 | https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf | © UiPath
+System.Diagnostics.DiagnosticSource | 8.0.1 | MIT | © Microsoft Corporation. All rights reserved.
+System.IO.Pipelines | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.Memory | 4.5.5 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT | © Microsoft Corporation. All rights reserved.
+System.Runtime.CompilerServices.Unsafe | 6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.Threading.Channels | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.Threading.RateLimiting | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+
+Host-provided references, build tools and sibling projects are excluded.

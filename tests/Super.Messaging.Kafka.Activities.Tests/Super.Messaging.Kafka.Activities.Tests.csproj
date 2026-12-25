@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- NativeLibraryTests has an entry point for a process without the usual dependency file. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Super.OpenTelemetry.Activities.Tests/IntegrationFactAttribute.cs" Link="IntegrationFactAttribute.cs" />
+    <Compile Include="../Super.Messaging.Activities.Tests/Designer.cs" Link="Designer.cs" />
+    <Compile Include="../Super.Messaging.Activities.Tests/Job.cs" Link="Job.cs" />
+    <None Include="../../samples/messaging-dispatcher/Main.xaml" Link="Dispatcher.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Messaging.Kafka.Activities/Super.Messaging.Kafka.Activities.csproj" />
+    <AssemblyMetadata Include="NuGetPackageRoot" Value="$(NuGetPackageRoot)" />
+  </ItemGroup>
+</Project>

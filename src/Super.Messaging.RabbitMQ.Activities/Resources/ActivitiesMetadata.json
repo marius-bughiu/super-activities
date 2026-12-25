@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.Messaging.RabbitMQ.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Messaging.RabbitMQ.Activities.RabbitMqConnection",
+      "ShortName": "RabbitMqConnection",
+      "DisplayNameKey": "RabbitMQ Connection",
+      "DescriptionKey": "Connects to a RabbitMQ virtual host and runs the messaging activities inside it.",
+      "CategoryKey": "Messaging",
+      "IconKey": "RabbitMqConnection.svg",
+      "ViewModelType": "Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel"
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 # Test against real services
 
-Some tests need a real server, such as the OpenTelemetry Collector or Splunk. The `integration` job in
-[ci.yml](../../.github/workflows/ci.yml) runs those for the collector on Linux for every pull request and release. If a
+Some tests need a real server, such as the OpenTelemetry Collector, a message broker or Splunk. In
+[ci.yml](../../.github/workflows/ci.yml), the `integration` job runs those for the collector and the `brokers` job
+those for Kafka and RabbitMQ, on Linux for every pull request and release. If a
 service cannot be downloaded or started, the job fails and also stops a release. A normal test run
 reports these tests as skipped.
 
@@ -25,6 +26,52 @@ Services listen on the loopback interface only and get unused ports for each run
 [configuration](otel-collector/config.yaml) of the collector writes the traces that it received to a file as JSON.
 The [test](../../tests/Super.OpenTelemetry.Activities.Tests/CollectorTests.cs) compares that file with
 the activities that the workflow runtime recorded.
+
+## Kafka and RabbitMQ
+
+The `brokers` job tests the [messaging activities](../../docs/messaging.md) against one Kafka broker and one RabbitMQ
+broker in their official containers. To run it locally with Docker, build a suite and start its broker:
+
+```sh
+dotnet build tests/Super.Messaging.Kafka.Activities.Tests -c Release
+bash tools/integration/run.sh kafka \
+  dotnet test tests/Super.Messaging.Kafka.Activities.Tests -f net10.0 -c Release --no-build \
+  --filter FullyQualifiedName~BrokerTests \
+  -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+```
+
+For RabbitMQ, use `rabbitmq` and `tests/Super.Messaging.RabbitMQ.Activities.Tests`. The password is random for each run.
+
+## Azure Service Bus emulator
+
+The `service-bus-emulator` job uses Microsoft's emulator, which needs a SQL Server container. The containers start
+only with a yes to the [emulator terms](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt)
+and the [SQL Server terms](https://go.microsoft.com/fwlink/?LinkId=746388). Only the owner of the repository can
+decide that. To turn the job on, read both and create the repository variable `SUPER_SERVICE_BUS_EMULATOR_LICENSE`
+with the value `accepted` under **Settings → Secrets and variables → Actions → Variables**. Without it the job is
+skipped, and the `brokers` job says in its summary that the emulator was not tested. With it, a failure also stops
+a release. Delete the variable to turn the job off again.
+
+Nobody has run this job yet. To run it locally with Docker, accept the terms in the same way:
+
+```sh
+export SUPER_SERVICE_BUS_EMULATOR_LICENSE=   # accepted, after you have read both terms
+dotnet build tests/Super.Messaging.ServiceBus.Activities.Tests -c Release
+bash tools/integration/run.sh service-bus \
+  dotnet test tests/Super.Messaging.ServiceBus.Activities.Tests -f net10.0 -c Release --no-build \
+  --filter FullyQualifiedName~EmulatorTests \
+  -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+```
+
+The emulator needs port 5672 of your machine. The [script](service-bus/service.sh) creates the
+[queues](service-bus/emulator.json), a private network and a password for each run, and removes the network and both
+containers at the end.
+
+Microsoft's registry can name a digest for a tag that it does not serve. Check that this prints 200 for a new version:
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' "https://mcr.microsoft.com/v2/mssql/server/manifests/$digest"
+```
 
 ## Splunk Enterprise
 
@@ -65,7 +112,7 @@ loopback interface only. The container is removed at the end.
 4. Export the variable that the tests need. Mark each test with
    [IntegrationFact](../../tests/Super.OpenTelemetry.Activities.Tests/IntegrationFactAttribute.cs)
    and the name of the variable. Link the file into another test project if necessary.
-5. Add a step to the `integration` job. Keep both settings after `--`. They fail the step if a test
+5. Add a step to the `integration` job, or a job of its own for a service that needs more time. Keep both settings after `--`. They fail the step if a test
    is missing or skipped.
 
 Use synthetic data and bind every port to the loopback interface. Dependabot does not update these

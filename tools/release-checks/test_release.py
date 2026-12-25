@@ -170,25 +170,32 @@ class TrainTests(unittest.TestCase):
         self.git("commit", "-m", "Shared redaction change")
         self.assertEqual({CORE: "", protection: ""}, release.preview(self.root, packages))
 
-    def test_only_guardrails_previews_shared_prompt_screening_changes(self):
-        guardrails = "M.Super.Guardrails.Activities"
-        self.git("tag", guardrails + "-v1.0.1")
-        packages = {**PACKAGES, guardrails: [CORE]}
+    def test_shared_folders_preview_only_the_packages_that_compile_them(self):
+        guardrails, coordination, messaging, kafka = (
+            f"M.Super.{name}.Activities" for name in ("Guardrails", "Coordination", "Messaging", "Messaging.Kafka"))
+        packages = {**PACKAGES, guardrails: [CORE], coordination: [], messaging: [], kafka: [messaging]}
         for package in packages:
+            if package not in PACKAGES:
+                self.git("tag", package + "-v1.0.1")
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
             (history / "baseline.txt").write_text("1.0.1")
-        shared = Path("src/Shared/Guardrails")
-        (self.root / shared).mkdir(parents=True)
-        (self.root / shared / "README.md").write_text("Documentation")
-        self.git("add", shared)
-        self.git("commit", "-m", "Shared documentation")
+
+        def change(folder, name):
+            path = Path("src/Shared", folder, name)
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text("// change")
+            self.git("add", path)
+            self.git("commit", "-m", f"Change {folder}/{name}")
+
+        for folder in ("Guardrails", "Scopes"):
+            change(folder, "README.md")
         with self.assertRaisesRegex(ValueError, "No packages changed"):
             release.preview(self.root, packages)
-        (self.root / shared / "PromptScreening.cs").write_text("// change")
-        self.git("add", shared)
-        self.git("commit", "-m", "Shared screening change")
+        change("Guardrails", "PromptScreening.cs")
         self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
+        change("Scopes", "SuspendGuard.cs")
+        self.assertEqual(dict.fromkeys((guardrails, coordination, messaging), ""), release.preview(self.root, packages))
 
     def test_every_package_with_business_exceptions_previews_their_shared_source(self):
         others = [package for package in release.BUSINESS if package not in PACKAGES]

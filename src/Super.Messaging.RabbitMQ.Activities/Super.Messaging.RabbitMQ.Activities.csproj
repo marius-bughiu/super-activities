@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Messaging.RabbitMQ.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Messaging.RabbitMQ.Activities-v</MinVerTagPrefix>
+    <Description>RabbitMQ connection scope for the Super messaging activities. Uses publisher confirms and records dead-letter reasons.</Description>
+    <PackageTags>UiPathActivities UiPath RPA messaging queue RabbitMQ AMQP events</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Messaging.Activities/Super.Messaging.Activities.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <InternalsVisibleTo Include="Super.Messaging.RabbitMQ.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>
