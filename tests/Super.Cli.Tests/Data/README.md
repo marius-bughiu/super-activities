@@ -7,6 +7,7 @@ No test uses a live service.
 | `advisories/osv-*.json` | [api.osv.dev](https://google.github.io/osv.dev/api/), read on 2026-12-24, without details, references and credits | [CC BY 4.0](https://github.com/github/advisory-database/blob/main/LICENSE.md), GitHub Advisory Database |
 | `advisories/nuget-*.json` | [api.nuget.org](https://learn.microsoft.com/en-us/nuget/api/vulnerability-info), read on 2026-12-24, reduced to a few packages | [CC BY 4.0](https://github.com/github/advisory-database/blob/main/LICENSE.md), GitHub Advisory Database |
 | `sarif-2.1.0/sarif-schema-2.1.0.json` | [oasis-tcs/sarif-spec](https://github.com/oasis-tcs/sarif-spec/blob/d428b42f8d4770c02cad2978d55b17252462eb2b/sarif-2.1/schema/sarif-schema-2.1.0.json) with Errata 01, unmodified | Copyright OASIS Open. Copies are permitted with the [notice](sarif-2.1.0/NOTICE) of the specification. |
+| `trace/**` | Written for these tests. No real job, project or secret. | This repository |
 | `Review/*.xaml` | Written for these tests. `Framework.xaml` has the shape of a transactional process and copies nothing from the UiPath template. | MIT, as this repository |
 
 The packages do not contain these files.

@@ -7,18 +7,22 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails, Super policies and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review policy</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, compare and outline workflows without layout data, export analyzer findings to SARIF, list Orchestrator jobs, report used and unused access of robot accounts, check signed audit trails, Super policies and the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, audit dependencies for vulnerabilities, licenses, signatures and feeds, and show job traces and failures in a terminal or to coding agents.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit trail vulnerabilities coding agent hook diff digest review access-review policy trace MCP</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />
     <ProjectReference Include="../Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Policy/*.cs" Link="Shared/Policy/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Redaction/RedactedText.cs" Link="Shared/RedactedText.cs" />
     <!-- NuGet's own configuration, version, license and signature formats. See docs/dependency-audit.md. -->
     <PackageReference Include="NuGet.Packaging" />
     <!-- NuGet.Packaging asks for a version with known vulnerabilities. super audit verify checks timestamps with it. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Sign-in for Azure queries and the protocol of the MCP server. See docs/trace-command.md. -->
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="ModelContextProtocol.Core" />
     <EmbeddedResource Include="Dependencies/default-policy.json" LogicalName="default-policy.json" />
     <EmbeddedResource Include="Dependencies/known-ids.txt" LogicalName="known-ids.txt" />
     <Compile Include="../Shared/Secrets/*.cs" Link="Shared/Secrets/%(Filename)%(Extension)" />

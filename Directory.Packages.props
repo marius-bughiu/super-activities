@@ -14,6 +14,8 @@
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
+    <!-- The CLI ships it. See docs/trace-command.md. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.18.0" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="Markdig" Version="1.8.0" />

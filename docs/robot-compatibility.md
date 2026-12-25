@@ -496,6 +496,24 @@ on Windows and Linux. These checks need a system that CI does not have.
 
 On macOS, NuGet and the audit both refuse the old timestamp certificates of some packages. Use Windows or Linux for the first row.
 
+## Job traces
+
+Tests of [`super trace` and `super mcp`](trace-command.md) use synthetic answers in the documented formats and the official MCP client.
+These checks need an account, a server or Windows. Use a test job with synthetic data.
+
+| Check | State |
+| --- | --- |
+| A failed job on a licensed Robot with App Insights: `super trace failure` with `appinsights` and with `loganalytics` names the exception and the activity | Unverified |
+| A job whose isolated workflow fails while the caller handles it, with and without a [trace context](trace-context.md): the outcome is that of the caller or `Unknown`, and never `Faulted` | Unverified |
+| On Windows, `super trace get --json > file` in Command Prompt and Windows PowerShell keeps names such as `Prüfe Rechnung 請求` after parsing | Unverified |
+| Sign-in with a service principal, a workload identity, a managed identity and `az login`, each with **Reader** on the one resource. Without the role the message asks for it | Unverified |
+| A job with more than 20,000 records ends within the time limit of the service and reports the rest as left out | Unverified |
+| The same failed job over OTLP in Grafana Tempo 3.1 and Jaeger 2.23 and 2.18, by trace ID and, with a caller's trace, by the job key attribute. Repeat with a Tempo tenant | Unverified |
+| A failure snapshot of a licensed Robot, in the entry workflow and in an invoked file: it has the IdRef after publishing, and with `--project` the location is `confirmed` and right | Unverified |
+| `uip rpa debug start` stops at the `breakpoint` that the command prints. Repeat with a file in a subfolder and an IdRef with a backtick | Unverified |
+| Claude Code and Codex list the three tools with the configurations of the guide and answer a question about a failed job | Unverified |
+| `uip traces spans get --job-key` for a Robot 2026.10 job with activity tracing: does it return the activities | Unverified |
+
 ## Verify execution on a licensed test Robot
 
 For the numbered checkpoint comparison, set **Super Extensions → Volume policy** to

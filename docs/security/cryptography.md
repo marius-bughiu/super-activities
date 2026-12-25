@@ -152,6 +152,9 @@ The check only reads names in source text. Review these yourself:
     `System.Security.Cryptography.ProtectedData` 8.0.0 (DPAPI), which reads feed passwords on Windows.
     `NuGet.Packaging` also computes the SHA-512 content hash that compares an [audited package](../dependency-audit.md#dependency-confusion)
     with the one on a public feed.
+  - CLI: [`super trace`](../trace-command.md) signs in to Azure with `Azure.Identity` 1.21.0, which brings `Azure.Core` 1.53.0,
+    `Microsoft.Identity.Client` 4.83.1 with its `Extensions.Msal` package and `System.ClientModel` 1.10.0. They use the same
+    cryptography as in App Insights above. Requests to Azure, Tempo and Jaeger use the TLS of the platform.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
   - Messaging: `RabbitMQ.Client` 7.2.2 and `Microsoft.Azure.Amqp` 2.7.0 (TLS, certificates),
@@ -174,7 +177,7 @@ The check only reads names in source text. Review these yourself:
 - **Random identifiers.** GUIDs, trace IDs and span IDs only have to be unique. Super never uses one
   as a key or a secret.
 - **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`, and `super deps audit` starts `dotnet restore`.
-  `super diff` and the batch commands start Git, which names its objects with SHA-1 or SHA-256. The Robot,
+  `super diff` and the batch commands start Git, which names its objects with SHA-1 or SHA-256. `super trace` can start `az` to get a token. The Robot,
   Studio and Orchestrator protect credential assets and their own connections.
 
 ## Planned

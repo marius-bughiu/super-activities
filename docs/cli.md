@@ -13,6 +13,8 @@ same command.
 Use [`super deps audit`](dependency-audit.md) to check the packages of a project, a process package or a feed for
 known vulnerabilities, licenses, signatures and risky feeds.
 Use [`super policy`](#sign-check-and-test-a-policy) to sign, check and test one policy for all robots.
+Use [`super trace`](trace-command.md) to see what a job did and where it failed, from your telemetry or its failure
+snapshots, and `super mcp` to offer this to a coding agent.
 Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
 The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.

@@ -236,7 +236,7 @@ done
 
 For `M.Super.Cli`, [check-docs.py](../tools/release-checks/check-docs.py) checks the
 `super` command and the exact list of DLLs under `tools/net10.0/any/`. Three are from this
-repository, and the others are the NuGet libraries that `super deps audit` uses. The release checks verify
+repository, and the others are the NuGet libraries that `super deps audit` uses and those for [Azure sign-in and MCP](trace-command.md#why-these-libraries). The release checks verify
 the XML documentation of each of the three and match each installed PDB to the copy in the
 `.snupkg`. The inventory records every DLL by hash and names the bundled packages. All libraries keep their
 assemblies under `lib/net6.0/`. Only activity packages have Studio pages under `content/docs/`.

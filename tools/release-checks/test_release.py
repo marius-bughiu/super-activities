@@ -156,7 +156,7 @@ class TrainTests(unittest.TestCase):
                 self.git("commit", "-m", "Change " + file)
                 self.assertEqual(expected, set(release.preview(self.root, packages)))
 
-    def test_extensions_and_data_protection_preview_shared_redaction_changes(self):
+    def test_shared_redaction_changes_preview_only_the_packages_that_compile_them(self):
         protection = "M.Super.DataProtection.Activities"
         self.git("tag", protection + "-v1.0.1")
         packages = {**PACKAGES, protection: []}
@@ -164,12 +164,16 @@ class TrainTests(unittest.TestCase):
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
             (history / "baseline.txt").write_text("1.0.1")
-        shared = Path("src/Shared/Redaction/Pseudonym.cs")
-        (self.root / shared.parent).mkdir(parents=True)
-        (self.root / shared).write_text("// change")
-        self.git("add", shared)
-        self.git("commit", "-m", "Shared redaction change")
-        self.assertEqual({CORE: "", protection: ""}, release.preview(self.root, packages))
+        folder = Path("src/Shared/Redaction")
+        (self.root / folder).mkdir(parents=True)
+        for file, expected in (("Pseudonym.cs", {CORE, protection}), ("RedactedText.cs", {CORE, protection, CLI})):
+            with self.subTest(file=file):
+                for package in packages:
+                    self.git("tag", "--force", package + "-v1.0.1")
+                (self.root / folder / file).write_text("// change")
+                self.git("add", folder / file)
+                self.git("commit", "-m", "Change " + file)
+                self.assertEqual(expected, set(release.preview(self.root, packages)))
 
     def test_shared_folders_preview_only_the_packages_that_compile_them(self):
         guardrails, coordination, messaging, kafka = (
