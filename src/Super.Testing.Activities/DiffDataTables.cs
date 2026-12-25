@@ -108,7 +108,7 @@ public sealed class DiffDataTables : CodeActivity, ISuppressArgumentCapture
         double tolerance = NumericTolerance.Get(context);
         var dates = DateTolerance.Get(context);
         int limit = MaxDifferences.Get(context);
-        if (!(tolerance is >= 0 and <= 1e27)) throw new ArgumentOutOfRangeException(nameof(NumericTolerance), "Use zero or a positive number.");
+        if (!double.IsFinite(tolerance) || tolerance < 0) throw new ArgumentOutOfRangeException(nameof(NumericTolerance), "Use zero or a positive number.");
         if (dates < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(DateTolerance), "Use zero or a positive duration.");
         if (limit < 1) throw new ArgumentOutOfRangeException(nameof(MaxDifferences), "Use 1 or more.");
         var diff = TableDiff.Compare(
@@ -122,7 +122,7 @@ public sealed class DiffDataTables : CodeActivity, ISuppressArgumentCapture
                 MaxDifferences = limit,
                 Rules = new()
                 {
-                    NumericTolerance = (decimal)tolerance,
+                    NumericTolerance = tolerance,
                     DateTolerance = dates,
                     IgnoreCase = IgnoreCase.Get(context),
                     TrimText = TrimText.Get(context),

@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 import re
 import sys
+from xml.etree import ElementTree
 
 from crypto import PAGE as INVENTORY, ROOT, contains, read_table, strip_text
 
@@ -33,8 +34,11 @@ def read_sources(root, project):
     folder = root / project
     paths = [*folder.rglob("*.cs")]
     for file in folder.glob("*.csproj"):
-        for shared in re.findall(r'<Compile Include="\.\./([^"]+)"', file.read_text(encoding="utf-8").replace("\\", "/")):
-            paths += folder.parent.glob(shared)
+        for item in ElementTree.parse(file).iter("Compile"):
+            # One item can name several patterns.
+            for shared in item.get("Include", "").replace("\\", "/").split(";"):
+                if shared.strip().startswith("../"):
+                    paths += folder.parent.glob(shared.strip().removeprefix("../"))
     return {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
             for path in sorted(paths) if not re.search("/(?:bin|obj)/", path.as_posix())}
 

@@ -45,12 +45,14 @@ public sealed class AiUsageTests : IDisposable
     }
 
     [Fact]
-    public void OtherSinksGetTheUsageOnceAndARunWithoutAiHasNone()
+    public void OtherSinksGetTheUsageRecordsAndARunWithoutAiHasNone()
     {
         var (file, sink) = (new Memory(), new Names());
         Assert.Null(Run(new Sequence { Activities = { Call() } }, [Forwarder(file), new AiUsageExtension(), sink]));
         Assert.Equal(["ai.call", "ai.usage"], file.Actions.Select(record => record.Kind()));
-        Assert.Equal([TelemetrySchema.Prefix + "ai.usage", SecurityRecord.Name], sink.Received);
+        // One record after the first call and the complete one at the end. The security event of the usage is not for them.
+        const string usage = TelemetrySchema.Prefix + "ai.usage";
+        Assert.Equal([usage, SecurityRecord.Name, usage], sink.Received);
 
         file = new();
         Assert.Null(Run(new Sequence { Activities = { new WriteLine() } }, [Forwarder(file), new AiUsageExtension()]));

@@ -177,10 +177,10 @@ day in UTC. It writes files only if a `process` budget is set.
 | Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. |
 | Contents | Totals of calls, time, tokens, units and cost, one line for each update. No names of processes, folders, tenants or models. |
 | Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the organization, tenant, folder and process. Somebody who knows these names can recognize the file. |
-| Size | One short line for each AI call or group of calls. There is no limit for a day. |
+| Size | One line for each AI call or group of calls. Its length grows with the number of unit and currency codes. There is no limit for a day. |
 | Retention | The first file of a day for a process triggers cleanup. It deletes files older than seven days. No background cleanup runs. |
 
-Deleting a file starts the total of that day at zero.
+Deleting a file starts the total of that day at zero. A file without a readable total counts as a used up budget instead.
 
 ## Signed policy
 
@@ -282,7 +282,8 @@ stopped by force can leave it behind.
   versions are old. On Linux and macOS only your account can read them. On Windows choose a private folder.
 - **Project files.** `super inject` changes workflows and `project.json` in place. Use `--dry-run` to see the changes first.
 - **Packages.** `super sbom` unpacks packages in a temporary folder `super-sbom-*`, `super deps audit` in `super-deps-*` and `super deps agent-docs` in `super-agent-docs-*`. They delete it
-  at the end. So does `super scan` with `super-scan-*`, which holds clones, packages and copies of projects. With `--cache` the packages stay in the folder that you name.
+  at the end. So does `super scan` with `super-scan-*`, which holds clones, packages and copies of projects. The folder of `super deps audit`
+  can have a [copy of the NuGet settings](M.Super.Cli.md#local-files) with the sign-ins in them. With `--cache` the packages stay in the folder that you name.
 - **Temporary files.** Names such as `.super-<GUID>.tmp` or `<file>.<GUID>.tmp` exist while a file is written.
 
 There is no automatic cleanup. If the tool is killed, delete the temporary folder and files yourself.
