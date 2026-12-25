@@ -13,20 +13,18 @@ internal sealed class AuditSealer
     private static readonly TimeSpan Attempt = TimeSpan.FromSeconds(30);
     private readonly AuditTrailSettings _settings;
     private readonly Action<string, TraceEventType>? _log;
-    private readonly Queue<Pending> _waiting = new();
+    private readonly Queue<Segment> _waiting = new();
+    // What only some of the stores have. An append blob would otherwise get it again with each attempt.
+    private readonly HashSet<(Guid Chain, int Checkpoint, IAuditStore Store)> _delivered = [];
     private readonly SemaphoreSlim _signal = new(0);
     private readonly CancellationTokenSource _stop = new(), _stopRecovery = new();
     private readonly Task _work;
+    // Whether this run left closed segments in the spool that it can try again, and when.
+    private volatile bool _left;
+    private long _recoverAt;
     private volatile bool _closing;
     private readonly HashSet<string> _warned = [];
     private long _stampAfter;
-
-    private sealed class Pending(Segment segment)
-    {
-        internal Segment Segment { get; } = segment;
-        /// <summary>The stores that have it. A blob would otherwise get it again after another store failed.</summary>
-        internal HashSet<IAuditStore> Delivered { get; } = [];
-    }
 
     internal AuditSealer(AuditTrailSettings settings, Action<string, TraceEventType>? log)
     {
@@ -47,10 +45,14 @@ internal sealed class AuditSealer
             // Keep the number of open files small during a long outage. The next recovery finds this one again.
             full = _waiting.Count >= MaxWaiting;
             if (full) segment.Dispose();
-            else _waiting.Enqueue(new(segment));
+            else _waiting.Enqueue(segment);
         }
         // The queue can still empty itself before the run ends, and then nothing else would say that this one is left.
-        if (full) Warn();
+        if (full)
+        {
+            _left = true;
+            Warn();
+        }
         _signal.Release();
     }
 
@@ -75,11 +77,13 @@ internal sealed class AuditSealer
             await RecoverAsync().ConfigureAwait(false);
             for (bool failed = false; ;)
             {
-                await _signal.WaitAsync(failed ? RetryDelay : Timeout.InfiniteTimeSpan, _stop.Token).ConfigureAwait(false);
+                var wait = failed ? RetryDelay : _left ? TimeSpan.FromMilliseconds(Math.Max(0, _recoverAt - Environment.TickCount64)) : Timeout.InfiniteTimeSpan;
+                await _signal.WaitAsync(wait, _stop.Token).ConfigureAwait(false);
                 bool before = failed;
                 failed = !await DrainAsync().ConfigureAwait(false);
                 if (_closing) break;
-                if (before && !failed) await RecoverAsync().ConfigureAwait(false);
+                // The run's own segments can all succeed while an earlier one still waits.
+                if (!failed && (before || _left && Environment.TickCount64 >= _recoverAt)) await RecoverAsync().ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
@@ -88,7 +92,7 @@ internal sealed class AuditSealer
             lock (_waiting)
             {
                 if (_waiting.Count > 0) Warn();
-                foreach (var item in _waiting) item.Segment.Dispose();
+                foreach (var item in _waiting) item.Dispose();
                 _waiting.Clear();
             }
         }
@@ -98,7 +102,7 @@ internal sealed class AuditSealer
     {
         while (true)
         {
-            Pending? next;
+            Segment? next;
             lock (_waiting) if (!_waiting.TryPeek(out next)) return true;
             try { await DeliverAsync(next, _stop.Token).ConfigureAwait(false); }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -114,6 +118,7 @@ internal sealed class AuditSealer
     // Finish what an earlier process left behind. The run's own segments go first, and its end never waits for this.
     private async Task RecoverAsync()
     {
+        _left = false;
         try
         {
             int count = 0;
@@ -121,7 +126,7 @@ internal sealed class AuditSealer
             {
                 using (segment)
                 {
-                    try { await DeliverAsync(new(segment), _stopRecovery.Token).ConfigureAwait(false); }
+                    try { await DeliverAsync(segment, _stopRecovery.Token).ConfigureAwait(false); }
                     // Leave a damaged file for a person. It must not stop the ones after it.
                     catch (FormatException)
                     {
@@ -129,28 +134,35 @@ internal sealed class AuditSealer
                         continue;
                     }
                 }
-                if (++count == MaxRecovered || _closing || !await DrainAsync().ConfigureAwait(false)) return;
+                if (++count == MaxRecovered || _closing || !await DrainAsync().ConfigureAwait(false))
+                {
+                    _left = true;
+                    return;
+                }
             }
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
+            _left = true;
             if (!_closing) Warn();
         }
+        finally { _recoverAt = Environment.TickCount64 + (long)RetryDelay.TotalMilliseconds; }
     }
 
-    private async Task DeliverAsync(Pending item, CancellationToken stop)
+    private async Task DeliverAsync(Segment segment, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(Attempt);
-        var (chain, checkpoint) = await SignAsync(item.Segment, limit.Token).ConfigureAwait(false);
-        var content = new SealedSegment(chain, checkpoint, item.Segment.Read());
+        var (chain, checkpoint) = await SignAsync(segment, limit.Token).ConfigureAwait(false);
+        var content = new SealedSegment(chain, checkpoint, segment.Read());
         foreach (var store in _settings.Stores)
         {
-            if (item.Delivered.Contains(store)) continue;
+            if (_delivered.Contains((chain, checkpoint, store))) continue;
             await store.SaveAsync(content, limit.Token).ConfigureAwait(false);
-            item.Delivered.Add(store);
+            _delivered.Add((chain, checkpoint, store));
         }
-        item.Segment.Delete();
+        segment.Delete();
+        foreach (var store in _settings.Stores) _delivered.Remove((chain, checkpoint, store));
     }
 
     private async Task<(Guid Chain, int Checkpoint)> SignAsync(Segment segment, CancellationToken cancellation)
@@ -220,7 +232,7 @@ internal sealed class AuditSealer
         catch (System.Text.Json.JsonException) { throw new FormatException("Expected a JSON object."); }
     }
 
-    private void Warn(string message = "The audit trail could not sign or send every checkpoint yet. They stay in the local folder for a later run.")
+    private void Warn(string message = "The audit trail could not sign or send every checkpoint yet. They stay in the local folder for another attempt.")
     {
         // Once for each problem. A missing timestamp must not hide that checkpoints are left on the disk.
         lock (_warned) if (!_warned.Add(message)) return;

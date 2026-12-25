@@ -20,8 +20,9 @@ The rows can contain personal data. The activity does not log them.
 
 Values count, not column types. The Int32 `1` and the Double `1.0` are equal, and so are the Double `0.1` and the Decimal `0.1`.
 All digits of a number count. The Double result of `0.1 + 0.2` is `0.30000000000000004` and differs from `0.3`, so set
-**Numeric tolerance** for calculated values. The text `"1"` and the number `1`
-differ unless **Convert text** is on. It reads a decimal point and ISO 8601 dates, whatever the language of the Robot.
+**Numeric tolerance** for calculated values. It applies to the exact difference, whatever the size of the numbers. The text
+`"1"` and the number `1` differ unless **Convert text** is on. It reads all digits of a number, a decimal point and
+ISO 8601 dates, whatever the language of the Robot.
 
 A column without a partner of the same name takes one whose name differs only in upper and lower case. A
 name that does not exist in **Key columns** or **Ignored columns** is an error. **Duplicate keys** is above zero if the key
