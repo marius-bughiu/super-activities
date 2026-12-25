@@ -36,6 +36,24 @@
       "CategoryKey": "OpenTelemetry",
       "IconKey": "RecordException.svg",
       "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.RecordExceptionViewModel"
+    },
+    {
+      "FullName": "Super.OpenTelemetry.Activities.RecordMetric",
+      "ShortName": "RecordMetric",
+      "DisplayNameKey": "Record Metric",
+      "DescriptionKey": "Records one value of a metric, such as an amount or a duration. The values of a job are combined before they are sent.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "RecordMetric.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel"
+    },
+    {
+      "FullName": "Super.OpenTelemetry.Activities.IncrementCounter",
+      "ShortName": "IncrementCounter",
+      "DisplayNameKey": "Increment Counter",
+      "DescriptionKey": "Adds to a counter, such as processed pages. The job sends the sum.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "IncrementCounter.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.IncrementCounterViewModel"
     }
   ]
 }

@@ -15,12 +15,13 @@ public sealed class SettingsTests
 
     internal static OtlpSettings? Read((string Name, string Value)[] variables, List<string>? warnings = null,
         Dictionary<string, object>? project = null, Dictionary<string, string>? machine = null,
-        Dictionary<string, SecureString>? credentials = null, Dictionary<string, string>? workflow = null)
+        Dictionary<string, SecureString>? credentials = null, Dictionary<string, string>? workflow = null,
+        OtlpSignal signal = OtlpSignal.Traces)
     {
         var environment = variables.ToDictionary(static pair => pair.Name, static pair => pair.Value);
         var run = new RunConfiguration(project == null ? null : new ProjectSettings(project), inputs: workflow, credentials: credentials,
             environment: environment.GetValueOrDefault, machine: () => machine ?? []);
-        return OtlpSettings.Read(run, message => (warnings ?? []).Add(message));
+        return OtlpSettings.Read(run, signal, message => (warnings ?? []).Add(message));
     }
 
     private static OtlpSettings Valid(params (string Name, string Value)[] variables)
@@ -300,7 +301,7 @@ public sealed class SettingsTests
         Assert.DoesNotContain("/private", warning);
     }
 
-    private static RunContext Context() => new(Guid.NewGuid(), new(), ValueRedaction.Default);
+    internal static RunContext Context() => new(Guid.NewGuid(), new(), ValueRedaction.Default);
 
     [Fact]
     public void TheResourceIdentifiesTheJob()

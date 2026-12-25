@@ -1,27 +1,43 @@
 using System.Activities;
 using System.Activities.Expressions;
 using System.Activities.Statements;
+using System.Activities.Tracking;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using Super.Extensions;
 
-namespace Super.Diagnostics.Activities;
+namespace Super.Extensions;
 
 internal enum TransactionResult { None, Successful, FailedBusiness, FailedApplication, Unknown }
 
-/// <summary>What the definition of an activity says about it. Computed once for each definition of a run.</summary>
+/// <summary>An execution of the body of a retry scope.</summary>
+internal enum RetryAttempt { None, First, Repeated }
+
+/// <summary>
+/// What the definition of an activity says about it. Computed once for each definition of a run. The run summary of
+/// a published Diagnostics package and the metrics of a published exporter use it, so follow docs/versioning.md for
+/// changes to the types in this file.
+/// </summary>
+/// <param name="Visible">A step of the workflow. Not an expression, and not a hidden part of another activity or of the runtime.</param>
 /// <param name="Listed">Whether an instance can be among the slowest activities.</param>
 /// <param name="Retries">Whether the activity is a retry scope with a body.</param>
 /// <param name="RetriedBy">The retry scope that repeats this activity as its body.</param>
 /// <param name="Transaction">The status that a Set Transaction Status activity assigns.</param>
-internal sealed record StepProfile(bool Listed, bool Retries, Activity? RetriedBy, TransactionResult Transaction)
+/// <param name="TakesTransaction">Whether the activity takes the next item from a queue.</param>
+internal sealed record StepProfile(bool Visible, bool Listed, bool Retries, Activity? RetriedBy, TransactionResult Transaction,
+    bool TakesTransaction)
 {
     // Exact names, because the packages are optional. tools/siem/packages.json pins the UiPath types.
-    private const string SetTransactionStatus = "UiPath.Core.Activities.SetTransactionStatus";
+    private const string SetTransactionStatus = "UiPath.Core.Activities.SetTransactionStatus",
+        GetTransactionItem = "UiPath.Core.Activities.GetQueueItem";
 
-    internal static StepProfile Create(Activity activity, Activity? parent, bool isRoot, bool isInternal) =>
-        new(!isInternal && !IsExpression(activity) && !IsRuntimePart(activity) && !IsContainer(activity, isRoot),
+    internal static StepProfile Create(Activity activity, Activity? parent, bool isRoot, bool isInternal)
+    {
+        bool visible = !isInternal && !IsExpression(activity) && !IsRuntimePart(activity);
+        var type = activity.GetType().FullName;
+        return new(visible, visible && !IsContainer(activity, isRoot),
             RetryBody(activity) != null, parent != null && ReferenceEquals(RetryBody(parent), activity) ? parent : null,
-            activity.GetType().FullName == SetTransactionStatus ? ReadTransaction(activity) : TransactionResult.None);
+            type == SetTransactionStatus ? ReadTransaction(activity) : TransactionResult.None, type == GetTransactionItem);
+    }
 
     private static Activity? RetryBody(Activity activity) => (activity.GetType().FullName switch
     {
@@ -99,5 +115,59 @@ internal sealed record StepProfile(bool Listed, bool Retries, Activity? RetriedB
             ? Enum.GetNames(expression.ResultType).FirstOrDefault(item => item.Equals(constant.Groups["value"].Value, comparison)) : null;
     }
 
-    private static object? Value(object owner, string property) => owner.GetType().GetProperty(property)?.GetValue(owner);
+    internal static object? Value(object owner, string property) => owner.GetType().GetProperty(property)?.GetValue(owner);
+}
+
+/// <summary>The definitions and the retry scopes of one run. The owner calls it from one thread at a time.</summary>
+internal sealed class StepTracker
+{
+    // Coded runs create definitions as they go and drop them again.
+    private readonly ConditionalWeakTable<Activity, StepProfile> _steps = new();
+    // Instances of retry scopes that have not started their body yet.
+    private readonly List<(Activity Scope, string Instance)> _waiting = [];
+
+    internal RetryAttempt Start(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner, out StepProfile step)
+    {
+        step = Profile(context, owner);
+        var attempt = Attempt(step);
+        if (step.Retries) _waiting.Add((context.Definition, context.InstanceId));
+        return attempt;
+    }
+
+    /// <summary>Returns an attempt only if this record is its first one.</summary>
+    internal RetryAttempt End(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner, out StepProfile step)
+    {
+        step = Profile(context, owner);
+        // An attempt whose own input failed has no other record.
+        if (context.NeverRan) return context.State == ActivityStates.Faulted ? Attempt(step) : RetryAttempt.None;
+        // A scope can end without a single attempt, for example because its settings are invalid.
+        if (step.Retries) Leave(context.Definition, context.InstanceId);
+        return RetryAttempt.None;
+    }
+
+    // The records do not name the scope instance of an attempt. The first attempt follows the start of its scope
+    // directly, so it belongs to the latest instance that still waits. If none does, the attempt is a retry.
+    // This also holds for a scope that began before the workflow was suspended.
+    private RetryAttempt Attempt(StepProfile step) => step.RetriedBy is not { } scope ? RetryAttempt.None
+        : Leave(scope, null) ? RetryAttempt.First : RetryAttempt.Repeated;
+
+    private bool Leave(Activity scope, string? instance)
+    {
+        for (int i = _waiting.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(_waiting[i].Scope, scope) || instance != null && _waiting[i].Instance != instance) continue;
+            _waiting.RemoveAt(i);
+            return true;
+        }
+        return false;
+    }
+
+    private StepProfile Profile(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner)
+    {
+        if (_steps.TryGetValue(context.Definition, out var step)) return step;
+        step = StepProfile.Create(context.Definition, owner.ParentOf(context.DefinitionId), context.IsRoot,
+            owner.IsInternal(context.DefinitionId));
+        _steps.Add(context.Definition, step);
+        return step;
+    }
 }

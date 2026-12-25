@@ -21,6 +21,16 @@ internal static class AttributeRows
         }
     }
 
+    /// <summary>What both activities for metrics have in common.</summary>
+    internal static void BindMetric(CodeActivityMetadata metadata, string? name, string? unit, Dictionary<string, InArgument> rows)
+    {
+        if (CustomMetrics.ValidateName(name) is { } wrongName) metadata.AddValidationError(wrongName);
+        if (CustomMetrics.ValidateUnit(unit?.Trim()) is { } wrongUnit) metadata.AddValidationError(wrongUnit);
+        if (rows.Count > MetricStore.MaxAttributes) metadata.AddValidationError($"Use no more than {MetricStore.MaxAttributes} attributes for a metric.");
+        Bind(rows, (value, row) => { metadata.Bind(value, row); metadata.AddArgument(row); }, metadata.AddValidationError);
+        SuperExtensions.RegisterConfiguration(metadata);
+    }
+
     internal static KeyValuePair<string, object?>[] Read(Dictionary<string, InArgument> rows, ActivityContext context) =>
         rows.Select(row => new KeyValuePair<string, object?>(row.Key, row.Value.Get(context))).ToArray();
 }

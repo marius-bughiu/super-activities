@@ -29,7 +29,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             if (activity is ISpanStep && !SettingsFor(definition).ShouldEmit(input.Error == null ? ActivityStates.Closed : ActivityStates.Faulted)) return;
             int secrets = SecretCount;
             var changed = new List<string>();
-            if (Filter(input, hidden: Policy.HidesText(activity) || InExcludedContainer(activity), changed) is { } request)
+            if (Filter(input, hidden: HidesText(activity), changed) is { } request)
                 _spans.Request(instance, request with { Secrets = secrets, Changed = changed });
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { Failures.RecordDispatcherFailure("custom span", ex); }

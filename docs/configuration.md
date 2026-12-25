@@ -119,6 +119,8 @@ case-insensitive hosts.
 | `Super.OpenTelemetry.Headers` | `SUPER_OPENTELEMETRY_HEADERS`, then `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, then `OTEL_EXPORTER_OTLP_HEADERS` |
 | [`Super.OpenTelemetry.Preset`](opentelemetry-backends.md) | `SUPER_OPENTELEMETRY_PRESET` |
 | `Super.OpenTelemetry.ApiKey` | `SUPER_OPENTELEMETRY_API_KEY` |
+| [`Super.OpenTelemetry.Metrics`](metrics.md#settings) | `SUPER_OPENTELEMETRY_METRICS` |
+| `Super.OpenTelemetry.MetricTemporality` | `SUPER_OPENTELEMETRY_METRIC_TEMPORALITY`, then `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` |
 | `Super.OpenTelemetry.AllowPlainHttp` | `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP` (environment or machine file only) |
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |

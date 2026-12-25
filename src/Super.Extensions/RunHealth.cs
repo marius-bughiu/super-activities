@@ -9,7 +9,7 @@ internal sealed class RunHealth
 {
     private WeakReference<ExtensionDispatchTrackingParticipant>? _dispatcher;
     private SuperAttachStatus? _attach;
-    private int _started, _finished, _levelFailed, _spanWarning;
+    private int _started, _finished, _levelFailed, _spanWarning, _metricWarning;
     private long _unmapped;
     private readonly Dictionary<string, int> _warnings = new(StringComparer.Ordinal);
 
@@ -30,6 +30,13 @@ internal sealed class RunHealth
     {
         int log = runtime == null ? 1 : 2;
         return (Interlocked.Or(ref _levelFailed, log) & log) == 0;
+    }
+
+    // A run without a destination and a wrong value have different remedies.
+    internal bool FirstMetricWarning(bool noDestination)
+    {
+        int reason = noDestination ? 1 : 2;
+        return (Interlocked.Or(ref _metricWarning, reason) & reason) == 0;
     }
 
     internal bool FirstSpanWarning() => Interlocked.Exchange(ref _spanWarning, 1) == 0;

@@ -1,6 +1,4 @@
-using System.Activities;
 using System.Activities.Tracking;
-using System.Runtime.CompilerServices;
 using Super.Extensions;
 
 namespace Super.Diagnostics.Activities;
@@ -30,13 +28,10 @@ internal sealed class RunTotals(RunSummaryExtension source)
     }
 
     private readonly object _gate = new();
-    // Coded runs create definitions as they go and drop them again.
-    private readonly ConditionalWeakTable<Activity, StepProfile> _steps = new();
+    private readonly StepTracker _steps = new();
     private Slow[] _slowest = [];
     private readonly Dictionary<(string Type, string Source), Group> _groups = new();
     private readonly long[] _transactions = new long[Enum.GetValues<TransactionResult>().Length];
-    // Instances of retry scopes that have not started their body yet.
-    private readonly List<(Activity Scope, string Instance)> _waiting = [];
     private SummarySettings _settings = SummarySettings.Off;
     private RunContext? _binding;
     private long _executed, _closed, _faulted, _canceled, _notStarted, _retried, _hidden;
@@ -52,29 +47,8 @@ internal sealed class RunTotals(RunSummaryExtension source)
             _executed++;
             if (context.IsRoot) _rootStarted = true;
             if (context.Settings.Level is ActivityTelemetryLevel.Off or ActivityTelemetryLevel.Summary) _hidden++;
-            var step = Profile(context, owner);
-            Attempt(step);
-            if (step.Retries) _waiting.Add((context.Definition, context.InstanceId));
+            if (_steps.Start(context, owner, out _) == RetryAttempt.Repeated) _retried++;
         }
-    }
-
-    // The records do not name the scope instance of an attempt. The first attempt follows the start of its scope
-    // directly, so it belongs to the latest instance that still waits. If none does, the attempt is a retry.
-    // This also holds for a scope that began before the workflow was suspended.
-    private void Attempt(StepProfile step)
-    {
-        if (step.RetriedBy is { } scope && !Leave(scope, null)) _retried++;
-    }
-
-    private bool Leave(Activity scope, string? instance)
-    {
-        for (int i = _waiting.Count - 1; i >= 0; i--)
-        {
-            if (!ReferenceEquals(_waiting[i].Scope, scope) || instance != null && _waiting[i].Instance != instance) continue;
-            _waiting.RemoveAt(i);
-            return true;
-        }
-        return false;
     }
 
     internal void End(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner)
@@ -82,21 +56,17 @@ internal sealed class RunTotals(RunSummaryExtension source)
         lock (_gate)
         {
             Protect(context.Run, owner);
-            var step = Profile(context, owner);
+            if (_steps.End(context, owner, out var step) == RetryAttempt.Repeated) _retried++;
             // The runtime also reports activities that it scheduled and never ran.
             if (context.NeverRan)
             {
                 _notStarted++;
-                // An attempt whose own input failed has no other record.
-                if (context.State == ActivityStates.Faulted) Attempt(step);
                 return;
             }
             if (context.State == ActivityStates.Closed) _closed++;
             else if (context.State == ActivityStates.Faulted) _faulted++;
             else _canceled++;
 
-            // A scope can end without a single attempt, for example because its settings are invalid.
-            if (step.Retries) Leave(context.Definition, context.InstanceId);
             if (context.State == ActivityStates.Closed) _transactions[(int)step.Transaction]++;
             if (step.Listed && context.Duration is { } duration && context.Settings.ShouldEmit(context.State))
                 Rank(context, duration);
@@ -113,15 +83,6 @@ internal sealed class RunTotals(RunSummaryExtension source)
             Name = context.DisplayName, Type = context.TypeName, Instance = context.InstanceId, State = context.State,
             Start = context.EventTime - duration, Duration = duration
         };
-    }
-
-    private StepProfile Profile(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner)
-    {
-        if (_steps.TryGetValue(context.Definition, out var step)) return step;
-        step = StepProfile.Create(context.Definition, owner.ParentOf(context.DefinitionId), context.IsRoot,
-            owner.IsInternal(context.DefinitionId));
-        _steps.Add(context.Definition, step);
-        return step;
     }
 
     internal void Fault(ActivityFaultEvent fault, ExtensionDispatchTrackingParticipant owner)

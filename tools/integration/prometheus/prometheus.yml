@@ -1,0 +1,2 @@
+# The defaults. The tests send metrics to the OTLP receiver, so there is nothing to scrape.
+scrape_configs: []

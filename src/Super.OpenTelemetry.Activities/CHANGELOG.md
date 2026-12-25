@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Send [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) of activities, faults, jobs, queue
+  transactions and retries. They are on by default and go to `v1/metrics` below the same address. The preset decides between
+  cumulative and delta values. Many short jobs share a few identities in the backend instead of adding series for each job.
+  New settings are **Send metrics**, **Metric temporality**, **Metric series limit** and **Queue names in metrics**.
+- Record values of your own with **Record Metric** and **Increment Counter**.
+- `OTEL_TRACES_EXPORTER=none` turns off traces only. Metrics still leave. Set `OTEL_METRICS_EXPORTER=none` or **Send metrics** to
+  False as well if you used this variable to turn off the whole exporter.
+- The preset **Prometheus** sends metrics now. New codes are `SUPER-D046` and `SUPER-D047`.
 - The job span names the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md). `OTEL_SDK_DISABLED` and
   `OTEL_TRACES_EXPORTER` do not turn off an exporter that the policy requires.
 - Select a [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md) for the

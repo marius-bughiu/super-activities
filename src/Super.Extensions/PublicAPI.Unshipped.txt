@@ -789,3 +789,17 @@ Super.Extensions.SuperStatus.PolicyVersion.get -> long?
 const Super.Extensions.TelemetryConventions.PolicyId = "io.github.marius_bughiu.super.policy.id" -> string!
 const Super.Extensions.TelemetryConventions.PolicySha256 = "io.github.marius_bughiu.super.policy.sha256" -> string!
 const Super.Extensions.TelemetryConventions.PolicyVersion = "io.github.marius_bughiu.super.policy.version" -> string!
+Super.Extensions.CodedRun.IncrementCounter(string! name, double increment = 1, string? unit = null, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+Super.Extensions.CodedRun.RecordMetric(string! name, double value, string? unit = null, Super.Extensions.MetricInstrument instrument = Super.Extensions.MetricInstrument.Histogram, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+Super.Extensions.MetricInstrument
+Super.Extensions.MetricInstrument.Gauge = 1 -> Super.Extensions.MetricInstrument
+Super.Extensions.MetricInstrument.Histogram = 0 -> Super.Extensions.MetricInstrument
+const Super.Extensions.TelemetryConventions.MetricActivityDuration = "io.github.marius_bughiu.super.activity.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricActivityFaults = "io.github.marius_bughiu.super.activity.faults" -> string!
+const Super.Extensions.TelemetryConventions.MetricJobDuration = "io.github.marius_bughiu.super.job.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricRetryAttempts = "io.github.marius_bughiu.super.retry.attempts" -> string!
+const Super.Extensions.TelemetryConventions.MetricTransactionDuration = "io.github.marius_bughiu.super.transaction.duration" -> string!
+const Super.Extensions.TelemetryConventions.MetricTransactionsCompleted = "io.github.marius_bughiu.super.transactions.completed" -> string!
+const Super.Extensions.TelemetryConventions.RetryRepeated = "io.github.marius_bughiu.super.retry.repeated" -> string!
+static Super.Extensions.SuperCode.IncrementCounter(string! name, double increment = 1, string? unit = null, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool
+static Super.Extensions.SuperCode.RecordMetric(string! name, double value, string? unit = null, Super.Extensions.MetricInstrument instrument = Super.Extensions.MetricInstrument.Histogram, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? attributes = null) -> bool

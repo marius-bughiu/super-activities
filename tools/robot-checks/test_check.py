@@ -808,7 +808,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                     span = main.find(".//{*}StartSpan")
                     self.assertEqual([step.tag.split("}")[1] for step in span], [
-                        "StartSpan.Attributes", "WriteLine", "AddSpanAttributes", "AddSpanEvent", "RecordException"])
+                        "StartSpan.Attributes", "WriteLine", "AddSpanAttributes", "AddSpanEvent", "RecordException",
+                        "RecordMetric", "IncrementCounter"])
                     self.assertEqual(len(span.findall(".//{*}InArgument")), 3)
                 if folder.name.startswith("SuperSiem"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
