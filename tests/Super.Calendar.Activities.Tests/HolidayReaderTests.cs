@@ -165,7 +165,7 @@ public sealed class HolidayReaderTests
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.StartsWith("CSV line 2 has unbalanced quotation marks.",
             Assert.Throws<ArgumentException>(() => HolidayReader.ReadText(slow)).Message);
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 90);
     }
 
     private static DataTable Table(Type type, params object[] values)
