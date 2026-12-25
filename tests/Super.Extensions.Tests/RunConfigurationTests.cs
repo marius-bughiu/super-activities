@@ -130,6 +130,7 @@ public sealed class RunConfigurationTests
     [InlineData("Super.Orchestrator.PersonalAccessToken")]
     [InlineData("Super.OpenTelemetry.Headers")]
     [InlineData("Super.Siem.Splunk.Token")]
+    [InlineData("Super.Audit.Trail.Aws.SecretAccessKey")]
     public void CredentialKeysRejectPlainDefaultsEvenForGenericLookups(string key)
     {
         var settings = new DictionarySettingsReader(new() { [key] = Secret });

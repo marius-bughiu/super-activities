@@ -11,11 +11,14 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Flight = new("super-flight-", ".jsonl", "Flight recorder");
     internal static readonly PrivateFiles Failure = new("super-failure-", ".json", "Failure bundle");
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
+    internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
 
     private readonly string _prefix, _suffix, _label;
 
     private PrivateFiles(string prefix, string suffix, string label) =>
         (_prefix, _suffix, _label) = (prefix, suffix, label);
+
+    internal string Pattern => _prefix + "*" + _suffix;
 
     private string Name(DateTime stamp, Guid id) =>
         _prefix + stamp.ToString(Timestamp, CultureInfo.InvariantCulture) + $"-{id:N}" + _suffix;
@@ -57,13 +60,13 @@ internal sealed class PrivateFiles
         Add(directory, maxFiles, days, utcNow, DeleteUnlessOpen, path =>
         {
             if (OperatingSystem.IsWindows())
-                return (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 0), path);
+                return (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0), path);
             CreateTemporary(Path.GetDirectoryName(path)!, _prefix, out string temporary).Dispose();
             FileStream? writer = null;
             try
             {
                 // Opening by name also takes the advisory lock that DeleteUnlessOpen checks.
-                writer = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.Read, bufferSize: 0);
+                writer = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
                 File.Move(temporary, path, overwrite: false);
                 return (writer, path);
             }
@@ -194,7 +197,7 @@ internal sealed class PrivateFiles
         // The heap holds at most maxFiles entries regardless of the directory size.
         var keep = new PriorityQueue<FileInfo, DateTime>();
         int start = _prefix.Length;
-        foreach (var file in folder.EnumerateFiles(_prefix + "*" + _suffix))
+        foreach (var file in folder.EnumerateFiles(Pattern))
         {
             var name = file.Name;
             if (name == current || name.Length != start + StampLength + 1 + 32 + _suffix.Length ||

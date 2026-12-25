@@ -1,0 +1,10 @@
+{
+  "Name": "Robot audit signer",
+  "IsCustom": true,
+  "Description": "Sign with a key. No other operation on keys.",
+  "Actions": [],
+  "NotActions": [],
+  "DataActions": ["Microsoft.KeyVault/vaults/keys/sign/action"],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-audit"]
+}

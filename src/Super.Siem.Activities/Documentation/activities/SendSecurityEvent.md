@@ -4,8 +4,10 @@ Place **Super Initialize** first in each entry point for **SUPER-001**. Then
 place **Send Security Event** right after a business decision that you want to
 record, for example on the approved branch of an access request.
 
-The activity needs an enabled forwarder and a destination. Without them it does
-nothing and **Accepted** is false. It never stops the workflow.
+The activity needs an enabled forwarder with a destination or the
+[audit trail](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md).
+Without them it does nothing and **Accepted** is false. It never stops the
+workflow.
 
 ## Minimal example
 

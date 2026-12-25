@@ -12,6 +12,11 @@ that another activity made. By default the record has no text of the prompt or t
 answer. The project setting **AI text previews** adds a short redacted part of both. See
 [Audit records for AI calls](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md).
 
+The **audit trail** keeps the security records of each job as a signed hash chain in storage that nobody can
+change. It is off until the operator of the machine turns it on. It works with Azure Key Vault and Blob Storage and
+with AWS KMS and S3, and was not tried on live accounts yet. The [audit trail guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md)
+has the setup, the exact limits of the proof and the formats.
+
 ## Record an inventory
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)

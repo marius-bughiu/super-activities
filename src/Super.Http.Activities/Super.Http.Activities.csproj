@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/OAuth/*.cs" LinkBase="OAuth" />
+    <Compile Include="../Shared/OAuthClient/*.cs" LinkBase="OAuth" />
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />

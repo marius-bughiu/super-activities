@@ -127,6 +127,7 @@ case-insensitive hosts.
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
 | [`Super.Extensions.AiPreviews`](ai-audit-records.md#turn-on-previews) | `SUPER_EXTENSIONS_AI_PREVIEWS` |
+| [`Super.Audit.Trail.Enabled`](audit-trail.md#settings) | `SUPER_AUDIT_TRAIL_ENABLED` |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
 | [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |
@@ -134,10 +135,10 @@ case-insensitive hosts.
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the
 [trace context of the job's caller](trace-context.md#continue-the-callers-trace).
 
-The settings that turn on [security events](security-events.md#settings) and choose their
-destinations accept only the environment and the machine file. Values from a workflow, an
-asset or a project have no effect on them. The one exception is the value of the asset that the
-operator names for the [Splunk token](splunk.md#the-token).
+The settings that turn on [security events](security-events.md#settings) or the
+[audit trail](audit-trail.md#settings) and choose their destinations accept only the environment and the
+machine file. Values from a workflow, an asset or a project have no effect on them. The one exception is the
+value of the asset that the operator names for the [Splunk token](splunk.md#the-token).
 
 For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference under
 the key setting, even in the environment. Bind that name through **Credentials** or
@@ -154,8 +155,8 @@ and prefer an environment variable or an asset reference. A service principal
 credential is separate. Use a protected job variable, a credential input or an
 asset provider for it. Literal client secrets in Studio, JSON or the plain
 Configuration dictionary are ignored. The same rule applies to the request
-headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key) and to the
-[Splunk token](splunk.md#the-token).
+headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key), to the
+[Splunk token](splunk.md#the-token) and to the secrets of the [audit trail](audit-trail.md#settings).
 
 ## Supply assets from the workflow
 

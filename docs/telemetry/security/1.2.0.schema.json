@@ -32,7 +32,8 @@
         "file.write", "file.move", "file.delete", "process.start",
         "code.invoke", "powershell.invoke", "python.invoke", "database.execute",
         "ui.target", "ai.invoke", "mcp.invoke", "ai.call",
-        "agent.command", "run.started", "run.completed", "run.faulted", "business", "test"
+        "agent.command", "run.started", "run.completed", "run.faulted", "business", "test",
+        "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"
       ]
     },
     "io.github.marius_bughiu.super.security.category_uid": {
@@ -151,21 +152,57 @@
       "$ref": "#/$defs/text"
     },
     "io.github.marius_bughiu.super.audit.chain.id": {
-      "description": "Reserved for issue 59. Identifies one hash chain.",
+      "description": "Identifies one hash chain. Written since 1.2.0.",
       "$ref": "#/$defs/uuid"
     },
     "io.github.marius_bughiu.super.audit.chain.sequence": {
-      "description": "Reserved for issue 59. Position of this record in its chain.",
+      "description": "Position of this record in its chain. Written since 1.2.0.",
       "type": "integer",
       "minimum": 0
     },
     "io.github.marius_bughiu.super.audit.chain.previous_sha256": {
-      "description": "Reserved for issue 59. Digest of the previous record. Absent only on the first record of a chain.",
+      "description": "SHA-256 of the line of the previous record. Absent only on the first record of a chain. Written since 1.2.0.",
       "$ref": "#/$defs/sha256"
     },
     "io.github.marius_bughiu.super.audit.chain.checkpoint": {
-      "description": "Reserved for issue 59. Reference to a signed checkpoint of the chain.",
+      "description": "The signed checkpoint that covers this record. Written since 1.2.0.",
       "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.run.segment": {
+      "description": "Which part of the workflow the chain covers. A workflow that was suspended continues with the next part. Since 1.2.0.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "io.github.marius_bughiu.super.audit.child_executor": {
+      "description": "Whether this executor runs an isolated workflow of the job. Since 1.2.0.",
+      "type": "boolean"
+    },
+    "io.github.marius_bughiu.super.audit.previous_chain_id": {
+      "description": "On audit.started: chain that the same process started before this one for the same job. Since 1.2.0.",
+      "$ref": "#/$defs/uuid"
+    },
+    "io.github.marius_bughiu.super.audit.lost_records": {
+      "description": "Records that never reached the chain before this one. Since 1.2.0.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "io.github.marius_bughiu.super.audit.checkpoint.end": {
+      "description": "Why the segment ends. Since 1.2.0.",
+      "enum": ["continued", "completed", "suspended", "released", "abandoned"]
+    },
+    "io.github.marius_bughiu.super.audit.provenance_kind": {
+      "description": "What the provenance field holds. Since 1.2.0.",
+      "enum": ["package", "assemblies", "drift"]
+    },
+    "io.github.marius_bughiu.super.audit.provenance": {
+      "description": "JSON text with a part of the job provenance. Since 1.2.0.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "io.github.marius_bughiu.super.fault.handled": {
+      "description": "Whether the workflow handled the fault. Since 1.2.0.",
+      "type": "boolean"
     },
 
     "gen_ai.operation.name": {

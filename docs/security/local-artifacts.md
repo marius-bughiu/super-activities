@@ -99,6 +99,24 @@ To retire the log, turn the setting off and wait for running jobs. Then run the 
 clears the log and removes the registration. Delete the archives and the empty log file yourself. If
 Windows still uses the file, restart the machine first.
 
+## Audit trail
+
+The [audit trail](../audit-trail.md) keeps records on disk until its storage has accepted them. The files
+use the same path checks and permissions as the flight recorder.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | Set `Super.Audit.Trail.Directory` in the [machine file](../machine-configuration.md) or `SUPER_AUDIT_TRAIL_DIRECTORY`. There is no default. Without a container or bucket, signed files go to `sealed` below it. |
+| Identity | The executor account creates, reads, appends to and deletes files. Use one directory for each Robot user. |
+| Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. Until a checkpoint is signed, this account and administrators can change the records. |
+| Contents | [Security records](../telemetry/security/1.2.0.md) with job, process, machine, user and activity names. Inputs are fingerprints unless a rule allows them. Treat the files as sensitive. |
+| Names | `super-audit-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. A temporary file starting with `.super-audit-` exists while a new file is created. |
+| Size | A segment closes at about 1 MiB. Waiting files stay below `MaxMegabytes` plus one segment for each running job, 256 MB by default. |
+| Retention | A segment is deleted when every destination has it, and never to make room. `sealed` keeps files for `LocalRetentionDays`, 30 by default, and at most 10,000 of them. |
+
+To retire a directory, let a job run until no `super-audit-` file is left. Then turn the trail off. Files that you delete
+before they were sent appear as a missing part of their chain.
+
 ## Agent audit files
 
 [`super guard`](../agent-guard.md#audit-records) adds one record for each decision about a `uip` command of a coding agent.

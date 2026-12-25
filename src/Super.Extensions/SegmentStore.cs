@@ -1,0 +1,114 @@
+namespace Super.Extensions;
+
+/// <summary>
+/// Append-only files that wait on this disk for delivery. A segment holds whole lines of JSON. Its writer keeps
+/// it open until it is delivered and deleted, so a file that nobody has open belongs to a process that ended.
+/// The store never deletes a segment to make room. docs/audit-trail.md describes the files.
+/// </summary>
+internal sealed class SegmentStore
+{
+    private const int MaxFiles = 10000, MaxDays = 3650;
+    // Far above what a writer puts in one segment. A larger file is not one of ours.
+    private const long MaxSegment = 64 * 1024 * 1024;
+    private readonly PrivateFiles _family;
+    private readonly string _directory;
+    private readonly long _maxBytes;
+
+    internal SegmentStore(PrivateFiles family, string directory, long maxBytes)
+    {
+        PrivateFiles.Local(directory);
+        (_family, _directory, _maxBytes) = (family, directory, maxBytes);
+    }
+
+    private FileInfo[] Files() => new DirectoryInfo(_directory) is { Exists: true } folder
+        ? [.. folder.EnumerateFiles(_family.Pattern).Where(file => (file.Attributes & FileAttributes.ReparsePoint) == 0)] : [];
+
+    /// <summary>Start an empty segment. A full store is an <see cref="IOException"/>.</summary>
+    internal Segment Create()
+    {
+        var files = Files();
+        // The family's own retention starts at MaxFiles and would delete the oldest one.
+        if (files.Length >= MaxFiles - 1 || files.Sum(static file => file.Length) >= _maxBytes)
+            throw new IOException("The local segment store is full.");
+        var (stream, path) = _family.Open(_directory, MaxFiles, MaxDays, DateTime.UtcNow);
+        return new(stream, path);
+    }
+
+    /// <summary>Take over the segments that no process has open, oldest first. The caller disposes each one.</summary>
+    internal IEnumerable<Segment> Abandoned()
+    {
+        foreach (var file in Files().OrderBy(static file => file.Name, StringComparer.Ordinal))
+        {
+            Segment? segment = null;
+            try
+            {
+                if (file.Length > MaxSegment) continue;
+                // A second writer cannot open the file. On Unix that needs the exclusive form of the advisory lock.
+                segment = new(new FileStream(file.FullName, FileMode.Open, FileAccess.ReadWrite,
+                    OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None, bufferSize: 0), file.FullName);
+                if (segment.Length == 0)
+                {
+                    segment.Delete();
+                    continue;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                segment?.Dispose();
+                continue;
+            }
+            yield return segment;
+        }
+    }
+}
+
+/// <summary>One open file of a <see cref="SegmentStore"/>. Not safe for concurrent use.</summary>
+internal sealed class Segment : IDisposable
+{
+    private readonly FileStream _file;
+    private readonly string _path;
+
+    internal Segment(FileStream file, string path)
+    {
+        (_file, _path) = (file, path);
+        // A process that died while writing leaves a part of its last line.
+        Length = file.Length == 0 ? 0 : Array.LastIndexOf(ReadTo(file.Length), (byte)'\n') + 1;
+    }
+
+    /// <summary>Bytes in complete lines.</summary>
+    internal long Length { get; private set; }
+
+    /// <summary>Add complete lines and wait until the disk has them. After an exception none of them count.</summary>
+    internal void Append(ReadOnlySpan<byte> lines)
+    {
+        if (lines.Length == 0 || lines[^1] != '\n') throw new ArgumentException("Append complete lines.", nameof(lines));
+        _file.SetLength(Length);
+        _file.Position = Length;
+        _file.Write(lines);
+        _file.Flush(flushToDisk: true);
+        Length += lines.Length;
+    }
+
+    internal byte[] Read() => ReadTo(Length);
+
+    private byte[] ReadTo(long length)
+    {
+        var bytes = new byte[length];
+        _file.Position = 0;
+        for (int at = 0, count; at < bytes.Length; at += count)
+            if ((count = _file.Read(bytes, at, bytes.Length - at)) == 0) throw new EndOfStreamException();
+        return bytes;
+    }
+
+    /// <summary>Remove the file after its delivery.</summary>
+    internal void Delete()
+    {
+        // Windows deletes only a closed file. Elsewhere keep the lock until the name is gone.
+        if (OperatingSystem.IsWindows()) _file.Dispose();
+        File.Delete(_path);
+        _file.Dispose();
+    }
+
+    /// <summary>Close the file and leave it for a later process.</summary>
+    public void Dispose() => _file.Dispose();
+}

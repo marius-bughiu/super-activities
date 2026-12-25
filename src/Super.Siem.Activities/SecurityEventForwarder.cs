@@ -1,5 +1,4 @@
 using System.Activities;
-using System.Activities.Tracking;
 using System.Runtime.CompilerServices;
 using Super.Extensions;
 using Super.Siem.Activities;
@@ -34,44 +33,35 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         ? WorkflowEvents.Lifecycle | WorkflowEvents.Faults : WorkflowEvents.None;
 
     /// <inheritdoc />
-    public bool AppliesTo(Activity activity) => _settings.Enabled && RuntimeScope.Dispatcher is { } owner &&
-        _settings.Map.Classify(SecurityActivityMap.TypeName(activity.GetType()),
-            owner.Policy.Rules.For(activity).SecurityEvent) != null;
+    public bool AppliesTo(Activity activity) => _settings.Enabled && SecurityActivityTracker.Applies(_settings.Map, activity);
 
     /// <inheritdoc />
     public void OnActivityStarted(ExtensionExecutionContext context)
     {
-        if (RuntimeScope.Dispatcher is { } owner && Kind(owner, context) is { } kind)
-            For(owner, context.Run).Started(context, kind);
+        if (RuntimeScope.Dispatcher is { } owner && SecurityActivityTracker.Kind(owner, _settings.Map, context) is { } kind)
+            For(owner, context.Run).Actions.Started(context, kind);
     }
 
     /// <inheritdoc />
     public void OnActivityClosed(ExtensionExecutionContext context)
     {
         if (RuntimeScope.Dispatcher is not { } owner) return;
-        if (_sessions.TryGetValue(context.Run, out var session)) session.Ended(context);
+        if (_sessions.TryGetValue(context.Run, out var session)) session.Actions.Ended(context);
         // The runtime also ends activities that it scheduled and never ran. They did nothing to record.
-        if (context.NeverRan || Kind(owner, context) is not { } kind) return;
-        For(owner, context.Run).Action(context, kind);
+        if (context.NeverRan || SecurityActivityTracker.Kind(owner, _settings.Map, context) is not { } kind) return;
+        For(owner, context.Run).Actions.Action(context, kind);
     }
-
-    // The event for an activity, or null if it has none or the run's filters leave it out.
-    private string? Kind(ExtensionDispatchTrackingParticipant owner, ExtensionExecutionContext context) => owner.AllowsRecord(context)
-        ? _settings.Map.Classify(SecurityActivityMap.TypeName(context.DefinitionType), context.Settings.SecurityEvent) : null;
 
     void IFaultTypeListener.OnFaultPropagated(FaultPropagatedEvent context)
     {
         if (RuntimeScope.Dispatcher is { } owner)
-            For(owner, context.Run).Settle(context.InstanceId, context.ExceptionType);
+            For(owner, context.Run).Actions.Settle(context.InstanceId, context.ExceptionType);
     }
 
     /// <inheritdoc />
     public void OnActivityFaulted(ActivityFaultEvent context)
     {
-        if (RuntimeScope.Dispatcher is not { } owner) return;
-        var session = For(owner, context.Run);
-        session.Settle(context.FaultSource.InstanceId, context.Exception.TypeName);
-        if (!context.Handled) session.UnhandledType = context.Exception.TypeName;
+        if (RuntimeScope.Dispatcher is { } owner) For(owner, context.Run).Actions.Faulted(context);
     }
 
     /// <inheritdoc />
@@ -84,19 +74,14 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     /// <inheritdoc />
     public void OnRunCompleted(RunCompletedEvent context)
     {
-        if (RuntimeScope.Dispatcher is not { } owner) return;
-        var session = For(owner, context.Run);
-        session.Settle();
-        if (context.Outcome == RunOutcome.Aborted) session.Abort(context.EventTime);
-        var record = new SecurityRecord(owner, context.Run, context.EventTime,
-            context.Outcome == RunOutcome.Faulted ? "run.faulted" : "run.completed", context.Outcome.ToString());
-        record.Failure(session.UnhandledType);
-        session.Offer(record);
+        if (RuntimeScope.Dispatcher is { } owner) For(owner, context.Run).Actions.Completed(context);
     }
 
+    bool ISecurityRecordSink.Enabled => _settings.Enabled;
+
     // The dispatcher gives AI records to the other extensions itself, so this must not publish them again.
-    bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) => _settings.Enabled &&
-        RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: false);
+    bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) =>
+        RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: record.Kind != SecurityRecord.AiCallKind);
 
     void IConnectivitySource.RegisterConnectivity(RunConfiguration settings)
     {
@@ -114,13 +99,21 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     // Without lifecycle events and on an unload there is no completion event.
     void IBindingCleanup.Finish(RunContext binding)
     {
-        if (_sessions.TryGetValue(binding, out var session)) session.Settle();
+        if (_sessions.TryGetValue(binding, out var session)) session.Actions.Settle();
     }
 
-    /// <summary>Record a business event at every destination, or only in Splunk if a target is given.</summary>
-    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties, SplunkTarget? splunk = null) =>
-        Report(context, "business", (sender, session, record) =>
+    /// <summary>
+    /// Record a business event at every destination, or only in Splunk if a target is given. The audit trail keeps
+    /// the events for every destination too, also while the forwarder is off.
+    /// </summary>
+    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties, SplunkTarget? splunk = null)
+    {
+        if (SuperExtensions.TryDispatcherFor(context) is not { KeepsSecurityRecords: true } owner) return false;
+        var sender = In(owner);
+        if (splunk != null && sender == null) return false;
+        return Report(owner, context, "business", (run, record) =>
         {
+            var allowed = sender?._settings.Properties ?? SecuritySettings.BusinessProperties(owner.Configuration);
             string problem;
             if (!SecurityRecord.ValidName(name))
                 problem = $"Send {(splunk == null ? "Security" : "Splunk")} Event needs a short fixed event name, such as AccessApproved.";
@@ -128,30 +121,35 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
                 problem = "Send Splunk Event needs a valid index and source type or none.";
             else if (Rejected() is { } input)
                 problem = $"The {input} repeats a credential or matches the redaction policy.";
-            else return splunk == null ? session.Offer(record) : session.OfferSplunk(record, splunk);
+            else return splunk == null ? owner.OfferSecurityRecord(run, record) : sender!.For(owner, run).OfferSplunk(record, splunk);
             RunHealth.Warn("SUPER-D014", problem + " No event was sent.");
             return false;
 
             // Says which one, because its text must not be in the log.
-            string? Rejected() => !record.Business(name, properties, sender._settings.Properties) ? "name of a security event"
+            string? Rejected() => !record.Business(name, properties, allowed) ? "name of a security event"
                 : splunk is { Index: { } index } && !record.Allows(index) ? "index for Send Splunk Event"
                 : splunk is { SourceType: { } type } && !record.Allows(type) ? "source type for Send Splunk Event" : null;
         });
+    }
 
     internal static bool Test(ActivityContext context) =>
-        Report(context, "test", (_, session, record) => session.Deliver(record));
+        SuperExtensions.TryDispatcherFor(context) is { Ready: true } owner && In(owner) is { } sender &&
+        Report(owner, context, "test", (run, record) => sender.For(owner, run).Deliver(record));
 
-    private static bool Report(ActivityContext context, string kind, Func<SecurityEventForwarder, Session, SecurityRecord, bool> send)
-    {
-        if (SuperExtensions.TryDispatcherFor(context) is not { Ready: true } owner ||
-            owner.Configuration?.IsDisabled(typeof(SecurityEventForwarder)) == true ||
+    /// <summary>The forwarder of a run, if the operator turned it on.</summary>
+    private static SecurityEventForwarder? In(ExtensionDispatchTrackingParticipant owner) =>
+        owner.Configuration?.IsDisabled(typeof(SecurityEventForwarder)) == true ? null :
             owner.Extensions.OfType<SecurityEventForwarder>().FirstOrDefault(
-                extension => extension._settings.Enabled && !owner.Failures.IsDisabled(extension)) is not { } sender) return false;
+                extension => extension._settings.Enabled && !owner.Failures.IsDisabled(extension));
+
+    private static bool Report(ExtensionDispatchTrackingParticipant owner, ActivityContext context, string kind,
+        Func<RunContext, SecurityRecord, bool> send)
+    {
         using var scope = new RuntimeScope(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
         try
         {
             var run = owner.ContextFor(context.WorkflowInstanceId);
-            return send(sender, sender.For(owner, run), new(owner, run, DateTime.UtcNow, kind, "Reported"));
+            return send(run, new(owner, run, DateTime.UtcNow, kind, "Reported"));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -167,12 +165,9 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     private sealed class Session(ExtensionDispatchTrackingParticipant owner, SecuritySettings settings) : IDisposable
     {
         private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations = Open(settings.Destinations);
-        // Actions that have started and not ended, with the number of values known to be secret at that time.
-        private readonly Dictionary<string, (ExtensionExecutionContext Start, string Kind, int Secrets)> _running = new(StringComparer.Ordinal);
-        private (SecurityRecord Record, string Instance)? _fault;
-        internal string? UnhandledType { get; set; }
-
-        private int Secrets => owner.Configuration?.SensitiveValueCount ?? 0;
+        internal SecurityActivityTracker Actions => _actions ??= new(owner, settings.Map, settings.CaptureInputs,
+            fingerprints: false, record => Offer(record));
+        private SecurityActivityTracker? _actions;
 
         private static (SecurityDestination, SinkPipeline?)[] Open(IEnumerable<SecurityDestination> destinations)
         {
@@ -184,54 +179,6 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
                 if (pipeline != null) pipeline.Budget = budget;
                 return (destination, pipeline);
             }).ToArray();
-        }
-
-        internal void Started(ExtensionExecutionContext context, string kind)
-        {
-            if (_running.Count < ActivityTimings.Capacity) _running[context.Activity.InstanceId] = (context, kind, Secrets);
-        }
-
-        internal void Ended(ExtensionExecutionContext context) => _running.Remove(context.Activity.InstanceId);
-
-        /// <summary>Offer an action now, or as soon as the runtime names the exception that ended it.</summary>
-        internal void Action(ExtensionExecutionContext context, string kind)
-        {
-            Settle();
-            var record = Create(context, kind, context.State, context.EventTime, context.Duration, settings.CaptureInputs);
-            if (context.State == ActivityStates.Faulted && owner.ObservesFaults) _fault = (record, context.Activity.InstanceId);
-            else Offer(record);
-        }
-
-        /// <summary>Record what was running when the host aborted the run. The runtime reports nothing more about it.</summary>
-        internal void Abort(DateTime time)
-        {
-            foreach (var (start, kind, secrets) in _running.Values.OrderBy(action => action.Start.RecordNumber))
-            {
-                var elapsed = time - start.EventTime;
-                // An input was cut to its length limit at the start. It can hold part of a credential that became known later.
-                Offer(Create(start, kind, nameof(RunOutcome.Aborted), time, elapsed >= TimeSpan.Zero ? elapsed : null,
-                    settings.CaptureInputs && secrets == Secrets));
-            }
-            _running.Clear();
-        }
-
-        private SecurityRecord Create(ExtensionExecutionContext context, string kind, string outcome,
-            DateTime time, TimeSpan? duration, bool inputs)
-        {
-            string type = SecurityActivityMap.TypeName(context.DefinitionType);
-            var record = new SecurityRecord(owner, context.Run, time, kind, outcome);
-            record.Activity(context.Activity, type, duration);
-            if (inputs) record.Inputs(context, settings.Map.ReadsSecret(type, kind));
-            return record;
-        }
-
-        // An enclosing step that faults while unwinding gets no exception of its own.
-        internal void Settle(string? instance = null, string? type = null)
-        {
-            if (_fault is not { } fault) return;
-            _fault = null;
-            if (fault.Instance == instance) fault.Record.Failure(type);
-            Offer(fault.Record);
         }
 
         // Explicit admission skips latency sampling. The run's activity filters were applied before,
@@ -309,7 +256,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
 
         public void Dispose()
         {
-            Settle();
+            Actions.Settle();
             // Close them together. One after the other, each stuck destination would add its own wait to the run. Only a
             // destination that is out of time knows what it lost, and it writes this to the log before it ends.
             SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()], ends: true);

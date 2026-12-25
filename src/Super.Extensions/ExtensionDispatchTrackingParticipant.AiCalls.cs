@@ -3,10 +3,14 @@ using System.Activities.Tracking;
 
 namespace Super.Extensions;
 
-// Implemented by the security event forwarder. It keeps records in the operator's own destinations, which a
-// project's rules for whole events must not empty. Other extensions receive them through IRunRecordSink.
+// Implemented by the security event forwarder and the audit trail. They keep records in the operator's own
+// destinations, which a project's rules for whole events must not empty. Other extensions receive them
+// through IRunRecordSink.
 internal interface ISecurityRecordSink
 {
+    /// <summary>Whether the operator turned it on for this run.</summary>
+    bool Enabled { get; }
+
     bool TryOffer(RunContext run, SecurityRecord record);
 }
 
@@ -54,17 +58,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             return false;
         }
 
-        bool accepted = false;
-        foreach (var extension in Extensions)
-        {
-            if (ExtensionDiscovery.Unwrap(extension) is not ISecurityRecordSink sink || Skip(extension)) continue;
-            try
-            {
-                accepted |= sink.TryOffer(run, record);
-                Failures.RecordSuccess(extension, nameof(ISecurityRecordSink));
-            }
-            catch (Exception ex) { Failures.RecordFailure(extension, nameof(ISecurityRecordSink), null, ex); }
-        }
+        bool accepted = OfferSecurityRecord(run, record);
         accepted |= TryPublishRecord(item);
         if (!accepted) RunHealth.Warn("SUPER-D008", "No destination accepted an AI record. Turn on the security event files or App Insights. " +
             "The event log and standard output take AI records only with their AllEvents option.");
@@ -73,6 +67,27 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     /// <summary>Whether the context belongs to this run. An extension can keep one and use it in a later run.</summary>
     internal bool Owns(ExtensionExecutionContext context) => ReferenceEquals(Volatile.Read(ref _run), context.Run);
+
+    /// <summary>Whether an enabled extension of this run keeps security records.</summary>
+    internal bool KeepsSecurityRecords => Ready && Configuration?.Disabled != true && Extensions.Any(extension =>
+        ExtensionDiscovery.Unwrap(extension) is ISecurityRecordSink { Enabled: true } && !Skip(extension));
+
+    /// <summary>Offer a record to the forwarder and the audit trail. Each works without the other.</summary>
+    internal bool OfferSecurityRecord(RunContext run, SecurityRecord record)
+    {
+        bool accepted = false;
+        foreach (var extension in Extensions)
+        {
+            if (ExtensionDiscovery.Unwrap(extension) is not ISecurityRecordSink { Enabled: true } sink || Skip(extension)) continue;
+            try
+            {
+                accepted |= sink.TryOffer(run, record);
+                Failures.RecordSuccess(extension, nameof(ISecurityRecordSink));
+            }
+            catch (Exception ex) { Failures.RecordFailure(extension, nameof(ISecurityRecordSink), null, ex); }
+        }
+        return accepted;
+    }
 
     // The display names from the root to the step, without those that the activity rules hide.
     private List<string> PathTo(string id)
