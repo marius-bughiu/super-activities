@@ -5,8 +5,8 @@ namespace Super.Shared;
 // Text joins a literal with its neighbors. A hole replaces each value that is not constant, and
 // Dynamic says that part of the text comes from a variable, argument or call. Name is the
 // property, key or parameter that receives the text inside the expression. IsValue means that
-// the text can become the value of the whole expression.
-internal readonly record struct Literal(string Text, bool Dynamic = false, string? Name = null, bool IsValue = true);
+// the text can become the value of the whole expression. Position is where the first part starts in the source.
+internal readonly record struct Literal(string Text, bool Dynamic = false, string? Name = null, bool IsValue = true, int Position = 0);
 
 // "Server=" & host & ";Password=x" reads as one literal, Server=<hole>;Password=x. A check sees
 // the whole text and knows which parts are only available at run time.
@@ -29,7 +29,8 @@ internal sealed class Expression
 
     internal bool CSharp => _csharp;
     internal IReadOnlyList<Token> Tokens { get; }
-    internal IReadOnlyList<string> Comments { get; } = [];
+    internal IReadOnlyList<Token> CommentTokens { get; } = [];
+    internal IEnumerable<string> Comments => CommentTokens.Select(token => token.Value);
     internal IReadOnlyList<Literal> Literals => _literals;
 
     // Variable is false for a constant and for a type that holds no text. Type is the full name if it matters here.
@@ -44,7 +45,7 @@ internal sealed class Expression
     {
         (_csharp, _declares, _typeOf) = (csharp, declares ?? (static _ => null), typeOf ?? (static _ => null));
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
-        Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
+        CommentTokens = tokens.Where(token => token.Kind == TokenKind.Comment).ToArray();
         (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
         _locals = new(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         ReadChains();
@@ -304,6 +305,8 @@ internal sealed class Expression
         // Compared says that Name is the other side of a comparison.
         internal bool Group, Chooses, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type, Compared;
         internal int Open, Argument, Chains, FirstLiteral;
+        // Where the first literal of the text starts.
+        internal int? Position;
         // Assigned receives the result of a condition, whatever names the condition itself contains.
         internal string? Outer, Name, Assigned, Key, Target;
         // Text can take over the content of Part and the bracket around it that of Text. A text inside many brackets is not copied for each.
@@ -320,7 +323,7 @@ internal sealed class Expression
             var token = Tokens[i];
             var level = levels.Peek();
             if (token.Kind == TokenKind.Text)
-                (level.Part, level.Known) = ((level.Part ?? new()).Append(token.Value), true);
+                (level.Part, level.Known, level.Position) = ((level.Part ?? new()).Append(token.Value), true, level.Position ?? token.Position);
             else if (token.Kind == TokenKind.Word)
             {
                 (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i) | IsExternal(i), true);
@@ -374,7 +377,7 @@ internal sealed class Expression
         {
             EndOperand(level);
             if (level.HasText)
-                parent.Part = parent.Part?.Append(level.Text) ?? level.Text;
+                (parent.Part, parent.Position) = (parent.Part?.Append(level.Text) ?? level.Text, parent.Position ?? level.Position);
             parent.PartDynamic |= level.Dynamic && !number;
             // (int)row["Id"] converts the operand that follows.
             parent.Number |= IsCast(index) && IsNumber(index - 1);
@@ -429,7 +432,7 @@ internal sealed class Expression
             string text = level.Text.ToString();
             string? name = condition && !level.Compared ? null : level.Name ?? (level.Argument != 1 || level.Chooses ? null
                 : IsWord(level.Open - 1, "NetworkCredential") ? "password" : level.Key) ?? level.Outer;
-            _literals.Add(new(text, level.Dynamic, name, level.Value && level.Name is null && !condition));
+            _literals.Add(new(text, level.Dynamic, name, level.Value && level.Name is null && !condition, level.Position ?? 0));
             if (level.Argument == 0 && separator == "," && !level.Dynamic)
                 level.Key = text;
         }
@@ -448,6 +451,6 @@ internal sealed class Expression
             (level.Argument, level.Key) = (0, null);
         level.Chains++;
         level.Text.Clear();
-        (level.HasText, level.Dynamic, level.Type, level.Target, level.Separator) = (false, false, false, null, separator);
+        (level.HasText, level.Dynamic, level.Type, level.Target, level.Separator, level.Position) = (false, false, false, null, separator, null);
     }
 }

@@ -8,6 +8,8 @@ namespace Super.Cli;
 internal sealed record ProjectManifest(bool Library, string[] Entries, string? Extensions)
 {
     internal const string Package = "M.Super.Extensions";
+    /// <summary>The entries that are test cases. Studio does not publish them.</summary>
+    internal string[] Tests { get; private init; } = [];
     private const string Dependencies = "dependencies";
 
     internal static ProjectManifest Parse(string text)
@@ -57,7 +59,7 @@ internal sealed record ProjectManifest(bool Library, string[] Entries, string? E
                     throw new InvalidDataException("Invalid or ambiguous M.Super.Extensions dependency.");
             }
         }
-        return new(false, entries.Order(StringComparer.Ordinal).ToArray(), version);
+        return new(false, entries.Order(StringComparer.Ordinal).ToArray(), version) { Tests = TestCases(root).Select(test => Relative(test)).ToArray() };
     }
 
     internal static bool ValidVersion(string version)

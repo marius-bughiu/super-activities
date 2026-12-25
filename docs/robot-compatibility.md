@@ -1288,3 +1288,24 @@ synthetic data. Record the versions of `uip`, `super` and the agent with each re
 7. **Registry proxy and telemetry.** Install through a proxy for `@uipath/*` and confirm that no request goes to another registry. Watch the
    network with `UIPATH_TELEMETRY_DISABLED=1`, then with `UIPATH_AI_CONNECTION_STRING` for a test resource.
 8. **Identity.** Sign in with an External Application for one environment and one scope. Confirm that a command for another environment fails.
+
+## Verify the estate scan
+
+**Every check below is unverified.** The tests of [super scan](scan.md) use synthetic projects and packages with the folders of public
+packages from Studio 20.10 to 25.0. Use a test estate, record the Studio build and the `super` version, and keep the reports private.
+
+1. **Projects.** In each of Studio 2024.10, 2025.10 and 2026.10, create a Windows and a cross-platform process, and a Windows - Legacy one where
+   Studio still offers it. Set each Minimum Robot version that Studio lists and scan the folder. Compare compatibility, .NET and
+   Minimum Robot version with Studio. Record whether `project.json` has `dotNetVersion`, and what `runtimeOptions.robotVersion` says.
+2. **Packages.** Publish each project with and without **Include Sources** and scan the packages and the Orchestrator feed. Compare
+   the .NET version and the dependencies with the project. Expect `unavailable` for the workflows of a compiled package.
+   Publish a process with a test case and record whether its `project.json` still lists the test case. Expect the workflows to be scanned.
+3. **Settings.** Change two Super settings in Project Settings and scan the project. Expect the two keys with the prefix `Super.` and the
+   configuration that you changed.
+4. **Analyzer.** On Windows and Linux, run `super scan <folder> --uip <path of uip>` for a project with one finding. Compare the
+   findings and the version with a direct run of `uip rpa analyze`. Check that the project folder has no new file.
+5. **Estate.** Scan a real estate from a folder, from `--repos` with https and ssh addresses, and from the tenant feed. Record the
+   number of processes, the time, the memory and each entry under `problems`. Look for wrong hosts and secret findings.
+   On Windows, check that no `super-scan-` folder is left in the temporary folder.
+6. **Spreadsheet.** Open the CSV in Excel with **Data > From Text/CSV** and answer the questions in the
+   [guide](scan.md#questions).

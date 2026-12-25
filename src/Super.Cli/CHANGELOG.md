@@ -19,6 +19,9 @@
 - Print a compact outline of a workflow or a project with `super digest`. It has a size limit and names what it left out.
 - Check the hash chains, signatures and timestamps of an audit trail with `super audit verify`. It names
   the first bad record and with a job list each job without a chain.
+- List the processes of an estate with `super scan`. It reads folders, Git repositories, packages or a feed and reports the
+  compatibility, .NET, Minimum Robot version, packages, Super Initialize, Super settings, hosts, hardcoded secrets and analyzer results.
+  The report is CSV, JSON with a schema and SARIF. No scanned file is changed or executed.
 - Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0 with `super sarif`.
 - Generate a CycloneDX or SPDX inventory of a UiPath project or process package with `super sbom`.
   Without `--configfile` it uses the NuGet settings of the user and the machine. It ignores settings

@@ -6,8 +6,9 @@ namespace Super.Shared;
 internal enum TokenKind { None, Word, Text, Symbol, Comment }
 
 // Member marks a word after a dot, such as Length in text.Length. Type is what the last character
-// of a VB name says about it, as in Dim password$. A number is a text with the type Number.
-internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false, string? Type = null)
+// of a VB name says about it, as in Dim password$. A number is a text with the type Number. Position is where the token
+// starts in the source.
+internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false, string? Type = null, int Position = 0)
 {
     internal const string Number = "Number";
     internal bool IsNumber => Kind == TokenKind.Text && Type == Number;
@@ -29,6 +30,7 @@ internal sealed class TokenReader
     private readonly int _maxTokens;
     private readonly List<Token> _tokens = [];
     private int _index;
+    private int _start;
     private int _interpolation;
     private bool _complete = true;
 
@@ -51,6 +53,7 @@ internal sealed class TokenReader
         int depth = 0;
         while (_index < _source.Length)
         {
+            _start = _index;
             char c = _source[_index];
             if (hole && depth == 0 && c is '}' or ':' or ',')
                 return;
@@ -325,7 +328,7 @@ internal sealed class TokenReader
     private void Add(TokenKind kind, string value, string? type = null)
     {
         if (_tokens.Count < _maxTokens)
-            _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is("."), type));
+            _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is("."), type, _start));
         else
             (_index, _complete) = (_source.Length, false);
     }

@@ -237,7 +237,8 @@ expressions. [SecretScanner.cs](../src/Shared/Secrets/SecretScanner.cs) decides 
 text is a credential. [Add a new credential format](redaction-policy.md#build-an-extension) to
 [SecretFormats.cs](../src/Shared/Secrets/SecretFormats.cs), which redaction uses for every exported value.
 [Expression.cs](../src/Shared/Secrets/Expression.cs) reads the texts in VB and C#. [super diff](diff.md) hides credentials
-with it, so also run the CLI tests after a change.
+with it, and [super scan](scan.md) also uses the readers for configuration files and workbooks in the same folder.
+Run the Governance and the CLI tests after a change.
 
 `M.Super.Governance.Activities` compiles these files too and references no Super package.
 None of its rules needs the settings or the runtime of `M.Super.Extensions`. A rule

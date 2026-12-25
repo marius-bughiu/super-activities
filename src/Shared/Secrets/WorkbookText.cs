@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Lists the text in an Excel workbook without Excel. Load Configuration rejects formulas and
 // merged cells. This reader keeps going, because an unusual workbook can still hold a password.
