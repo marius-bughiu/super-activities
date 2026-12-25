@@ -303,6 +303,20 @@ public sealed class AuditCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task APackageInTheCloudIsNotLeftOut()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _fixture.Package("System.Text.Json", "8.0.4");
+        File.WriteAllText(Path.Combine(_fixture.Feed, "cloud.nupkg"), "A file that nobody can open");
+        CloudFile.Mark(Path.Combine(_fixture.Feed, "cloud.nupkg"));
+        string json = Path.Combine(_fixture.Root, "cloud.json");
+        Assert.Equal(3, (await _fixture.RunAsync("audit", "--feed", _fixture.Feed, "--configfile", _fixture.Config(), "--json", json,
+            "--policy", _fixture.Write("policy.json", """{"failOn":"critical"}"""))).Code);
+        using var report = JsonDocument.Parse(File.ReadAllText(json));
+        Assert.Equal(["package cloud.nupkg"], AuditFixture.Blocking(report.RootElement));
+    }
+
+    [Fact]
     public async Task ASnapshotGivesTheSameAnswerWithoutAnyClient()
     {
         AddOsvArchive();

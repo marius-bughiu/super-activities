@@ -4,6 +4,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Super.Shared;
 
 namespace Super.Audit.Activities;
 
@@ -21,15 +22,15 @@ internal sealed record ProvenancePackage(string? Id, string? Version, string? Sh
             if (string.IsNullOrWhiteSpace(projectDirectory) || !Path.IsPathFullyQualified(projectDirectory))
                 return Unavailable;
             var project = new DirectoryInfo(projectDirectory);
-            if (!project.Exists || Linked(project)) return Unavailable;
+            if (!project.Exists || DiskPaths.IsLink(project)) return Unavailable;
             DirectoryInfo? root = project;
             if (Is(project.Name, "content")) root = project.Parent;
             else if (project.Parent is { } lib && Is(lib.Name, "lib"))
             {
-                if (Linked(lib)) return Unavailable;
+                if (DiskPaths.IsLink(lib)) return Unavailable;
                 root = lib.Parent;
             }
-            if (root == null || Linked(root)) return Unavailable;
+            if (root == null || DiskPaths.IsLink(root)) return Unavailable;
 
             // Standard layout: <id>/<version>[/content or /lib/<tfm>]. ProcessKey is
             // opaque on some hosts, so prefer the actual installed package identity.
@@ -42,7 +43,7 @@ internal sealed record ProvenancePackage(string? Id, string? Version, string? Sh
             string name = $"{id}.{(standard ? root.Name : version)}.nupkg";
             var file = new FileInfo(Path.Combine(root.FullName, name));
             if (!file.Exists) file = new FileInfo(Path.Combine(root.FullName, name.ToLowerInvariant()));
-            if (!file.Exists || Linked(file)) return Unavailable;
+            if (!file.Exists || DiskPaths.IsLink(file)) return Unavailable;
             if (!string.IsNullOrWhiteSpace(processVersion) && !Is(version, deployed)) return Invalid;
 
             using var stream = file.OpenRead();
@@ -68,7 +69,6 @@ internal sealed record ProvenancePackage(string? Id, string? Version, string? Sh
     }
 
     private static bool Is(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-    private static bool Linked(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0;
     private static bool ValidId(string? id) => id is { Length: > 0 and <= 100 } &&
         Regex.IsMatch(id, @"\A[A-Za-z0-9_][A-Za-z0-9_.-]*\z");
 
@@ -112,7 +112,7 @@ internal sealed record ProvenancePackage(string? Id, string? Version, string? Sh
     private static bool SameProject(DirectoryInfo directory, ZipArchiveEntry entry)
     {
         var file = new FileInfo(Path.Combine(directory.FullName, "project.json"));
-        if (!file.Exists || Linked(file) || file.Length != entry.Length) return false;
+        if (!file.Exists || DiskPaths.IsLink(file) || file.Length != entry.Length) return false;
         var packed = Bytes(entry, 4 * 1024 * 1024);
         using var stream = file.OpenRead();
         using var sha = SHA256.Create();

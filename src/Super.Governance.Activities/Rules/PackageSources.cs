@@ -3,6 +3,7 @@ using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Super.Shared;
 using UiPath.Studio.Analyzer.Models;
 
 namespace Super.Governance.Activities;
@@ -19,12 +20,13 @@ internal static class PackageSources
             yield break;
         var file = new DirectoryInfo(folder).EnumerateFiles("nuget.config", new EnumerationOptions
         {
-            MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = FileAttributes.ReparsePoint
+            MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0
         // On Linux several spellings can exist. NuGet prefers nuget.config over NuGet.Config.
         }).OrderByDescending(file => file.Name, StringComparer.Ordinal).FirstOrDefault();
         if (file is null)
             yield break;
-        if (Read(file) is not { } feeds)
+        // NuGet follows a link. This rule does not, so it says that it knows nothing.
+        if (DiskPaths.IsLink(file) || Read(file) is not { } feeds)
         {
             yield return new("the file could not be read. Check its feeds yourself.", file.Name, "");
             yield break;

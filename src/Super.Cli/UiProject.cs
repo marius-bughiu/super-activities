@@ -1,3 +1,5 @@
+using Super.Shared;
+
 namespace Super.Cli;
 
 internal sealed record Finding(string Code, string File, int Line, string? IdRef, string Message);
@@ -103,7 +105,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
             try
             {
                 if (folder == root) SourceFile.RequireOrdinaryPath(folder);
-                else if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                else if (DiskPaths.IsLink(folder)) continue;
                 // File.Exists is also false if the user may list the folder and not open its files.
                 if (File.Exists(Path.Combine(folder, "project.json")) || unreadable != null && Directory.GetFiles(folder, "project.json").Length > 0) found.Add(folder);
                 foreach (var child in Directory.GetDirectories(folder))

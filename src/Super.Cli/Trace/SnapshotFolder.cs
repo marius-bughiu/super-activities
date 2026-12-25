@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Super.Shared;
 
 namespace Super.Cli.Trace;
 
@@ -19,8 +20,7 @@ internal sealed class SnapshotFolder(string folder) : ITraceBackend
         byte[] key = Encoding.ASCII.GetBytes(job.ToString("D"));
         var found = new List<(DateTimeOffset Time, JobTrace Trace)>();
         int unreadable = 0;
-        var files = Directory.EnumerateFiles(folder, "*.json", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false })
-            .Take(MaxFiles + 1).ToArray();
+        var files = DiskPaths.Files(folder, "*.json", below: false).Take(MaxFiles + 1).ToArray();
         foreach (string file in files.Take(MaxFiles))
         {
             try

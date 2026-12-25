@@ -202,6 +202,16 @@ public sealed class SupplyChainTests : IDisposable
         Assert.Equal(["nuget.config: the file could not be read. Check its feeds yourself."], Messages("SUPER-SUP-001", ("ApprovedFeeds", "x")));
     }
 
+    // NuGet reads the file behind the link.
+    [Fact]
+    public void ALinkToTheFeedsIsNotSilent()
+    {
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+        Write("feeds.xml", "<configuration><packageSources><add key='team' value='https://b.example.com/index.json'/></packageSources></configuration>");
+        File.CreateSymbolicLink(Path.Combine(_folder, "nuget.config"), "feeds.xml");
+        Assert.Equal(["nuget.config: the file could not be read. Check its feeds yourself."], Messages("SUPER-SUP-001", ("ApprovedFeeds", "x")));
+    }
+
     [Theory]
     [InlineData("[1.2.3-beta.1]", true)]
     [InlineData("1.2.3-preview", true)]

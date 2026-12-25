@@ -1302,6 +1302,9 @@ build and the `super` version with each result.
    there is one comment with the new report. Check its links, names and code on GitHub.
 7. **Fork.** Open a pull request from a fork. Expect no comment and the report in the job summary. Do the same with a job without
    `pull-requests: write`, and expect a warning too.
+8. **OneDrive.** On Windows put a project into a synchronized OneDrive folder and choose **Free up space** for one workflow. Run
+   `super verify`, `super scan`, `super digest` and SUPER-SEC-002 in Studio. Each one must read the workflow and the configuration files.
+   No test has a real file of OneDrive.
 
 ## Verify the security review pack
 

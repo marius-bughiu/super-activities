@@ -1,8 +1,6 @@
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Win32.SafeHandles;
 using Super.Cli.Review;
 using Xunit;
 using static Super.Cli.Tests.Review.ReviewFixture;
@@ -292,24 +290,13 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("One", await DigestAsync(0, Path.Combine(current, "Main.xaml")));
     }
 
-    // OneDrive marks its files like links, but they lead nowhere else. This one has a mark that no driver knows, so nobody can read it.
     [Fact]
-    public async Task AFileWithAnotherMarkThanALinkIsNotLeftOut()
+    public async Task AFileInTheCloudIsNotLeftOut()
     {
         if (!OperatingSystem.IsWindows()) return;
         _folder.Write("a/Main.xaml", Steps("One"));
-        var changed = new FileInfo(_folder.Write("b/Main.xaml", Steps("Two")));
-        using (var file = File.OpenHandle(changed.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            const uint setReparsePoint = 0x900A4, tag = 0x42;
-            byte[] mark = [.. BitConverter.GetBytes(tag), 4, 0, 0, 0, .. Guid.NewGuid().ToByteArray(), 1, 2, 3, 4];
-            Assert.True(DeviceIoControl(file, setReparsePoint, mark, mark.Length, IntPtr.Zero, 0, out _, IntPtr.Zero), Marshal.GetLastPInvokeErrorMessage());
-        }
-        Assert.Equal((FileAttributes.ReparsePoint, false), (changed.Attributes & FileAttributes.ReparsePoint, SourceFile.IsLink(changed)));
+        CloudFile.Mark(_folder.Write("b/Main.xaml", Steps("Two")));
         Assert.Contains("Not compared", await DiffAsync(3, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b")));
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern bool DeviceIoControl(SafeFileHandle file, uint code, byte[] input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
     }
 
     [Fact]

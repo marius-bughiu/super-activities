@@ -29,8 +29,7 @@ internal static class ChainFiles
     private const int MaxLine = 1024 * 1024;
 
     internal static IEnumerable<string> Find(string path) => File.Exists(path) ? [path] : Directory.Exists(path)
-        ? Directory.EnumerateFiles(path, "*.jsonl", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Order(StringComparer.Ordinal)
+        ? DiskPaths.Files(path, "*.jsonl", below: true).Order(StringComparer.Ordinal)
         : throw new FileNotFoundException(null, path);
 
     /// <summary>Split a file after each signature. Lines without a signature at the end form an unsigned segment.</summary>

@@ -165,6 +165,25 @@ public sealed class ReportTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileInTheCloudIsNotLeftOut()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _fixture.Project("P");
+        CloudFile.Mark(_fixture.Write("P/settings.json", """{ "Password": "Birch-Lake-7302" }"""));
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Contains(Scan.Texts(scan.Process("estate/P")), text => text.StartsWith("settings.json: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ABackslashInTheNameOfAFileStaysThere()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        _fixture.Project("P");
+        _fixture.Write("P/config\\settings.json", """{ "Password": "Birch-Lake-7302" }""");
+        Assert.Contains("config\\settings.json", Assert.Single((await _fixture.ScanAsync(1, _fixture.Estate)).Secrets("estate/P", "configuration")));
+    }
+
+    [Fact]
     public async Task StopsWhenCancelled()
     {
         _fixture.Project("P");
