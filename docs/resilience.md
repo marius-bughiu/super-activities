@@ -55,8 +55,9 @@ one by one, here one every six seconds, until the bucket is full. After a quiet 
 therefore start at once, followed by one every six seconds. In the first five minutes that makes 60.
 
 > A burst plus the permits that come back can exceed a strict quota in one interval. In this example 19
-> bodies can start within the first minute. If the system counts strictly, set **Burst** to 1 and the starts are
-> spaced evenly. You can also lower **Permits**.
+> bodies can start within the first minute. If the system counts strictly, set **Burst** to 1. The server then spaces
+> the start times evenly. You can also lower **Permits**. Leave a margin, because
+> [a slow answer can move a start](#when-a-start-is-late).
 
 ### Waiting for a permit
 
@@ -77,6 +78,16 @@ When a job has to wait it writes one line to the job log.
 The scope counts starts and not the calls inside. A body with three requests needs three scopes, or a limit
 that is three times lower. A rate limit does not cap how many bodies run at the same time. Use a
 [Semaphore Scope](coordination.md#limit-the-number-of-jobs) for that.
+
+### When a start is late
+
+The server spaces the start times. It cannot see when a body really starts. A slow answer or a busy robot can start a body
+later than its time, but never earlier. The late body can then start close to the next one, or even after it. With one permit
+per second, a body that is 1.5 seconds late starts half a second after the next body.
+
+The scope does not refuse a late permit. The same delay can also happen after the last check, or on the way to the
+system. All bodies together still get no more permits than the limit allows. If the system counts strictly, set
+**Permits** a little lower than its limit.
 
 ## Stop calling a broken system
 

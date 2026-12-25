@@ -25,7 +25,7 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
 
     // NuGet, MSBuild and the SDK also read settings from every parent folder. The workspace is in the temporary
     // folder, which other users can share. Only administrators can add files to the root of the system drive.
-    private static readonly string Root = OperatingSystem.IsWindows() ? Path.GetPathRoot(Environment.SystemDirectory)! : "/";
+    internal static readonly string Root = OperatingSystem.IsWindows() ? Path.GetPathRoot(Environment.SystemDirectory)! : "/";
 
     private string? _refused;
 

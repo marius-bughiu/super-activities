@@ -1340,7 +1340,7 @@ synthetic data. Record the versions of `uip`, `super` and the agent with each re
    warnings. Confirm that `uip` works after `npm ci --ignore-scripts` and with `UIPATH_CLI_DISABLE_AUTOINSTALL=true`. Repeat with a Windows project on a
    Windows runner.
 4. **Hook.** Commit from Git for Windows in PowerShell, Git Bash and Studio, and from macOS and Linux. Stage a change, change the file again and confirm that the
-   hook checks the staged version. Record whether Studio shows the message of the hook.
+   hook checks the staged version. Repeat this with a rule in `checks/RuleConfig.json`. Record whether Studio shows the message of the hook.
 5. **Line ends.** Commit a workflow that Studio saved on Windows. Compare the hash of the report on Windows and Linux.
 6. **Agents.** Let Claude Code, Codex, Copilot, Cursor, Gemini CLI and Antigravity make one commit each with their default settings, and one with the
    rules in `AGENTS.md`. Compare the author and the trailers with [known-agents.json](../src/Super.Cli/Provenance/known-agents.json).

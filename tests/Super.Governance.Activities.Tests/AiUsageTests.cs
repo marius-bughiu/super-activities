@@ -41,9 +41,8 @@ public sealed class AiUsageTests : IDisposable
         Assert.Equal(((decimal)flex, (decimal)unified), (Unit(_job.Usage, "AIU"), Unit(_job.Usage, "PLTU")));
         Assert.Equal([("uipath-uipath-airdk", "genai", 3)], Groups);
         Assert.Contains("not billing data", _job.Usage.GetProperty("note").GetString());
-        // One record after each call and one at the end only if something is new.
-        var records = _job.Received.Records(AiUsageReport.Kind);
-        Assert.Equal([1, 2, 3], records.Select(item => Long(item.GetProperty("ai"), "calls")));
+        // One record after each call. The one at the end repeats the last numbers, because it is the complete one.
+        Assert.Equal([(true, 1L), (true, 2L), (true, 3L), (false, 3L)], Records);
         Assert.DoesNotContain("Dana", _job.Received.Text);
         Assert.Empty(_job.Budgets);
         Assert.False(Directory.Exists(_job.Directory));
@@ -279,9 +278,45 @@ public sealed class AiUsageTests : IDisposable
         var read = new List<int>();
         Assert.Null(_job.Run([GenAi(), new Observe(_ => read.Add(_job.Received.Records(AiUsageReport.Kind).Length)), GenAi(), GenAi()],
             [_job.Extension(TimeSpan.FromMinutes(1))], count: false));
-        var records = _job.Received.Records(AiUsageReport.Kind);
         Assert.Equal([1], read);
-        Assert.Equal([(true, 1L), (false, 3L)], records.Select(item => (item.GetProperty("partial").GetBoolean(), Long(item.GetProperty("ai"), "calls"))));
+        Assert.Equal([(true, 1L), (false, 3L)], Records);
+    }
+
+    [Fact]
+    public async Task EveryRunWithUsageEndsWithACompleteRecord()
+    {
+        // The first call is always sent, so a run with one call has nothing new at its end.
+        Assert.Null(_job.Run([GenAi()], [_job.Extension(TimeSpan.FromMinutes(1))], count: false));
+        Assert.Equal([(true, 1L), (false, 1L)], Records);
+
+        using (var run = CodedRun.Begin("Main", extensions: [_job.Extension(TimeSpan.FromMinutes(1)), _job.Received]))
+        {
+            run.TryRecordAiCall(AskModel.Call());
+            run.Complete();
+        }
+        Assert.Equal([(true, 1L), (false, 1L)], Records.Skip(2));
+
+        // Each part of a suspended job has a record of its own.
+        Assert.Null(await _job.RunParts(2, () => [GenAi(), new WaitForSignal(), new WriteLine()]));
+        Assert.Equal([(true, 1L), (false, 1L)], Records.Skip(4));
+    }
+
+    private (bool Partial, long Calls)[] Records => _job.Received.Records(AiUsageReport.Kind)
+        .Select(item => (item.GetProperty("partial").GetBoolean(), Long(item.GetProperty("ai"), "calls"))).ToArray();
+
+    [Theory]
+    [InlineData("""{"activities":{"TYPE":null}}""")]
+    [InlineData("""{"activities":{"TYPE":{"kind":"model","hostIn":"DisplayName"}}}""")]
+    [InlineData("""{"activities":{"TYPE":{"kind":"model","agentIn":"DisplayName"}}}""")]
+    [InlineData("""{"activities":{"TYPE":{"kind":"connector","connectorIn":"DisplayName"}}}""")]
+    [InlineData("""{"activities":{"TYPE":{"kind":"model"}}}""")]
+    public void AStepThatReportsItselfLeavesNothingBehind(string catalog)
+    {
+        _job.Settings[GovernanceSettingKeys.AiCatalog] = catalog.Replace("TYPE", typeof(AskModel).FullName);
+        int waiting = -1;
+        Assert.Null(_job.Run([.. Enumerable.Range(0, 6).Select(_ => new AskModel(AskModel.Call())),
+            new Observe(context => waiting = ((AiUsageCounter)SuperExtensions.TryDispatcherFor(context)!.AiUsageState!).Waiting)]));
+        Assert.Equal((0, 6L), (waiting, Long(_job.Usage, "calls")));
     }
 
     [Fact]

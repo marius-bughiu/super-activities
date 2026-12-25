@@ -118,7 +118,9 @@ class PackTests(unittest.TestCase):
         self.write(INVENTORY, (self.root / INVENTORY).read_text(encoding="utf-8").replace(
             "<!-- /CRYPTO -->", f"| SHA-256 | [Beacon.cs](../../{shared}) |\n<!-- /CRYPTO -->"))
         self.assertEqual([], problems(self.root))
-        for include in ("../Shared/*.cs", "..\\Shared\\Beacon.cs"):
+        self.write("src/Shared/Other/Other.cs", "")
+        for include in ("../Shared/*.cs", "..\\Shared\\Beacon.cs", "../Shared/Other/*.cs;../Shared/*.cs",
+                        "..\\Shared\\Beacon.cs;\n      ../Shared/Other/*.cs;"):
             with self.subTest(include=include):
                 self.write("src/Super.Probe.Activities/Super.Probe.Activities.csproj",
                            f'<Project><ItemGroup><Compile Include="{include}" Link="Shared/%(Filename)" /></ItemGroup></Project>')

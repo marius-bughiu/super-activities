@@ -32,7 +32,8 @@
   `super policy sign`, `lint` and `test`. The key can stay in a hardware module or a key service.
 - Audit the packages of a project, a process package or a feed with `super deps audit`. It checks advisories from OSV and
   nuget.org, licenses, signatures, versions, feeds and confusable IDs against a policy, lists assemblies with native calls or
-  process starts, and writes a table, JSON or SARIF. `super deps snapshot` prepares an audit without a network.
+  process starts, and writes a table, JSON or SARIF. Without `--configfile` it uses the same NuGet settings as `super sbom`, and it
+  reports missing signatures also if these settings require them. `super deps snapshot` prepares an audit without a network.
 - Show the activities, faults and slowest steps of a job with `super trace`. It reads Application Insights and Log Analytics with
   Microsoft Entra ID, Tempo, Jaeger or a folder of failure snapshots, and names the workflow file and IdRef of a fault with how
   certain they are. API keys are not accepted.

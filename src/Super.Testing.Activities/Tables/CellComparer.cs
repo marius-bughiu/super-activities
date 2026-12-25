@@ -1,17 +1,42 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace Super.Testing.Activities;
 
 /// <summary>Which values of two cells count as equal.</summary>
 internal sealed class CellRules
 {
-    internal decimal NumericTolerance { get; init; }
+    internal double NumericTolerance { get; init; }
     internal TimeSpan DateTolerance { get; init; }
     internal bool IgnoreCase { get; init; }
     internal bool TrimText { get; init; }
     internal bool EmptyEqualsNull { get; init; }
     internal bool ConvertText { get; init; }
+}
+
+/// <summary>The value of a finite number: whole digits times a power of ten. Equal numbers have one form, without zeros at the end.</summary>
+internal readonly record struct ExactNumber(BigInteger Digits, int Power)
+{
+    /// <summary>Reads a number as .NET writes it for the invariant culture, with all its digits.</summary>
+    internal static ExactNumber Read(string text)
+    {
+        int end = text.IndexOfAny(['E', 'e']), power = 0;
+        if (end >= 0) (text, power) = (text[..end], int.Parse(text[(end + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
+        int point = text.IndexOf('.');
+        if (point >= 0) (text, power) = (text.Remove(point, 1), power - (text.Length - point - 1));
+        string digits = text.TrimEnd('0');
+        return digits is "" or "-" or "+" ? default
+            : new(BigInteger.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture), power + text.Length - digits.Length);
+    }
+
+    /// <summary>Whether the exact difference is not larger than the limit.</summary>
+    internal bool IsWithin(ExactNumber limit, ExactNumber other)
+    {
+        int power = Math.Min(Power, Math.Min(limit.Power, other.Power));
+        BigInteger Scaled(ExactNumber number) => number.Digits * BigInteger.Pow(10, number.Power - power);
+        return BigInteger.Abs(Scaled(this) - Scaled(other)) <= Scaled(limit);
+    }
 }
 
 // Tables from a file, a database and a worksheet store the same value with different CLR types. Equal numbers get one
@@ -21,6 +46,9 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
 {
     private static readonly string[] Dates =
         ["yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss.FFFFFFF", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss.FFFFFFFK"];
+    private static readonly Regex NumberText = new(@"\A[\t-\r ]*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([Ee][+-]?[0-9]+)?[\t-\r ]*\z", RegexOptions.CultureInvariant);
+    // A tolerance follows the same rule as a cell.
+    private readonly object _tolerance = Number(rules.NumericTolerance);
     private readonly StringComparer _text = rules.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     internal bool AreEqual(object? expected, object? actual)
@@ -33,26 +61,11 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
         }
         return (left, right) switch
         {
-            (decimal a, decimal b) => a == b || Within(a, b),
-            (decimal or double or BigInteger, decimal or double or BigInteger) => left.Equals(right) || Near(ToDouble(left), ToDouble(right)),
+            (ExactNumber a, ExactNumber b) => a == b || rules.NumericTolerance > 0 && _tolerance is ExactNumber limit && a.IsWithin(limit, b),
             (DateTime a, DateTime b) => (a - b).Duration() <= rules.DateTolerance,
             (DateTimeOffset a, DateTimeOffset b) => (a - b).Duration() <= rules.DateTolerance,
             _ => ((IEqualityComparer<object?>)this).Equals(left, right)
         };
-    }
-
-    private bool Near(double a, double b) =>
-        rules.NumericTolerance > 0 && Math.Abs(a - b) <= (double)rules.NumericTolerance;
-
-    private static double ToDouble(object number) =>
-        number is BigInteger whole ? (double)whole : System.Convert.ToDouble(number, CultureInfo.InvariantCulture);
-
-    // Two numbers near opposite ends of the range have no decimal difference.
-    private bool Within(decimal a, decimal b)
-    {
-        if (rules.NumericTolerance == 0) return false;
-        try { return Math.Abs(a - b) <= rules.NumericTolerance; }
-        catch (OverflowException) { return false; }
     }
 
     /// <summary>One form for equal values. Tolerances cannot apply here.</summary>
@@ -64,9 +77,8 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
             case char letter: value = letter.ToString(); break;
             case float number: return Number(number);
             case double number: return Number(number);
-            case BigInteger number: return Whole(number);
-            case sbyte or byte or short or ushort or int or uint or long or ulong:
-                return System.Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            case sbyte or byte or short or ushort or int or uint or long or ulong or decimal or BigInteger:
+                return ExactNumber.Read(System.Convert.ToString(value, CultureInfo.InvariantCulture)!);
             case DateOnly date: return date.ToDateTime(TimeOnly.MinValue);
         }
         if (value is not string text) return value;
@@ -74,28 +86,18 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
         return text.Length == 0 && rules.EmptyEqualsNull ? null : text;
     }
 
-    // A decimal if it holds the number. No decimal equals one of the others: a very large whole number, a very small
-    // fraction, infinity and NaN.
-    private static object Number(double value)
-    {
-        if (!double.IsFinite(value)) return value;
-        if (Math.Truncate(value) == value) return Whole(new BigInteger(value));
-        // A cast would round the value to 15 digits.
-        var number = decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
-        return double.Parse(number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) == value ? number : value;
-    }
+    // Infinity and NaN stay as they are.
+    private static object Number(double value) => !double.IsFinite(value) ? value
+        : ExactNumber.Read(Math.Truncate(value) == value ? new BigInteger(value).ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture));
 
     // The nearest double of 1.1F is 1.10000002384186. Its text is 1.1.
-    private static object Number(float value) => Number(float.IsFinite(value) && MathF.Truncate(value) != value
-        ? double.Parse(value.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) : value);
-
-    private static object Whole(BigInteger value) =>
-        BigInteger.Abs(value) <= new BigInteger(decimal.MaxValue) ? (decimal)value : value;
+    private static object Number(float value) => float.IsFinite(value) && MathF.Truncate(value) != value
+        ? ExactNumber.Read(value.ToString(CultureInfo.InvariantCulture)) : Number((double)value);
 
     /// <summary>Reads text as the kind of the other value. Uses the invariant culture and ISO 8601 dates only.</summary>
     internal static object? Convert(object? value, object? other) => (value, other) switch
     {
-        (string text, decimal or double or BigInteger) when ReadNumber(text) is { } number => number,
+        (string text, ExactNumber or double) when ReadNumber(text) is { } number => number,
         (string text, DateTime) when DateTime.TryParseExact(text.Trim(), Dates, CultureInfo.InvariantCulture,
             DateTimeStyles.RoundtripKind, out var date) => date,
         (string text, DateTimeOffset) when DateTimeOffset.TryParseExact(text.Trim(), Dates, CultureInfo.InvariantCulture,
@@ -105,10 +107,16 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
 
     private static object? ReadNumber(string text)
     {
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var wide) || !double.IsFinite(wide)) return null;
-        var number = Number(wide);
-        // A decimal has more digits, but it reads 1E-30 as zero.
-        return number is not double && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact) ? exact : number;
+        if (!NumberText.IsMatch(text)) return null;
+        if (text.IndexOfAny(['E', 'e']) < 0) return ExactNumber.Read(text.Trim());
+        double value = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (!double.IsFinite(value)) return null;
+        if (value == 0) return default(ExactNumber);
+        // The text of a Double has up to 17 digits, and other digits than the exact value of 1E+30. Where no decimal can
+        // hold the number, such text means the Double.
+        var exact = ExactNumber.Read(text.Trim());
+        bool isDecimal = Math.Abs(value) < (double)decimal.MaxValue && exact.Power >= -28;
+        return isDecimal || BigInteger.Abs(exact.Digits) >= 100_000_000_000_000_000 ? exact : Number(value);
     }
 
     bool IEqualityComparer<object?>.Equals(object? a, object? b) => (a, b) switch
