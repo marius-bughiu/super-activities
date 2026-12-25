@@ -304,7 +304,7 @@ public sealed class PolicyAndReportTests
         Assert.False(schema.Evaluate(text.Replace("\"version\": \"2.1.0\"", "\"version\": \"2.0.0\"")));
     }
 
-    private static JsonSchemaEvaluator Compile(byte[] schema, JsonSchemaDialect dialect) => JsonSchemaEvaluator.Compile(schema, new JsonSchemaEvaluatorOptions
+    internal static JsonSchemaEvaluator Compile(byte[] schema, JsonSchemaDialect dialect) => JsonSchemaEvaluator.Compile(schema, new JsonSchemaEvaluatorOptions
     {
         DefaultDialect = dialect, CodeGeneration = JsonSchemaCodeGeneration.Disabled, CompileRegularExpressions = false,
         DocumentResolver = null, FallbackDocumentResolver = null, AssertFormat = true

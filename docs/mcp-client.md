@@ -22,6 +22,7 @@ Reconsider this when the oldest supported executor runs on a .NET version with t
 
 The [test server](../tests/Super.Mcp.TestServer) uses the SDK. It runs as a process of its own on .NET 10, so
 its libraries never reach the test process or a package.
+[`super mcp`](trace-command.md#why-these-libraries) in the CLI uses the SDK too. It is a .NET 10 program of its own and never loads in an activity.
 
 ## Protocol revisions
 

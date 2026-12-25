@@ -12,6 +12,10 @@ for affected and patched versions.
 - [Presets for OpenTelemetry backends](docs/opentelemetry-backends.md) in M.Super.OpenTelemetry.Activities supply the paths
   and the header for the key. Select one for a Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic,
   Dynatrace, Elastic, Splunk Observability, Sentry or Prometheus, and enter the address and the key.
+- [`super trace`](docs/trace-command.md) shows the activities, faults and slowest steps of a job from Application Insights,
+  Log Analytics, Tempo, Jaeger or a folder of failure snapshots. It names the workflow file and IdRef of a fault and how
+  certain they are. `super mcp` offers the same to coding agents through a read-only MCP server. Live systems are
+  [not verified yet](docs/robot-compatibility.md#job-traces).
 - [`super access usage-report`](docs/access-report.md) lists the systems that each process used, with counts and the first
   and last time, from the security events of a SIEM or a file. With the grants of Orchestrator it finds access of robot accounts
   that no event used. The CSV files can go into an access review. Live systems are

@@ -73,7 +73,8 @@ internal static class DependencyPin
                 "M.Super.Coordination.Activities" => [path, business, scopes],
                 "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
-                "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain],
+                "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain,
+                    "src/Shared/Redaction/RedactedText.cs"],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))
