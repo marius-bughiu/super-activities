@@ -113,6 +113,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python tools/coverage/check.py TestResults
 
+      # The child process has no dependency entries for the native files, like a workflow host.
+      - name: Load the Kafka library from the package folder and use a simulated broker
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          dotnet test tests/Super.Messaging.Kafka.Activities.Tests -f "$TFM" -c Release --no-build \
+            --filter FullyQualifiedName~NativeLibraryTests -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: Test .NET 10 tools
         if: matrix.tfm == 'net10.0'
         shell: bash
@@ -331,6 +339,88 @@ jobs:
           bash tools/integration/run.sh splunk \
             dotnet test tests/Super.Siem.Activities.Tests -f net10.0 -c Release --no-build \
             --filter FullyQualifiedName~SplunkServerTests \
+            -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+
+  brokers:
+    # Dependabot does not update these images. See tools/integration/README.md.
+    name: Integration tests (Kafka and RabbitMQ)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build the broker tests
+        run: |
+          set -euo pipefail
+          for suite in Super.Messaging.Kafka.Activities.Tests Super.Messaging.RabbitMQ.Activities.Tests; do
+            dotnet restore "tests/$suite" --locked-mode --configfile nuget.config -warnaserror:NU1603
+            dotnet build "tests/$suite" -c Release --no-restore
+          done
+
+      - name: Exchange messages with Kafka
+        run: |
+          bash tools/integration/run.sh kafka \
+            dotnet test tests/Super.Messaging.Kafka.Activities.Tests -c Release --no-build -p:TestTfmsInParallel=false \
+            --filter FullyQualifiedName~BrokerTests \
+            -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+
+      - name: Exchange messages with RabbitMQ
+        if: ${{ !cancelled() }}
+        run: |
+          bash tools/integration/run.sh rabbitmq \
+            dotnet test tests/Super.Messaging.RabbitMQ.Activities.Tests -c Release --no-build -p:TestTfmsInParallel=false \
+            --filter FullyQualifiedName~BrokerTests \
+            -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+
+      - name: Report the skipped Service Bus check
+        if: vars.SUPER_SERVICE_BUS_EMULATOR_LICENSE != 'accepted'
+        run: |
+          text="The Service Bus emulator was not tested. The repository variable SUPER_SERVICE_BUS_EMULATOR_LICENSE is not set to accepted. See tools/integration/README.md."
+          echo "::notice title=Service Bus emulator not tested::$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+
+  service-bus-emulator:
+    # Starting the containers accepts Microsoft's terms for the emulator and for SQL Server. Only the owner of a
+    # repository can do that, by setting its variable. Without it this job is skipped. See tools/integration/README.md.
+    name: Integration tests (Service Bus emulator)
+    if: vars.SUPER_SERVICE_BUS_EMULATOR_LICENSE == 'accepted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build the Service Bus tests
+        run: |
+          dotnet restore tests/Super.Messaging.ServiceBus.Activities.Tests --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet build tests/Super.Messaging.ServiceBus.Activities.Tests -c Release --no-restore
+
+      - name: Exchange messages with the Service Bus emulator
+        env:
+          SUPER_SERVICE_BUS_EMULATOR_LICENSE: ${{ vars.SUPER_SERVICE_BUS_EMULATOR_LICENSE }}
+        run: |
+          bash tools/integration/run.sh service-bus \
+            dotnet test tests/Super.Messaging.ServiceBus.Activities.Tests -c Release --no-build -p:TestTfmsInParallel=false \
+            --filter FullyQualifiedName~EmulatorTests \
             -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
 
   lint-workflows:

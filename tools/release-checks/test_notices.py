@@ -174,9 +174,9 @@ class NoticeTests(unittest.TestCase):
     def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None, script=True):
         project = f"M.Super.{feature}.Activities"
         path = self.root / f"{feature}.nupkg"
-        projects = {project.lower(): ({name.lower() for name in runtime}, b"notices"),
-                    "m.super.extensions": (set(), b"extensions"), "m.super.extensions.abstractions": (set(), b""),
-                    "m.super.json.activities": (set(), b"json")}
+        projects = {"m.super.extensions": (set(), b"extensions"), "m.super.extensions.abstractions": (set(), b""),
+                    "m.super.json.activities": (set(), b"json"), "m.super.messaging.activities": (set(), b"messaging"),
+                    project.lower(): ({name.lower() for name in runtime}, b"notices")}
         deps = "".join(f'<dependency id="{name}" exclude="Runtime"/>' if name == exclude_runtime
                        else f'<dependency id="{name}"/>' for name in sorted(declared))
         with ZipFile(path, "w") as archive:
@@ -383,6 +383,42 @@ class NoticeTests(unittest.TestCase):
                 verify(approved | {extra})
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "System.Diagnostics.DiagnosticSource")
+
+    def test_messaging_providers_reference_the_core_and_one_client_only(self):
+        for provider, client, *support in (("Kafka", "Confluent.Kafka"), ("RabbitMQ", "RabbitMQ.Client"),
+                                           ("ServiceBus", "Azure.Messaging.ServiceBus", "Azure.Core")):
+            feature = "Messaging." + provider
+            runtime = {"System.Activities.ViewModels", client, *support}
+            approved = runtime | {"M.Super.Messaging.Activities"}
+            with self.subTest(provider=provider):
+                self.verify_activity_dependencies(feature, runtime, approved)
+                for missing in approved:
+                    with self.assertRaisesRegex(ValueError, f"{feature} dependency"):
+                        self.verify_activity_dependencies(feature, runtime, approved - {missing})
+                for extra in ("M.Super.Extensions", "librdkafka.redist", "UiPath.Workflow.Runtime"):
+                    with self.assertRaisesRegex(ValueError, f"{feature} dependency"):
+                        self.verify_activity_dependencies(feature, runtime, approved | {extra})
+                for dll in ("Super.Messaging.Activities", client):
+                    with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+                        self.verify_activity_dependencies(feature, runtime, approved, dll)
+
+        core = {"System.Activities.ViewModels", "Newtonsoft.Json"}
+        self.verify_activity_dependencies("Messaging", core, core)
+        for extra in ("M.Super.Extensions", "Confluent.Kafka"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Messaging dependency"):
+                self.verify_activity_dependencies("Messaging", core, core | {extra})
+
+    def test_native_libraries_that_a_package_does_not_credit_are_listed(self):
+        self.manifest("librdkafka.redist", "<licenseUrl>https://example.test/kafka</licenseUrl>")
+        self.graph["Shared/1.0.0"]["dependencies"]["librdkafka.redist"] = "1.0.0"
+        self.graph["librdkafka.redist/1.0.0"] = {"type": "package", "runtimeTargets": {"runtimes/win-x64/native/a.dll": {}}}
+        self.save(self.src, self.assets)
+        self.verify(write=True)
+        text = self.notice.read_text()
+        self.assertIn("librdkafka.redist | 1.0.0 | https://example.test/kafka | Example", text)
+        for library in ("OpenSSL | Apache-2.0", "curl | curl", "zlib | Zlib", "Zstandard | BSD-3-Clause",
+                        "Visual C++ runtime (Windows files only)"):
+            self.assertIn("\n" + library, text)
 
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"

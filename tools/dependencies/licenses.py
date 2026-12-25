@@ -9,7 +9,12 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VIEW_MODELS = "pkg:nuget/System.Activities.ViewModels"
+# Packages that the allow-list cannot judge. CLAUDE.md gives the reason for each one. An entry with a version
+# makes every update stop here. The dependency review reads the same list and ignores the versions.
+EXCEPTIONS = (
+    "pkg:nuget/System.Activities.ViewModels",
+    "pkg:nuget/librdkafka.redist@2.16.0",
+)
 
 
 def permits(expression, allowed):
@@ -82,10 +87,12 @@ def locked_packages(root):
     return packages
 
 
-def check(root, allow_licenses, exception):
+def check(root, allow_licenses, exceptions):
     allowed = {item.strip().casefold() for item in allow_licenses.split(",") if item.strip()}
-    if not allowed or exception.casefold() != VIEW_MODELS.casefold():
-        raise ValueError("Expected an SPDX allow-list and only the ViewModels package exception")
+    entries = {item.strip().casefold() for item in exceptions.split(",")}
+    if not allowed or entries != {item.casefold() for item in EXCEPTIONS}:
+        raise ValueError("Expected an SPDX allow-list and exactly the package exceptions of this script")
+    reviewed = dict(entry.partition("@")[::2] for entry in entries if entry.startswith("pkg:nuget/"))
     packages = locked_packages(root)
     rejected = 0
     for (key, resolved), (name, version) in sorted(packages.items()):
@@ -97,12 +104,18 @@ def check(root, allow_licenses, exception):
         url = metadata.findtext("{*}licenseUrl")
         label = f"{name} {version}"
         value = (license_node.text or "").strip() if license_node is not None else ""
-        if "pkg:nuget/" + key == exception.casefold():
+        named = bool(value) and license_node.get("type", "").casefold() == "expression"
+        exception = reviewed.get("pkg:nuget/" + key)
+        if named and permits(value, allowed):
+            continue
+        if exception in ("", resolved):
             print(f"Exception {label} {value or url or 'missing license'}")
-        elif value and license_node.get("type", "").casefold() == "expression":
-            if not permits(value, allowed):
-                print(f"Rejected {label} {value}")
-                rejected += 1
+        elif exception is not None:
+            print(f"Rejected {label} The exception is for version {exception}. Review the new one.")
+            rejected += 1
+        elif named:
+            print(f"Rejected {label} {value}")
+            rejected += 1
         else:
             # URL-only and bundled license files cannot establish a specific SPDX ID.
             details = " ".join(filter(None, (value, url))) or "missing license"
@@ -114,7 +127,7 @@ def check(root, allow_licenses, exception):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--allow-licenses", required=True)
-    parser.add_argument("--allow-dependencies-licenses", default=VIEW_MODELS)
+    parser.add_argument("--allow-dependencies-licenses", default=",".join(EXCEPTIONS))
     args = parser.parse_args()
     try:
         sys.exit(check(ROOT, args.allow_licenses, args.allow_dependencies_licenses))

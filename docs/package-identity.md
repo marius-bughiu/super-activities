@@ -96,7 +96,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
-**Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**,
+**Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
 **OpenTelemetry**, **Security** and **Security Operations** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
@@ -164,6 +164,11 @@ confirm that logs omit tokens and document the token type expected by HTTP Reque
 For `M.Super.Mcp.Activities`, run the [sample](../samples/mcp-client/README.md) and verify all six designers.
 Call a tool that the [allow-list](mcp.md#allow-servers-and-tools) does not name and show the error. State that
 the user provides the server and that its texts are not trusted.
+
+For the four messaging packages, run the [dispatcher sample](../samples/messaging-dispatcher/README.md)
+with a test broker and synthetic messages. Confirm that an unacknowledged message comes back and that
+logs contain no payloads or credentials. The Kafka listing must name the [native library](kafka-client.md)
+with its download size, and say that Windows on ARM is not supported.
 
 For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
 with a test collector. The [activities](custom-spans.md) have no outputs, so the output rule above does

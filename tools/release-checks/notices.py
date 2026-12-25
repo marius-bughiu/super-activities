@@ -25,6 +25,14 @@ LICENSE_TEXTS = {"Apache-2.0": "END OF TERMS AND CONDITIONS",
                  "MIT": "shall be included in all copies or substantial portions of the Software."}
 # The lock file controls our restore, but only the nuspec constrains consumers.
 CORVUS_VERSION = "5.8.15"
+# Native libraries inside a package that its own license file omits.
+NATIVE = {"librdkafka.redist": (
+    "OpenSSL | Apache-2.0 | The OpenSSL Project Authors",
+    "curl | curl | Daniel Stenberg and contributors",
+    "zlib | Zlib | Jean-loup Gailly and Mark Adler",
+    "Zstandard | BSD-3-Clause OR GPL-2.0-only | Meta Platforms, Inc. and affiliates",
+    "Visual C++ runtime (Windows files only) | Microsoft Software License Terms | Microsoft Corporation",
+)}
 
 
 def runtime_reference(reference):
@@ -133,6 +141,9 @@ def render(assets, resolved, tool=False):
         ])
         lines.extend(["", "Package | Version | Declared license or location | Attribution"])
         lines.extend(license_row(key, assets["packageFolders"]) for key in resolved)
+        for package in (key.split("/")[0] for key in resolved if key.split("/")[0] in NATIVE):
+            lines.extend(["", f"{package} contains more native libraries than its license file lists.", "",
+                          "Library | License | Attribution", *NATIVE[package]])
     else:
         lines.append(f"No third-party NuGet runtime dependencies were resolved for {frameworks}.")
     lines.extend(["", "Host-provided references, build tools and sibling projects are excluded."])
@@ -162,6 +173,7 @@ def verify_archive(path, projects):
         if name == "m.super.siem.activities" and script not in archive.namelist():
             raise ValueError(f"{path.name} must contain {script}")
         common = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
+        provider = {"m.super.messaging.activities", "system.activities.viewmodels"}
         approved = {"m.super.guardrails.activities": common | {"markdig", "anglesharp"},
                     "m.super.config.activities": common | {"m.super.json.activities", "yamldotnet"},
                     "m.super.http.activities": common | {"system.security.cryptography.protecteddata"},
@@ -180,13 +192,17 @@ def verify_archive(path, projects):
                     # The activities work without a network, so nothing else belongs here.
                     "m.super.secops.activities": {"system.activities.viewmodels"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
-                    "m.super.opentelemetry.activities": {"m.super.extensions", "system.activities.viewmodels"}}
+                    "m.super.opentelemetry.activities": {"m.super.extensions", "system.activities.viewmodels"},
+                    "m.super.messaging.activities": {"system.activities.viewmodels", "newtonsoft.json"},
+                    "m.super.messaging.kafka.activities": provider | {"confluent.kafka"},
+                    "m.super.messaging.rabbitmq.activities": provider | {"rabbitmq.client"},
+                    "m.super.messaging.servicebus.activities": provider | {"azure.messaging.servicebus", "azure.core"}}
         if name in approved:
             allowed = approved[name]
             declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}
             runtime = {dep.attrib["id"].lower() for dep in exported}
             if declared != allowed or runtime != allowed:
-                feature = assembly.split(".")[1]
+                feature = assembly.removeprefix("Super.").removesuffix(".Activities")
                 mismatch = (declared ^ allowed) | (runtime ^ allowed)
                 raise ValueError(f"{path.name} unexpected {feature} dependency set {sorted(mismatch)}")
         if name == "m.super.json.activities":

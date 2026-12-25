@@ -93,6 +93,9 @@ class InventoryTests(unittest.TestCase):
                            ("PEM private key", "X509Certificate2.CreateFromPemFile(path);"),
                            ("PKCS#12", "var opened = new X509Certificate2(Path.Combine(folder, name), password);"),
                            ("PKCS#12", "certificates.Import(path, password);"),
+                           ("SCRAM", "config.SaslMechanism = SaslMechanism.ScramSha512;"),
+                           ("TLS", "config.SecurityProtocol = SecurityProtocol.SaslSsl;"),
+                           ("TLS", "config.SecurityProtocol = SecurityProtocol.Ssl;"),
                            ("X.509", "certificate.Verify();"),
                            ("XML signature or encryption", "new SignedXml(document).ComputeSignature();")):
             with self.subTest(code=code):

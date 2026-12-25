@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from licenses import VIEW_MODELS, check, permits
+from licenses import EXCEPTIONS, check, permits
 
 
 class LicenseTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class LicenseTests(unittest.TestCase):
     def run_check(self, expected):
         output = StringIO()
         with redirect_stdout(output):
-            self.assertEqual(expected, check(self.root, "MIT, Apache-2.0", VIEW_MODELS))
+            self.assertEqual(expected, check(self.root, "MIT, Apache-2.0", ", ".join(EXCEPTIONS)))
         return output.getvalue()
 
     def test_allowed_alternatives_and_required_terms(self):
@@ -85,8 +85,22 @@ class LicenseTests(unittest.TestCase):
         output = self.run_check(1)
         self.assertIn(f"Exception {known} 1.0.0", output)
         self.assertIn(f"Rejected {other} 1.0.0", output)
-        with self.assertRaises(ValueError):
-            check(self.root, "MIT", "pkg:nuget/Example")
+        for exceptions in ("pkg:nuget/Example", ",".join([*EXCEPTIONS, "pkg:nuget/Example"]), ",".join(EXCEPTIONS[1:]), ""):
+            with self.subTest(exceptions=exceptions), self.assertRaises(ValueError):
+                check(self.root, "MIT", exceptions)
+
+    def test_exception_with_a_version_needs_a_review_of_each_update(self):
+        entry = next(item for item in EXCEPTIONS if item.startswith("pkg:nuget/") and "@" in item)
+        name, version = entry.removeprefix("pkg:nuget/").split("@")
+        self.manifest("Example", "1.0.0", '<license type="expression">MIT</license>')
+        for resolved, outcome, expected in ((version, "Exception", 0), ("99.0.0", "Rejected", 1)):
+            with self.subTest(resolved=resolved):
+                self.lock("tests", {name: {"type": "Transitive", "resolved": resolved}})
+                self.manifest(name, resolved, "<licenseUrl>https://example.test/terms</licenseUrl>")
+                self.assertIn(f"{outcome} {name} {resolved} ", self.run_check(expected))
+        # A license that everybody may use needs no exception.
+        self.manifest(name, "99.0.0", '<license type="expression">MIT</license>')
+        self.assertNotIn(name, self.run_check(0))
 
     def test_missing_manifest_or_lock_fails(self):
         with self.assertRaises(FileNotFoundError):

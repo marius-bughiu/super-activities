@@ -79,6 +79,15 @@
           "System.Memory.Data": "10.0.10"
         }
       },
+      "Azure.Core.Amqp": {
+        "type": "Transitive",
+        "resolved": "1.3.1",
+        "contentHash": "AY1ZM4WwLBb9L2WwQoWs7wS2XKYg83tp3yVVdgySdebGN0FuIszuEqCy3Nhv6qHpbkjx/NGuOTsUbF/oNGBgwA==",
+        "dependencies": {
+          "Microsoft.Azure.Amqp": "2.6.7",
+          "System.Memory.Data": "1.0.2"
+        }
+      },
       "Corvus.Regex.Ecma262": {
         "type": "Transitive",
         "resolved": "1.0.15",
@@ -92,6 +101,16 @@
           "Corvus.Regex.Ecma262": "1.0.15",
           "NodaTime": "3.3.1"
         }
+      },
+      "librdkafka.redist": {
+        "type": "Transitive",
+        "resolved": "2.16.0",
+        "contentHash": "cr/wX7+G/rqOwN88Imxxco+OMGG6XslgSFh9xMb3utHY7/iWfssD2AY9MF7rsGdGm+mGuRw+1IQ+Zslris9IoQ=="
+      },
+      "Microsoft.Azure.Amqp": {
+        "type": "Transitive",
+        "resolved": "2.7.0",
+        "contentHash": "gm/AEakujttMzrDhZ5QpRz3fICVkYDn/oDG9SmxDP+J7R8JDBXYU9WWG7hr6wQy40mY+wjUF0yUGXDPRDRNJwQ=="
       },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
@@ -420,6 +439,11 @@
         "resolved": "10.0.16",
         "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
       },
+      "System.Threading.RateLimiting": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "7mu9v0QDv66ar3DpGSZHg9NuNcxDaaAcnMULuZlaTpP9+hwXhrxNGsF5GmLkSHxFdb5bBc1TzeujsRgTrPWi+Q=="
+      },
       "xunit.abstractions": {
         "type": "Transitive",
         "resolved": "2.0.3",
@@ -575,6 +599,38 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.Messaging.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.Kafka.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Confluent.Kafka": "[2.16.0, )",
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.RabbitMQ.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "RabbitMQ.Client": "[7.2.2, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.ServiceBus.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Core": "[1.50.0, )",
+          "Azure.Messaging.ServiceBus": "[7.20.1, )",
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.OpenTelemetry.Activities": {
         "type": "Project",
         "dependencies": {
@@ -624,6 +680,17 @@
           "Azure.Core": "1.53.0"
         }
       },
+      "Azure.Messaging.ServiceBus": {
+        "type": "CentralTransitive",
+        "requested": "[7.20.1, )",
+        "resolved": "7.20.1",
+        "contentHash": "DxCkedWPQuiXrIyFcriOhsQcZmDZW+j9d55Ev4nnK3yjMUFjlVe4Hj37fuZTJlNhC3P+7EumqBTt33R6DfOxGA==",
+        "dependencies": {
+          "Azure.Core": "1.46.2",
+          "Azure.Core.Amqp": "1.3.1",
+          "Microsoft.Azure.Amqp": "2.7.0"
+        }
+      },
       "Azure.Monitor.OpenTelemetry.Exporter": {
         "type": "CentralTransitive",
         "requested": "[1.10.0, )",
@@ -633,6 +700,15 @@
           "Azure.Core": "1.63.0",
           "OpenTelemetry.Extensions.Hosting": "1.18.0",
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
+        }
+      },
+      "Confluent.Kafka": {
+        "type": "CentralTransitive",
+        "requested": "[2.16.0, )",
+        "resolved": "2.16.0",
+        "contentHash": "BREXaSYr9BrXpaJ7S4TTSIhI6q5amIjxoxJGbvKLQjAG/08hs223UDt60j42JdCgtD+aFYuduG/oP/tHqNJt8w==",
+        "dependencies": {
+          "librdkafka.redist": "2.16.0"
         }
       },
       "Cronos": {
@@ -668,6 +744,15 @@
           "Microsoft.Extensions.Diagnostics.Abstractions": "10.0.0",
           "Microsoft.Extensions.Logging.Configuration": "10.0.0",
           "OpenTelemetry.Api.ProviderBuilderExtensions": "1.18.0"
+        }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.2.2, )",
+        "resolved": "7.2.2",
+        "contentHash": "k4b6RnTXpLbsF96V93ooNYxgPMnoA2tEm24B6AXNJr1mG8wwNYdA1XJtgU66L5xqeGyveS7SJriRzlX3cbqQNA==",
+        "dependencies": {
+          "System.Threading.RateLimiting": "8.0.0"
         }
       },
       "StackExchange.Redis": {
@@ -792,6 +877,15 @@
           "System.Text.Json": "10.0.10"
         }
       },
+      "Azure.Core.Amqp": {
+        "type": "Transitive",
+        "resolved": "1.3.1",
+        "contentHash": "AY1ZM4WwLBb9L2WwQoWs7wS2XKYg83tp3yVVdgySdebGN0FuIszuEqCy3Nhv6qHpbkjx/NGuOTsUbF/oNGBgwA==",
+        "dependencies": {
+          "Microsoft.Azure.Amqp": "2.6.7",
+          "System.Memory.Data": "1.0.2"
+        }
+      },
       "Corvus.Regex.Ecma262": {
         "type": "Transitive",
         "resolved": "1.0.15",
@@ -809,6 +903,16 @@
           "System.IO.Pipelines": "10.0.16",
           "System.Text.Encodings.Web": "10.0.16"
         }
+      },
+      "librdkafka.redist": {
+        "type": "Transitive",
+        "resolved": "2.16.0",
+        "contentHash": "cr/wX7+G/rqOwN88Imxxco+OMGG6XslgSFh9xMb3utHY7/iWfssD2AY9MF7rsGdGm+mGuRw+1IQ+Zslris9IoQ=="
+      },
+      "Microsoft.Azure.Amqp": {
+        "type": "Transitive",
+        "resolved": "2.7.0",
+        "contentHash": "gm/AEakujttMzrDhZ5QpRz3fICVkYDn/oDG9SmxDP+J7R8JDBXYU9WWG7hr6wQy40mY+wjUF0yUGXDPRDRNJwQ=="
       },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
@@ -1188,6 +1292,11 @@
         "resolved": "10.0.16",
         "contentHash": "PgJZu3Gxl8eZu89G3dNHMWe5oxMxyj4k+K+tv4pTLj4CWVaKQS0xbv4aBgm0Z5TdHf1u6Ma/IGCWkdXrWWfbEQ=="
       },
+      "System.Threading.RateLimiting": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "7mu9v0QDv66ar3DpGSZHg9NuNcxDaaAcnMULuZlaTpP9+hwXhrxNGsF5GmLkSHxFdb5bBc1TzeujsRgTrPWi+Q=="
+      },
       "xunit.abstractions": {
         "type": "Transitive",
         "resolved": "2.0.3",
@@ -1351,6 +1460,38 @@
           "System.Text.Json": "[10.0.16, )"
         }
       },
+      "M.Super.Messaging.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.Kafka.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Confluent.Kafka": "[2.16.0, )",
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.RabbitMQ.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "RabbitMQ.Client": "[7.2.2, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Messaging.ServiceBus.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Core": "[1.50.0, )",
+          "Azure.Messaging.ServiceBus": "[7.20.1, )",
+          "M.Super.Messaging.Activities": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.OpenTelemetry.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1402,6 +1543,17 @@
           "Azure.Core": "1.53.0"
         }
       },
+      "Azure.Messaging.ServiceBus": {
+        "type": "CentralTransitive",
+        "requested": "[7.20.1, )",
+        "resolved": "7.20.1",
+        "contentHash": "DxCkedWPQuiXrIyFcriOhsQcZmDZW+j9d55Ev4nnK3yjMUFjlVe4Hj37fuZTJlNhC3P+7EumqBTt33R6DfOxGA==",
+        "dependencies": {
+          "Azure.Core": "1.46.2",
+          "Azure.Core.Amqp": "1.3.1",
+          "Microsoft.Azure.Amqp": "2.7.0"
+        }
+      },
       "Azure.Monitor.OpenTelemetry.Exporter": {
         "type": "CentralTransitive",
         "requested": "[1.10.0, )",
@@ -1411,6 +1563,15 @@
           "Azure.Core": "1.63.0",
           "OpenTelemetry.Extensions.Hosting": "1.18.0",
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
+        }
+      },
+      "Confluent.Kafka": {
+        "type": "CentralTransitive",
+        "requested": "[2.16.0, )",
+        "resolved": "2.16.0",
+        "contentHash": "BREXaSYr9BrXpaJ7S4TTSIhI6q5amIjxoxJGbvKLQjAG/08hs223UDt60j42JdCgtD+aFYuduG/oP/tHqNJt8w==",
+        "dependencies": {
+          "librdkafka.redist": "2.16.0"
         }
       },
       "Cronos": {
@@ -1446,6 +1607,16 @@
           "Microsoft.Extensions.Diagnostics.Abstractions": "8.0.0",
           "Microsoft.Extensions.Logging.Configuration": "8.0.0",
           "OpenTelemetry.Api.ProviderBuilderExtensions": "1.18.0"
+        }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.2.2, )",
+        "resolved": "7.2.2",
+        "contentHash": "k4b6RnTXpLbsF96V93ooNYxgPMnoA2tEm24B6AXNJr1mG8wwNYdA1XJtgU66L5xqeGyveS7SJriRzlX3cbqQNA==",
+        "dependencies": {
+          "System.IO.Pipelines": "8.0.0",
+          "System.Threading.RateLimiting": "8.0.0"
         }
       },
       "StackExchange.Redis": {

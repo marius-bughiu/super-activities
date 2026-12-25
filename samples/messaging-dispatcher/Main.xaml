@@ -1,0 +1,87 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
+    xmlns:msg="clr-namespace:Super.Messaging.Activities;assembly=Super.Messaging.Activities"
+    xmlns:kafka="clr-namespace:Super.Messaging.Kafka.Activities;assembly=Super.Messaging.Kafka.Activities">
+  <x:Members>
+    <x:Property Name="in_BootstrapServers" Type="InArgument(x:String)" />
+    <x:Property Name="in_QueueName" Type="InArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Messaging.Activities</AssemblyReference>
+      <AssemblyReference>Super.Messaging.Kafka.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Private: Move orders from Kafka to an Orchestrator queue">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="username" />
+      <Variable x:TypeArguments="sec:SecureString" Name="password" />
+    </Sequence.Variables>
+    <ui:GetRobotCredential DisplayName="Private: Read the Kafka credential"
+        AssetName="SuperKafka" Username="[username]" Password="[password]" />
+    <kafka:KafkaConnection DisplayName="Private: Kafka Connection"
+        BootstrapServers="[in_BootstrapServers]" GroupId="orders-dispatcher"
+        Authentication="ScramSha512" Username="[username]" Password="[password]" UseTls="True">
+      <kafka:KafkaConnection.Body>
+        <ActivityAction>
+          <DoWhile DisplayName="Private: Repeat until no order is waiting"
+              Condition="[messages.Length &gt; 0 AndAlso Not stopRequested]">
+            <DoWhile.Variables>
+              <Variable x:TypeArguments="msg:BrokerMessage[]" Name="messages" />
+              <Variable x:TypeArguments="x:Boolean" Name="stopRequested" />
+            </DoWhile.Variables>
+            <Sequence DisplayName="Private: Move one batch">
+              <msg:ReceiveMessages DisplayName="Private: Receive Messages"
+                  Source="orders" MaxMessages="10" MaxWait="00:00:10" Messages="[messages]" />
+              <ForEach x:TypeArguments="msg:BrokerMessage" DisplayName="Private: For each order" Values="[messages]">
+                <ActivityAction x:TypeArguments="msg:BrokerMessage">
+                  <ActivityAction.Argument>
+                    <DelegateInArgument x:TypeArguments="msg:BrokerMessage" Name="message" />
+                  </ActivityAction.Argument>
+                  <Sequence DisplayName="Private: Add the order and then acknowledge it">
+                    <TryCatch DisplayName="Private: Accept an order that is already in the queue">
+                      <TryCatch.Try>
+                        <ui:AddQueueItem DisplayName="Private: Add Queue Item"
+                            QueueType="[in_QueueName]" Reference="[message.MessageId]">
+                          <ui:AddQueueItem.ItemInformation>
+                            <InArgument x:TypeArguments="x:String" x:Key="Body">[message.Text]</InArgument>
+                          </ui:AddQueueItem.ItemInformation>
+                        </ui:AddQueueItem>
+                      </TryCatch.Try>
+                      <TryCatch.Catches>
+                        <Catch x:TypeArguments="s:Exception">
+                          <ActivityAction x:TypeArguments="s:Exception">
+                            <ActivityAction.Argument>
+                              <DelegateInArgument x:TypeArguments="s:Exception" Name="queueError" />
+                            </ActivityAction.Argument>
+                            <If DisplayName="Private: Another error?"
+                                Condition="[Not queueError.Message.Contains(&quot;Duplicate Reference&quot;)]">
+                              <If.Then>
+                                <Rethrow DisplayName="Private: Stop and leave the order in the topic" />
+                              </If.Then>
+                            </If>
+                          </ActivityAction>
+                        </Catch>
+                      </TryCatch.Catches>
+                    </TryCatch>
+                    <msg:AcknowledgeMessage DisplayName="Private: Acknowledge Message" Message="[message]" />
+                  </Sequence>
+                </ActivityAction>
+              </ForEach>
+              <ui:ShouldStop DisplayName="Should Stop" Result="[stopRequested]" />
+            </Sequence>
+          </DoWhile>
+        </ActivityAction>
+      </kafka:KafkaConnection.Body>
+    </kafka:KafkaConnection>
+  </Sequence>
+</Activity>

@@ -29,15 +29,21 @@ CONFIG = "M.Super.Config.Activities"
 GOVERNANCE = "M.Super.Governance.Activities"
 GUARDRAILS = "M.Super.Guardrails.Activities"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
+MESSAGING = "M.Super.Messaging.Activities"
 RUNTIME_PACKAGES = (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES)
 DEPENDENCIES = json.loads((ROOT / ".github/release.json").read_text(encoding="utf-8"))["packages"]
+# One project installs all broker packages. They bring the shared messaging package with them.
+PROVIDERS = tuple(package for package, dependencies in DEPENDENCIES.items() if MESSAGING in dependencies)
 # Every other activity package gets a project with the last part of its name, such as Json.
 FEATURES = {package.split(".")[-2]: package for package in DEPENDENCIES
-            if package.endswith(".Activities") and package not in RUNTIME_PACKAGES}
+            if package.endswith(".Activities") and package not in (*RUNTIME_PACKAGES, *PROVIDERS)}
 # The libraries of other publishers that a package brings along.
 LIBRARIES = {JSON_ACTIVITIES: ("Corvus.Text.Json", "Newtonsoft.Json"), CONFIG: ("YamlDotNet",),
              CALENDAR: ("Cronos", "TimeZoneConverter"), COORDINATION: ("StackExchange.Redis",),
-             GUARDRAILS: ("Markdig", "AngleSharp"), HTTP: ("System.Security.Cryptography.ProtectedData",)}
+             GUARDRAILS: ("Markdig", "AngleSharp"), HTTP: ("System.Security.Cryptography.ProtectedData",),
+             "M.Super.Messaging.Kafka.Activities": ("Confluent.Kafka",),
+             "M.Super.Messaging.RabbitMQ.Activities": ("RabbitMQ.Client",),
+             "M.Super.Messaging.ServiceBus.Activities": ("Azure.Messaging.ServiceBus",)}
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
@@ -52,19 +58,24 @@ INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "Machine
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
 
-def tested_package(kind):
-    """Return the package that a project of this kind installs."""
+def installed_packages(kind):
+    """Return the packages that a project of this kind installs."""
+    if kind == "Control":
+        return ()
+    if kind == "Messaging":
+        return PROVIDERS
     if kind in BUILDING_BLOCKS:
-        return ACTIVITIES
+        return (ACTIVITIES,)
     # Injected workflows also reference Extensions directly. The other probes reach it through App Insights.
-    return EXTENSIONS if kind in ("Scope", "Policy", "Inject") else FEATURES.get(kind, SINK)
+    return (EXTENSIONS if kind in ("Scope", "Policy", "Inject") else FEATURES.get(kind, SINK),)
 
 
-def closure(package):
-    """Return the package and all Super packages below it, each with its direct ones."""
-    graph = {package: set(DEPENDENCIES[package])}
-    for dependency in DEPENDENCIES[package]:
-        graph.update(closure(dependency))
+def closure(*packages):
+    """Return the packages and all Super packages below them, each with its direct ones."""
+    graph = {}
+    for package in packages:
+        graph[package] = set(DEPENDENCIES[package])
+        graph.update(closure(*DEPENDENCIES[package]))
     return graph
 
 
@@ -105,10 +116,9 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = tested_package(kind)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
-        "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
+        "dependencies": {package: f"[{version}]" for package in installed_packages(kind)},
         "schemaVersion": "4.0", "projectVersion": "1.0.0",
         "runtimeOptions": {
             "isAttended": False, "requiresUserInteraction": False, "executionType": "Workflow",
@@ -261,6 +271,27 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "testing:InjectFault", ExceptionType="System.TimeoutException", Times="2")
         ET.SubElement(steps, "testing:CheckActivityRuns", Recording="[text]", Activity="Send order",
                       Check="NeverRan", Passed="[passed]", Message="[text]")
+    elif kind == "Messaging":
+        main.set("xmlns:msg", "clr-namespace:Super.Messaging.Activities;assembly=Super.Messaging.Activities")
+        steps = compile_only(main, root, secret="sec:SecureString", messages="msg:BrokerMessage[]")
+        reference_assemblies(main, "Super.Messaging.Activities")
+        for provider, activity, settings in (
+                ("Kafka", "KafkaConnection", {"BootstrapServers": "broker.invalid:9093", "GroupId": "probe"}),
+                ("RabbitMQ", "RabbitMqConnection",
+                 {"Host": "broker.invalid", "Username": "probe", "Password": "[secret]"}),
+                ("ServiceBus", "ServiceBusConnection", {"ConnectionString": "[secret]"})):
+            name = f"Super.Messaging.{provider}.Activities"
+            main.set(f"xmlns:{provider.lower()}", f"clr-namespace:{name};assembly={name}")
+            tag = f"{provider.lower()}:{activity}"
+            connection = ET.SubElement(steps, tag, DisplayName=f"Private: {provider}", **settings)
+            action = ET.SubElement(ET.SubElement(connection, tag + ".Body"), "ActivityAction")
+            body = ET.SubElement(action, "Sequence", DisplayName="Private: Use the connection")
+            ET.SubElement(body, "msg:PublishMessage", Destination="orders", Body='[CObj("order")]')
+            ET.SubElement(body, "msg:ReceiveMessages", Source="orders", Messages="[messages]")
+            ET.SubElement(body, "msg:PeekMessages", Source="orders", Messages="[messages]")
+            ET.SubElement(body, "msg:AcknowledgeMessage", Message="[messages(0)]")
+            ET.SubElement(body, "msg:AbandonMessage", Message="[messages(0)]")
+            ET.SubElement(body, "msg:DeadLetterMessage", Message="[messages(0)]", Reason="probe")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
@@ -314,7 +345,7 @@ def project(output, kind, target, platform, version):
             step.insert(0, rows)
         ET.SubElement(span, "otel:RecordException", Exception='[New System.Exception("Synthetic failure")]', SetErrorStatus="True")
     elif kind in FEATURES and kind not in WITHOUT_WORKFLOW:
-        raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {package}")
+        raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {FEATURES[kind]}")
     else:
         for step in range(1, 21):
             ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
@@ -368,10 +399,14 @@ def package_hashes(feed, version, packages=RUNTIME_PACKAGES):
     return hashes
 
 
+def lock_entries(package):
+    lock = ROOT / "src" / package.removeprefix("M.") / "packages.lock.json"
+    return json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+
+
 def locked_libraries(package):
     """Return the lock file entries of the libraries that the package brings along."""
-    lock = ROOT / "src" / package.removeprefix("M.") / "packages.lock.json"
-    locked = json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+    locked = lock_entries(package)
     return {library: locked[library] for library in LIBRARIES.get(package, ())}
 
 
@@ -404,6 +439,20 @@ def check_runtime_dependencies(assets, locked):
                 raise ValueError(f"Missing runtime assembly for {key} on {target}")
 
 
+def check_native_library(assets):
+    """Require the reviewed native library of Kafka's client with a build for the project's own platform."""
+    pin = lock_entries("M.Super.Messaging.Kafka.Activities")["librdkafka.redist"]
+    key = f"librdkafka.redist/{pin['resolved']}"
+    library = assets["libraries"].get(key, {})
+    for target, entries in assets["targets"].items():
+        # UiPath restores runtime assets only, so NuGet lists a placeholder here instead of the native files. The
+        # activity looks for them in the package folder. A Windows RID can have a version, the folder has none.
+        rid = re.sub("[0-9.]*-", "-", target.partition("/")[2], count=1)
+        if (key not in entries or library.get("sha512") != pin["contentHash"]
+                or rid and not any(path.startswith(f"runtimes/{rid}/native/librdkafka.") for path in library.get("files", []))):
+            raise ValueError(f"Missing the native Kafka library on {target}")
+
+
 def check_restore(folder, kind, hashes):
     # CLI 1.208.0 reports only success on stdout. Inspect the resolved assets for
     # both the framework and its runtime-specific target before running the job.
@@ -427,10 +476,12 @@ def check_restore(folder, kind, hashes):
     targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
     if set(assets["targets"]) != targets:
         raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
-    graph = {} if kind == "Control" else closure(tested_package(kind))
+    graph = closure(*installed_packages(kind))
     libraries = {name: entry for package in graph for name, entry in locked_libraries(package).items()}
     if libraries:
         check_runtime_dependencies(assets, libraries)
+    if kind == "Messaging":
+        check_native_library(assets)
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
     if len(expected) != len(graph) or actual != expected:
@@ -519,7 +570,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, *FEATURES.values()))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, *FEATURES.values(), *PROVIDERS))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():

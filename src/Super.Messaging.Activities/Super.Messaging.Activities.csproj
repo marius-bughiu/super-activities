@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Messaging.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Messaging.Activities-v</MinVerTagPrefix>
+    <Description>Publish, receive and settle broker messages in UiPath workflows. Install it with a provider for Kafka, RabbitMQ or Azure Service Bus.</Description>
+    <PackageTags>UiPathActivities UiPath RPA messaging queue Kafka RabbitMQ ServiceBus events</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <InternalsVisibleTo Include="Super.Messaging.Activities.Tests" />
+    <Compile Include="../Shared/Scopes/*.cs" LinkBase="Scopes" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

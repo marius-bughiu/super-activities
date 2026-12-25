@@ -24,9 +24,10 @@ jq -e '
         "UiPath.CodedWorkflows", "UiPath.Workflow*"] and
     # Raised by hand. An entry without update-types would hide their security updates as well.
     ([.ignore[] | select(has("update-types")) | {(."dependency-name"): (."update-types" | sort)}] | add) == ({
+      "Azure.Core": ["major", "minor"], "Azure.Messaging.ServiceBus": ["major", "minor", "patch"],
       "Microsoft.Data.SqlClient": ["major", "minor", "patch"], "Npgsql": ["major", "minor", "patch"],
-      "StackExchange.Redis": ["major", "minor", "patch"]
+      "RabbitMQ.Client": ["major", "minor"], "StackExchange.Redis": ["major", "minor", "patch"]
     } | map_values(map("version-update:semver-" + .))) and
-    (.ignore | length) == 8
+    (.ignore | length) == 11
   ))
 ' <<< "$config"

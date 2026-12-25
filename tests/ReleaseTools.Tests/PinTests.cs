@@ -149,6 +149,9 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Audit.Activities-v", "Shared", false)]
     [InlineData("M.Super.Cli-v", "Shared/Chain", true)]
     [InlineData("M.Super.Cli-v", "Shared/OAuth", false)]
+    [InlineData("M.Super.Messaging.Activities-v", "Shared/Scopes", true)]
+    [InlineData("M.Super.Messaging.Activities-v", "Shared", false)]
+    [InlineData("M.Super.Messaging.Kafka.Activities-v", "Shared/Scopes", false)]
     public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource,
         string file = "Workflow.cs")
     {

@@ -19,9 +19,7 @@ def restore_assets(folder, feed, version):
     """Create the subset of CLI 1.208.0's NuGet assets file used by the verifier."""
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
-    packages = {}
-    for package in check.DEPENDENCIES.keys() & project["dependencies"].keys():
-        packages.update(check.closure(package))
+    packages = check.closure(*(check.DEPENDENCIES.keys() & project["dependencies"].keys()))
     packages = {package: dict.fromkeys(sorted(dependencies), version) for package, dependencies in packages.items()}
     if check.EXTENSIONS in packages:
         packages[check.EXTENSIONS]["System.Activities.ViewModels"] = "1.20251103.2"
@@ -41,6 +39,12 @@ def restore_assets(folder, feed, version):
     path.parent.mkdir()
     runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
         "osx-arm64" if sys.platform == "darwin" else "linux-x64")
+    if check.MESSAGING in packages:
+        pin = check.lock_entries("M.Super.Messaging.Kafka.Activities")["librdkafka.redist"]
+        # The CLI asks for runtime assets only, so NuGet writes a placeholder instead of the native files.
+        resolved[f"librdkafka.redist/{pin['resolved']}"] = {"native": {f"runtimes/{runtime}/native/_._": {}}}
+        libraries[f"librdkafka.redist/{pin['resolved']}"] = {
+            "sha512": pin["contentHash"], "files": [f"runtimes/{runtime}/native/librdkafka.so"]}
     path.write_text(json.dumps({"libraries": libraries, "targets": {target: resolved, target + "/" + runtime: resolved},
                                 "project": {"frameworks": {target: {}}, "runtimes": {runtime: {}}}}))
     return path
@@ -469,13 +473,13 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_every_package_has_a_project_with_its_own_dependencies(self):
         self.assertEqual(check.FEATURES["Json"], check.JSON_ACTIVITIES)
-        self.assertEqual({check.ACTIVITIES, check.SINK, *check.FEATURES.values()},
+        self.assertEqual({check.ACTIVITIES, check.SINK, *check.FEATURES.values(), *check.PROVIDERS},
                          {package for package in check.DEPENDENCIES if package.endswith(".Activities")})
-        self.assertEqual(check.closure(check.tested_package("Config")), {
+        self.assertEqual(check.closure(*check.installed_packages("Config")), {
             check.CONFIG: {check.EXTENSIONS, check.JSON_ACTIVITIES}, check.JSON_ACTIVITIES: set(),
             check.EXTENSIONS: {check.CORE, check.ABSTRACTIONS}, check.CORE: {check.ABSTRACTIONS}, check.ABSTRACTIONS: set()})
-        self.assertEqual([check.tested_package(kind) for kind in ("Poll", "Policy", "Probe")],
-                         [check.ACTIVITIES, check.EXTENSIONS, check.SINK])
+        self.assertEqual([check.installed_packages(kind) for kind in ("Control", "Poll", "Policy", "Probe")],
+                         [(), (check.ACTIVITIES,), (check.EXTENSIONS,), (check.SINK,)])
 
     def test_a_package_needs_a_workflow_with_its_activities(self):
         with patch.dict(check.FEATURES, {"New": "M.Super.New.Activities"}), \
@@ -602,6 +606,68 @@ class RobotCheckTests(unittest.TestCase):
         self.assertEqual(set(check.closure(package)),
                          {package, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.JSON_ACTIVITIES})
 
+    def test_messaging_compiles_every_activity_in_every_connection_without_a_broker(self):
+        core = "{clr-namespace:Super.Messaging.Activities;assembly=Super.Messaging.Activities}"
+        types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Messaging", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {provider: "[2.0.0-probe.5]" for provider in check.PROVIDERS})
+                main = ET.parse(folder / manifest["main"])
+                self.assertIn("Super.Messaging.Activities",
+                              [item.text for item in main.findall(".//{*}AssemblyReference")])
+                gate, = main.find("{*}Sequence")
+                self.assertEqual(gate.get("Condition"), "False")
+                self.assertIsNone(gate.find("{*}If.Else"))
+                variables, *connections = gate.find("{*}If.Then/{*}Sequence")
+                self.assertEqual({item.get("Name"): item.get(types) for item in variables},
+                                 {"secret": "sec:SecureString", "messages": "msg:BrokerMessage[]"})
+                self.assertEqual([connection.tag.split("}")[1] for connection in connections],
+                                 ["KafkaConnection", "RabbitMqConnection", "ServiceBusConnection"])
+                for provider, connection in zip(check.PROVIDERS, connections):
+                    name = provider.removeprefix("M.")
+                    self.assertTrue(connection.tag.startswith(f"{{clr-namespace:{name};assembly={name}}}"))
+                    self.assertIn(connection.get("Password", connection.get("ConnectionString")), (None, "[secret]"))
+                    self.assertEqual([step.tag.removeprefix(core) for step in connection[0][0][0]],
+                                     ["PublishMessage", "ReceiveMessages", "PeekMessages", "AcknowledgeMessage",
+                                      "AbandonMessage", "DeadLetterMessage"])
+
+    def test_messaging_requires_every_client_and_the_native_kafka_library(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Messaging", "net8.0", "Windows", version)
+        packages = (check.MESSAGING, *check.PROVIDERS)
+        for package in packages:
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, version, packages)
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Messaging", hashes)
+        clients = [client for provider in check.PROVIDERS for client in check.LIBRARIES[provider]]
+        self.assertEqual(len(clients), len(check.PROVIDERS))
+        for package in (*clients, "librdkafka.redist", check.MESSAGING):
+            with self.subTest(package=package):
+                assets = json.loads(original)
+                entries = assets["targets"]["net8.0/win-x64"]
+                key, = [name for name in entries if name.startswith(package + "/")]
+                del entries[key]
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, "native Kafka" if package == "librdkafka.redist" else package):
+                    check.check_restore(folder, "Messaging", hashes)
+        for change in ({"files": ["runtimes/linux-s390x/native/librdkafka.so"]}, {"files": []}, {"sha512": "another"}):
+            with self.subTest(change=change):
+                assets = json.loads(original)
+                library, = [entry for name, entry in assets["libraries"].items() if name.startswith("librdkafka.redist/")]
+                library.update(change)
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, "native Kafka"):
+                    check.check_restore(folder, "Messaging", hashes)
+        assets = json.loads(original)
+        assets["targets"]["net8.0"][f"{check.PROVIDERS[0]}/{version}"]["dependencies"][check.EXTENSIONS] = version
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+            check.check_restore(folder, "Messaging", hashes)
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")
@@ -670,7 +736,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, *check.FEATURES.values()):
+        for package in (*check.RUNTIME_PACKAGES, *check.FEATURES.values(), *check.PROVIDERS):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()

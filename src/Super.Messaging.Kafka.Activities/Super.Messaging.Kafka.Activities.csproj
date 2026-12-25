@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Messaging.Kafka.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Messaging.Kafka.Activities-v</MinVerTagPrefix>
+    <Description>Kafka connection scope for the Super messaging activities. Commits offsets in order per partition and records dead-letter reasons.</Description>
+    <PackageTags>UiPathActivities UiPath RPA messaging Kafka streaming events librdkafka</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Messaging.Activities/Super.Messaging.Activities.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="Confluent.Kafka" />
+    <InternalsVisibleTo Include="Super.Messaging.Kafka.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

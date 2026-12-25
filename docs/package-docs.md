@@ -66,7 +66,8 @@ and Core depends only on Abstractions. The CLI bundles both libraries beside `Su
 1. Add the fresh output directory as a local feed in Studio Desktop 2026.10. In a disposable
    project with prereleases visible, install the exact build of each activity package. Check that
    Config resolves the local JSON and Extensions packages and that Extensions resolves the local
-   Core and Abstractions builds.
+   Core and Abstractions builds. The Kafka, RabbitMQ and Service Bus packages must resolve the local
+   Messaging build.
 2. Reload the project. For the packages with reference pages, compare the IDs and versions
    in `.local/docs/manifest.json` to the installed versions. Under `.local/docs/packages/<PackageId>/`,
    compare each Markdown file with its `content/docs/` counterpart in the archive. Follow the overview

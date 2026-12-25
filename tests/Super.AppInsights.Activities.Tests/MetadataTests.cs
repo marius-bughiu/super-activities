@@ -72,6 +72,21 @@ public sealed class MetadataTests
     }
 
     [Fact]
+    public void EveryMessagingActivityKeepsPayloadsAndSecretsOutOfCaptureAndVerboseLogs()
+    {
+        foreach (var type in ShippingAssemblies.Where(name => name.StartsWith("Super.Messaging.", StringComparison.Ordinal))
+            .SelectMany(name => Assembly.Load(name).GetExportedTypes())
+            .Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(Activity))))
+        {
+            var activity = Assert.IsAssignableFrom<Activity>(Activator.CreateInstance(type));
+            var title = type.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName;
+            Assert.Equal("Private: " + title, activity.DisplayName);
+            // Super reads this flag, also after a rename.
+            Assert.Equal(true, type.GetProperty("Private")?.GetValue(activity));
+        }
+    }
+
+    [Fact]
     public void ValidateJsonSchemaUsesTheJsonCategoryAndRegisteredDisplayName()
     {
         var type = typeof(ValidateJsonSchema);

@@ -14,7 +14,8 @@ PAGE = "docs/security/cryptography.md"
 # A constructor call, where the type can follow its namespace, and a call with several arguments.
 NEW = r"new (?:\w+\.)*"
 SEVERAL = r"\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?=,)"
-# Each name in the first column of the table, with the .NET names that stand for it.
+# Each name in the first column of the table, with the .NET names that stand for it. The Kafka client
+# adds SaslMechanism and SecurityProtocol. See docs/kafka-client.md.
 # test_crypto.py compares them with every cryptography type in the .NET 10 runtime.
 ALGORITHMS = {
     "AES": r"Aes\w*|Rijndael\w*",
@@ -44,6 +45,7 @@ ALGORITHMS = {
     "Random numbers": r"RandomNumberGenerator|RNGCryptoServiceProvider",
     "RC2": r"RC2\w*",
     "RSA": r"(?:Get)?RSA\w*",
+    "SCRAM": r"SaslMechanism\.ScramSha\d+",
     "SHA-1": r"\w*SHA1(?!\d)\w*|\w+Algorithm\.(?:Capi|Short)?Sha1",
     "SHA-1 thumbprint": r"X509FindType\.FindByThumbprint|(?<=\.)Thumbprint|GetCertHash(?:String)?\(\)",
     "SHA-256": r"SHA256\w*",
@@ -52,8 +54,8 @@ ALGORITHMS = {
     "SHA-3": r"(?:HMAC)?SHA3_\w+|Shake(?:128|256)",
     "SLH-DSA": r"SlhDsa\w*",
     "SP 800-108": r"SP800108\w+",
-    "TLS": rf"Ssl\w+|Quic\w+|(?:Sockets|Win)HttpHandler|HttpClientHandler|{NEW}HttpClient|\w*WebRequest"
-           r"|WebClient|ClientWebSocket|SmtpClient|ServicePointManager|TlsCipherSuite|CipherSuitesPolicy"
+    "TLS": rf"Ssl\w+|SecurityProtocol\.\w*Ssl|Quic\w+|(?:Sockets|Win)HttpHandler|HttpClientHandler|{NEW}HttpClient"
+           r"|\w*WebRequest|WebClient|ClientWebSocket|SmtpClient|ServicePointManager|TlsCipherSuite|CipherSuitesPolicy"
            r"|EncryptionPolicy|\w+Certificate(?:Selection|Validation)Callback|ServerOptionsSelectionCallback",
     "TripleDES": r"\w*Triple(?:DES|Des)\w*",
     "X.509": r"X509(?:Chain|SignatureGenerator|SubjectKeyIdentifier)\w*|X509.*\.Verify\(\)"

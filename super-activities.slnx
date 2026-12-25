@@ -20,6 +20,10 @@
     <Project Path="src/Super.Http.Activities/Super.Http.Activities.csproj" />
     <Project Path="src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <Project Path="src/Super.Mcp.Activities/Super.Mcp.Activities.csproj" />
+    <Project Path="src/Super.Messaging.Activities/Super.Messaging.Activities.csproj" />
+    <Project Path="src/Super.Messaging.Kafka.Activities/Super.Messaging.Kafka.Activities.csproj" />
+    <Project Path="src/Super.Messaging.RabbitMQ.Activities/Super.Messaging.RabbitMQ.Activities.csproj" />
+    <Project Path="src/Super.Messaging.ServiceBus.Activities/Super.Messaging.ServiceBus.Activities.csproj" />
     <Project Path="src/Super.OpenTelemetry.Activities/Super.OpenTelemetry.Activities.csproj" />
     <Project Path="src/Super.SecOps.Activities/Super.SecOps.Activities.csproj" />
     <Project Path="src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
@@ -46,6 +50,10 @@
     <Project Path="tests/Super.Json.Activities.Tests/Super.Json.Activities.Tests.csproj" />
     <Project Path="tests/Super.Mcp.Activities.Tests/Super.Mcp.Activities.Tests.csproj" />
     <Project Path="tests/Super.Mcp.TestServer/Super.Mcp.TestServer.csproj" />
+    <Project Path="tests/Super.Messaging.Activities.Tests/Super.Messaging.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Messaging.Kafka.Activities.Tests/Super.Messaging.Kafka.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Messaging.RabbitMQ.Activities.Tests/Super.Messaging.RabbitMQ.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Messaging.ServiceBus.Activities.Tests/Super.Messaging.ServiceBus.Activities.Tests.csproj" />
     <Project Path="tests/Super.OpenTelemetry.Activities.Tests/Super.OpenTelemetry.Activities.Tests.csproj" />
     <Project Path="tests/Super.SecOps.Activities.Tests/Super.SecOps.Activities.Tests.csproj" />
     <Project Path="tests/Super.Siem.Activities.Tests/Super.Siem.Activities.Tests.csproj" />
