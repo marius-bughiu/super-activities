@@ -111,6 +111,16 @@ public sealed class CheckActivityRuns : CodeActivity, ISuppressArgumentCapture
                 "put Super Initialize first and keep the names of all steps below 256 characters.");
         if (MatchBy == ActivityMatch.IdRef && recording.Runs.All(run => run.IdRef == null))
             return (false, count, "The recording has no designer IDs. Match by display name instead.");
+        if (MatchBy == ActivityMatch.IdRef && count == 0)
+        {
+            // Studio builds an ID from the type, as in Sequence_1. Expressions never have one, so a missing ID alone means nothing.
+            int end = name.LastIndexOf('_');
+            string? type = end < 0 ? null : ActivityIdentity.ShortName(name[..end]);
+            int unknown = recording.Runs.Count(run => run.IdRef == null && (type == null || type == ActivityIdentity.ShortName(run.ActivityType)));
+            if (unknown > 0)
+                return (false, count, $"The recording does not have '{name}', but {unknown} of its runs could be this step. " +
+                    "They have no designer ID. Match by display name instead.");
+        }
         switch (Check)
         {
             case ActivityRunCheck.RanTimes: return (count == times, count, $"{found}. Expected: {Number(times)}.");
