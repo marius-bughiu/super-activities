@@ -14,6 +14,7 @@ internal sealed class OAuthDisk(string? testRoot)
 {
     private const int Capacity = 16;
     private const int MaxBytes = 4 * 1024 * 1024;
+    private const int MaxWaitMs = 5_000;
     private static readonly byte[] Purpose = "M.Super.Http.Activities/oauth-v1"u8.ToArray();
 
     internal OAuthResult? Read(string key) => Access([key]);
@@ -28,25 +29,11 @@ internal sealed class OAuthDisk(string? testRoot)
         try
         {
             string path = Path.Combine(PrivateDirectory(), "oauth-v1.bin");
-            // Serialize read-modify-write and deletion across executors. Never
-            // hold the file lock during an HTTP request or device authorization.
-            using var guard = Enter(path + ".lock");
-            string temporary = path + ".tmp";
-            if (Exists(temporary)) File.Delete(temporary);
-            bool exists = Exists(path);
-            if (keys == null)
+            for (long start = Environment.TickCount64; ;)
             {
-                if (exists) File.Delete(path);
-                return null;
+                try { return AccessOnce(path, keys, token, now); }
+                catch (Exception ex) when (IsInUse(ex) && Environment.TickCount64 - start < MaxWaitMs) { Thread.Sleep(10); }
             }
-
-            var entries = exists ? Load(path) : new Dictionary<string, OAuthResult>();
-            if (token == null) return entries.GetValueOrDefault(keys[0]);
-            foreach (var old in entries.Where(item => item.Value.ExpiresAt <= now).ToArray())
-                entries.Remove(old.Key);
-            OAuthCache.Put(entries, Capacity, token, keys);
-            Store(path, temporary, entries);
-            return null;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -54,6 +41,36 @@ internal sealed class OAuthDisk(string? testRoot)
             throw new InvalidOperationException("The encrypted OAuth cache is unavailable. Check the user profile and cache permissions.");
         }
     }
+
+    // Every step can be repeated from the start.
+    [SupportedOSPlatform("windows")]
+    private static OAuthResult? AccessOnce(string path, string[]? keys, OAuthResult? token, DateTimeOffset now)
+    {
+        // Serialize read-modify-write and deletion across executors. Never
+        // hold the file lock during an HTTP request or device authorization.
+        _ = Exists(path + ".lock");
+        using var guard = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        string temporary = path + ".tmp";
+        if (Exists(temporary)) File.Delete(temporary);
+        bool exists = Exists(path);
+        if (keys == null)
+        {
+            if (exists) File.Delete(path);
+            return null;
+        }
+
+        var entries = exists ? Load(path) : new Dictionary<string, OAuthResult>();
+        if (token == null) return entries.GetValueOrDefault(keys[0]);
+        foreach (var old in entries.Where(item => item.Value.ExpiresAt <= now).ToArray())
+            entries.Remove(old.Key);
+        OAuthCache.Put(entries, Capacity, token, keys);
+        Store(path, temporary, entries);
+        return null;
+    }
+
+    // Another executor holds the lock while it works, and a virus scanner can hold a file that has just changed.
+    // Windows reports a sharing violation, or a refused access if the file is to be replaced.
+    private static bool IsInUse(Exception ex) => ex is IOException or UnauthorizedAccessException && (ex.HResult & 0xffff) is 5 or 32;
 
     [SupportedOSPlatform("windows")]
     private string PrivateDirectory()
@@ -101,22 +118,6 @@ internal sealed class OAuthDisk(string? testRoot)
             return true;
         }
         catch (FileNotFoundException) { return false; }
-    }
-
-    private static FileStream Enter(string path)
-    {
-        for (int attempt = 0; ; attempt++)
-        {
-            try
-            {
-                _ = Exists(path);
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException ex) when ((ex.HResult & 0xffff) == 32 && attempt < 50)
-            {
-                Thread.Sleep(10);
-            }
-        }
     }
 
     [SupportedOSPlatform("windows")]
