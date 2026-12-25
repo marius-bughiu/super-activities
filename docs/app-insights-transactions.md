@@ -339,6 +339,8 @@ dimension with a long key. Super shortens the field first, so you can see that s
   prefix. For a column it has the Super prefix, such as `io.github.marius_bughiu.super.name.length`.
 - **Long keys.** The key keeps its start and ends with `...[` and 16 hexadecimal digits of the SHA-256 hash of the
   whole key. Two keys with the same start stay apart, and a key has the same short form in every job.
+- **Keys of 144 to 150 characters** stay as they are, but have no room for the suffix. The length of such a value has
+  the short form of the key and then `.length`, so the query below finds it.
 
 | Field | Characters | Name of its length |
 | --- | --- | --- |

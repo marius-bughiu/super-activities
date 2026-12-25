@@ -1,7 +1,10 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.Validation;
 using System.Data;
+using Microsoft.VisualBasic.Activities;
 using Super.Activities;
+using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
 using UiPath.Core;
@@ -46,7 +49,8 @@ public sealed class InjectFaultTests
         return scope;
     }
 
-    private static Exception? Run(TestJob job, Activity root) => Record.Exception(() => job.Run(root));
+    private static Exception? Run(TestJob job, Activity root, params IActivityExtension[] extensions) =>
+        Record.Exception(() => job.Run(root, null, extensions));
 
     [Fact]
     public void ItDoesNothingByDefault()
@@ -61,6 +65,130 @@ public sealed class InjectFaultTests
         Assert.Null(Run(job, Scope(new InjectFault())));
         Assert.Equal(before, WatchedException.Created);
         Assert.Empty(job.Warnings);
+    }
+
+    private static T Broken<T>() => throw new FormatException("synthetic-input");
+
+    private static InjectFault WithBrokenInput(string input)
+    {
+        var step = new InjectFault { ExceptionType = "System.IO.IOException" };
+        if (input == "Times") step.Times = new InArgument<int>(_ => Broken<int>());
+        else if (input == "Message") step.Message = new InArgument<string>(_ => Broken<string>());
+        else step.ExceptionType = new InArgument<string>(_ => Broken<string>());
+        return step;
+    }
+
+    [Theory]
+    [InlineData("ExceptionType")]
+    [InlineData("Message")]
+    [InlineData("Times")]
+    public void ItEvaluatesItsInputsOnlyWithTheTestProfile(string input)
+    {
+        using var job = new TestJob();
+        Assert.Null(Run(job, Scope(WithBrokenInput(input))));
+        Assert.Null(Record.Exception(() => WorkflowInvoker.Invoke(WithBrokenInput(input))));
+        job.Settings[SuperExtensionsSettingKeys.TestProfile] = true;
+        try
+        {
+            Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
+            Assert.Null(Run(job, Scope(WithBrokenInput(input))));
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
+        Assert.Equal("synthetic-input", Assert.IsType<FormatException>(Run(job, Scope(WithBrokenInput(input)))).Message);
+    }
+
+    [Fact]
+    public void ItsInputsSeeTheVariablesAroundIt()
+    {
+        using var job = new TestJob(testProfile: true);
+        var (type, message, times) = (new Variable<string>("type", "System.IO.IOException"), new Variable<string>("message", "synthetic"), new Variable<int>("times", 1));
+        InjectFault Fault() => new()
+        {
+            ExceptionType = type, Message = new VisualBasicValue<string>("message & \"-\" & times"), Times = new InArgument<int>(context => times.Get(context))
+        };
+        var caught = new List<Exception>();
+        Assert.Null(Run(job, new Sequence { Variables = { type, message, times }, Activities = { TestJob.Catch(Scope(Fault()), caught) } }));
+        Assert.Equal("synthetic-1", Assert.IsType<IOException>(Assert.Single(caught)).Message);
+
+        // An empty input has the default of its type.
+        Assert.Null(Run(job, Scope(new InjectFault { Times = new() })));
+        Assert.IsType<TimeoutException>(Run(job, Scope(new InjectFault { ExceptionType = null!, Message = null! })));
+    }
+
+    [Fact]
+    public void ValidationStillFindsAWrongExpression()
+    {
+        var step = new InjectFault { Message = new VisualBasicValue<string>("missing") };
+        var error = Assert.Single(ActivityValidationServices.Validate(new Sequence { Activities = { Scope(step) } }).Errors);
+        Assert.Same(step.Message.Expression, error.Source);
+        Assert.Contains("missing", error.Message);
+        Assert.Empty(ActivityValidationServices.Validate(Scope(new InjectFault())).Errors);
+    }
+
+    [Fact]
+    public void AProjectWithCSharpCanCompileItsInputs()
+    {
+        const string xaml = """
+            <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+              xmlns:s="clr-namespace:Super.Extensions;assembly=Super.Extensions" xmlns:t="clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities">
+              <Sequence>
+                <Sequence.Variables><Variable x:TypeArguments="x:String" Name="word" Default="abc" /></Sequence.Variables>
+                <s:SuperScope>
+                  <t:InjectFault>
+                    <t:InjectFault.Message><InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">word + 1</mca:CSharpValue></InArgument></t:InjectFault.Message>
+                  </t:InjectFault>
+                </s:SuperScope>
+              </Sequence>
+            </Activity>
+            """;
+        var root = System.Activities.XamlIntegration.ActivityXamlServices.Load(new StringReader(xaml), new System.Activities.XamlIntegration.ActivityXamlServicesSettings { CompileExpressions = true });
+        using var job = new TestJob(testProfile: true);
+        Assert.Equal("abc1", Assert.IsType<TimeoutException>(Run(job, root)).Message);
+        job.Settings.Clear();
+        Assert.Null(Run(job, root));
+    }
+
+    [Fact]
+    public void ARecordingHasOneFailedStepWithoutTheInputs()
+    {
+        using var job = new TestJob(testProfile: true);
+        var reports = new List<string>();
+        var error = Run(job, Scope(new InjectFault { Message = "synthetic-message" }), FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true));
+        Assert.Equal("synthetic-message", Assert.IsType<TimeoutException>(error).Message);
+        Assert.DoesNotContain("synthetic-message", Assert.Single(reports));
+        Assert.Equal("Faulted", Assert.Single(ActivityRecording.Parse(reports[0]).Runs, run => run.DisplayName == "Inject Fault").State);
+    }
+
+    /// <summary>An expression that requests the cancellation of its own workflow before it returns.</summary>
+    private sealed class CancelWorkflow<T>(T value) : CodeActivity<T>
+    {
+        internal WorkflowApplication? App { get; set; }
+        protected override T Execute(CodeActivityContext context)
+        {
+            // The host cancels the workflow after this step and before the next one.
+            App!.BeginCancel(null, null);
+            return value;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACanceledStepThrowsNothing(bool lastInput)
+    {
+        using var job = new TestJob(testProfile: true);
+        var limit = TimeSpan.FromSeconds(30);
+        var (message, times) = (new CancelWorkflow<string>("text"), new CancelWorkflow<int>(1));
+        var app = message.App = times.App = new WorkflowApplication(Scope(
+            lastInput ? new InjectFault { Times = new InArgument<int>(times) } : new InjectFault { Message = new InArgument<string>(message) }));
+        app.Extensions.Add(job.Runtime);
+        var done = new TaskCompletionSource<ActivityInstanceState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Completed = end => done.TrySetResult(end.CompletionState);
+        app.Aborted = end => done.TrySetException(end.Reason);
+        app.Run(limit);
+        Assert.Equal(ActivityInstanceState.Canceled, await done.Task.WaitAsync(limit));
+        Assert.DoesNotContain(job.Warnings, warning => warning.Contains("SUPER-D025"));
     }
 
     [Theory]

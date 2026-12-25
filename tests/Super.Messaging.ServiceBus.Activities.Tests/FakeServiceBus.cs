@@ -21,6 +21,9 @@ internal sealed class FakeServiceBus : ServiceBusClient
     /// <summary>Runs in place of one named call and can throw or wait.</summary>
     internal Func<string, CancellationToken, Task> On { get; init; } = (_, _) => Task.CompletedTask;
 
+    /// <summary>Refuses to renew a lock that has ended, as the service does.</summary>
+    internal bool EndsLocks { get; init; }
+
     internal int Count(string call) => Calls.Count(item => item == call);
 
     internal static ServiceBusReceivedMessage Message(string body, string id = "id-1", int deliveries = 1,
@@ -90,6 +93,8 @@ internal sealed class FakeServiceBus : ServiceBusClient
         public override async Task RenewMessageLockAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken = default)
         {
             await bus.Call("renew " + message.MessageId, cancellationToken);
+            if (bus.EndsLocks && message.LockedUntil <= DateTimeOffset.UtcNow)
+                throw new ServiceBusException("synthetic", ServiceBusFailureReason.MessageLockLost);
             // The SDK updates the message after a renewal. Its setter is internal.
             message.GetRawAmqpMessage().MessageAnnotations["x-opt-locked-until"] = DateTime.UtcNow.AddSeconds(1);
         }
