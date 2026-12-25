@@ -91,6 +91,63 @@ public sealed class PolicyEventTests : IDisposable
         Assert.Single(records);
     }
 
+    // The forwarder reads its settings when it is created. The attempt without a policy must not decide for the next one.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARetryStartsTheExtensionsWithThePolicyThatItFound(bool enabled)
+    {
+        _fixture.Machine["Super.Policy.FailMode"] = "Closed";
+        _fixture.UseMachine();
+        RobotJob.Set("ENABLED", enabled ? "false" : "true");
+        string type = typeof(SecurityEventForwarder).FullName!;
+        var root = Workflow();
+        root.Activities.Insert(0, new TryCatch
+        {
+            Try = new SuperInitialize(),
+            Catches =
+            {
+                new Catch<SuperAttachException>
+                {
+                    Action = new ActivityAction<SuperAttachException>
+                    {
+                        Handler = new Do(() => _fixture.Publish(enabled ? new Dictionary<string, object> { ["Super.Siem.Enabled"] = true }
+                            : new Dictionary<string, object> { ["Super.Extensions.ForbiddenExtensionTypes"] = new[] { type } }, version: 7))
+                    }
+                }
+            }
+        });
+        // Send Security Event needs a forwarder.
+        if (!enabled) root.Activities.RemoveAt(root.Activities.Count - 1);
+        Assert.Null(_job.Run(root));
+        var records = _job.Records.Select(record => SecurityTestData.Produced(record.GetRawText())).ToArray();
+        if (enabled)
+        {
+            Assert.Contains("business", Kinds(records));
+            Assert.Contains("run.completed", Kinds(records));
+            Assert.All(records, record => Assert.Equal(7, record.GetProperty(PolicyVersion).GetInt64()));
+        }
+        else Assert.Equal(["policy.unavailable"], Kinds(records));
+    }
+
+    [Theory]
+    [InlineData("Super.Siem.Activities.SecurityEventForwarder", 1)]
+    [InlineData("Contoso.Other", 0)]
+    [InlineData("asset:Missing", 0)]
+    public void TheAllowListOfTheProjectAlsoCountsInABlockedRun(string allowed, int events)
+    {
+        _fixture.Machine["Super.Policy.FailMode"] = "Closed";
+        _fixture.UseMachine();
+        _job.ProjectSettings["Super.Extensions.AllowedExtensionTypes"] = allowed;
+        Assert.IsType<SuperAttachException>(_job.Run(Workflow()));
+        Assert.Equal(events, _job.Records.Length);
+    }
+
+    private sealed class Do(Action action) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) => action();
+    }
+
     [Fact]
     public void ARegisteredSinkReceivesThePolicyEventOnce()
     {
@@ -122,6 +179,30 @@ public sealed class PolicyEventTests : IDisposable
         _fixture.Publish(new Dictionary<string, object> { ["Super.Siem.Enabled"] = true }, version: 2, id: "contoso-production");
         Assert.Null(_job.Run(Workflow()));
         Assert.Contains("SecurityEventForwarder (extension_inactive)", Assert.Single(_job.Messages, line => line.Contains("SUPER-D037")));
+    }
+
+    // Registered sinks count as a destination only if there is one that takes records.
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("on", false)]
+    [InlineData("off", true)]
+    [InlineData("disabled", true)]
+    public void RegisteredSinksWithoutASinkAreAGap(string? sink, bool gap)
+    {
+        _fixture.Publish(new Dictionary<string, object> { ["Super.Siem.Enabled"] = true });
+        if (sink == "disabled") Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", typeof(Destination).FullName);
+        IActivityExtension forwarder = new SecurityEventForwarder(new SecuritySettings { Enabled = true, RegisteredSinks = true });
+        Assert.Null(_job.Run(new Sequence { Activities = { new SuperInitialize() } },
+            sink == null ? [forwarder] : [forwarder, new Destination { SinkName = sink == "off" ? null : "Records" }]));
+        Assert.Equal(gap, _job.Messages.Any(line => line.Contains("SUPER-D037") && line.Contains("SecurityEventForwarder (extension_inactive)")));
+    }
+
+    private sealed class Destination : IActivityExtension, IRunRecordSink, ISinkExtension
+    {
+        public string Name => "Records";
+        public string? SinkName { get; init; }
+        public bool AppliesTo(Activity activity) => false;
+        public void EnqueueRecord(SinkEvent record) { }
     }
 
     [Fact]

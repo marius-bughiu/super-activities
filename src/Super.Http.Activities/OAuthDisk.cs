@@ -10,16 +10,16 @@ namespace Super.Http.Activities;
 
 // Keep the entire index inside one current-user DPAPI envelope. Neither a file
 // name nor any unprotected metadata may contain a credential-derived cache key.
-internal sealed class OAuthDisk(string? testRoot)
+internal class OAuthDisk(string? testRoot = null)
 {
     private const int Capacity = 16;
     private const int MaxBytes = 4 * 1024 * 1024;
     private const int MaxWaitMs = 5_000;
     private static readonly byte[] Purpose = "M.Super.Http.Activities/oauth-v1"u8.ToArray();
 
-    internal OAuthResult? Read(string key) => Access([key]);
-    internal void Write(string[] keys, OAuthResult token, DateTimeOffset now) => Access(keys, token, now);
-    internal void Clear() => Access(null);
+    internal virtual OAuthResult? Read(string key) => Access([key]);
+    internal virtual void Write(string[] keys, OAuthResult token, DateTimeOffset now) => Access(keys, token, now);
+    internal virtual void Clear() => Access(null);
 
     private OAuthResult? Access(string[]? keys, OAuthResult? token = null, DateTimeOffset now = default)
     {

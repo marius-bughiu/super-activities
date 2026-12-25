@@ -130,33 +130,80 @@ public sealed partial class OrchestratorClient
     /// <summary>All records of the period, the oldest first.</summary>
     private async Task<List<JsonElement>> ReadNewestFirstAsync(Uri list, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellation)
     {
+        // Two records with the same text cannot be told apart. They count as one. The language of the message is
+        // fixed, so that a later run reads the same text.
+        var records = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            // Two records with the same text cannot be told apart. They count as one. The language of the message is
-            // fixed, so that a later run reads the same text.
-            var records = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            records.Clear();
             DateTimeOffset? last = null;
             for (var skip = 0; ;)
             {
-                using var page = await SendAsync(HttpMethod.Get, new(list, FormattableString.Invariant(
-                    $"?language=en&top={EventPage}&skip={skip}&sortBy=createdOn&sortOrder=desc")), null, null, cancellation).ConfigureAwait(false);
-                var (count, items) = Parse(page, "totalCount", "results");
+                var (count, items) = await PageAsync(skip, EventPage).ConfigureAwait(false);
                 // New records only push others back, so they come twice. A page that starts too late has lost some.
-                if (last != null && (items.Count == 0 || CreatedOn(items[0]) < last)) break;
-                last = null;
-                foreach (var item in items)
+                if (last != null && (items.Count == 0 || CreatedOn(items[0]) <= last)) break;
+                last = items.Count == 0 ? null : CreatedOn(items[^1]);
+                // A record that arrives between two pages can be newer than those of the first one.
+                if (last == null || last < from || skip + items.Count >= count) return [.. records.Values.Reverse().OrderBy(CreatedOn)];
+                // Records with the same time can change places, so one page has to show all of them. It starts with a newer one.
+                var newer = items.Count(item => CreatedOn(item) != last);
+                if (newer > 1)
                 {
-                    var time = CreatedOn(item);
-                    if (time > last) throw new OrchestratorException("The organization audit is not sorted by time.");
-                    last = time;
-                    if (time >= from && time < to) records.TryAdd(item.GetRawText(), item);
+                    skip += newer - 1;
+                    continue;
                 }
-                if (last == null || last < from || skip + items.Count >= count) return [.. records.Values.Reverse()];
-                // Records with the same time can change places, so read all of the last ones again.
-                skip += Math.Max(1, items.Count(item => CreatedOn(item) != last));
+                if (await ReadEqualTimesAsync(skip, last.Value, count).ConfigureAwait(false) is not { } end) break;
+                (skip, last) = (end - 1, last.Value.AddTicks(-1));
             }
         }
         throw Moving();
+
+        async Task<(long Count, IReadOnlyList<JsonElement> Items)> PageAsync(int skip, int top)
+        {
+            using var page = await SendAsync(HttpMethod.Get, new(list, FormattableString.Invariant(
+                $"?language=en&top={top}&skip={skip}&sortBy=createdOn&sortOrder=desc")), null, null, cancellation).ConfigureAwait(false);
+            var (count, items) = Parse(page, "totalCount", "results");
+            DateTimeOffset? last = null;
+            foreach (var item in items)
+            {
+                var time = CreatedOn(item);
+                if (time > last) throw new OrchestratorException("The organization audit is not sorted by time.");
+                last = time;
+                if (time >= from && time < to) records.TryAdd(item.GetRawText(), item);
+            }
+            return (count, items);
+        }
+
+        // Reads records with the same time that do not fit in one page. They are complete when there are as many different
+        // ones as places in the list. Returns the place after them, or null if the list changed.
+        async Task<int?> ReadEqualTimesAsync(int before, DateTimeOffset time, long total)
+        {
+            var copies = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var pass = 0; pass < 10; pass++)
+            {
+                int start = -1, end = -1;
+                for (var skip = before; end < 0;)
+                {
+                    // The order can depend on the page, so each pass cuts the list at other places.
+                    var (count, items) = await PageAsync(skip, EventPage - 7 * pass).ConfigureAwait(false);
+                    if (count != total || items.Count == 0) return null;
+                    if (start < 0)
+                    {
+                        start = skip + items.Count(item => CreatedOn(item) > time);
+                        if (start == skip && skip > 0) return null;
+                    }
+                    foreach (var same in items.Where(item => CreatedOn(item) == time).GroupBy(item => item.GetRawText()))
+                        copies[same.Key] = Math.Max(copies.GetValueOrDefault(same.Key), same.Count());
+                    var older = items.Count(item => CreatedOn(item) < time);
+                    skip += items.Count;
+                    if (older > 0 || skip >= total) end = skip - older;
+                }
+                // Nobody needs the records after the period.
+                if (time >= to || copies.Values.Sum() >= end - start) return end;
+            }
+            throw new OrchestratorException($"More than one page of the organization audit has the time {Time(time)}. These entries have no fixed order, " +
+                "and not every one was found. Read from a later time to continue without them.");
+        }
     }
 
     /// <summary>
@@ -184,8 +231,7 @@ public sealed partial class OrchestratorClient
             foreach (var item in items)
             {
                 var id = item.TryGetProperty("id", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : throw OrchestratorException.InvalidResponse();
-                // The service includes the end of the period.
-                if (CreatedOn(item) < to) records.TryAdd(id, item);
+                records.TryAdd(id, item);
             }
             // The answer has no total, and the newest records come first. Only a shorter period gives the oldest ones.
             if (records.Count > MaxWindow && to > minimum)
@@ -195,7 +241,8 @@ public sealed partial class OrchestratorClient
                 continue;
             }
             var cursor = items.Count == 0 ? null : Cursor(page.RootElement);
-            if (cursor == null) return new([.. records.Values.Reverse()], to);
+            // The service includes the end of the period.
+            if (cursor == null) return new([.. records.Values.Reverse().Where(item => CreatedOn(item) < to)], to);
             if (cursor == older || before == records.Count && older.Length > 0) throw OrchestratorException.InvalidResponse();
             older = cursor;
         }

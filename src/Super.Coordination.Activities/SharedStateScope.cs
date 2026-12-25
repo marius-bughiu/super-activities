@@ -171,9 +171,10 @@ public abstract class SharedStateScope : NativeActivity
     protected override void Abort(NativeActivityAbortContext context)
     {
         // The workflow is over and cannot run another step. Report in the background.
-        if (_run.Get(context) is { Closing: false } run)
+        if (_run.Get(context) is { } run)
         {
-            run.Canceled = true;
+            // The closing step may not have started yet. The body has ended by then, so its result counts.
+            if (!run.Closing) run.Canceled = true;
             run.LeaveAsync().Forget();
         }
         base.Abort(context);
