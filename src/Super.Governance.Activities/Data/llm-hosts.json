@@ -1,0 +1,91 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/ai-usage/catalog/1.0.0.schema.json",
+  "version": "2026-12-24",
+  "hosts": {
+    "api.openai.com": {
+      "provider": "openai",
+      "verified": true,
+      "source": "https://platform.openai.com/docs/api-reference/introduction"
+    },
+    "*.api.openai.com": {
+      "provider": "openai",
+      "verified": true,
+      "source": "https://developers.openai.com/api/docs/guides/data-residency"
+    },
+    "*.openai.azure.com": {
+      "provider": "azure.ai.openai",
+      "verified": true,
+      "source": "https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle"
+    },
+    "*.services.ai.azure.com": {
+      "provider": "azure.ai.inference",
+      "verified": true,
+      "source": "https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle"
+    },
+    "api.anthropic.com": {
+      "provider": "anthropic",
+      "verified": true,
+      "source": "https://platform.claude.com/docs/en/api/overview"
+    },
+    "generativelanguage.googleapis.com": {
+      "provider": "gcp.gemini",
+      "verified": true,
+      "source": "https://ai.google.dev/api"
+    },
+    "aiplatform.googleapis.com": {
+      "provider": "gcp.vertex_ai",
+      "verified": true,
+      "source": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations"
+    },
+    "*-aiplatform.googleapis.com": {
+      "provider": "gcp.vertex_ai",
+      "verified": true,
+      "source": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations"
+    },
+    "aiplatform.*.rep.googleapis.com": {
+      "provider": "gcp.vertex_ai",
+      "verified": true,
+      "source": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations"
+    },
+    "bedrock-runtime.*.amazonaws.com": {
+      "provider": "aws.bedrock",
+      "verified": true,
+      "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html"
+    },
+    "bedrock-mantle.*.api.aws": {
+      "provider": "aws.bedrock",
+      "verified": true,
+      "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html"
+    },
+    "api.mistral.ai": {
+      "provider": "mistral_ai",
+      "verified": true,
+      "source": "https://docs.mistral.ai/api/endpoint/chat"
+    },
+    "api.cohere.com": {
+      "provider": "cohere",
+      "verified": true,
+      "source": "https://docs.cohere.com/reference/chat"
+    },
+    "router.huggingface.co": {
+      "provider": "huggingface",
+      "verified": true,
+      "source": "https://huggingface.co/docs/inference-providers/index"
+    },
+    "ollama.com": {
+      "provider": "ollama",
+      "verified": true,
+      "source": "https://docs.ollama.com/api/introduction"
+    },
+    "localhost:11434": {
+      "provider": "ollama",
+      "verified": true,
+      "source": "https://docs.ollama.com/api/introduction"
+    },
+    "127.0.0.1:11434": {
+      "provider": "ollama",
+      "verified": false,
+      "source": "https://docs.ollama.com/api/introduction"
+    }
+  }
+}

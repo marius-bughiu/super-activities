@@ -23,7 +23,7 @@
     "M.Super.SecOps.Activities": [],
     "M.Super.Siem.Activities": ["M.Super.Extensions"],
     "M.Super.Testing.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
-    "M.Super.Governance.Activities": [],
+    "M.Super.Governance.Activities": ["M.Super.Extensions"],
     "M.Super.Cli": []
   },
   "train": {}

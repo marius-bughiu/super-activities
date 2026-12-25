@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/ai-usage/budget/1.0.0.schema.json",
+  "title": "Super AI budget",
+  "description": "The settings Super.Governance.AiBudget and Super.Governance.AiBudgetLimit use this format. Super applies the lowest limit of all sources.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "job": {
+      "$ref": "#/$defs/measures",
+      "description": "For one job, with all its workflows in the same Robot process and the parts before a suspension."
+    },
+    "process": {
+      "$ref": "#/$defs/measures",
+      "description": "For all jobs of the process on one machine and account during one UTC day."
+    }
+  },
+  "$defs": {
+    "measures": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Input and output tokens together."
+        },
+        "units": {
+          "type": "object",
+          "description": "Limits by UiPath unit code, such as AIU.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{1,15}$"
+          }
+        },
+        "cost": {
+          "type": "object",
+          "description": "Limits by currency, such as USD.",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{1,15}$"
+          }
+        }
+      }
+    }
+  }
+}

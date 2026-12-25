@@ -307,6 +307,12 @@ public sealed class CodedRun : IDisposable
         lock (_gate) return Observed && _dispatcher!.TryRecordAiCall(WorkflowInstanceId, Around().Info, call);
     }
 
+    // The budget gate for coded calls of other packages. See ExtensionDispatchTrackingParticipant.EnsureAiBudget.
+    internal void EnsureAiBudget()
+    {
+        lock (_gate) if (Observed) _dispatcher!.EnsureAiBudget(step: null);
+    }
+
     /// <summary>
     /// Report the end of the run and flush the sinks. Pass the exception that ended it, if any. A cancellation
     /// ends the run as Canceled, by the same rule as for a step. Later calls have no effect.

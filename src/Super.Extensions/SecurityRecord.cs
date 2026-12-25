@@ -83,7 +83,7 @@ internal sealed partial class SecurityRecord
         "credential.read" or "asset.read" or "secret.read" => 3,
         "http.request" or "mail.send" => 4,
         "run.started" or "run.completed" or "run.faulted" or
-            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind or ActivityFault => 6,
+            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind or AiBudgetKind or AiUsageKind or ActivityFault => 6,
         _ => 0
     };
 

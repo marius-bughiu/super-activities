@@ -182,6 +182,7 @@ internal sealed class RunTotals(RunSummaryExtension source)
 
     internal SummaryReport Report(RunContext run, ExtensionDispatchTrackingParticipant owner, SuperStatus status, RunEnd? end)
     {
+        var usage = owner.ReadAiUsage();
         lock (_gate)
         {
             Protect(run, owner);
@@ -210,6 +211,7 @@ internal sealed class RunTotals(RunSummaryExtension source)
                 FailedBusiness = _transactions[(int)TransactionResult.FailedBusiness],
                 FailedApplication = _transactions[(int)TransactionResult.FailedApplication],
                 UnknownTransactions = _transactions[(int)TransactionResult.Unknown],
+                AiUsage = usage,
                 Status = status
             };
         }

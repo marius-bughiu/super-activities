@@ -6,8 +6,9 @@ using System.Xml.Linq;
 namespace Super.Extensions;
 
 /// <summary>
-/// Remember that Super was attached and the place in the trace. Only a Boolean, a number and text are saved,
-/// so the state holds no telemetry object, setting or credential. A resumed job supplies its own services.
+/// Remember that Super was attached and the place in the trace. Only a Boolean, a number, trace IDs and
+/// AI totals with the names of reported budgets are saved, so the state holds no telemetry object, setting or
+/// credential. A resumed job supplies its own services.
 /// </summary>
 internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner) : PersistenceIOParticipant(false, false)
 {
@@ -17,6 +18,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
     private static readonly XName Span = XName.Get("TraceParent", Namespace);
     private static readonly XName OpenSpans = XName.Get("OpenSpans", Namespace);
     private static readonly XName Caller = XName.Get("CallerTraceParent", Namespace);
+    private static readonly XName AiUsage = XName.Get("AiUsage", Namespace);
     private bool _previouslyBound;
     private SavedSegment? _loaded;
     private TimeSpan _saveTimeout = TimeSpan.MaxValue;
@@ -65,6 +67,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         if (!bound && saved == null) return;
         readWriteValues = new Dictionary<XName, object>();
         if (bound) readWriteValues[Initialized] = true;
+        if (owner.SaveAiUsage() is { } usage) readWriteValues[AiUsage] = usage;
         if (saved is not { Span: { } span } segment) return;
         readWriteValues[Segment] = segment.Ordinal;
         readWriteValues[Span] = span.TraceParent;
@@ -79,6 +82,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         // can contain Super Initialize in a branch the workflow has never actually executed.
         _previouslyBound = readWriteValues.TryGetValue(Initialized, out var saved) && saved is true;
         owner.Reloaded = true;
+        owner.EarlierAiUsage = readWriteValues.TryGetValue(AiUsage, out var usage) ? usage as string : null;
         bool counted = readWriteValues.TryGetValue(Segment, out var number);
         if (!_previouslyBound && !counted || owner.Initialized) return;
         int ordinal = number is > 0 and < int.MaxValue ? (int)number : 1;

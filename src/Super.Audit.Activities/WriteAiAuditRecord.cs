@@ -151,6 +151,7 @@ public sealed class WriteAiAuditRecord : CodeActivity, ISuppressArgumentCapture
     {
         bool accepted = SuperExtensions.TryRecordAiCall(context, this, new AiCall
         {
+            OfEarlierStep = true,
             Outcome = Outcome,
             Provider = Provider?.Get(context),
             Model = Model?.Get(context),

@@ -36,6 +36,9 @@ Two settings work only in this file. `Super.Extensions.CaptureLevelLimit` caps h
 records and `Super.Extensions.CaptureLevelRequired` demands a level for every run.
 See [capture levels](capture-level.md#set-a-limit-for-a-machine).
 
+`Super.Governance.AiBudgetLimit` works here and in the environment. The lower limit counts, so a variable
+cannot raise the one in this file. See [AI budgets](ai-usage.md#budgets-of-an-operator).
+
 ## Permission checks
 
 An administrator should create the directory and file with their final

@@ -79,6 +79,7 @@
       "UiPath.Core.Activities.SetAsset": null,
       "UiPath.Core.Activities.SetSecret": null,
       "UiPath.Activities.System.Jobs.RunJob": null,
+      "UiPath.Core.Activities.StartJob": null,
       "UiPath.Core.Activities.SetTransactionStatus": null,
       "UiPath.Core.Activities.RetryScope": null
     }
@@ -348,6 +349,66 @@
     "types": {
       "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorActivity": null,
       "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorHttpActivity": null
+    }
+  },
+  {
+    "id": "UiPath.DocumentUnderstanding.Activities",
+    "version": "3.7.1",
+    "sha256": "f0766445d7356d592bab5072540dbb7324935ba6c93054abcebc00d80c32e068",
+    "assembly": "UiPath.IntelligentOCR.StudioWeb.Activities",
+    "path": "lib/net6.0/UiPath.IntelligentOCR.StudioWeb.Activities.dll",
+    "types": {
+      "UiPath.IntelligentOCR.StudioWeb.Activities.ClassifyDocument": null,
+      "UiPath.IntelligentOCR.StudioWeb.Activities.ExtractDocumentData": null,
+      "UiPath.IntelligentOCR.StudioWeb.Activities.ExtractDocumentDataWithDocumentData`1": null
+    }
+  },
+  {
+    "id": "UiPath.IntelligentOCR.Activities",
+    "version": "7.7.0",
+    "sha256": "373f405257b2848232fd35f5506b91db766942b9814f3204de88d983c1dd1a6a",
+    "assembly": "UiPath.IntelligentOCR.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.IntelligentOCR.Activities.dll",
+    "types": {
+      "UiPath.IntelligentOCR.Activities.DataExtraction.DuAppExtractor": null,
+      "UiPath.IntelligentOCR.Activities.DataExtraction.FormExtractor": null,
+      "UiPath.IntelligentOCR.Activities.DataExtraction.IntelligentFormExtractor": null,
+      "UiPath.IntelligentOCR.Activities.DocumentClassification.DuAppClassifier": null,
+      "UiPath.IntelligentOCR.Activities.DocumentClassification.IntelligentKeywordClassifier": null
+    }
+  },
+  {
+    "id": "UiPath.DocumentUnderstanding.ML.Activities",
+    "version": "2.7.0",
+    "sha256": "ca2a7e56ffb5f2a7c04c97aa32722398f1aa6bd03bd1c2e9882688d365dc9c33",
+    "assembly": "UiPath.DocumentUnderstanding.ML.Activities",
+    "path": "lib/net6.0/UiPath.DocumentUnderstanding.ML.Activities.dll",
+    "types": {
+      "UiPath.DocumentUnderstanding.ML.Activities.GenerativeClassifier": null,
+      "UiPath.DocumentUnderstanding.ML.Activities.GenerativeExtractor": null,
+      "UiPath.DocumentUnderstanding.ML.Activities.MachineLearningClassifier": null,
+      "UiPath.DocumentUnderstanding.ML.Activities.MachineLearningExtractor": null
+    }
+  },
+  {
+    "id": "UiPath.GoogleVertex.IntegrationService.Activities",
+    "version": "5.1.2",
+    "sha256": "4a3933188f0cd7d6b0839fb9b3607804c46aad05296f15dcd48d4a41284b511e",
+    "assembly": "UiPath.GoogleVertex.IntegrationService.Activities",
+    "path": "lib/net6.0/UiPath.GoogleVertex.IntegrationService.Activities.dll",
+    "types": {
+      "UiPath.GoogleVertex.IntegrationService.Activities.GenerateChatCompletion": null,
+      "UiPath.GoogleVertex.IntegrationService.Activities.GenerateTextCompletion": null
+    }
+  },
+  {
+    "id": "UiPath.CommunicationsMining.Activities",
+    "version": "1.8.0",
+    "sha256": "d4e19ef5d75e5bda07c327e8542dfe9835eed1879bec9423933dab7c462425ed",
+    "assembly": "UiPath.CommunicationsMining.Activities",
+    "path": "lib/net6.0/UiPath.CommunicationsMining.Activities.dll",
+    "types": {
+      "UiPath.CommunicationsMining.Activities.Predictions.PredictRecords": null
     }
   }
 ]

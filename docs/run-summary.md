@@ -123,6 +123,12 @@ definition of the activity and never from an argument value.
 The record has no transaction reference, item content or reason. Orchestrator remains the source for the
 state of a queue.
 
+## AI usage
+
+With [M.Super.Governance.Activities](ai-usage.md) in the project the document has an `ai` object: AI calls, their
+time, tokens, estimated units, reported cost and the budgets. They are estimates and not billing data. The budgets have the total of the job.
+Without the package the object is absent.
+
 ## Health
 
 `health` repeats the counters of [Get Super Status](diagnostics.md). At the end of a run Super first sends

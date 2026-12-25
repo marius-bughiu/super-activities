@@ -78,7 +78,7 @@ internal sealed class Job
         return secret;
     }
 
-    private sealed class Settings(Dictionary<string, string> values) : IActivitiesSettingsReader, IConfigurationAssetProvider
+    internal sealed class Settings(Dictionary<string, string> values) : IActivitiesSettingsReader, IConfigurationAssetProvider
     {
         public string? GetValue(string name) => name == "Join" ? Convert.ToBase64String(Key) : null;
 
