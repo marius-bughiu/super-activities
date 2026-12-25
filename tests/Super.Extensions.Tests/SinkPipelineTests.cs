@@ -347,6 +347,18 @@ public sealed class SinkPipelineTests
     }
 
     [Fact]
+    public void ACheckpointWithoutTimeLeftDoesNotHurry()
+    {
+        var sent = new TaskCompletionSource<Task<IReadOnlySet<int>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new Confirming { Sending = sent.Task };
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = TimeSpan.FromMinutes(1) });
+        Assert.True(pipeline.TryEnqueue(new("event")));
+        pipeline.AwaitCheckpoint(pipeline.BeginFlush(Environment.TickCount64), Environment.TickCount64);
+        Assert.Empty(sink.Hurries);
+        sent.SetResult(Task.FromResult(Confirming.All));
+    }
+
+    [Fact]
     public async Task AFullQueueDoesNotWaitForAnUnreachableBatchSize()
     {
         var sent = Signal();

@@ -454,7 +454,9 @@ public sealed class SinkPipeline : IDisposable
 
     private void TellSink()
     {
-        long until = _waits.Count == 0 ? 0 : _waits.Max();
+        long until = _waits.DefaultIfEmpty().Max();
+        // An earlier sink can use up the time that all of them share.
+        if (until <= Environment.TickCount64) until = 0;
         if (until == _told || _sink is not IConfirmingSink sink) return;
         _told = until;
         try { sink.Hurry(until); }

@@ -1619,6 +1619,29 @@ public sealed class SplunkSinkTests : IDisposable
         pipeline.Dispose();
     }
 
+    // A short flush can end before the sink looks at the hint.
+    [Fact]
+    public async Task AHintWhoseCallerIsGoneChangesNothing()
+    {
+        var times = new ConcurrentQueue<long>();
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(0));
+            times.Enqueue(Environment.TickCount64);
+            return Task.FromResult(Confirmed(body, _ => false));
+        }, Quick with { Acknowledge = Limit, FirstPoll = TimeSpan.FromMilliseconds(500), LastPoll = Limit });
+        await Send(sink, [Item()], default);
+        await Until(() => times.Count == 2);
+        lock (typeof(SplunkSink).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!)
+        {
+            sink.Hurry(Environment.TickCount64 + 1_000);
+            sink.Hurry(0);
+        }
+        await Until(() => times.Count == 3);
+        // The pauses are 0.5, 1 and 2 seconds long.
+        Assert.InRange(times.ElementAt(2) - times.ElementAt(1), 1_500, long.MaxValue);
+    }
+
     // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
     [Fact]
     public async Task OnlyOneBatchIsRepeatedUntilAnythingIsConfirmed()

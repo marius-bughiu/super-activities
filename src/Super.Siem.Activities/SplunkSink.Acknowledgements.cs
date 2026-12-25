@@ -235,10 +235,16 @@ internal sealed partial class SplunkSink
                     _watching = false;
                     return;
                 }
-                if (_seen != Breaks || _askSoon)
+                bool soon = _seen != Breaks;
+                if (_askSoon)
+                {
+                    _askSoon = false;
+                    // The caller can be gone already.
+                    soon |= http.Hurried;
+                }
+                if (soon)
                 {
                     _seen = Breaks;
-                    _askSoon = false;
                     AskSoon();
                 }
                 due = TakeQuestions();
