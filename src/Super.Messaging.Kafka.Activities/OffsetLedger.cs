@@ -17,7 +17,6 @@ internal sealed class OffsetLedger
     }
 
     private readonly Queue<Entry> _open = new();
-    private TopicPartitionOffset? _uncommitted;
 
     /// <summary>Set when the group takes the partition away. A commit would then harm its new owner.</summary>
     internal bool Revoked { get; set; }
@@ -33,16 +32,19 @@ internal sealed class OffsetLedger
     /// <summary>
     /// Settles one message and returns the position to commit, or null while an earlier message is open.
     /// Offsets can have gaps from compaction and transactions, so only the delivery order counts.
+    /// The message counts as open work until its position is stored.
     /// </summary>
     internal TopicPartitionOffset? Settle(Entry entry)
     {
         entry.Settled = true;
-        while (_open.TryPeek(out var first) && first.Settled) _uncommitted = _open.Dequeue().Next;
-        return _uncommitted;
+        return _open.TakeWhile(item => item.Settled).LastOrDefault()?.Next;
     }
 
-    /// <summary>The position was stored. After a failed commit, the next call returns it again.</summary>
-    internal void Committed() => _uncommitted = null;
+    /// <summary>The position was stored. Without this call, the next <see cref="Settle"/> returns it again.</summary>
+    internal void Committed()
+    {
+        while (_open.TryPeek(out var first) && first.Settled) _open.Dequeue();
+    }
 
     internal bool HasWaitedFor(TimeSpan limit) =>
         _open.TryPeek(out var first) && Environment.TickCount64 - first.Received > limit.TotalMilliseconds;

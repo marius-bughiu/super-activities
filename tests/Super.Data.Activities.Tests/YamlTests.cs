@@ -62,6 +62,33 @@ public sealed class YamlTests : Folder
     }
 
     [Fact]
+    public void ThreeSpellingsOfAWordHaveAType() => Assert.Equal("""[true,true,true,"tRuE",false,false,false,"fAlSe",null,null,null,null,"nUlL"]""",
+        Text(Read("[true, True, TRUE, tRuE, false, False, FALSE, fAlSe, null, Null, NULL, ~, nUlL]")));
+
+    [Theory]
+    [InlineData("!!int 1", "1")]
+    [InlineData("!!int \"-20\"", "-20")]
+    [InlineData("!!int 1.5", null)]
+    [InlineData("!!int 1.0", null)]
+    [InlineData("!!int 1e3", null)]
+    [InlineData("!!int 1E3", null)]
+    [InlineData("!!int x", null)]
+    [InlineData("!!float 1", "1")]
+    [InlineData("!!float 1.5e3", "1.5e3")]
+    [InlineData("!!float true", null)]
+    [InlineData("!!bool True", "true")]
+    [InlineData("!!bool 1", null)]
+    [InlineData("!!bool tRuE", null)]
+    [InlineData("!!null ~", "null")]
+    [InlineData("!!null 0", null)]
+    [InlineData("!!str 1.5", "\"1.5\"")]
+    public void AStandardTagMustMatchItsValue(string yaml, string? json)
+    {
+        if (json != null) Assert.Equal(json, YamlText.ToJson(yaml, false, indented: false));
+        else Assert.Contains("does not match its tag", Assert.Throws<FormatException>(() => YamlText.ToJson(yaml, false, indented: false)).Message);
+    }
+
+    [Fact]
     public void AliasesAreExpandedWithinALimit()
     {
         Assert.Equal("""{"base":{"a":1},"copy":{"a":1}}""", Text(Read("base: &b {a: 1}\ncopy: *b\n")));

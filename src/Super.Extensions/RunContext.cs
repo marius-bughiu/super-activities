@@ -17,6 +17,8 @@ public sealed class RunContext : IRunContext
 #pragma warning restore SUPEREXP001
 {
     private readonly JobInformation _job;
+    // As the executor reports it, before redaction. Only for a digest, never for a record.
+    internal string? ReportedProcessName { get; }
     internal bool WorkflowFileUnchanged { get; }
     // Directories can name accounts and customers. A filtered path no longer has a usable file name.
     internal string? WorkflowFileName => WorkflowFileUnchanged && WorkflowFilePath is { } path &&
@@ -33,6 +35,7 @@ public sealed class RunContext : IRunContext
         Policy = source.Policy;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
         _job = source.Job.Filter(Safe);
+        ReportedProcessName = source.Job.ProcessName;
         WorkflowFileUnchanged = _job.WorkflowFilePath == source.Job.WorkflowFilePath;
         RobotName = Safe(source.Labels.RobotName);
         FolderName = Safe(source.Labels.FolderName);

@@ -19,16 +19,18 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
     private Fact<string>? _version;
     private int _runs;
 
-    internal async Task AddAsync(ProcessReport report, string id, ProcessFiles files, CancellationToken token)
+    internal async Task AddAsync(ProcessReport report, ProcessFiles files, CancellationToken token)
     {
+        // Windows allows no colon in the name of a file, and the ID of a process with a hidden name has one.
+        if (folder != null && OperatingSystem.IsWindows() && report.Id.Contains(':')) return;
+        string? file = folder == null ? null : Path.GetFullPath(Path.Combine(folder, report.Id + ".json"));
         try
         {
-            if (folder != null)
+            if (file != null)
             {
-                string file = Path.GetFullPath(Path.Combine(folder, id + ".json"));
-                if (!File.Exists(file)) return;
-                _used[file] = true;
+                // File.Exists is also false in a folder without permission.
                 await using var stream = File.OpenRead(file);
+                _used[file] = true;
                 if (stream.Length > MaxOutput) throw new InvalidDataException();
                 using var reader = new StreamReader(stream);
                 // The report names neither the version of uip nor the policy.
@@ -41,19 +43,27 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
                 finally { _turn.Release(); }
             }
         }
+        catch (Exception ex) when (file != null && ex is FileNotFoundException or DirectoryNotFoundException or PathTooLongException) { } // No report, no result.
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
+            if (file != null) _used[file] = true;
             report.Analysis = Fact.Unknown<AnalysisResult>();
-            report.Problems.Add(new("", folder != null ? "The analyzer report cannot be read." : "uip rpa analyze gave no result. Run it for this project to see why."));
+            report.Problems.Add(new("", file != null ? "The analyzer report cannot be read." : "uip rpa analyze gave no result. Run it for this project to see why."));
         }
     }
 
-    /// <summary>Reports in the folder that belong to no process. A wrong path would otherwise look like a missing analysis.</summary>
-    internal IEnumerable<Problem> Unused() => folder == null ? [] : Directory.EnumerateFiles(folder, "*.json", new EnumerationOptions
-        {
-            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint
-        }).Select(Path.GetFullPath).Where(file => !_used.ContainsKey(file)).Order(StringComparer.Ordinal)
-        .Select(file => new Problem(ScanText.Path(Path.GetRelativePath(folder, file).Replace('\\', '/')), "No process has the ID of this analyzer report."));
+    /// <summary>Reports in the folder that belong to no process, and folders that cannot be read. A wrong path would otherwise look like a missing analysis.</summary>
+    internal IReadOnlyList<Problem> Unused(CancellationToken token)
+    {
+        if (folder == null) return [];
+        var problems = new List<Problem>();
+        foreach (string file in ScanInputs.Files(folder, ".json", closed => Add(closed, "The folder with analyzer reports cannot be read."), token))
+            if (!_used.ContainsKey(Path.GetFullPath(file))) Add(file, "No process has the ID of this analyzer report.");
+        return problems.OrderBy(problem => problem.Subject, StringComparer.Ordinal).ToArray();
+
+        void Add(string path, string reason) =>
+            problems.Add(new(path == folder ? "" : ScanText.Path(Path.GetRelativePath(folder, path).Replace('\\', '/')), reason));
+    }
 
     private static AnalysisResult Result(string json, Fact<string> version, ProcessFiles files)
     {

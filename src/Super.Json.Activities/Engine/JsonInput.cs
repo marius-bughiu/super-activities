@@ -101,8 +101,13 @@ internal static class JsonInput
         }
         // A decimal must be the closer one of the two. It rounds a very small number more than a Double does.
         else if (token is JValue { Value: double number } value && source.TryGetDecimal(out var exact) &&
-            double.Parse(exact.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) == number &&
-            JsonScalar.CompareNotation(new JValue(exact), value) != 0) value.Value = exact;
+            double.Parse(exact.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) == number)
+        {
+            // .NET writes the Double 1E+28 like this, although its exact value is another one. Text with all its digits means them.
+            bool same = source.GetRawText().AsSpan().IndexOfAny('E', 'e') < 0 ? JsonScalar.AreEqual(new JValue(exact), value)
+                : JsonScalar.CompareNotation(new JValue(exact), value) == 0;
+            if (!same) value.Value = exact;
+        }
     }
 
     /// <summary>Counts the values of a tree without recursion and rejects what JSON text cannot represent.</summary>

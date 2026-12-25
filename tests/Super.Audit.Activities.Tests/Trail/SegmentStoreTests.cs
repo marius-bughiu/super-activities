@@ -50,6 +50,25 @@ public sealed class SegmentStoreTests : IDisposable
     }
 
     [Fact]
+    public void AMarkIsNoContentAndLastsUntilTheNextLine()
+    {
+        var store = Store();
+        using (var first = store.Create())
+        {
+            first.Append("{\"a\":1}\n"u8);
+            first.Mark("0a");
+            first.Mark("1b");
+        }
+        Assert.Equal("{\"a\":1}\n#0a#1b", File.ReadAllText(Assert.Single(Files()).FullName));
+        using var segment = Assert.Single(store.Abandoned());
+        Assert.Equal("{\"a\":1}\n", Encoding.UTF8.GetString(segment.Read()));
+        Assert.Equal([true, true, false, false], new[] { "0a", "1b", "0", "a" }.Select(segment.HasMark));
+        segment.Append("{\"b\":1}\n"u8);
+        Assert.False(segment.HasMark("0a"));
+        Assert.Equal("{\"a\":1}\n{\"b\":1}\n", Encoding.UTF8.GetString(segment.Read()));
+    }
+
+    [Fact]
     public void FilesWithoutACompleteLineAreRemovedAndOtherFilesAreLeftAlone()
     {
         var store = Store();

@@ -17,6 +17,9 @@ internal sealed record SealedSegment(Guid Chain, int Checkpoint, byte[] Content)
 /// </summary>
 internal interface IAuditStore
 {
+    /// <summary>Tells this place from every other one.</summary>
+    string Address { get; }
+
     Task SaveAsync(SealedSegment segment, CancellationToken cancellation);
 }
 
@@ -41,6 +44,8 @@ internal sealed class AzureBlobStore : IAuditStore
             throw new FormatException("Supply the HTTPS address of a container.");
         (_client, _credential, _container) = (client, credential, container);
     }
+
+    public string Address => _container;
 
     public async Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
@@ -96,6 +101,8 @@ internal sealed class S3Store : IAuditStore
 
     internal Func<DateTime> UtcNow { get; init; } = static () => DateTime.UtcNow;
 
+    public string Address => _address;
+
     public async Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{_address}{segment.Chain:D}/{segment.Checkpoint:D8}.jsonl")
@@ -122,6 +129,8 @@ internal sealed class S3Store : IAuditStore
 /// <summary>A local folder, for tests and for machines whose own collector picks up the files. It is not immutable.</summary>
 internal sealed class FolderStore(string directory, int days) : IAuditStore
 {
+    public string Address => directory;
+
     public Task SaveAsync(SealedSegment segment, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();

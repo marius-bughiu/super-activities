@@ -50,7 +50,7 @@
                   "file": { "type": "string" },
                   "superInitialize": {
                     "enum": ["first", "notFirst", "coded", "missing", "unreadable", "unavailable"],
-                    "description": "coded is a coded workflow, which this check does not read. unavailable is an entry point of a compiled package, or a test case that the package does not have. missing is any other entry point without its file."
+                    "description": "coded is a coded workflow, which this check does not read. unavailable is an entry point of a compiled package, or a test case that the package does not have. missing is any other entry point without its file. unreadable is a file that cannot be read."
                   }
                 }
               }
@@ -65,7 +65,7 @@
         "superPackages": { "$ref": "#/$defs/packages" },
         "superSettings": {
           "$ref": "#/$defs/fact",
-          "description": "Absent if Studio saved no project settings.",
+          "description": "Absent if Studio saved no project settings. Unknown if a saved file cannot be read.",
           "properties": {
             "value": {
               "type": "array",
@@ -94,7 +94,7 @@
         },
         "analysis": {
           "$ref": "#/$defs/fact",
-          "description": "Absent without a report for this process.",
+          "description": "Absent without a report for this process. Unknown if the report cannot be read.",
           "properties": {
             "value": {
               "type": "object",
