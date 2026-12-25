@@ -18,6 +18,8 @@ snapshots, and `super mcp` to offer this to a coding agent.
 Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
 The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.
+Use [`super scan`](scan.md) to list the processes in folders, Git repositories, packages or a feed with their
+compatibility, Robot version, packages, Super coverage, hosts and hardcoded secrets.
 Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other coding
 agents. It allows, asks or denies their `uip` commands and records each decision.
 Use [`super access`](access-report.md) to compare the access of robot accounts with the systems that their security

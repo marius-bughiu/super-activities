@@ -21,7 +21,11 @@ internal static class ManifestEntries
     {
         if (Property(root, "entryPoints") is { ValueKind: JsonValueKind.Array } entries)
             foreach (var entry in entries.EnumerateArray()) yield return Text(entry, "filePath");
+        foreach (string? test in TestCases(root)) yield return test;
+    }
 
+    internal static IEnumerable<string?> TestCases(JsonElement root)
+    {
         var design = Property(root, "designOptions");
         if (Property(design, "fileInfoCollection") is { ValueKind: JsonValueKind.Array } cases)
         {

@@ -277,9 +277,11 @@ stopped by force can leave it behind.
 - **Policies.** `super policy sign` writes the signed policy or the bytes for a key service to the path in `--out` or `--signing-input`. It never
   writes the key.
 - **Access reports and agent audit files** have their own sections [below](#access-reports) and [above](#agent-audit-files).
+- **Scan reports.** `super scan` writes the files that you name for `--json`, `--csv` and `--sarif`. They say where secrets are and which
+  versions are old. On Linux and macOS only your account can read them. On Windows choose a private folder.
 - **Project files.** `super inject` changes workflows and `project.json` in place. Use `--dry-run` to see the changes first.
 - **Packages.** `super sbom` unpacks packages in a temporary folder `super-sbom-*`, and `super deps audit` in `super-deps-*`. They delete it
-  at the end. With `--cache` the packages stay in the folder that you name.
+  at the end. So does `super scan` with `super-scan-*`, which holds clones, packages and copies of projects. With `--cache` the packages stay in the folder that you name.
 - **Temporary files.** Names such as `.super-<GUID>.tmp` or `<file>.<GUID>.tmp` exist while a file is written.
 
 There is no automatic cleanup. If the tool is killed, delete the temporary folder and files yourself.

@@ -21,6 +21,7 @@ internal static class Program
         super diff --help    Compare two versions of workflows without layout changes.
         super digest --help  Print a compact outline of a workflow or a project.
         super provenance --help  Check that files of a coding agent have a recorded review.
+        super scan --help    List the projects or packages of an estate with versions, coverage and secrets.
         super guard --help   Check the uip commands of a coding agent from its hook.
         super audit --help   Verify signed audit chains and find jobs without one.
         super access --help  Compare the access of robot accounts with what their processes used.
@@ -30,13 +31,13 @@ internal static class Program
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
-        No command pushes commits. Only sbom and deps restore workflow dependencies.
+        No command pushes commits. Only sbom, deps and scan --uip restore workflow dependencies.
         """;
 
     public static async Task<int> Main(string[] args)
     {
         if (args is ["guard", ..]) return Guard.GuardCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
-        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit" or "access" or "trace" or "mcp" or "provenance", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit" or "access" or "trace" or "mcp" or "provenance" or "scan", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -56,6 +57,7 @@ internal static class Program
                 "trace" => await Trace.TraceCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "mcp" => await Mcp.McpCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "provenance" => await Provenance.ProvenanceCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "scan" => await Scan.ScanCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "audit" => await Trail.TrailCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)

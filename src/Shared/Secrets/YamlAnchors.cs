@@ -1,4 +1,4 @@
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Knows which text *orders stands for while a YAML file is read from top to bottom. &orders only counts where a value starts.
 // In a comment, a quoted text or a script behind "|" the same characters are text.

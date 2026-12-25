@@ -27,7 +27,11 @@
     <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/access/*.json" LinkBase="access-schemas" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/1.2.0.md;../../docs/telemetry/failure-snapshot/1.0.0.schema.json" LinkBase="telemetry" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/diff.schema.json;../../docs/scan.schema.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/scan.md" Link="scan.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The names of all project settings, and the workflows that the UiPath CLI checks with SUPER-SEC-001. -->
+    <None Include="../../src/*/*SettingKeys.cs;../../src/Super.Extensions/SuperExtensionsSettings.cs" LinkBase="setting-keys" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Super.Governance.Activities.Tests/Synthetic.cs" Link="Synthetic.cs" />
     <None Include="../../samples/workflow-review/**" LinkBase="workflow-review" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/provenance.schema.json" Link="provenance.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/agent-guardrails/**" LinkBase="agent-guardrails" CopyToOutputDirectory="PreserveNewest" />

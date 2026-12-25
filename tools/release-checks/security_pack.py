@@ -17,7 +17,7 @@ FILES = f"{FOLDER}/local-artifacts.md"
 SECTIONS = ("Destinations", "Data", "Local files", "Secrets", "Permissions", "Cryptography", "When it fails")
 # These hosts only name a file format or a schema. The code never connects to them.
 FORMATS = {"cyclonedx.org", "docs.oasis-open.org", "json-schema.org", "raw.githubusercontent.com",
-           "schemas.microsoft.com", "schemas.openxmlformats.org", "schemas.uipath.com", "www.w3.org"}
+           "purl.oclc.org", "schemas.microsoft.com", "schemas.openxmlformats.org", "schemas.uipath.com", "www.w3.org"}
 # The overview explains these patterns under "Keep this pack current".
 VARIABLE = r"(?:APPLICATIONINSIGHTS|AZURE|IDENTITY|MSI|OTEL|SUPER)_\w+"
 STORE = r"super-[\w-]*-|\w[\w.-]*\.(?:bin|cache|db|jsonl|log)"

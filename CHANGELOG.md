@@ -170,6 +170,8 @@ for affected and patched versions.
   M.Super.Extensions and first-step initialization.
 - [Super CLI](docs/sarif.md) maps Workflow Analyzer findings to XAML lines
   and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
+- [super scan](docs/scan.md) lists the processes in folders, Git repositories, packages or a feed. It reports their
+  compatibility, .NET, Minimum Robot version, packages, Super Initialize, hosts and hardcoded secrets as CSV, JSON and SARIF.
 - [super guard](docs/agent-guard.md) checks the `uip` commands of coding agents from their hooks and writes
   an audit record for each decision. Templates cover Claude Code, Codex, Copilot CLI, Gemini CLI and Antigravity.
 - [super provenance check](docs/provenance.md) fails in CI if a file that a coding agent wrote or changed has no recorded review of
