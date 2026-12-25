@@ -1545,15 +1545,46 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Equal(1, posts);
     }
 
-    // Only the wait of the request itself can become shorter. The time that the server asked for is one pause and not 1,200.
+    /// <summary>A request whose first attempt fails. It waits at least 15 seconds by itself.</summary>
+    private (SecurityHttp Http, Task<SecurityHttp.Reply> Sending, ConcurrentQueue<long> Attempts) Waiting(Func<HttpResponseMessage> failure, CancellationToken limit = default)
+    {
+        var attempts = new ConcurrentQueue<long>();
+        var http = Client(new HttpClient(new Script((_, _, _) =>
+        {
+            attempts.Enqueue(Environment.TickCount64);
+            return Task.FromResult(attempts.Count == 1 ? failure() : Accepted(0));
+        })), firstWaitMs: 60_000);
+        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, limit);
+        // The first attempt has no reason to wait, so the pause has begun when the call returns.
+        Assert.Single(attempts);
+        Assert.False(sending.IsCompleted);
+        return (http, sending, attempts);
+    }
+
+    [Fact]
+    public async Task AHintEndsAPauseThatHasBegun()
+    {
+        var (http, sending, attempts) = Waiting(static () => Reply("", 502));
+        http.Hurry(Environment.TickCount64 + (long)Limit.TotalMilliseconds);
+        Assert.True((await sending.WaitAsync(Limit)).Accepted);
+        Assert.InRange(attempts.Last() - attempts.First(), SecurityHttp.HurriedWaitMs - 100, 10_000);
+    }
+
+    // The caller of the hint can also be gone at once.
     [Theory]
-    [InlineData(300_000, -5, 300_000)]
-    [InlineData(300_000, 20_000, 300_000)]
-    [InlineData(100, 20_000, 250)]
-    [InlineData(-5, 20_000, 250)]
-    [InlineData(-5, 100, 100)]
-    [InlineData(-5_000_000_000, -5_000_000_000, 0)]
-    public void OnlyTheOwnWaitConsistsOfShortPauses(long server, long own, int pause) => Assert.Equal(pause, SecurityHttp.Pause(server, own));
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHintEndsNeitherThePauseThatTheServerAskedForNorOneThatNobodyWaitsFor(bool asked)
+    {
+        using var stop = new CancellationTokenSource();
+        var (http, sending, attempts) = Waiting(asked ? Busy : static () => Reply("", 502), stop.Token);
+        http.Hurry(Environment.TickCount64 + (long)Limit.TotalMilliseconds);
+        if (!asked) http.Hurry(0);
+        await Task.Delay(SecurityHttp.HurriedWaitMs + 500);
+        Assert.Single(attempts);
+        stop.Cancel();
+        Assert.Null((await sending.WaitAsync(Limit)).Status);
+    }
 
     // The queue of the events stands still during this call.
     [Fact]
@@ -1609,13 +1640,14 @@ public sealed class SplunkSinkTests : IDisposable
             if (!IsQuestion(request)) return Task.FromResult(Accepted(0));
             times.Enqueue(Environment.TickCount64);
             return Task.FromResult(Confirmed(body, _ => false));
-        }, Quick with { Acknowledge = 4 * Limit, LastPoll = Limit }), SplunkSink.Options(TimeSpan.FromMilliseconds(100)));
+        }, Quick with { Acknowledge = 4 * Limit, FirstPoll = TimeSpan.FromMilliseconds(200), LastPoll = Limit }), SplunkSink.Options(TimeSpan.FromSeconds(1)));
         Assert.True(pipeline.TryEnqueuePrepared(Item()));
         await Until(() => times.Count >= 2);
+        // It lasts long enough for the sink to notice it.
         Assert.False(pipeline.Flush());
         int asked = times.Count;
-        // From 10 milliseconds on, each pause is twice as long as the one before.
-        await Until(() => times.Skip(asked).Zip(times.Skip(asked + 1), static (first, next) => next - first).Any(static pause => pause >= 600));
+        // From 0.2 seconds on, each pause is twice as long as the one before. While somebody waits, none is longer than one second.
+        await Until(() => times.Skip(asked).Zip(times.Skip(asked + 1), static (first, next) => next - first).Any(static pause => pause >= 1.5 * SecurityHttp.HurriedWaitMs));
         pipeline.Dispose();
     }
 

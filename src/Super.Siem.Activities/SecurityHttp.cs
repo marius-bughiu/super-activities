@@ -27,7 +27,6 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
     /// <summary>The longest wait between two attempts while the end of a run waits for them, unless the server asks for more.</summary>
     internal const int HurriedWaitMs = 1000;
-    private const int MaxPauseMs = 250;
     private const int MaxReplyBytes = 256 * 1024;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     // The latest report. Each one follows the one before it.
@@ -35,6 +34,8 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
     private readonly long[] _notBefore = new long[2];
     private long _hurryUntil;
+    // Ends with the next hint, so that a request in its own wait looks at the time again.
+    private TaskCompletionSource _hint = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _breaks;
 
     /// <summary>How many attempts ended without a connection. A server that restarts breaks at least one.</summary>
@@ -44,19 +45,35 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// Somebody waits for the open requests until this tick count. They get their next attempt soon, because a server that came
     /// back a moment ago would lose them otherwise. With 0 nobody waits any more.
     /// </summary>
-    internal void Hurry(long until) => Volatile.Write(ref _hurryUntil, until);
+    internal void Hurry(long until)
+    {
+        Volatile.Write(ref _hurryUntil, until);
+        Interlocked.Exchange(ref _hint, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+    }
 
     internal bool Hurried => Environment.TickCount64 < Volatile.Read(ref _hurryUntil);
 
-    /// <summary>The next part of the wait for an attempt, or 0 if it can start.</summary>
-    /// <param name="server">What is left of the time that the server asked for. It cannot become shorter.</param>
-    /// <param name="own">What is left of the time that the request waits by itself. A hurry can end it, so it consists of short parts.</param>
-    internal static int Pause(long server, long own) => (int)Math.Max(0, Math.Max(server, Math.Min(own, MaxPauseMs)));
-
-    private int Pause(long next, long latest, int endpoint)
+    /// <summary>Wait until the next attempt can start.</summary>
+    /// <param name="next">When the request itself wants to start. A hurry brings this forward, but not the time that the server asked for.</param>
+    /// <param name="latest">When the attempt before it ended.</param>
+    /// <param name="endpoint">The position of the endpoint in <see cref="_notBefore"/>.</param>
+    /// <param name="limit">Ends the wait.</param>
+    private async Task WaitAsync(long next, long latest, int endpoint, CancellationToken limit)
     {
-        long now = Environment.TickCount64;
-        return Pause(Volatile.Read(ref _notBefore[endpoint]) - now, (Hurried ? Math.Min(next, latest + HurriedWaitMs) : next) - now);
+        while (true)
+        {
+            // Take the signal before the time, so that a hint in between ends the pause at once.
+            var hint = Volatile.Read(ref _hint).Task;
+            // The server can ask another request for a longer wait in the meantime.
+            long start = Math.Max(Volatile.Read(ref _notBefore[endpoint]), Hurried ? Math.Min(next, latest + HurriedWaitMs) : next);
+            long pause = start - Environment.TickCount64;
+            if (pause <= 0) return;
+            using var ended = CancellationTokenSource.CreateLinkedTokenSource(limit);
+            await Task.WhenAny(hint, Task.Delay(TimeSpan.FromMilliseconds(pause), ended.Token)).ConfigureAwait(false);
+            // After a hint the timer still runs.
+            ended.Cancel();
+            limit.ThrowIfCancellationRequested();
+        }
     }
 
     /// <summary>Group items into requests of at most <paramref name="maxBytes"/>. A larger item gets a request of its own.</summary>
@@ -106,8 +123,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
             var refusal = new Reply(null, []);
             try
             {
-                // The server can ask another request for a longer wait in the meantime.
-                while (Pause(next, latest, endpoint) is > 0 and var pause) await Task.Delay(pause, limit).ConfigureAwait(false);
+                await WaitAsync(next, latest, endpoint, limit).ConfigureAwait(false);
                 // The client's own timeout ends with the headers. The answer after them has the same limit.
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
                 attempt.CancelAfter(client.Timeout);
