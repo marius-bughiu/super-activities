@@ -359,7 +359,8 @@ A segment is an append-only file `super-audit-<UTC time>-<GUID>.jsonl` with comp
 - Each append is flushed to the disk. A partial last line of a crashed process does not count and is overwritten by
   the next append.
 - After the last line a file can have marks of `#` and 16 hexadecimal digits. Each is a digest of a destination that already
-  has the segment. A later run sends it only to the others.
+  has the segment. A later run sends it only to the others. Marks do not wait for the disk. After a power failure such a
+  destination can get the segment again.
 - Files are private to the current user, as described in the [file inventory](security/local-artifacts.md#audit-trail).
 - A full store is an error for the writer. It counts its files after it created a new one and removes that one if there
   are too many. Processes that start one at the same moment can all be refused, but none deletes the file of another.
