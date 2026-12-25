@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json.Nodes;
 using Super.Extensions;
 using Super.Shared;
@@ -14,14 +15,12 @@ internal sealed class AuditSealer
     private readonly AuditTrailSettings _settings;
     private readonly Action<string, TraceEventType>? _log;
     private readonly Queue<Segment> _waiting = new();
-    // What only some of the stores have. An append blob would otherwise get it again with each attempt.
-    private readonly HashSet<(Guid Chain, int Checkpoint, IAuditStore Store)> _delivered = [];
     private readonly SemaphoreSlim _signal = new(0);
     private readonly CancellationTokenSource _stop = new(), _stopRecovery = new();
     private readonly Task _work;
     // Whether this run left closed segments in the spool that it can try again, and when.
     private volatile bool _left;
-    private long _recoverAt;
+    private long _recoverAt, _retryAt;
     private volatile bool _closing;
     private readonly HashSet<string> _warned = [];
     private long _stampAfter;
@@ -77,11 +76,12 @@ internal sealed class AuditSealer
             await RecoverAsync().ConfigureAwait(false);
             for (bool failed = false; ;)
             {
-                var wait = failed ? RetryDelay : _left ? TimeSpan.FromMilliseconds(Math.Max(0, _recoverAt - Environment.TickCount64)) : Timeout.InfiniteTimeSpan;
+                var wait = failed || _left ? TimeSpan.FromMilliseconds(Math.Max(0, (failed ? _retryAt : _recoverAt) - Environment.TickCount64)) : Timeout.InfiniteTimeSpan;
                 await _signal.WaitAsync(wait, _stop.Token).ConfigureAwait(false);
-                bool before = failed;
+                // Finish sends a signal after it sets this, so its last attempt always follows.
+                bool before = failed, closing = _closing;
                 failed = !await DrainAsync().ConfigureAwait(false);
-                if (_closing) break;
+                if (closing) break;
                 // The run's own segments can all succeed while an earlier one still waits.
                 if (!failed && (before || _left && Environment.TickCount64 >= _recoverAt)) await RecoverAsync().ConfigureAwait(false);
             }
@@ -100,6 +100,8 @@ internal sealed class AuditSealer
 
     private async Task<bool> DrainAsync()
     {
+        // Every new checkpoint gets here. It does not bring a service back that has just failed.
+        if (!_closing && Environment.TickCount64 < _retryAt) return false;
         while (true)
         {
             Segment? next;
@@ -109,6 +111,7 @@ internal sealed class AuditSealer
             {
                 // Errors of a service or a key can contain addresses and account details.
                 Warn();
+                _retryAt = Environment.TickCount64 + (long)RetryDelay.TotalMilliseconds;
                 return false;
             }
             lock (_waiting) _waiting.Dequeue();
@@ -157,12 +160,15 @@ internal sealed class AuditSealer
         var content = new SealedSegment(chain, checkpoint, segment.Read());
         foreach (var store in _settings.Stores)
         {
-            if (_delivered.Contains((chain, checkpoint, store))) continue;
+            // Another store can fail for a long time. An append blob would otherwise get the segment again from every run.
+            string place = AuditChain.Digest(Encoding.UTF8.GetBytes(store.Address))[..16];
+            if (segment.HasMark(place)) continue;
             await store.SaveAsync(content, limit.Token).ConfigureAwait(false);
-            _delivered.Add((chain, checkpoint, store));
+            try { segment.Mark(place); }
+            // On a full disk only this process remembers it.
+            catch (IOException) { }
         }
         segment.Delete();
-        foreach (var store in _settings.Stores) _delivered.Remove((chain, checkpoint, store));
     }
 
     private async Task<(Guid Chain, int Checkpoint)> SignAsync(Segment segment, CancellationToken cancellation)
