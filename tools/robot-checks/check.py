@@ -415,9 +415,10 @@ def check_restore(folder, kind, hashes):
                 raise ValueError(f"Missing runtime assembly for {package} in {folder.name}")
 
 
-# UiPath's own compiler and analyzer sometimes end this way on Windows: the exit code of a process that
-# read invalid memory, as a number or in hexadecimal, and a fatal error inside the .NET runtime.
-CRASHES = ("3221225477", "0xC0000005", "0x80131506")
+# UiPath's own compiler and analyzer sometimes end this way on Windows: a process that read invalid memory, as the
+# number of its exit code, in hexadecimal or as the exception of .NET, a fatal error inside the .NET runtime, and
+# the exit code of a process that stopped itself (0x80000003).
+CRASHES = ("3221225477", "0xC0000005", "System.AccessViolationException", "0x80131506", "2147483651")
 
 
 def run_cli(cli, config, folder, verb, *arguments, report=None):
