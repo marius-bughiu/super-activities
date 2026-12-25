@@ -1,5 +1,6 @@
 using System.IO.Enumeration;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using NuGet.Common;
 using NuGet.Configuration;
@@ -121,7 +122,7 @@ internal sealed partial class NuGetConfiguration
         {
             XElement root;
             try { root = XElement.Load(file); }
-            catch (System.Xml.XmlException) { throw new InvalidDataException("Cannot read the NuGet configuration."); }
+            catch (XmlException) { throw new InvalidDataException("Cannot read the NuGet configuration."); }
             // A relative path counts from the file that names it. NuGet replaces environment variables first.
             var folders = root.Elements().Where(section => section.Name.LocalName is "packageSources" or "fallbackPackageFolders").Elements("add");
             foreach (var path in folders.Attributes("value").Concat(root.Elements("clientCertificates").Elements("fileCert").Attributes("path")))
@@ -134,17 +135,24 @@ internal sealed partial class NuGetConfiguration
                 if (merged.Element(section.Key) is not { } target) merged.Add(target = new(section.Key));
                 // This element drops everything above it and everything in the files after this one.
                 if (target.Elements().Any(Clears)) continue;
-                var known = target.Elements().Select(Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                bool exact = section.Key.LocalName == Credentials;
+                var known = target.Elements().Select(Id).ToHashSet(exact ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
                 var items = section.Elements().ToList();
                 int clear = items.FindLastIndex(Clears);
                 target.Add(items.Skip(clear + 1).Where(item => !known.Contains(Id(item))));
                 if (clear >= 0) target.AddFirst(items[clear]);
             }
         }
+        // NuGet finds the credentials by the exact name of the feed, but one file cannot have two names that differ only
+        // in their case. The ones of no feed are not needed.
+        var feeds = merged.Elements("packageSources").Elements("add").Select(Id).ToHashSet(StringComparer.Ordinal);
+        merged.Elements(Credentials).Elements().Where(item => !Clears(item) && !feeds.Contains(XmlConvert.DecodeName(item.Name.LocalName)!)).Remove();
         return merged;
 
         static bool Clears(XElement item) => item.Name.LocalName.Equals("clear", StringComparison.OrdinalIgnoreCase);
     }
+
+    private const string Credentials = "packageSourceCredentials";
 
     // Credentials have the name of the feed as the name of the element.
     private static string Id(XElement item) =>

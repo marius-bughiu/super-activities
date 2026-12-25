@@ -408,8 +408,9 @@ internal sealed class TrustedKey
                 if (_ec == null) _rsa = Try(RSA.Create(), info);
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or CryptographicException or FormatException) { }
-        if (_ec is not { KeySize: 256 } && _rsa is not { KeySize: >= 2048 })
+        // macOS does not support every curve.
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException or FormatException or PlatformNotSupportedException) { }
+        if (!(_ec != null && CheckpointSignature.IsP256(_ec)) && _rsa is not { KeySize: >= 2048 })
             throw new InvalidDataException("Supply a PEM file with a P-256 or RSA public key or certificate, with at least 2048 bits for RSA.");
     }
 

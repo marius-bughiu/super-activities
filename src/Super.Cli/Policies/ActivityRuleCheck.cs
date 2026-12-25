@@ -36,11 +36,14 @@ internal static class ActivityRuleCheck
     private static Overlap Compare(Rule own, List<Rule> caps)
     {
         var result = Overlap.None;
+        // An earlier rule can already decide for some of the activities and lower nothing there.
+        bool shielded = false;
         foreach (var cap in caps)
         {
             var overlap = Matches(own, cap);
             bool exceeds = cap.Level >= 0 && own.Level > cap.Level || own.Arguments.Except(cap.Arguments, StringComparer.Ordinal).Any();
-            if (overlap != Overlap.None && exceeds) result = overlap;
+            if (overlap != Overlap.None && exceeds) result = shielded ? Overlap.Some : overlap;
+            shielded |= overlap == Overlap.Some && !exceeds;
             // The first rule that matches an activity counts, so no later one can reach what this one covers.
             if (overlap == Overlap.All) return result;
         }

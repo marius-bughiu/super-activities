@@ -141,8 +141,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         Failures.Threshold = threshold;
         BindSummary();
         _matches = null;
-        // Until Super Initialize has sent the event about the policy, nothing else may leave.
-        _suspended = settings.Central.Blocks && !settings.Announcing;
+        _suspended = settings.Central.Blocks;
     }
 
     private bool Skip(IActivityExtension extension) =>

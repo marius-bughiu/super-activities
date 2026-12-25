@@ -60,6 +60,67 @@ public sealed class SharedResolverTests
         Assert.Equal(1, provider.Decisions);
     }
 
+    // Super Initialize without a policy fails the job in this mode. The workflow catches that and tries again.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARetryAfterAMissingSignedPolicyKeepsTheLoadedSettings(bool published)
+    {
+        using var policy = new PolicyFixture();
+        policy.Machine["Super.Policy.FailMode"] = "Closed";
+        policy.UseMachine();
+        var observer = new Observer();
+        var provider = new Provider();
+        var count = new Variable<int>();
+        string? limit = null;
+        var root = new Sequence
+        {
+            Variables = { count },
+            Activities =
+            {
+                new LoadConfiguration
+                {
+                    Rules = Rules,
+                    Overrides = new InArgument<Dictionary<string, string>>(_ => new Dictionary<string, string>
+                    {
+                        { Key, "asset:Orders-count" }, { SuperExtensionsSettingKeys.MaxValueLength, "700" }
+                    })
+                },
+                new TryCatch
+                {
+                    Try = new SuperInitialize(),
+                    Catches =
+                    {
+                        new Catch<SuperAttachException>
+                        {
+                            Action = new ActivityAction<SuperAttachException>
+                            {
+                                Handler = new Probe((_, _, _, _) =>
+                                {
+                                    if (published) policy.Publish(new Dictionary<string, object> { [SuperExtensionsSettingKeys.MaxValueLength] = 50 });
+                                })
+                            }
+                        }
+                    }
+                },
+                new SuperInitialize(),
+                new GetConfigValue { Key = Key, IntegerValue = count },
+                new Probe((context, _, _, _) =>
+                {
+                    limit = ((RunConfiguration)SuperExtensions.SettingsForRun(context)!).Resolve(SuperExtensionsSettingKeys.MaxValueLength)!.GetValue();
+                }) { Count = count }
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: provider);
+        if (!published)
+        {
+            Assert.Contains("There is no valid policy", Assert.Throws<SuperAttachException>(() => invoker.Invoke()).Message);
+            return;
+        }
+        invoker.Invoke();
+        Assert.Equal((17, "50", 1), (observer.Value, limit, provider.Reads));
+    }
+
     [Fact]
     public void RejectedPolicyLeavesNoUsableConfiguration()
     {
