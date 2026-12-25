@@ -1,4 +1,5 @@
 using System.Data;
+using System.Numerics;
 
 namespace Super.Testing.Activities;
 
@@ -39,11 +40,15 @@ internal sealed class TableDiff
     private TableDiff(DataTable expected, DataTable actual, TableDiffOptions options)
     {
         (_expected, _actual, _options, _cells) = (expected, actual, options, new(options.Rules));
-        _keys = options.KeyColumns.Select(name => (Find(expected, name, "Expected"), Find(actual, name, "Actual"))).ToArray();
+        _keys = options.KeyColumns.Select(name =>
+        {
+            var (left, right) = Columns(name);
+            return (Found(left, name, "Expected"), Found(right, name, "Actual"));
+        }).ToArray();
         var skipped = new HashSet<DataColumn>();
         foreach (var name in options.IgnoredColumns)
         {
-            var (left, right) = (Column(expected, name), Column(actual, name));
+            var (left, right) = Columns(name);
             // A typing error would otherwise stay unnoticed until the column differs.
             if (left == null && right == null) throw new ArgumentException($"IgnoredColumns: neither table has a column {name}.");
             if (left != null) skipped.Add(left);
@@ -57,7 +62,7 @@ internal sealed class TableDiff
         {
             if (skipped.Contains(column)) continue;
             // Names in a DataTable ignore the case unless two columns differ only in it. Use each column once.
-            if (Column(actual, column.ColumnName) is { } other && skipped.Add(other)) pairs.Add((column, other));
+            if (Columns(column.ColumnName).Actual is { } other && skipped.Add(other)) pairs.Add((column, other));
             else missing.Add(column);
         }
         _columns = [.. pairs];
@@ -78,7 +83,17 @@ internal sealed class TableDiff
     private static DataColumn? Column(DataTable table, string? name) =>
         name != null && table.Columns.IndexOf(name) is >= 0 and var index ? table.Columns[index] : null;
 
-    private static DataColumn Find(DataTable table, string? name, string side) => Column(table, name)
+    // The columns that a name selects. A column whose exact name is in both tables is never the partner of another one.
+    private (DataColumn? Expected, DataColumn? Actual) Columns(string? name)
+    {
+        var (left, right) = (Column(_expected, name), Column(_actual, name));
+        if (left == null || right == null || left.ColumnName == right.ColumnName) return (left, right);
+        return (IsIn(_actual, left) ? null : left, IsIn(_expected, right) ? null : right);
+
+        static bool IsIn(DataTable other, DataColumn column) => Column(other, column.ColumnName)?.ColumnName == column.ColumnName;
+    }
+
+    private static DataColumn Found(DataColumn? column, string? name, string side) => column
         ?? throw new ArgumentException($"KeyColumns: the table {side} has no column {name}.");
 
     // A deleted row stays in the table until its changes are accepted. Reading it is an error.
@@ -172,7 +187,7 @@ internal sealed class TableDiff
         if (_options.Rules.ConvertText)
         {
             kind = left.Select(item => item.Row[pair.Expected]).Concat(right.Select(item => item.Row[pair.Actual]))
-                .Select(_cells.Normalize).FirstOrDefault(value => value is decimal or double or DateTime or DateTimeOffset);
+                .Select(_cells.Normalize).FirstOrDefault(value => value is decimal or double or BigInteger or DateTime or DateTimeOffset);
         }
         return (row, expected) => CellComparer.Convert(_cells.Normalize(row[expected ? pair.Expected : pair.Actual]), kind);
     }

@@ -127,7 +127,7 @@
           }
         },
         "withoutTarget": {
-          "description": "Events that did not say what they reached. The targets can be incomplete if this list has entries.",
+          "description": "Events that did not say everything that they reached. The targets can be incomplete if this list has entries.",
           "type": "array",
           "items": {
             "type": "object",

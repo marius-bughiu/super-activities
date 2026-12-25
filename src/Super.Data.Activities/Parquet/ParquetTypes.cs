@@ -96,16 +96,10 @@ internal static class ParquetTypes
                 bits = (uint)bits;
                 break;
             case PhysicalType.Int96:
-                long nanoseconds = BinaryPrimitives.ReadInt64LittleEndian(bytes), day = BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]) - 2440588L;
-                // The day alone can leave the range of 64-bit nanoseconds, so .NET ticks take over here.
-                if (Math.Abs(day) > 106000)
-                {
-                    if (nanoseconds % 1000 != 0) throw new FormatException("has a time that .NET cannot keep");
-                    type = type with { Unit = TimeUnit.Microseconds };
-                    bits = checked(day * type.UnitsPerDay + nanoseconds / 1000);
-                }
-                else bits = checked(day * type.UnitsPerDay + nanoseconds);
-                break;
+                // Day and nanoseconds together can leave the range of 64 bits. The day is a Julian day number.
+                var (days, rest) = Cell.SplitDays(BinaryPrimitives.ReadInt64LittleEndian(bytes), type);
+                days += BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]) - 2440588L;
+                return asText ? TextValue.FormatTime(days, rest, type) : Cell.ToDateTime(days, rest, type, DateTimeKind.Unspecified);
             case PhysicalType.FixedByteArray when type.Kind == ColumnKind.Float:
                 bits = BitConverter.SingleToInt32Bits((float)BitConverter.ToHalf(bytes));
                 break;

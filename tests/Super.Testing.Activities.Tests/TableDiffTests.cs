@@ -2,6 +2,7 @@ using System.Activities;
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using Xunit;
 
 namespace Super.Testing.Activities.Tests;
@@ -124,6 +125,87 @@ public sealed class TableDiffTests
     }
 
     [Fact]
+    public void ANumberKeepsAllItsDigits()
+    {
+        Assert.False(Equal(1.0000000000000002, 1.0));
+        Assert.False(Equal(0.1 + 0.2, 0.3));
+        Assert.True(Equal(0.1 + 0.2, 0.30000000000000004m));
+        Assert.True(Equal(0.1 + 0.2, 0.3, new() { NumericTolerance = 1e-15m }));
+        Assert.False(Equal(0.1234567890123456789m, 0.12345678901234568));
+        // Whole numbers near and beyond the largest decimal.
+        double large = Math.Pow(2, 93);
+        Assert.True(Equal(large, (decimal)new BigInteger(large)));
+        Assert.False(Equal(large, (decimal)new BigInteger(large) + 1));
+        Assert.True(Equal((float)large, new BigInteger(large)));
+        Assert.False(Equal(Math.Pow(2, 96), decimal.MaxValue));
+        Assert.True(Equal(Math.Pow(2, 96), BigInteger.Pow(2, 96)));
+        Assert.False(Equal(Math.Pow(2, 96), BigInteger.Pow(2, 96) + 1));
+        Assert.True(Equal(1e300, new BigInteger(1e300)));
+        Assert.True(Equal(5, new BigInteger(5)));
+        Assert.True(Equal(BigInteger.Pow(2, 96), 1e28, new() { NumericTolerance = 7.9e28m }));
+        // Fractions near and below the smallest decimal.
+        Assert.True(Equal(1e-28, 1e-28m));
+        Assert.True(Equal(1.5e-30F, 1.5e-30));
+        Assert.False(Equal(1.2345678901234567e-15, 0.0000000000000012345678901235m));
+        Assert.False(Equal(double.Epsilon, 0));
+        Assert.True(Equal(float.NaN, double.NaN));
+        Assert.True(Equal(float.PositiveInfinity, double.PositiveInfinity));
+        Assert.False(Equal(double.PositiveInfinity, new BigInteger(double.MaxValue), new() { NumericTolerance = 1 }));
+
+        Assert.Equal(2, Compare(Table("Id", [1.0000000000000002]), Table("Id", [1.0]), "Id").Count);
+        Assert.Equal(0, Compare(Table("Id", [large]), Table("Id", [(decimal)new BigInteger(large)]), "Id").Count);
+    }
+
+    [Fact]
+    public void EqualityOfNumbersAgreesWithTheHashInBothDirections()
+    {
+        var random = new Random(33);
+        var numbers = new List<object>
+        {
+            0, 0.0, -0.0, -0.0F, 0m, new decimal(0, 0, 0, true, 5), 1.0m, 1.000m, double.NaN, float.NaN, double.PositiveInfinity, float.NegativeInfinity,
+            double.MaxValue, double.Epsilon, float.MaxValue, float.Epsilon, decimal.MaxValue, decimal.MinValue, ulong.MaxValue, long.MinValue, 1e-28m
+        };
+        for (int i = 0; i < 400; i++)
+        {
+            double one = i % 4 switch
+            {
+                0 => random.Next(-50, 50) / 10.0,
+                1 => BitConverter.Int64BitsToDouble(random.NextInt64()),
+                2 => Math.ScaleB(random.Next(1, 100), random.Next(40, 110)),
+                _ => random.NextDouble() * Math.Pow(10, random.Next(-32, 32))
+            };
+            if (double.IsFinite(one))
+            {
+                Assert.False(Equal(one, Math.BitIncrement(one)));
+                if (Math.Truncate(one) == one) Assert.True(Equal(one, new BigInteger(one)));
+                else if (Math.Abs(one) > 1e-11) Assert.True(Equal(one, decimal.Parse(one.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)));
+            }
+            // The same or almost the same number in every type that can hold it.
+            numbers.AddRange([one, (float)one, Math.BitIncrement(one)]);
+            if (double.IsFinite(one) && Math.Truncate(one) == one) numbers.Add(new BigInteger(one));
+            if (Math.Abs(one) < 7e28) numbers.AddRange([(decimal)one, decimal.Parse(one.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)]);
+            if (Math.Abs(one) < 1e9) numbers.AddRange([(int)one, (long)one, (short)(one % 1000)]);
+        }
+
+        var cells = new CellComparer(new());
+        IEqualityComparer<object?> keys = cells;
+        var forms = numbers.ConvertAll(cells.Normalize);
+        int equal = 0;
+        for (int i = 0; i < numbers.Count; i++)
+        {
+            for (int j = 0; j < numbers.Count; j++)
+            {
+                bool same = cells.AreEqual(numbers[i], numbers[j]);
+                if (same != cells.AreEqual(numbers[j], numbers[i]) || same != keys.Equals(forms[i], forms[j]) || i == j && !same ||
+                    same && keys.GetHashCode(forms[i]) != keys.GetHashCode(forms[j]))
+                    Assert.Fail($"{numbers[i]} ({numbers[i].GetType()}) and {numbers[j]} ({numbers[j].GetType()})");
+                if (same && numbers[i].GetType() != numbers[j].GetType()) equal++;
+            }
+        }
+        Assert.True(equal > 1000, $"{equal} equal pairs of different types");
+    }
+
+    [Fact]
     public void TolerancesIncludeTheirLimit()
     {
         var cent = new CellRules { NumericTolerance = 0.01m, DateTolerance = TimeSpan.FromSeconds(1) };
@@ -176,6 +258,11 @@ public sealed class TableDiffTests
             var rules = new CellRules { ConvertText = true };
             Assert.True(Equal("10.50", 10.5, rules));
             Assert.True(Equal("1e30", 1e30, rules));
+            Assert.True(Equal("1E-30", 1e-30, rules));
+            Assert.False(Equal("1E-30", 0, rules));
+            Assert.True(Equal("1.2345678901234567E-15", 1.2345678901234567e-15, rules));
+            Assert.True(Equal("0.1234567890123456789012345678", 0.1234567890123456789012345678m, rules));
+            Assert.True(Equal("79228162514264337593543950335", decimal.MaxValue, rules));
             Assert.False(Equal("10,50", 10.5, rules));
             Assert.False(Equal("1,050", 1050, rules));
             Assert.False(Equal("10.50", "10.5", rules));
@@ -200,6 +287,29 @@ public sealed class TableDiffTests
         var table = Table("name,Name", ["a", "b"]);
         Assert.Equal(0, Compare(table, table.Copy()).Count);
         Assert.Equal(["MissingColumn||Name|(null)|(null)||"], Lines(Compare(table, Table("name", ["a"]))));
+    }
+
+    [Theory]
+    [InlineData("A,a")]
+    [InlineData("a,A")]
+    public void AnExactColumnNameGoesFirst(string names)
+    {
+        var both = Table("Id," + names, names == "A,a" ? [1, 1, 2] : [1, 2, 1]);
+        var one = Table("Id,a", [1, 2]);
+        Assert.Equal(["MissingColumn||A|(null)|(null)||"], Lines(Compare(both, one)));
+        Assert.Equal(["ExtraColumn||A|(null)|(null)||"], Lines(Compare(one, both)));
+        // Neither may a name in an input select the partner of another column.
+        Assert.Equal(0, Compare(both, one, ignored: "A").Count);
+        Assert.Equal(["ChangedCell|row 0|a|2|3|0|0"], Lines(Compare(both, Table("Id,a", [1, 3]), ignored: "A")));
+        Assert.Equal(["ChangedCell|row 0|a|3|2|0|0"], Lines(Compare(Table("Id,a", [1, 3]), both, ignored: "A")));
+        Assert.Contains("Actual has no column A", Assert.Throws<ArgumentException>(() => Compare(both, one, "A")).Message);
+        Assert.Contains("Expected has no column A", Assert.Throws<ArgumentException>(() => Compare(one, both, "A")).Message);
+        Assert.Equal(["MissingColumn||A|(null)|(null)||"], Lines(Compare(both, one, "a")));
+        // Two columns that differ only in case are no partner for a third spelling.
+        Assert.Equal(["ExtraColumn||Aa|(null)|(null)||", "ExtraColumn||aA|(null)|(null)||"],
+            Lines(Compare(Table("Id,AA", [1, 2]), Table("Id,Aa,aa,aA", [1, 2, 2, 2]), ignored: "aa")));
+        // Without an exact partner the case still does not matter.
+        Assert.Equal(0, Compare(one, Table("ID,A", [1, 2]), "id").Count);
     }
 
     [Fact]

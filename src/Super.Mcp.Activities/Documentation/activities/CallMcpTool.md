@@ -11,8 +11,9 @@ Booleans, dates, lists and further dictionaries.
 
 Check **Is error**. It is true when the tool reports a failure of its own, and **Text** then says why. The
 activity throws an exception if there is no result, for example `McpRequestException` for wrong arguments. Invalid JSON and
-other wrong inputs throw `McpException` before anything is sent. It never repeats
-a call.
+other wrong inputs throw `McpException` before anything is sent. A tool that **List MCP Tools** left out because of its invalid
+header rules throws `McpConnectionException`. The activity never repeats
+a call that the server may have run.
 
 ## Minimal XAML
 

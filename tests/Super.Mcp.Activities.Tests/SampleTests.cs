@@ -45,5 +45,5 @@ public sealed class SampleTests
 
     [Fact]
     public void TheLaunchCommandOfTheSampleIsPinned() =>
-        Assert.False(PackageLauncher.IsUnpinned("npx", ["-y", "@modelcontextprotocol/server-everything@2.5.0", "stdio"]));
+        Assert.Null(PackageLauncher.Check("npx", ["-y", "@modelcontextprotocol/server-everything@2.5.0", "stdio"]));
 }
