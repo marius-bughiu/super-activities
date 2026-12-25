@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Super.Cli.Sarif;
+using Super.Shared;
 
 namespace Super.Cli.Scan;
 
@@ -49,11 +50,9 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
     }
 
     /// <summary>Reports in the folder that belong to no process. A wrong path would otherwise look like a missing analysis.</summary>
-    internal IEnumerable<Problem> Unused() => folder == null ? [] : Directory.EnumerateFiles(folder, "*.json", new EnumerationOptions
-        {
-            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint
-        }).Select(Path.GetFullPath).Where(file => !_used.ContainsKey(file)).Order(StringComparer.Ordinal)
-        .Select(file => new Problem(ScanText.Path(Path.GetRelativePath(folder, file).Replace('\\', '/')), "No process has the ID of this analyzer report."));
+    internal IEnumerable<Problem> Unused() => folder == null ? [] : DiskPaths.Files(folder, "*.json", below: true, ignoreInaccessible: true)
+        .Select(Path.GetFullPath).Where(file => !_used.ContainsKey(file)).Order(StringComparer.Ordinal)
+        .Select(file => new Problem(ScanText.Path(DiskPaths.Relative(folder, file)), "No process has the ID of this analyzer report."));
 
     private static AnalysisResult Result(string json, Fact<string> version, ProcessFiles files)
     {

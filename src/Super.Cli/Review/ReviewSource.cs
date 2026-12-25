@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Super.Shared;
 
 namespace Super.Cli.Review;
 
@@ -76,7 +77,7 @@ internal sealed class ReviewSource : IDisposable
             if (folder.Equals(Environment.CurrentDirectory, StringComparison.OrdinalIgnoreCase) || Path.Exists(Path.Combine(folder, ".git"))
                 || HasProject(folder)) inside = parts.Count - 1;
         }
-        if (parts.Take(inside).Any(part => SourceFile.IsLink(new FileInfo(part))))
+        if (parts.Take(inside).Any(part => DiskPaths.IsLink(new FileInfo(part))))
             throw new InvalidDataException("The path is a symbolic link or a junction, or leads through one. Use the path of the file or folder that it leads to.");
     }
 
@@ -138,8 +139,8 @@ internal sealed class ReviewSource : IDisposable
             token.ThrowIfCancellationRequested();
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
-                if (SourceFile.IsLink(entry)) continue;
-                if (entry is not DirectoryInfo) Add(Slashes(Path.GetRelativePath(_folder!, entry.FullName)), null);
+                if (DiskPaths.IsLink(entry)) continue;
+                if (entry is not DirectoryInfo) Add(DiskPaths.Relative(_folder!, entry.FullName), null);
                 else if (!IsSkipped(entry.Name)) folders.Push(entry.FullName);
             }
         }

@@ -3,7 +3,7 @@
 ## Initial release
 
 - `super verify` and `super inject` recognize an initial Load Configuration
-  and keep it immediately before Super Initialize.
+  and keep it immediately before Super Initialize. They also work for a project in OneDrive.
 
 - Report which systems each process used and which access of a robot account no event used with `super access usage-report`.
   It reads security events of Super as JSON Lines or as results of Log Analytics and Splunk, and writes CSV and JSON.

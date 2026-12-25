@@ -47,10 +47,7 @@ internal static class ChainFiles
     private const int MaxSegment = 16 * 1024 * 1024;
 
     internal static IEnumerable<string> Find(string path) => File.Exists(path) ? [path] : Directory.Exists(path)
-        ? Directory.EnumerateFiles(path, "*.jsonl", new EnumerationOptions
-            // A folder without access must not look like one without chains.
-            { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Order(StringComparer.Ordinal)
+        ? DiskPaths.Files(path, "*.jsonl", below: true).Order(StringComparer.Ordinal)
         : throw new FileNotFoundException(null, path);
 
     /// <summary>Split a file after each signature. Lines without one form an unsigned segment, or several if they are many.</summary>

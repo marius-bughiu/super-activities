@@ -561,6 +561,15 @@ public sealed class SecretFilesTests : IDisposable
         finally { outside.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void AFileInTheCloudIsNotLeftOut()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Write("a.json", $$"""{ "password": "{{Password}}" }""");
+        CloudFile.Mark(Path.Combine(_folder, "a.json"));
+        Assert.Equal(["a.json: could not be read and was not checked."], Messages());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("relative/folder")]

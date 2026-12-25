@@ -19,6 +19,7 @@
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
+    <Compile Include="../Super.Extensions.Tests/CloudFile.cs" Link="CloudFile.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Audit.Activities.Tests/Trail/TimestampAuthority.cs" Link="TimestampAuthority.cs" />
     <Compile Include="../Super.Extensions.Core.Tests/OrchestratorFixture.cs" Link="OrchestratorFixture.cs" />
