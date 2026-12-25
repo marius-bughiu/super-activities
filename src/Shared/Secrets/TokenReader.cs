@@ -308,8 +308,10 @@ internal sealed class TokenReader
             int end = ++_index;
             while (end < _source.Length && IsWord(_source[end]))
                 end++;
+            // The first token can be one too many. Then _index is at the end of the source.
+            string name = _source[_index..end];
             Add(TokenKind.Symbol, "(");
-            Add(TokenKind.Text, _source[_index..end]);
+            Add(TokenKind.Text, name);
             Add(TokenKind.Symbol, ")");
             _index = end;
             return;

@@ -277,6 +277,30 @@ public sealed class ExpressionTests
         }
     }
 
+    // The limit can fall on any token, also in the middle of a construct that gives several.
+    [Theory]
+    [InlineData(false, """
+        If(a!Name?.Trim() Is Nothing, row!Id & $"x{b,5:N2}y{{z}}{c!Id}" & "q"c, [Rem](1.5, count%) & Read(Of String)(path$) & row?("Id")) ' end
+        Dim list = New List(Of String) From {"a", first!Name} : REM more
+        total = list!Item _
+            & "b"
+        """)]
+    [InlineData(true, """"
+        a?.B(x: @"c\d", y: $@"e{f ?? "g"}h", z: $$"""i{{j,5:N2}}k""") + 'l' + row?["m"] + global::Read<string>(n)[1] // end
+        /* more */ @o ??= p\u0061 => new[] { "\u0041", $"q{r}" };
+        """")]
+    public void ALimitCanFallOnAnyToken(bool csharp, string source)
+    {
+        var all = TokenReader.Read(source, csharp);
+        for (int limit = 0; limit <= all.Count; limit++)
+        {
+            var tokens = TokenReader.Read(source, csharp, limit, out bool complete);
+            Assert.Equal(all.Take(limit), tokens);
+            Assert.Equal(limit == all.Count, complete);
+            Assert.Equal(limit == all.Count, Expression.Whole(source, csharp, limit).IsComplete);
+        }
+    }
+
     // The limit keeps the stack small. The code inside is a text then.
     [Theory]
     [InlineData(16, true)]
