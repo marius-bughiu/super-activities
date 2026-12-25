@@ -342,6 +342,8 @@ public sealed class HttpTests : IDisposable
         { 200, "", """{"jsonrpc":"2.0","id":2,"result":[]}""", "invalid answer" },
         { 200, "", """{"jsonrpc":"2.0","id":2,"result":{"resultType":"task"}}""", "invalid answer" },
         { 200, "", """{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","content":"text"}}""", "invalid answer" },
+        { 200, "", """{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","content":[],"isError":"true"}}""", "invalid answer" },
+        { 200, "", """{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","content":[],"isError":1}}""", "invalid answer" },
         { 200, "", """{"jsonrpc":"2.0","id":2,"result":{"resultType":"input_required"}}""", "more input" },
         { 200, "", """{"jsonrpc":"2.0","id":2,"result":""" + new string('[', 80) + new string(']', 80) + "}", "invalid answer" },
         { 200, "Content-Type: text/html\r\n", "<p>synthetic portal</p>", "not like an MCP server" },
@@ -363,6 +365,17 @@ public sealed class HttpTests : IDisposable
         Assert.DoesNotContain("synthetic", error.ToString());
         Assert.Equal("failed", Job.Field(Assert.Single(job.Records), TelemetrySchema.Prefix + "ai.outcome"));
         Assert.Equal(2, requests.Count);
+    }
+
+    [Theory, InlineData("", "completed"), InlineData(""","isError":null""", "completed"), InlineData(""","isError":false""", "completed"), InlineData(""","isError":true""", "failed")]
+    public async Task TheAnswerSaysWhetherTheToolFailed(string field, string outcome)
+    {
+        var answer = $$$"""{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","content":[]{{{field}}}}}""";
+        await using var server = new OutboundTestServer { Reply = Script(new([(200, "", Discovered), (200, "", answer)]), new()) };
+        var (scope, allowed, _) = Call(server);
+        var job = new Job(scope, allowed);
+        await job.Succeeds();
+        Assert.Equal(outcome, Job.Field(Assert.Single(job.Records), TelemetrySchema.Prefix + "ai.outcome"));
     }
 
     [Theory]
