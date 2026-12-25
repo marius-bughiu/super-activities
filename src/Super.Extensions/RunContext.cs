@@ -37,7 +37,7 @@ public sealed class RunContext : IRunContext
         RobotName = Safe(source.Labels.RobotName);
         FolderName = Safe(source.Labels.FolderName);
         TenantName = Safe(source.Labels.TenantName);
-        OrganizationId = Safe(source.Labels.OrganizationId);
+        OrganizationId = ValueRedaction.IsId(source.Labels.OrganizationId) ? source.Labels.OrganizationId : Safe(source.Labels.OrganizationId);
         Trace = source.Trace;
         TraceId = Trace.TraceId;
         Segment = Trace.Segment;

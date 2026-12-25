@@ -181,7 +181,8 @@ exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
 the lifecycle and fault events on Super Initialize and compiles
-[Send Security Event, Send Splunk Event and Test Security Sink](security-events.md). The fixture enables no
+[Send Security Event, Send Splunk Event and Test Security Sink](security-events.md). The three
+[Orchestrator activities](orchestrator-events.md) are in a branch that never runs. The fixture enables no
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
 **Coordination** references only `M.Super.Coordination.Activities`. It compiles all
@@ -796,6 +797,27 @@ in CI covers the first three rows as soon as the repository owner accepts Splunk
 | Put two indexers behind a load balancer and turn on acknowledgements | Every event arrives also without a rule. Record the rule that keeps a client on one indexer |
 | Run an unattended job with Robot 24.10 and 2026.10. Supply the token through **Credentials**. | **Delivered** is true and the token is neither in the Robot log at Verbose level nor in the job details |
 | Search in Splunk Enterprise Security after mapping the [field names](splunk.md#field-names) | The events appear in the named data models |
+
+## Verify the Orchestrator forwarder
+
+**Every check below is unverified.** The automated tests of the [forwarder](orchestrator-events.md) use a model of
+Orchestrator and published example answers. Use a test tenant with synthetic jobs and a test account. Record only the
+deployment, the versions, the scopes and the result.
+
+| Check | Expected result |
+| --- | --- |
+| Run the [Super Audit Forwarder](../samples/super-audit-forwarder/README.md) for the tenant audit with a Robot token on Automation Cloud and on standalone 2025.10 and 2026.10. Record the scopes that the Robot grants. | The entries match the audit page. HTTP 403 without Audit: View |
+| Forward the jobs of a folder on the same three deployments | Each job has one event for its creation, start and end, with the times of the job page |
+| Change the checkpoint with a Robot token and with an external application that has only Assets: View and Edit | The value changes, and the description and tags of the asset stay |
+| Read the organization audit with `PM.Audit.Read` on Cloud, and on standalone with the name and with the ID of the organization | The entries match the audit page. Record which path works and the order of the answer. |
+| Read the new audit pages of an organization that has them | The same number of entries as on the page, also with more than 200 |
+| Save the answers of all four lists without real names and compare them with the [test files](../tests/Super.Siem.Activities.Tests/Contracts/README.md) | The same fields, and times in UTC |
+| Create entries while a run reads several pages | No entry is missing after the next run |
+| Stop the job while it sends, then let the trigger start it again | No entry is missing. Repeated ones have the same `security.id`. |
+| Suspend and resume a job, and disconnect a Robot while a job ends | Record the start and end times that Orchestrator shows. Set the overlap accordingly. |
+| Start jobs until Orchestrator answers with HTTP 429 | The run waits and completes. Record the limit for a Robot token. |
+| Search the destinations for the test values of job arguments, also with **Include Raw Record** | No match |
+| Open the three activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, the note, the list of sources and the bindings survive saving and reopening |
 
 ## Verify OpenTelemetry traces
 

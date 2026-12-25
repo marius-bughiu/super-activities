@@ -67,6 +67,8 @@ internal sealed class OrchestratorTransport : IDisposable
     }
 
     internal Uri Resource { get; }
+    /// <summary>When Orchestrator sent its last successful answer, by its own clock and in whole seconds.</summary>
+    internal DateTimeOffset? ServerTime { get; private set; }
     internal Func<DateTimeOffset> UtcNow { get; init; } = () => DateTimeOffset.UtcNow;
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
 
@@ -93,8 +95,10 @@ internal sealed class OrchestratorTransport : IDisposable
             var status = response.StatusCode;
             if (response.IsSuccessStatusCode)
             {
+                if (!identity) ServerTime = response.Headers.Date;
                 var body = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
-                return JsonDocument.Parse(body);
+                // The answer to a change can be empty.
+                return JsonDocument.Parse(body.Length == 0 && message.Method == HttpMethod.Put ? "null"u8.ToArray() : body);
             }
             if (status != HttpStatusCode.TooManyRequests || budget.Used >= _maxRetries)
                 throw new OrchestratorException($"{endpoint} request failed (HTTP {(int)status}).", status);

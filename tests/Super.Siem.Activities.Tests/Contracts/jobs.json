@@ -1,0 +1,60 @@
+{
+  "@odata.context": "https://{yourDomain}/odata/$metadata#Jobs",
+  "@odata.count": 3,
+  "value": [
+    {
+      "Key": "1c7222dc-416f-4c60-9b17-88262c91768f",
+      "StartTime": "2018-01-15T18:18:02.79Z",
+      "EndTime": "2018-01-15T18:18:47.587Z",
+      "State": "Successful",
+      "Source": "Manual",
+      "BatchExecutionKey": "8c5302a7-8ed3-458a-ab64-34cc72fdd709",
+      "Info": "Job completed",
+      "CreationTime": "2018-01-15T18:18:01.623Z",
+      "StartingScheduleId": null,
+      "ReleaseName": "Sample_Process",
+      "SourceType": "Manual",
+      "HostMachineName": "SAMPLE-HOST",
+      "OrganizationUnitFullyQualifiedName": "Shared",
+      "InputArguments": "{\"Password\":\"input-marker\"}",
+      "OutputArguments": "{\"Result\":\"output-marker\"}",
+      "Id": 125161
+    },
+    {
+      "Key": "9fbdfca0-d1e5-41c2-abe6-86fe626346a3",
+      "StartTime": "2018-03-02T17:25:35.17Z",
+      "EndTime": "2018-03-02T17:25:46.62Z",
+      "State": "Stopped",
+      "Source": "Manual",
+      "BatchExecutionKey": "8c5302a7-8ed3-458a-ab64-34cc72fdd709",
+      "Info": "Job completed",
+      "CreationTime": "2018-03-02T17:25:34.087Z",
+      "StartingScheduleId": null,
+      "ReleaseName": "Sample_Process",
+      "SourceType": "Manual",
+      "HostMachineName": "SAMPLE-HOST",
+      "OrganizationUnitFullyQualifiedName": "Shared",
+      "InputArguments": "{\"Password\":\"input-marker\"}",
+      "OutputArguments": "{\"Result\":\"output-marker\"}",
+      "Id": 127283
+    },
+    {
+      "Key": "e29e472d-5d51-4369-9c15-af867e6dd580",
+      "StartTime": "2018-03-05T18:27:27.123Z",
+      "EndTime": "2018-03-05T18:27:38.593Z",
+      "State": "Faulted",
+      "Source": "Manual",
+      "BatchExecutionKey": "8c5302a7-8ed3-458a-ab64-34cc72fdd709",
+      "Info": "Execution error : System.ArgumentException: The sheet does not exist",
+      "CreationTime": "2018-03-05T18:27:26.03Z",
+      "StartingScheduleId": null,
+      "ReleaseName": "Sample_Process",
+      "SourceType": "Manual",
+      "HostMachineName": "SAMPLE-HOST",
+      "OrganizationUnitFullyQualifiedName": "Shared",
+      "InputArguments": "{\"Password\":\"input-marker\"}",
+      "OutputArguments": "{\"Result\":\"output-marker\"}",
+      "Id": 127390
+    }
+  ]
+}

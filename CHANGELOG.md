@@ -116,6 +116,10 @@ for affected and patched versions.
 - Security events can go to [Splunk Enterprise and Splunk Cloud](docs/splunk.md) through the HTTP Event
   Collector, with an optional check that they are indexed. **Send Splunk Event** sends business events to Splunk
   alone. The tests use a model of the collector. A real instance has not been tested yet.
+- **Forward Orchestrator Events** sends the [audit and the job events of Orchestrator](docs/orchestrator-events.md) to the
+  same destinations, for deployments without Data Export. A checkpoint in an asset moves only after every destination has
+  confirmed. **Read Orchestrator Audit Events** and **Read Job Events** return the events to a workflow. The
+  [Super Audit Forwarder](samples/super-audit-forwarder/README.md) is a process for a time trigger. No live tenant has been tested yet.
 - [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
   business days, business hours, SLA deadlines and cron times. They share one calendar with
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.

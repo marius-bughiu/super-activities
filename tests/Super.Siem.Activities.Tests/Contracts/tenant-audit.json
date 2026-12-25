@@ -1,0 +1,38 @@
+{
+  "@odata.context": "https://{yourDomain}/odata/$metadata#AuditLogs",
+  "@odata.count": 2,
+  "value": [
+    {
+      "ServiceName": "UiPath.Orchestrator.Application.Assets.AssetsAppService",
+      "MethodName": "UpdateAsync",
+      "Parameters": "{\"asset\":{\"StringValue\":\"parameters-marker\"}}",
+      "ExecutionTime": "2018-03-05T18:20:11.483Z",
+      "Action": "Update",
+      "Component": "Assets",
+      "DisplayName": "Limits",
+      "EntityId": 311,
+      "OperationText": "User admin updated asset Limits",
+      "UserName": "admin",
+      "UserType": "User",
+      "UserId": 3,
+      "UserIsDeleted": false,
+      "Id": 48213
+    },
+    {
+      "ServiceName": "UiPath.Orchestrator.Application.Users.UserLoginAppService",
+      "MethodName": "LoginAsync",
+      "Parameters": "{}",
+      "ExecutionTime": "2018-03-05T18:21:40.0533333Z",
+      "Action": "Login",
+      "Component": "Users",
+      "DisplayName": null,
+      "EntityId": null,
+      "OperationText": "User admin logged in",
+      "UserName": "admin",
+      "UserType": "User",
+      "UserId": 3,
+      "UserIsDeleted": false,
+      "Id": 48214
+    }
+  ]
+}

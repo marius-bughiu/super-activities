@@ -338,6 +338,12 @@ def project(output, kind, target, platform, version):
         ET.SubElement(root, "siem:SendSplunkEvent", DisplayName="Report approval to Splunk", EventName="AccessApproved",
                       Index="rpa_business", SourceType="contoso:access")
         ET.SubElement(root, "siem:TestSecuritySink", DisplayName="Check destinations")
+        steps = compile_only(main, root, completed="x:Boolean")
+        window = {"Scope": "OR.Default", "From": "[System.DateTimeOffset.UtcNow.AddHours(-1)]"}
+        ET.SubElement(steps, "siem:ReadOrchestratorAuditEvents", window, Source="TenantAudit")
+        ET.SubElement(steps, "siem:ReadJobEvents", window, FolderPath="Probe")
+        ET.SubElement(steps, "siem:ForwardOrchestratorEvents", Source="Jobs", FolderPath="Probe", Scope="OR.Default",
+                      CheckpointAsset="Probe", CheckpointFolder="Probe", Completed="[completed]")
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")

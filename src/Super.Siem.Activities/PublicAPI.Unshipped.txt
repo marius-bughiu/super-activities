@@ -1,4 +1,57 @@
 #nullable enable
+Super.Siem.Activities.ForwardOrchestratorEvents
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointAsset.get -> System.Activities.InArgument<string!>!
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointAsset.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointFolder.get -> System.Activities.InArgument<string!>!
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointFolder.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointScope.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.ForwardOrchestratorEvents.CheckpointScope.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.Completed.get -> System.Activities.OutArgument<bool>?
+Super.Siem.Activities.ForwardOrchestratorEvents.Completed.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.FolderPath.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.ForwardOrchestratorEvents.FolderPath.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.ForwardOrchestratorEvents() -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.ForwardedCount.get -> System.Activities.OutArgument<int>?
+Super.Siem.Activities.ForwardOrchestratorEvents.ForwardedCount.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.Organization.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.ForwardOrchestratorEvents.Organization.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.OverlapMinutes.get -> System.Activities.InArgument<int>?
+Super.Siem.Activities.ForwardOrchestratorEvents.OverlapMinutes.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.Source.get -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.ForwardOrchestratorEvents.Source.set -> void
+Super.Siem.Activities.ForwardOrchestratorEvents.Start.get -> System.Activities.InArgument<System.DateTimeOffset>?
+Super.Siem.Activities.ForwardOrchestratorEvents.Start.set -> void
+Super.Siem.Activities.OrchestratorEventActivity
+Super.Siem.Activities.OrchestratorEventActivity.IncludeRawRecord.get -> System.Activities.InArgument<bool>?
+Super.Siem.Activities.OrchestratorEventActivity.IncludeRawRecord.set -> void
+Super.Siem.Activities.OrchestratorEventActivity.OrchestratorUrl.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.OrchestratorEventActivity.OrchestratorUrl.set -> void
+Super.Siem.Activities.OrchestratorEventActivity.Scope.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.OrchestratorEventActivity.Scope.set -> void
+Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.OrchestratorEventSource.Jobs = 3 -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.OrchestratorEventSource.OrganizationAudit = 1 -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.OrchestratorEventSource.TenantAudit = 0 -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.OrchestratorEventSource.UnifiedOrganizationAudit = 2 -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.ReadEventsActivity
+Super.Siem.Activities.ReadEventsActivity.From.get -> System.Activities.InArgument<System.DateTimeOffset>!
+Super.Siem.Activities.ReadEventsActivity.From.set -> void
+Super.Siem.Activities.ReadEventsActivity.ReadUntil.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Siem.Activities.ReadEventsActivity.ReadUntil.set -> void
+Super.Siem.Activities.ReadEventsActivity.Records.get -> System.Activities.OutArgument<string![]!>?
+Super.Siem.Activities.ReadEventsActivity.Records.set -> void
+Super.Siem.Activities.ReadEventsActivity.To.get -> System.Activities.InArgument<System.DateTimeOffset>?
+Super.Siem.Activities.ReadEventsActivity.To.set -> void
+Super.Siem.Activities.ReadJobEvents
+Super.Siem.Activities.ReadJobEvents.FolderPath.get -> System.Activities.InArgument<string!>!
+Super.Siem.Activities.ReadJobEvents.FolderPath.set -> void
+Super.Siem.Activities.ReadJobEvents.ReadJobEvents() -> void
+Super.Siem.Activities.ReadOrchestratorAuditEvents
+Super.Siem.Activities.ReadOrchestratorAuditEvents.Organization.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.ReadOrchestratorAuditEvents.Organization.set -> void
+Super.Siem.Activities.ReadOrchestratorAuditEvents.ReadOrchestratorAuditEvents() -> void
+Super.Siem.Activities.ReadOrchestratorAuditEvents.Source.get -> Super.Siem.Activities.OrchestratorEventSource
+Super.Siem.Activities.ReadOrchestratorAuditEvents.Source.set -> void
 Super.Siem.Activities.SecurityEventForwarder
 Super.Siem.Activities.SecurityEventForwarder.AppliesTo(System.Activities.Activity! activity) -> bool
 Super.Siem.Activities.SecurityEventForwarder.CapturesArguments.get -> bool
@@ -38,6 +91,56 @@ Super.Siem.Activities.TestSecuritySink
 Super.Siem.Activities.TestSecuritySink.Delivered.get -> System.Activities.OutArgument<bool>?
 Super.Siem.Activities.TestSecuritySink.Delivered.set -> void
 Super.Siem.Activities.TestSecuritySink.TestSecuritySink() -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointAsset.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointAsset.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointFolder.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointFolder.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointScope.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.CheckpointScope.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Completed.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Completed.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.FolderPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.FolderPath.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.ForwardOrchestratorEventsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.ForwardedCount.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.ForwardedCount.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Organization.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Organization.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.OverlapMinutes.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.OverlapMinutes.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Source.get -> System.Activities.DesignViewModels.DesignProperty<Super.Siem.Activities.OrchestratorEventSource>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Source.set -> void
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Start.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTimeOffset>!
+Super.Siem.Activities.ViewModels.ForwardOrchestratorEventsViewModel.Start.set -> void
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.IncludeRawRecord.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.IncludeRawRecord.set -> void
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.Note.set -> void
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.OrchestratorUrl.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.OrchestratorUrl.set -> void
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.Scope.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.OrchestratorEventViewModel.Scope.set -> void
+Super.Siem.Activities.ViewModels.ReadEventsViewModel
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.From.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTimeOffset>!
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.From.set -> void
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.ReadUntil.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.ReadUntil.set -> void
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.Records.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.Records.set -> void
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.To.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTimeOffset>!
+Super.Siem.Activities.ViewModels.ReadEventsViewModel.To.set -> void
+Super.Siem.Activities.ViewModels.ReadJobEventsViewModel
+Super.Siem.Activities.ViewModels.ReadJobEventsViewModel.FolderPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ReadJobEventsViewModel.FolderPath.set -> void
+Super.Siem.Activities.ViewModels.ReadJobEventsViewModel.ReadJobEventsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel.Organization.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel.Organization.set -> void
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel.ReadOrchestratorAuditEventsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel.Source.get -> System.Activities.DesignViewModels.DesignProperty<Super.Siem.Activities.OrchestratorEventSource>!
+Super.Siem.Activities.ViewModels.ReadOrchestratorAuditEventsViewModel.Source.set -> void
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.set -> void
