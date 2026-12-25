@@ -1,0 +1,21 @@
+<Activity mc:Ignorable="sap sap2010" x:Class="Markup"
+ xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+ xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+ xmlns:orders="clr-namespace:Contoso.Orders;assembly=Contoso.Orders"
+ xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+ xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation"
+ xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+ xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Markup" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <orders:Settings x:Name="__ReferenceID0" Folder="In" />
+    <orders:Import DisplayName="Import" Columns="{x:Array Type=x:String}" Culture="{x:Null}" Date="{x:Static s:DateTime.MinValue}"
+      Empty="{x:Static Member=x:String.Empty}" Item="{x:Type scg:List(orders:Order)}" sap2010:WorkflowViewState.IdRef="Import_1" />
+    <orders:Import DisplayName="Title" Label="{orders:Text Title, Culture='de, en', Format={}{0:d}}" Limits="{orders:Range(x:Int32) 1, 12}"
+      Rows="{x:Array {x:Type orders:Order}}" Source="{orders:From Converter={orders:Upper}, Fallback={orders:Text Key='it\'s'}, Kind={x:Type orders:Line}}"
+      sap2010:WorkflowViewState.IdRef="Import_2" />
+    <orders:Import DisplayName="Shared" Filter="{orders:Only Settings={x:Reference __ReferenceID0}, Name=Shared}" sap2010:WorkflowViewState.IdRef="Import_3" />
+    <WriteLine DisplayName="Write" Text="{orders:Text DisplayName=Title}" sap2010:WorkflowViewState.IdRef="WriteLine_1" />
+    <WriteLine DisplayName="Write braces" Text="{}{Text Title}" sap2010:WorkflowViewState.IdRef="WriteLine_2" />
+  </Sequence>
+</Activity>

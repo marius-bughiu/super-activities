@@ -1,4 +1,4 @@
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Names with a fixed meaning. VB ignores the case of a name and C# does not, so every lookup
 // needs the language. A set for both holds the C# spelling next to the VB one.

@@ -1,7 +1,6 @@
 using System.Text;
-using Super.Shared;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Text joins a literal with its neighbors. A hole replaces each value that is not constant, and
 // Dynamic says that part of the text comes from a variable, argument or call. Name is the
@@ -14,6 +13,8 @@ internal readonly record struct Literal(string Text, bool Dynamic = false, strin
 internal sealed class Expression
 {
     private const int MaxTypeArguments = 64;
+    // No useful expression has as many parts. A long text is only one of them.
+    private const int MaxTokens = 50_000;
     private readonly bool _csharp;
     private readonly Func<string, bool?> _declares;
     private readonly Func<string, string?> _typeOf;
@@ -37,9 +38,11 @@ internal sealed class Expression
     // declares returns true for a declared name that can hold text, false for one that cannot and
     // null for any other word. typeOf returns the full type name of such a name.
     internal Expression(string source, bool csharp, Func<string, bool?>? declares = null, Func<string, string?>? typeOf = null)
+        : this(TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp), csharp, declares, typeOf) { }
+
+    private Expression(IReadOnlyList<Token> tokens, bool csharp, Func<string, bool?>? declares, Func<string, string?>? typeOf)
     {
         (_csharp, _declares, _typeOf) = (csharp, declares ?? (static _ => null), typeOf ?? (static _ => null));
-        var tokens = TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp);
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
         (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
@@ -59,10 +62,23 @@ internal sealed class Expression
 
     internal static Expression FromLiteral(string text) => new(text);
 
+    // Reads code of any length. IsComplete is false if it has too many parts, so the values behind them are missing.
+    internal static Expression Whole(string source, bool csharp, int maxTokens = MaxTokens)
+    {
+        var tokens = TokenReader.Read(source, csharp, maxTokens, out bool complete);
+        return new(tokens, csharp, null, null) { IsComplete = complete };
+    }
+
+    // Reads code that is already split, such as the tokens of another expression with a text in the place of a value.
+    internal static Expression Of(IReadOnlyList<Token> tokens, bool csharp) => new(tokens, csharp, null, null);
+
+    internal bool IsComplete { get; private init; } = true;
+
     // The value depends on text from a variable, an argument or an unknown function.
     internal bool IsDynamic { get; private set; }
 
-    internal bool IsReference(int index)
+    // A word that can read a value, whatever it names.
+    internal bool IsRead(int index)
     {
         var token = At(index);
         if (token.Kind != TokenKind.Word || token.Member || _measured[index + 1])
@@ -70,8 +86,14 @@ internal sealed class Expression
         // A named argument, an initializer or an assignment gives a value to a name and does not read it.
         // The name can be that of a variable, as in Connect(password:=password).
         Token previous = At(index - 1), next = At(index + 1);
-        if (next.Is(":=") || _csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))))
+        return !next.Is(":=") && !(_csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))));
+    }
+
+    internal bool IsReference(int index)
+    {
+        if (!IsRead(index))
             return false;
+        var token = Tokens[index];
         if (_locals.TryGetValue(token.Value, out var local))
             return local.Variable;
         if (_declares(token.Value) is { } text)
@@ -283,8 +305,10 @@ internal sealed class Expression
         internal bool Group, Chooses, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type, Compared;
         internal int Open, Argument, Chains, FirstLiteral;
         // Assigned receives the result of a condition, whatever names the condition itself contains.
-        internal string? Outer, Name, Assigned, Key, Target, Part;
-        internal readonly StringBuilder Text = new();
+        internal string? Outer, Name, Assigned, Key, Target;
+        // Text can take over the content of Part and the bracket around it that of Text. A text inside many brackets is not copied for each.
+        internal StringBuilder? Part;
+        internal StringBuilder Text = new();
     }
 
     private void ReadLiterals()
@@ -296,7 +320,7 @@ internal sealed class Expression
             var token = Tokens[i];
             var level = levels.Peek();
             if (token.Kind == TokenKind.Text)
-                (level.Part, level.Known) = (level.Part + token.Value, true);
+                (level.Part, level.Known) = ((level.Part ?? new()).Append(token.Value), true);
             else if (token.Kind == TokenKind.Word)
             {
                 (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i) | IsExternal(i), true);
@@ -350,13 +374,13 @@ internal sealed class Expression
         {
             EndOperand(level);
             if (level.HasText)
-                parent.Part += level.Text;
+                parent.Part = parent.Part?.Append(level.Text) ?? level.Text;
             parent.PartDynamic |= level.Dynamic && !number;
             // (int)row["Id"] converts the operand that follows.
             parent.Number |= IsCast(index) && IsNumber(index - 1);
             return;
         }
-        string? key = level.Argument == 0 && level.Chains == 0 && level.Part is { } text && !level.PartDynamic ? text : null;
+        string? key = level.Argument == 0 && level.Chains == 0 && level.Part is { } text && !level.PartDynamic ? text.ToString() : null;
         EndText(level, "");
         if (Vocabulary.Builders.Contains(level.Call, _csharp) && level.AnyDynamic)
             for (int i = level.FirstLiteral; i < _literals.Count; i++)
@@ -384,7 +408,7 @@ internal sealed class Expression
     {
         level.PartDynamic &= !level.Number;
         if (level.Part is not null)
-            level.Text.Append(level.Part);
+            level.Text = level.Text.Length > 0 ? level.Text.Append(level.Part) : level.Part;
         else if (level.PartDynamic)
             level.Text.Append(SecretScanner.Hole);
         else if (level.Known)

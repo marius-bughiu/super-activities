@@ -5,6 +5,7 @@ namespace Super.Cli;
 internal sealed class SourceFile
 {
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+    internal const int MaxBytes = 32 * 1024 * 1024;
     private readonly Encoding _encoding;
 
     private SourceFile(string path, Encoding encoding, byte[] input)
@@ -22,16 +23,28 @@ internal sealed class SourceFile
     {
         RequireOrdinaryPath(path);
         using var stream = File.OpenRead(path);
-        if (stream.Length > 32 * 1024 * 1024)
+        if (stream.Length > MaxBytes)
             throw new InvalidDataException("The file is larger than 32 MiB. Review it in Studio.");
         byte[] raw = new byte[stream.Length];
         stream.ReadExactly(raw);
+        return Decode(path, raw);
+    }
+
+    /// <summary>Text that comes from another place than the file system, such as a commit.</summary>
+    internal static SourceFile Decode(string path, byte[] raw)
+    {
         var bytes = raw.AsSpan();
         Encoding encoding = bytes.StartsWith(Encoding.UTF8.Preamble) ? new UTF8Encoding(true, true) :
             bytes.StartsWith(Encoding.Unicode.Preamble) ? new UnicodeEncoding(false, true, true) :
             bytes.StartsWith(Encoding.BigEndianUnicode.Preamble) ? new UnicodeEncoding(true, true, true) : Utf8;
         return new SourceFile(path, encoding, raw);
     }
+
+    /// <summary>
+    /// Whether a file or folder is a symbolic link or a junction. A file that OneDrive keeps in the cloud is a reparse point too,
+    /// but it leads nowhere else.
+    /// </summary>
+    internal static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget != null;
 
     // Reject links inside the selected project, including directory junctions.
     internal static void RequireOrdinaryPath(string path)

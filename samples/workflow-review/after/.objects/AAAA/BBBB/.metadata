@@ -1,0 +1,9 @@
+{
+  "Name": "1.0",
+  "Type": "AppVersion",
+  "Id": "version",
+  "Reference": "sample/version",
+  "ParentRef": "sample/app",
+  "Created": "2026-01-05T08:00:00Z",
+  "Updated": "2026-06-05T08:00:00Z"
+}

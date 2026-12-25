@@ -46,6 +46,8 @@ public sealed class SinkProcessTests
             RedirectStandardInput = input != null,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        // A minimum in runtimeconfig.json cannot be changed. The tests have one, but this process sets its own.
+        start.Environment["DOTNET_ThreadPool_ForceMinWorkerThreads"] = "0";
         using var process = Process.Start(start)!;
         if (input != null)
         {

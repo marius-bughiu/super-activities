@@ -189,7 +189,8 @@ agent, session, folder, Git commit, command, class, decision and rule. This is t
 ```
 
 The record holds the words of the command, the names of options and the values of options that name a tenant, a folder,
-a project, a key, a profile or a format. `***` replaces every other value and argument. Values that look like a
+a project, a key, a profile or a format. The first argument stays if it is an ID or the path of a project file. `***` replaces
+every other value and argument. Values that look like a
 [known secret](security-rules.md#recognized-formats) are hidden too. The guard records what it answered. It does not know whether the
 person agreed or whether the command ran.
 

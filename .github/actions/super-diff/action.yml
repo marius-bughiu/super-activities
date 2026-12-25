@@ -1,0 +1,44 @@
+name: Super workflow comparison
+description: Compare the UiPath workflows of a pull request and keep one comment with the result up to date.
+inputs:
+  base:
+    description: First Git version, such as a branch, a tag or a commit. The default is the target branch of the pull request.
+    default: HEAD^1
+  head:
+    description: Second Git version. The default is the merge commit that actions/checkout checks out for a pull request.
+    default: HEAD
+  key:
+    description: Name of the comment. Use different names if a workflow compares more than one thing.
+    default: workflows
+  comment:
+    description: Set to false to write only to the job summary.
+    default: 'true'
+  author:
+    description: Login that owns the token. Only a comment of this login is updated.
+    default: github-actions[bot]
+  token:
+    description: Token that can write comments on the pull request.
+    default: ${{ github.token }}
+outputs:
+  changes:
+    description: Whether a workflow, a project.json or an Object Repository changed or could not be compared.
+    value: ${{ steps.compare.outputs.changes }}
+  report:
+    description: Absolute path of the Markdown report on the runner.
+    value: ${{ steps.compare.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Compare workflows and update the comment
+      id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SUPER_BASE: ${{ inputs.base }}
+        SUPER_HEAD: ${{ inputs.head }}
+        SUPER_KEY: ${{ inputs.key }}
+        SUPER_COMMENT: ${{ inputs.comment }}
+        SUPER_AUTHOR: ${{ inputs.author }}
+        SUPER_PULL_REQUEST: ${{ github.event.pull_request.number }}
+        SUPER_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      run: bash "$GITHUB_ACTION_PATH/comment.sh"
