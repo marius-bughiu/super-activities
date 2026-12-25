@@ -442,6 +442,12 @@ jobs:
       - name: Exercise the release workflow's first step
         run: bash tools/release-checks/test-tags.sh
 
+      # The Ubuntu image of GitHub contains the Bicep CLI. The step prints its version.
+      - name: Compile the Azure template for Microsoft Sentinel
+        run: |
+          python3 -B -m unittest discover tools/siem
+          python3 -B tools/siem/bicep.py
+
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12

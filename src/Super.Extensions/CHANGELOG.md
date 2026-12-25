@@ -61,7 +61,7 @@
 - A Robot log that hangs no longer keeps the [end of a run](https://github.com/marius-bughiu/super-activities/blob/main/docs/sink-delivery.md#waiting-and-shutdown)
   or the cancellation of the other sinks waiting.
 
-- SUPER-006 also checks the token of the [Splunk destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md).
+- SUPER-006 also checks the token of the [Splunk destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md) and the secrets of the [Microsoft Sentinel destination](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md).
   **Check Super Connections** can check several destinations of one extension.
 
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)

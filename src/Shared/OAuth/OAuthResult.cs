@@ -12,14 +12,17 @@ internal sealed class OAuthResult(string accessToken, DateTimeOffset? expiresAt,
 
 // Only fixed messages cross the workflow boundary. Never propagate response
 // descriptions, request bodies, request URIs or provider exceptions.
-internal sealed class OAuthFailure(string message) : InvalidOperationException(message)
+internal sealed class OAuthFailure(string message, bool transient = false) : InvalidOperationException(message)
 {
+    /// <summary>Whether the same request can succeed later.</summary>
+    internal bool Transient { get; } = transient;
+
     internal static OAuthFailure Invalid() => new("Check the OAuth endpoint, grant and client authentication inputs.");
     internal static OAuthFailure Outbound() => new("Cannot read the outbound HTTP settings. Check Super.Extensions.OutboundHttp and the SUPER_DISABLED switch.");
     internal static OAuthFailure Response() => new("The identity provider returned an invalid OAuth response.");
     internal static OAuthFailure Caching() => new("Cannot use the OAuth token cache. Check the Windows account and cache settings.");
     internal static OAuthFailure Attended() => new("Device authorization requires a local attended Windows Robot session.");
-    internal static OAuthFailure Provider(string? code) => new(code switch
+    internal static OAuthFailure Provider(string? code, bool transient = false) => new(code switch
     {
         "invalid_client" => "OAuth invalid_client. Check the client credentials, authentication method and signing algorithm.",
         "invalid_grant" => "OAuth invalid_grant. Check the authorization grant and clock.",
@@ -29,5 +32,5 @@ internal sealed class OAuthFailure(string message) : InvalidOperationException(m
         "expired_token" => "OAuth expired_token. Request a new device code.",
         "invalid_dpop_proof" or "use_dpop_nonce" => $"OAuth {code}. The registration requires DPoP. Only bearer tokens are supported.",
         _ => "The identity provider rejected the OAuth request."
-    });
+    }, transient || code == "temporarily_unavailable");
 }

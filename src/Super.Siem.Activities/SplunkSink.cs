@@ -135,10 +135,11 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
     /// <param name="failed">Called after each attempt without a final answer. False means that Splunk can have taken the request anyway.</param>
     private Task<SecurityHttp.Reply> PostAsync(Uri address, byte[] body, Func<string?> channel, CancellationToken limit,
         bool poll = false, Action<bool>? failed = null) =>
-        http.PostAsync(address, body, settings.Compress, headers =>
+        http.PostAsync(address, body, settings.Compress, (headers, _) =>
         {
             headers.Authorization = new AuthenticationHeaderValue("Splunk", settings.Token);
             if (channel() is { } id) headers.Add("X-Splunk-Request-Channel", id);
+            return Task.CompletedTask;
         }, limit, poll, !settings.Acknowledge ? null : reply =>
         {
             long? code = Parse(reply.Body)?.Code;

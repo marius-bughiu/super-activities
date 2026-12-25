@@ -19,7 +19,7 @@ operator's settings:
 | Your Azure blob container | `Azure.ContainerUrl` is set | The records |
 | Your S3 bucket | `Aws.Bucket` is set | The records |
 | `https://login.microsoftonline.com`, or the host in `Azure.Authority` | The trail has a tenant and an application | Tenant ID, client ID and a client secret or a signed assertion. The scope for a container names `https://storage.azure.com`, which gets no request. |
-| `http://169.254.169.254`, the metadata address of the virtual machine | There is no tenant for Azure, or no access key for AWS | A request for a token or for the keys of the role |
+| `http://169.254.169.254`, the metadata address of the virtual machine, or for Azure the address in `IDENTITY_ENDPOINT` | There is no tenant for Azure, or no access key for AWS | A request for a token or for the keys of the role. App Service also expects the key in `IDENTITY_HEADER`. With the agent of Azure Arc, which sets `IMDS_ENDPOINT`, the address must be on the same computer, and Super reads a key file of the agent. |
 | The time-stamping authority in `TimestampUrl` | The setting has an address | A SHA-256 digest and a random number |
 
 These requests use the [network settings](../outbound-http.md). None goes to a service of the Super project.
