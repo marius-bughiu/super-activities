@@ -4,7 +4,7 @@ using Super.Cli.Sbom;
 namespace Super.Cli.Scan;
 
 /// <summary>The files of one project, wherever they are. Nothing is written and no link is followed.</summary>
-internal abstract class ProcessFiles : IDisposable
+internal abstract class ProcessFiles(int limit = ProcessFiles.MaxFiles) : IDisposable
 {
     internal const string Manifest = "project.json";
     protected const int MaxFiles = 20_000;
@@ -13,6 +13,15 @@ internal abstract class ProcessFiles : IDisposable
     internal SortedSet<string> Paths { get; } = new(StringComparer.Ordinal);
     /// <summary>Folders and files that could not be listed.</summary>
     internal List<Problem> Problems { get; } = [];
+    /// <summary>Links, closed folders and other entries that were found and are not in <see cref="Paths"/>.</summary>
+    protected HashSet<string> Unread { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether a file was left out because of the limit.</summary>
+    protected bool IsCut { get; private set; }
+
+    /// <summary>Whether this file or folder can have something that is not in <see cref="Paths"/>. Then nobody may say that it does not exist.</summary>
+    internal bool MayHide(string path) => IsCut || Unread.Any(entry => entry == "." || Contains(entry, path) || Contains(path, entry));
+
+    private static bool Contains(string folder, string path) => (path + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The content of a file, or null for a file over the limit.</summary>
     internal abstract Task<byte[]?> ReadAsync(string path, int limit, CancellationToken token);
@@ -28,8 +37,9 @@ internal abstract class ProcessFiles : IDisposable
 
     protected bool Add(string path)
     {
-        if (Paths.Count < MaxFiles) return Paths.Add(path);
-        if (Problems.All(problem => problem.Subject.Length > 0)) Problems.Add(new("", $"The project has more than {MaxFiles} files. The rest was not read."));
+        if (Paths.Count < limit) return Paths.Add(path);
+        if (!IsCut) Problems.Add(new("", $"The project has more than {limit} files. The rest was not read."));
+        IsCut = true;
         return false;
     }
 }
@@ -39,29 +49,33 @@ internal sealed class FolderFiles : ProcessFiles
     private readonly string _folder;
 
     // others: The full paths of all projects of the input. One below this folder has a report of its own.
-    internal FolderFiles(string folder, IReadOnlySet<string> others, CancellationToken token)
+    internal FolderFiles(string folder, IReadOnlySet<string> others, CancellationToken token, int limit = MaxFiles) : base(limit)
     {
         _folder = folder;
         // Windows and macOS find the file under any case.
         if (!IsLink(Path.Combine(folder, Manifest))) Add(Manifest);
         else Problems.Add(new(Manifest, "The file is a link. It was not read."));
         var folders = new Stack<string>([folder]);
-        while (folders.TryPop(out string? current) && Paths.Count < MaxFiles)
+        while (!IsCut && folders.TryPop(out string? current))
         {
             token.ThrowIfCancellationRequested();
             try
             {
                 foreach (var entry in new DirectoryInfo(current).EnumerateFileSystemInfos().OrderBy(entry => entry.Name, StringComparer.Ordinal))
                 {
-                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    if (entry is FileInfo)
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) Unread.Add(Relative(entry.FullName));
+                    else if (entry is FileInfo)
                     {
                         if (!Relative(entry.FullName).Equals(Manifest, StringComparison.OrdinalIgnoreCase)) Add(Relative(entry.FullName));
                     }
                     else if (!IsSkipped(entry.Name) && !others.Contains(entry.FullName)) folders.Push(entry.FullName);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Problems.Add(new(Relative(current), "The folder cannot be read.")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Unread.Add(Relative(current));
+                Problems.Add(new(Relative(current), "The folder cannot be read."));
+            }
         }
 
         static bool IsLink(string file)
@@ -94,12 +108,14 @@ internal sealed class CommitFiles : ProcessFiles
     private readonly GitRepository.Objects _objects;
     private readonly Dictionary<string, string> _ids = new(StringComparer.Ordinal);
 
-    // files: The files below the project, relative to it
-    internal CommitFiles(string repository, IEnumerable<(string Path, string Id)> files)
+    // files: What is below the project, relative to it. A link, a submodule or a file with an invalid name has no ID.
+    internal CommitFiles(string repository, IEnumerable<(string Path, string? Id)> files)
     {
         _objects = new(repository);
         foreach (var (path, id) in files.OrderByDescending(file => file.Path == Manifest))
-            if (Add(path)) _ids[path] = id;
+            if (id != null && Add(path)) _ids[path] = id;
+            else Unread.Add(path);
+        if (!Paths.Contains(Manifest)) Problems.Add(new(Manifest, "The file is a link. It was not read."));
     }
 
     internal override Task<byte[]?> ReadAsync(string path, int limit, CancellationToken token) => _objects.ReadAsync(_ids[path], limit, token);
@@ -123,7 +139,11 @@ internal sealed class ArchiveFiles : ProcessFiles
             path = path[folder.Length..];
             if (path.Equals(Manifest, StringComparison.OrdinalIgnoreCase)) path = Manifest;
             // A second entry with the same name would hide from the report which one counts.
-            if (!IsOrdinary(path) || _entries.ContainsKey(path)) Problems.Add(new("", "The package has a file with an invalid or repeated name. It was not read."));
+            if (!IsOrdinary(path) || _entries.ContainsKey(path))
+            {
+                Unread.Add(path);
+                Problems.Add(new("", "The package has a file with an invalid or repeated name. It was not read."));
+            }
             else if (Add(path)) _entries[path] = entry;
         }
     }

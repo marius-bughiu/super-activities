@@ -211,13 +211,15 @@ internal sealed class RunHealth
             (s.Truncated > 0 ? $" truncated={s.Truncated})" : ")")));
         long errors = status.Sinks.Sum(s => s.Failed);
         long drops = status.Sinks.Sum(s => s.Dropped);
+        long truncated = status.Sinks.Sum(s => s.Truncated);
         string code = errors > 0 ? "SUPER-D009" : drops > 0 ? "SUPER-D008" : "SUPER-D016";
         string text = $"Super run summary status={_attach.State} sinks={sinks} disabled={Names(status.DisabledExtensions)} " +
             $"configurationFailed={status.ConfigurationFailed} {counts}";
         DiagnosticLog.WriteHealth(settings?.Runtime, code, text,
             errors > 0 ? TraceEventType.Warning : TraceEventType.Information,
-            $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops} " +
-            $"disabled={status.DisabledExtensions.Count} {counts}");
+            $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops}" +
+            (truncated > 0 ? $" truncated={truncated}" : "") +
+            $" disabled={status.DisabledExtensions.Count} {counts}");
     }
 
     // A workflow whose activities send without Super Initialize has no summary line.

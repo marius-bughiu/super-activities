@@ -12,9 +12,8 @@ internal sealed class ProcessUsage(string directory, RunContext run)
 {
     private const int KeepDays = 7;
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(500);
-    // The file name must not show the name of a process or a customer.
-    private readonly Guid _id = new(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n',
-        run.OrganizationId, run.TenantName, run.FolderName, run.ProcessName)))[..16]);
+    // The file name must not show the name of a process. Labels of the workflow stay out, because a resumed one has none.
+    private readonly Guid _id = new(SHA256.HashData(Encoding.UTF8.GetBytes(run.ReportedProcessName ?? ""))[..16]);
 
     internal static string DefaultDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuperActivities", "AiUsage");
