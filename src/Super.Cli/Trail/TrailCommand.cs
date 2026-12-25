@@ -44,7 +44,7 @@ internal static class TrailCommand
         try
         {
             var verifier = new ChainVerifier([.. options.Keys.Select(file => new TrustedKey(File.ReadAllText(file)))], Roots(options.TimestampCa));
-            verifier.Verify(ChainFiles.Find(options.Path).SelectMany(file => ChainFiles.Read(file, token)));
+            verifier.Verify(ChainFiles.Find(options.Path).SelectMany(file => ChainFiles.Read(file, token)), token);
             var listed = options.Jobs != null ? ReadJobs(File.ReadAllBytes(options.Jobs))
                 : options.Orchestrator != null ? await (list ?? JobsCommand.ListAsync)(["jobs", .. options.Orchestrator], token) : null;
             // A job that a partial list leaves out would never be missed. A repeated one can hide that in the count.

@@ -11,7 +11,7 @@ allows nothing. The operator can set the list for a machine in `SUPER_MCP_ALLOWE
 
 | Destination | When | What is sent |
 | --- | --- | --- |
-| The HTTPS address of a listed server, or `http://` on the same computer | A step in **MCP Client Scope** uses it | Requests of the protocol, tool arguments, the headers that the author adds, and the trace ID of the job |
+| The HTTPS address of a listed server, or `http://` on the same computer | A step in **MCP Client Scope** uses it | Requests of the protocol, tool arguments, the headers that the author adds, and with Super Initialize the trace and span IDs of the job and the [`tracestate`](M.Super.Extensions.md#data) of its caller |
 | The HTTPS token address that the author names | The scope signs in with a client ID and secret | Client ID, client secret, scope |
 | A program on the same computer | The list has a command | The same requests through standard input. The program decides what it contacts. Launchers such as `npx` download packages. |
 

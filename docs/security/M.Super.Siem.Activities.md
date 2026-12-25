@@ -35,9 +35,10 @@ Each record has up to 64 KiB. The [field list](../telemetry/security/1.2.0.md#fi
 - name, class, ID and duration of the activity, and the type of the exception without its message
 - input values only with `SUPER_SIEM_CAPTURE_INPUTS=true`
 - business properties that the project names, up to 16
+- the ID, version and hash of the [signed policy](../signed-policy.md) that applies to the job
 - **who did what in Orchestrator, with name, email address and IP address**, and the jobs of a folder. Only the activities for Orchestrator events
   create these records, and [the names are not masked](../orchestrator-events.md#personal-data-that-leaves-orchestrator).
-- commands, AI calls and problems with a [signed policy](../signed-policy.md), if they happen
+- commands, AI calls and problems with the signed policy, if they happen
 
 Text passes the [redaction rules](../telemetry-capture.md), which can miss personal data.
 
