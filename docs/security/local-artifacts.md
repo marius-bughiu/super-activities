@@ -143,7 +143,7 @@ use the same path checks and permissions as the flight recorder.
 | Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. Until a checkpoint is signed, this account and administrators can change the records. |
 | Contents | [Security records](../telemetry/security/1.2.0.md) with job, process, machine, user and activity names. Inputs are fingerprints unless a rule allows them. Treat the files as sensitive. |
 | Names | `super-audit-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. A temporary file starting with `.super-audit-` exists while a new file is created. |
-| Size | A segment closes at about 1 MiB. Waiting files stay below `MaxMegabytes` plus one segment for each running job, 256 MB by default. |
+| Size | A segment closes at about 1 MiB. Waiting files stay below `MaxMegabytes` plus one segment for each running job, 256 MB by default, and there are at most 10,000. |
 | Retention | A segment is deleted when every destination has it, and never to make room. `sealed` keeps files for `LocalRetentionDays`, 30 by default, and at most 10,000 of them. |
 
 To retire a directory, let a job run until no `super-audit-` file is left. Then turn the trail off. Files that you delete

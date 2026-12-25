@@ -28,11 +28,14 @@ public static class JsonComparer
         return comparison.Differences.ToArray();
     }
 
-    /// <summary>Reads a document as <see cref="Compare"/> does and returns a new token with the value types of JSON text.</summary>
+    /// <summary>
+    /// Reads a document as <see cref="Compare"/> does and returns a new token with the value types of JSON text.
+    /// A number in the text with more digits than a Double can hold becomes a Decimal.
+    /// </summary>
     /// <param name="document">JSON text, a JToken, a JsonElement or a string-keyed dictionary.</param>
     /// <exception cref="ArgumentException">The input is not valid JSON. The message never quotes it.</exception>
     public static JToken ToToken(object document) =>
-        JsonInput.Plain(JsonInput.Read(document, nameof(document))).DeepClone();
+        JsonInput.Plain(JsonInput.Read(document, nameof(document), keepDigits: true)).DeepClone();
 
     // Stops at the first difference and copies nothing.
     internal static bool AreEqual(JToken expected, JToken actual)

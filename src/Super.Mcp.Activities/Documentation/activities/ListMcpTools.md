@@ -7,7 +7,7 @@ texts. **IsAllowed** says whether the project allows the tool. The list also has
 you can choose. Names and descriptions come from the server. Do not trust them.
 
 A server can ask a client to repeat arguments in HTTP headers. Tools that ask for this in an invalid way are left out, and
-the log has the warning `SUPER-D028`.
+the log has the warning `SUPER-D028`. **Call MCP Tool** does not run them either.
 
 ## Minimal XAML
 

@@ -69,7 +69,7 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
         ColumnKind.Int64 => bits,
         ColumnKind.UInt8 => checked((byte)bits),
         ColumnKind.UInt16 => checked((ushort)bits),
-        ColumnKind.UInt32 => unchecked((uint)bits),
+        ColumnKind.UInt32 => checked((uint)bits),
         ColumnKind.UInt64 => unchecked((ulong)bits),
         ColumnKind.Float => BitConverter.Int32BitsToSingle(unchecked((int)bits)),
         ColumnKind.Double => BitConverter.Int64BitsToDouble(bits),
@@ -77,7 +77,7 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
         ColumnKind.Char => ToText(bytes) is { Length: 1 } text ? text[0] : throw new FormatException("is not one character"),
         ColumnKind.Binary => bytes.ToArray(),
         ColumnKind.Uuid => ToGuid(bytes),
-        ColumnKind.Date => bits is >= -719162 and <= 2932896 ? DateOnly.FromDayNumber((int)bits + 719162) : throw Range("a date"),
+        ColumnKind.Date => IsDate(bits) ? DateOnly.FromDayNumber((int)bits + 719162) : throw Range("a date"),
         ColumnKind.Time => bits >= 0 && bits < type.UnitsPerDay ? new TimeOnly(Ticks(bits, type)) : throw Range("a time of day"),
         ColumnKind.Timestamp => ToDateTime(bits, type, DateTimeKind.Unspecified),
         ColumnKind.UtcDateTime => ToDateTime(bits, type, DateTimeKind.Utc),
@@ -91,6 +91,9 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
         try { return Utf8.GetString(bytes); }
         catch (DecoderFallbackException) { throw new FormatException("is not valid UTF-8 text"); }
     }
+
+    /// <summary>Tells if a number of days since 1970 is in the years 1 to 9999, which .NET knows.</summary>
+    internal static bool IsDate(long days) => days is >= -719162 and <= 2932896;
 
     private static Cell Number(long bits) => new(bits, []);
 
@@ -124,8 +127,10 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
             case double real: return real;
             case float real: return real;
             case decimal or sbyte or short or int or long or byte or ushort or uint or ulong or BigInteger:
-                double result = value is BigInteger big ? (double)big : Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                if (ExactNumber.Same(result.ToString("R", CultureInfo.InvariantCulture), TextValue.Format(value))) return result;
+                // Convert.ToDouble does not always find the nearest double of a decimal.
+                string digits = TextValue.Format(value);
+                double result = double.Parse(digits, CultureInfo.InvariantCulture);
+                if (ExactNumber.Same(result.ToString("R", CultureInfo.InvariantCulture), digits)) return result;
                 throw new FormatException($"has more digits than {type} can keep");
             default: throw Wrong(value, type);
         }
@@ -191,9 +196,9 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
         // decimal has 96 bits and 28 decimal places. Zeros at the end do not count.
         while ((scale > 28 || size.GetBitLength() > 96) && scale > 0)
         {
-            size = BigInteger.DivRem(size, 10, out var rest);
+            var shorter = BigInteger.DivRem(size, 10, out var rest);
             if (!rest.IsZero) break;
-            scale--;
+            (size, scale) = (shorter, scale - 1);
         }
         if (scale > 28 && size.IsZero) scale = 28;
         if (scale > 28 || size.GetBitLength() > 96) throw Range("a .NET decimal, which has 28 to 29 digits");
@@ -229,11 +234,19 @@ internal readonly record struct Cell(long Bits, byte[] Bytes)
 
     private static DateTime ToDateTime(long units, ColumnType type, DateTimeKind kind)
     {
-        // Compare before the multiplication so that it cannot overflow.
-        long perDay = type.UnitsPerDay;
-        if (units / perDay is < -719162 or > 2932896) throw Range("a DateTime, the years 1 to 9999");
-        long ticks = Ticks(units, type) + UnixTicks;
-        return ticks is >= 0 and <= 3155378975999999999 ? new(ticks, kind) : throw Range("a DateTime, the years 1 to 9999");
+        var (days, rest) = SplitDays(units, type);
+        return ToDateTime(days, rest, type, kind);
+    }
+
+    /// <summary>Converts days since 1970 and the units of that day.</summary>
+    internal static DateTime ToDateTime(long days, long rest, ColumnType type, DateTimeKind kind) =>
+        IsDate(days) ? new(days * TimeSpan.TicksPerDay + UnixTicks + Ticks(rest, type), kind) : throw Range("a DateTime, the years 1 to 9999");
+
+    /// <summary>Days and the units of the last day, which are never negative.</summary>
+    internal static (long Days, long Units) SplitDays(long units, ColumnType type)
+    {
+        long days = Math.DivRem(units, type.UnitsPerDay, out long rest);
+        return rest < 0 ? (days - 1, rest + type.UnitsPerDay) : (days, rest);
     }
 
     // Both formats store the bytes in the order of the text. .NET swaps the first three groups.
