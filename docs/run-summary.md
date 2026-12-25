@@ -53,7 +53,7 @@ customEvents
 ```
 
 The document follows this [JSON schema](telemetry/run-summary/1.0.0.schema.json). It stays within 8,192
-characters, because Application Insights [cuts longer property values](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
+characters, because Application Insights [accepts no longer property value](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
 If necessary the lists lose their last entries and `truncated` is `true`. The counts stay complete.
 With more than 16 destinations, `health.sinks` keeps the ones that lost the most events, `health.otherSinks` adds up
 the rest and `truncated` is `true`.

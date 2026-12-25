@@ -65,7 +65,7 @@ A drain deadline can leave work pending. A process kill can prevent the summary.
 | `UnmappedActivities` | Count unmatched state records. Tracking a subtree deliberately omits records outside it. |
 | `ConfigurationSources`, `RedactionPolicyId` | Verify where resolved settings came from and which public policy is active. These fields contain no setting values. |
 | `Volume` | Check filtered, sampled, selected, discarded, overflow and limit counts once per activity across destinations. |
-| `Sinks` | Read each destination's accepted, exported, dropped, failed and pending event counts. |
+| `Sinks` | Read each destination's accepted, exported, dropped, failed and pending event counts. `Truncated` counts names, keys and values that arrived [shortened](app-insights-transactions.md#long-names-and-values). |
 
 A selected activity can contribute an event to more than one sink. Explicit business
 events also contribute to sink totals. `Dropped` covers rejection before admission.
@@ -152,3 +152,4 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D028` | An MCP server describes tools that a client must leave out | Ask the operator of the server to correct the `x-mcp-header` entries of these tools. The other tools work. |
 | `SUPER-D029` | The audit trail is off because of a setting, a key or the network configuration, or it ignores an invalid activity map | Compare the [settings](audit-trail.md#settings). The message never repeats the value. |
 | `SUPER-D030` | The audit trail lost records, has no timestamp or could not sign or send every checkpoint yet | See [Behavior when something fails](audit-trail.md#behavior-when-something-fails) and check the key, the storage and the free disk space. |
+| `SUPER-D031` | Names or values were too long for Application Insights and arrived shortened, in a workflow without Super Initialize | Look for the [`.length` dimensions](app-insights-transactions.md#long-names-and-values). Send shorter values or raise the limit on values. |

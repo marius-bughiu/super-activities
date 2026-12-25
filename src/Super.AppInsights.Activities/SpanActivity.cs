@@ -53,29 +53,45 @@ internal static class SpanActivity
         return activity;
     }
 
-    internal static Activity Convert(SpanRecord span, AppInsightsSettings settings)
+    /// <param name="span">The finished span.</param>
+    /// <param name="settings">What the project permits to send.</param>
+    /// <param name="role">The role that the exporter adds to the item.</param>
+    /// <param name="shortened">Number of fields that were too long, including those of the exception.</param>
+    internal static Activity Convert(SpanRecord span, AppInsightsSettings settings, CloudRole role, out int shortened)
     {
+        var fields = new FieldLimits();
+        fields.Add(role);
         // Every other span is internal, whatever kind the workflow chose. A second request would count as another job.
-        var activity = Create(span.Name, span.TraceId, span.SpanId, span.ParentSpanId, span.Run.Trace.Sampled,
+        var activity = Create(fields.Column("name", span.Name, FieldLimits.Name), span.TraceId, span.SpanId, span.ParentSpanId, span.Run.Trace.Sampled,
             span.IsJob ? ActivityKind.Server : ActivityKind.Internal);
         activity.SetStartTime(Utc(span.Start));
         activity.SetEndTime(Utc(span.End));
         if (span.Failed) activity.SetStatus(ActivityStatusCode.Error);
 
         var dimensions = Dimensions(span);
-        foreach (var (key, value) in dimensions) activity.SetTag(key, value);
-        if (span.IsJob)
-        {
-            foreach (var (key, value) in Identity(span.Run)) activity.SetTag(key, value);
-        }
+        var all = new List<KeyValuePair<string, object?>>(dimensions);
+        if (span.IsJob) all.AddRange(Identity(span.Run));
         // A request names its own operation. The name of the other items has to match it.
-        else if (span.Run.ProcessName is { } process) activity.SetTag(OperationName, process);
+        else if (span.Run.ProcessName is { } process)
+            activity.SetTag(OperationName, fields.Column("operation_Name", process, FieldLimits.Name));
         // The portal lists failures by this code. An HTTP status does not exist here.
         var state = span.Attributes.FirstOrDefault(pair => pair.Key == (span.IsJob ? Names.RunOutcome : Names.ActivityState)).Value;
         if (span.IsJob) state ??= span.Failed ? nameof(RunOutcome.Faulted) : Unfinished;
+        if (state is string code) state = fields.Column("resultCode", code, FieldLimits.Name);
         activity.SetTag(span.IsJob ? "microsoft.request.resultCode" : "microsoft.dependency.resultCode", state);
 
-        if (span.Fault is { } fault) activity.AddEvent(Exception(span, fault, dimensions, settings));
+        if (settings.CaptureArguments && span.Arguments != null)
+        {
+            foreach (var (name, value) in span.Arguments)
+                if (value is string text) all.Add(new(Names.ArgumentPrefix + name, text));
+        }
+        foreach (var link in fields.First(span.Links))
+            activity.AddLink(new ActivityLink(new ActivityContext(ActivityTraceId.CreateFromString(link.Context.TraceId),
+                ActivitySpanId.CreateFromString(link.Context.SpanId), (ActivityTraceFlags)(link.Context.Flags & TraceContext.SampledFlag),
+                isRemote: true)));
+        foreach (var (key, value) in fields.Dimensions(all)) activity.SetTag(key, value);
+        int count = fields.Count;
+        if (span.Fault is { } fault) AddException(fault, new(dimensions));
         foreach (var item in span.Events)
         {
             // The workflow chose to record this one, so nothing is known about a handler.
@@ -83,33 +99,35 @@ internal static class SpanActivity
             var own = new Dictionary<string, object?>(dimensions);
             own.Remove(Names.FaultHandled);
             foreach (var (key, value) in item.Attributes) own[key] = value;
-            activity.AddEvent(Exception(span, recorded, own, settings));
+            AddException(recorded, own);
         }
-        if (settings.CaptureArguments && span.Arguments != null)
-        {
-            foreach (var (name, value) in span.Arguments)
-                if (value is string text) activity.SetTag(Names.ArgumentPrefix + name, text);
-        }
-        foreach (var link in span.Links)
-            activity.AddLink(new ActivityLink(new ActivityContext(ActivityTraceId.CreateFromString(link.Context.TraceId),
-                ActivitySpanId.CreateFromString(link.Context.SpanId), (ActivityTraceFlags)(link.Context.Flags & TraceContext.SampledFlag),
-                isRemote: true)));
+        shortened = count;
         return activity;
+
+        // An item of its own, with its own copy of the fields.
+        void AddException(SpanFault exception, Dictionary<string, object?> own)
+        {
+            var limits = new FieldLimits();
+            limits.Add(role);
+            activity.AddEvent(Exception(span, exception, own, settings, limits));
+            count += limits.Count;
+        }
     }
 
     private static ActivityEvent Exception(SpanRecord span, SpanFault fault, Dictionary<string, object?> dimensions,
-        AppInsightsSettings settings)
+        AppInsightsSettings settings, FieldLimits fields)
     {
-        var message = settings.CaptureExceptionMessages ? fault.Message : null;
-        var tags = new ActivityTagsCollection(dimensions)
-        {
-            [Names.ExceptionType] = fault.Type,
-            [Names.ExceptionMessage] = string.IsNullOrWhiteSpace(message) ? NoMessage : message,
-        };
         // The name of a queue consumer's span is the queue.
-        if (!span.IsConsumer) tags[Names.ActivityDisplayName] = span.Name;
-        if (span.Run.WorkflowFileName is { } file) tags[Names.WorkflowFile] = file;
-        return new("exception", Utc(fault.Time), tags);
+        if (!span.IsConsumer) dimensions[Names.ActivityDisplayName] = span.Name;
+        if (span.Run.WorkflowFileName is { } file) dimensions[Names.WorkflowFile] = file;
+        var message = settings.CaptureExceptionMessages ? fault.Message : null;
+        var type = fields.Column("type", fault.Type, FieldLimits.Name);
+        message = fields.Column("message", string.IsNullOrWhiteSpace(message) ? NoMessage : message, FieldLimits.Message);
+        return new("exception", Utc(fault.Time), new ActivityTagsCollection(fields.Dimensions(dimensions))
+        {
+            [Names.ExceptionType] = type,
+            [Names.ExceptionMessage] = message,
+        });
     }
 
     /// <summary>The events of the span for the table of Track Event. The exporter itself writes span events to the traces table.</summary>
@@ -166,14 +184,14 @@ internal static class SpanActivity
         return result;
     }
 
-    private static IEnumerable<KeyValuePair<string, string>> Identity(RunContext run) => new KeyValuePair<string, string?>[]
+    private static IEnumerable<KeyValuePair<string, object?>> Identity(RunContext run) => new KeyValuePair<string, object?>[]
     {
         new(Names.ProcessKey, run.ProcessKey),
         new(Names.FolderName, run.FolderName),
         new(Names.RobotName, run.RobotName),
         new(Names.TenantName, run.TenantName),
         new(Names.OrganizationId, run.OrganizationId),
-    }.Where(static pair => !string.IsNullOrWhiteSpace(pair.Value))!;
+    }.Where(static pair => !string.IsNullOrWhiteSpace(pair.Value as string));
 
     // Activity ignores a time of another kind.
     private static DateTime Utc(DateTime time) => DateTime.SpecifyKind(time, DateTimeKind.Utc);

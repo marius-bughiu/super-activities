@@ -819,6 +819,16 @@ package versions.
    With **Allow offline storage** on, restore the endpoint, run another job and expect the first request once.
 10. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Capture exception messages** and **Legacy events** in Project
     Settings. Values must survive save and reopen for Debug and Run.
+11. **Long values.** Set **Longest value sent** to 20,000 and send a property of 10,000 characters, one of 100 and an event name of 600
+    with Track Event. Expect the [marker and the length](app-insights-transactions.md#long-names-and-values) in the first and in the
+    name, and `truncated=2` in the run summary. Repeat without Super Initialize and expect one `SUPER-D031` line. Record the
+    longest event name that the table keeps, because Microsoft does not document this limit. Send the same name and properties
+    with [Add Span Event](custom-spans.md) and expect the same row.
+    Then set **Longest value sent** to 300,000 and send 40,000 synthetic characters as `gen_ai.input.messages` with
+    **Use versioned dimensions** off. Expect all of them in `AppGenAIContent`, with no marker.
+12. **Daily cap.** On a test resource set the cap to its lowest value and run jobs until it is reached. Record what the
+    job logs, what **Get Super Status** counts and whether the alert query finds the stop.
+
 ## Verify AI audit records on a licensed test Robot
 
 None of these checks has been run. The automated tests run the [sample](../samples/ai-audit/README.md) with a stand-in for

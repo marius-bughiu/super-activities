@@ -102,6 +102,27 @@ public sealed class SinkDiagnosticsTests
     }
 
     [Fact]
+    public void ShortenedFieldsBelongToTheRunOfTheirEvent()
+    {
+        var left = new RunConfiguration();
+        var right = new RunConfiguration();
+        SinkPipeline? sink = null;
+        using var pipeline = sink = new SinkPipeline(new Destination(batch =>
+        {
+            for (int i = 0; i < batch.Count; i++) sink!.CountTruncated(i, i + 1);
+            return ValueTask.CompletedTask;
+        }), new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        using (new RuntimeScope(null, left)) Assert.True(pipeline.TryEnqueue(new("first")));
+        using (new RuntimeScope(null, right)) Assert.True(pipeline.TryEnqueue(new("second")));
+        Assert.True(pipeline.TryEnqueue(new("no run")));
+        Assert.True(pipeline.Flush());
+        Assert.Equal(1, Assert.Single(left.Health.Sinks.Snapshot()).Truncated);
+        Assert.Equal(2, Assert.Single(right.Health.Sinks.Snapshot()).Truncated);
+        pipeline.CountTruncated(0, 5); // The batch is over.
+        Assert.Equal(1, Assert.Single(left.Health.Sinks.Snapshot()).Truncated);
+    }
+
+    [Fact]
     public async Task DropsAndPendingBelongToTheirProducersEvenWhenAnotherJobsBatchIsBlocked()
     {
         var left = new RunConfiguration();

@@ -18,6 +18,10 @@
   All but the last have the result code `Unfinished`. `run.segment` is the
   [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).
   Versioned custom events have it too, from the second part on.
+- Names, keys and values that are too long for Azure Monitor arrive [shortened with a marker and a `.length`
+  dimension](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#long-names-and-values).
+  Before, the exporter cut values without a mark and dropped dimensions with a key over 150 characters.
+  The run summary counts them as `truncated`.
 - `OTEL_SDK_DISABLED=true` in the environment turns the package off with one warning.
 - Track Event and all other custom events carry the operation ID of the job, the process name as cloud
   role, the computer as role instance and the application version.

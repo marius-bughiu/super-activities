@@ -68,7 +68,7 @@ public sealed class DiagnosticLifecycleTests
             Extensions = Array.AsReadOnly(new[] { "Orders" }),
             DisabledExtensions = Array.AsReadOnly(new[] { "Orders" }),
             ConfigurationSources = Array.AsReadOnly(new[] { "Project" }),
-            Sinks = Array.AsReadOnly(new[] { new SuperSinkStatus("Orders", 6, 2, 1, 3) }),
+            Sinks = Array.AsReadOnly(new[] { new SuperSinkStatus("Orders", 6, 2, 1, 3) { Truncated = 4 } }),
             Volume = new() { Selections = 6, Filters = 2, Samples = 4, UsedFallback = true }
         };
         var serializer = new DataContractSerializer(typeof(SuperStatus));

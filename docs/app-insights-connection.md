@@ -261,9 +261,12 @@ gain the prefix `io.github.marius_bughiu.super.property.`. Versioned events use 
 all caller keys. In legacy events, Super also prefixes reserved routing and identity keys with
 `super.property.`. This applies
 to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
-and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion
-limits still apply. After Super selects events, the exporter uses sampling ratio 1.0 and
-keeps events from unsampled traces.
+and `user_agent.original`. Update queries that read those explicit properties.
+
+A name, key or value that is too long for Azure Monitor arrives [shortened, with a marker and its original
+length](app-insights-transactions.md#long-names-and-values). Only the [volume policy](volume-control.md) selects events. The
+exporter uses sampling ratio 1.0, keeps events from unsampled traces and has no limit per second. The
+[daily cap and the throttling](app-insights-transactions.md#daily-cap-and-throttling) of the resource still apply.
 
 ## Delivery settings by Robot
 

@@ -19,6 +19,13 @@ public sealed record SuperSinkStatus(
     /// <summary>Admitted events still queued or in flight at the time of this snapshot.</summary>
     public long Pending => Accepted - Exported - Failed;
 
+    /// <summary>
+    /// Names, keys and values that arrived shortened because they were too long for the destination or for the
+    /// project's limit on values. Zero for a sink that does not count them.
+    /// </summary>
+    [DataMember]
+    public long Truncated { get; internal init; }
+
     /// <summary>Most recent explicit connectivity check for this binding, or null until checked.</summary>
     [DataMember]
     public ConnectivityResult? Connectivity { get; internal init; }
@@ -115,12 +122,13 @@ internal sealed class SinkDiagnostics
     // with no reference back to the registry, settings, logger or Robot.
     internal sealed class Counters
     {
-        private long _accepted, _exported, _dropped, _failed;
+        private long _accepted, _exported, _dropped, _failed, _truncated;
         private int _reportedDeferredDrop;
         internal volatile CheckSlot? Check;
 
         internal void Accept() => Interlocked.Increment(ref _accepted);
         internal void Drop() => Interlocked.Increment(ref _dropped);
+        internal void Truncate(int fields) => Interlocked.Add(ref _truncated, fields);
         internal bool FirstDeferredDrop() => Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0;
 
         internal void Complete(bool exported)
@@ -135,7 +143,7 @@ internal sealed class SinkDiagnostics
             long exported = Interlocked.Read(ref _exported);
             long failed = Interlocked.Read(ref _failed);
             return new(name, Interlocked.Read(ref _accepted), exported, Interlocked.Read(ref _dropped), failed)
-                { Connectivity = Check?.Result };
+                { Connectivity = Check?.Result, Truncated = Interlocked.Read(ref _truncated) };
         }
     }
 }

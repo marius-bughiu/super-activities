@@ -137,6 +137,9 @@ exporter would otherwise use them to replace the name and the type of the item a
 [Link Trace From Item](trace-context.md) adds stay without it. The [names that Track Event changes](app-insights-connection.md)
 get the prefix on all items.
 
+A name, key or value that is too long for Azure Monitor arrives [shortened, with a marker and its original
+length](app-insights-transactions.md#long-names-and-values).
+
 Compare the invoices that were slow:
 
 ```kusto
