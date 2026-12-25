@@ -8,6 +8,7 @@ namespace Super.Messaging.Kafka.Activities;
 /// Reads one topic for the consumer group. The client runs its rebalance handlers inside Consume, so
 /// every call holds the gate. A background loop polls with paused partitions between receives.
 /// Otherwise the group would take the partitions away while the robot works on a message.
+/// Commits and lookups wait for a broker. They run on threads of their own, so that a stop is not held up.
 /// </summary>
 internal sealed class KafkaConsumer : IDisposable
 {
@@ -33,6 +34,10 @@ internal sealed class KafkaConsumer : IDisposable
     private bool _pause;
     private string? _connectionError;
     private Error? _failure;
+    // The last commit. One at a time keeps them in order, also after nobody waits for it any more.
+    private Task<Error> _commit = Task.FromResult(new Error(ErrorCode.NoError));
+    private Task<Error> _lookup = Task.FromResult(new Error(ErrorCode.NoError));
+    private TopicPartitionOffset[]? _storing;
 
     internal KafkaConsumer(string topic, KafkaOptions options)
     {
@@ -52,6 +57,9 @@ internal sealed class KafkaConsumer : IDisposable
             .Build());
         _ = Task.Run(PollAsync);
     }
+
+    /// <summary>Set by <see cref="Dispose"/>. Ends when the client is closed, which can be after a last call.</summary>
+    internal Task Closed { get; private set; } = Task.CompletedTask;
 
     // Nothing may be handed over, and no topic may be called empty, before Kafka has stored where the group starts.
     private bool Ready => _joined && _starts.Count == 0;
@@ -106,9 +114,10 @@ internal sealed class KafkaConsumer : IDisposable
     private KafkaDelivery[] Nothing()
     {
         if (_failure != null) throw KafkaError.Wrap("receive messages", _failure, _connectionError);
-        if (!Ready)
+        if (!_joined)
             throw new BrokerException("Kafka did not add this consumer to its group in time. Check the address and the " +
                 "sign-in, or raise the timeout. After a killed job, the group first waits for its session to expire.", _connectionError);
+        if (!Ready) throw KafkaError.TimedOut("store the start position", _connectionError);
         return Array.Empty<KafkaDelivery>();
     }
 
@@ -129,21 +138,50 @@ internal sealed class KafkaConsumer : IDisposable
                 _subscribed = true;
             }
             if (_client.Consume(wait) is { } next && _partitions.ContainsKey(next.TopicPartition)) _buffer.Enqueue(next);
-            if (_starts.Count > 0 && _failure == null)
-            {
-                _client.Commit(_starts);
-                _starts.Clear();
-            }
+            if (_starts.Count > 0 && _failure == null) StoreStarts(wait);
         }
         // The process was suspended for longer than the poll limit. The next polls join the group again.
         catch (ConsumeException ex) when (ex.Error.Code == ErrorCode.Local_MaxPollExceeded) { }
-        // The next poll goes on with the rebalance. After that, store the positions that are left.
-        catch (KafkaException ex) when (IsRebalancing(ex)) { }
+        // The next poll goes on with the rebalance.
+        catch (KafkaException ex) when (IsRebalancing(ex.Error)) { }
         catch (KafkaException ex) { _failure = ex.Error; }
         if (!_pause) return;
         _pause = false;
         if (!_receiving) _client.Pause(_client.Assignment);
     }
+
+    /// <summary>Waits briefly for the commit of the start positions. It goes on in the background until a later call.</summary>
+    private void StoreStarts(TimeSpan wait)
+    {
+        if (_storing == null)
+        {
+            // An acknowledgement that nobody waits for any more can still be running.
+            if (!_commit.Wait(wait)) return;
+            _commit = Commit(_storing = _starts.ToArray());
+        }
+        if (!_commit.Wait(wait)) return;
+        var (stored, error) = (_storing, _commit.Result);
+        _storing = null;
+        if (!error.IsError) _starts.RemoveAll(stored.Contains);
+        // During a rebalance, try again with the positions that are left after it.
+        else if (!IsRebalancing(error)) _failure = error;
+    }
+
+    private Task<Error> Commit(params TopicPartitionOffset[] positions) => Run(() => _client.Commit(positions));
+
+    /// <summary>
+    /// Runs a call that can wait for the broker for a long time. A commit even has no limit of its own. The result
+    /// contains the error, because nobody may be waiting for it any more.
+    /// </summary>
+    private static Task<Error> Run(Action call) => Task.Factory.StartNew(() =>
+    {
+        try
+        {
+            call();
+            return new Error(ErrorCode.NoError);
+        }
+        catch (Exception ex) { return (ex as KafkaException)?.Error ?? new Error(ErrorCode.Local_Fail); }
+    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     /// <summary>
     /// Decides where to read partitions that the group has just assigned. With its own setting for a start at the
@@ -152,49 +190,77 @@ internal sealed class KafkaConsumer : IDisposable
     /// </summary>
     private List<TopicPartitionOffset> Begin(List<TopicPartition> assigned)
     {
-        try
+        if (_options.StartPosition == KafkaStartPosition.Latest && !_stop.IsCancellationRequested)
         {
-            if (_options.StartPosition == KafkaStartPosition.Latest && !_stop.IsCancellationRequested)
+            var found = new List<TopicPartitionOffset>();
+            _lookup = Run(() =>
+            {
                 foreach (var stored in _client.Committed(assigned, _options.Limit))
-                    if (stored.Offset == Offset.Unset)
-                        _starts.Add(new(stored.TopicPartition, _client.QueryWatermarkOffsets(stored.TopicPartition, _options.Limit).High));
-            foreach (var partition in assigned) _partitions[partition] = new();
+                    if (stored.Offset == Offset.Unset && !_stop.IsCancellationRequested)
+                        found.Add(new(stored.TopicPartition, _client.QueryWatermarkOffsets(stored.TopicPartition, _options.Limit).High));
+            });
+            try { _lookup.Wait(_stop.Token); }
+            // The client cannot continue after an exception here.
+            catch (OperationCanceledException) { return Positions(); }
+            _starts.AddRange(found);
+            if (_lookup.Result.IsError) _failure = _lookup.Result;
         }
-        // The client cannot continue after an exception here. Without a ledger, no message is handed over.
-        catch (KafkaException ex) { _failure = ex.Error; }
+        // Without a ledger, no message is handed over.
+        if (_failure == null)
+            foreach (var partition in assigned) _partitions[partition] = new();
+        return Positions();
+
         // Unset means the stored position.
-        return assigned.ConvertAll(partition => _starts.Find(start => start.TopicPartition == partition) ?? new(partition, Offset.Unset));
+        List<TopicPartitionOffset> Positions() =>
+            assigned.ConvertAll(partition => _starts.Find(start => start.TopicPartition == partition) ?? new(partition, Offset.Unset));
     }
 
     /// <summary>Commits the partition up to the last message without an open one before it.</summary>
-    internal void Acknowledge(KafkaDelivery delivery, CancellationToken token)
+    internal async Task AcknowledgeAsync(KafkaDelivery delivery, CancellationToken token)
     {
-        while (true)
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, _stop.Token);
+        stop.CancelAfter(_options.Limit);
+        try
         {
-            token.ThrowIfCancellationRequested();
-            lock (_gate)
+            while (true)
             {
-                // Kafka can accept a commit from a former owner, so the check cannot be left to the broker.
-                CheckOwner(delivery);
-                if (delivery.Partition.Settle(delivery.Entry) is not { } position) return;
-                try
+                Task<Error> commit;
+                bool own;
+                lock (_gate)
                 {
-                    _client.Commit(new[] { position });
-                    delivery.Partition.Committed();
-                    return;
+                    // Kafka can accept a commit from a former owner, so the check cannot be left to the broker.
+                    CheckOwner(delivery);
+                    stop.Token.ThrowIfCancellationRequested();
+                    if (delivery.Partition.Settle(delivery.Entry) is not { } position) return;
+                    own = _commit.IsCompleted;
+                    // Start positions whose result nobody has read yet are stored once more.
+                    if (own) (_commit, _storing) = (Commit(position), null);
+                    commit = _commit;
                 }
-                catch (KafkaException ex) when (IsRebalancing(ex))
+                var error = await commit.WaitAsync(stop.Token).ConfigureAwait(false);
+                if (!own) continue;
+                lock (_gate)
                 {
+                    if (!error.IsError)
+                    {
+                        delivery.Partition.Committed();
+                        return;
+                    }
+                    if (!IsRebalancing(error)) throw KafkaError.Wrap("commit the offset", error, _connectionError);
+                    stop.Token.ThrowIfCancellationRequested();
                     // Polling completes the rebalance. The partition then stays here or is gone.
                     Fetch(Slice);
                 }
-                catch (KafkaException ex) { throw KafkaError.Wrap("commit the offset", ex.Error, _connectionError); }
             }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && !_stop.IsCancellationRequested)
+        {
+            throw KafkaError.TimedOut("commit the offset", _connectionError);
         }
     }
 
-    private static bool IsRebalancing(KafkaException ex) =>
-        ex.Error.Code is ErrorCode.RebalanceInProgress or ErrorCode.IllegalGeneration or ErrorCode.UnknownMemberId;
+    private static bool IsRebalancing(Error error) =>
+        error.Code is ErrorCode.RebalanceInProgress or ErrorCode.IllegalGeneration or ErrorCode.UnknownMemberId;
 
     internal void CheckOwner(KafkaDelivery delivery)
     {
@@ -251,7 +317,11 @@ internal sealed class KafkaConsumer : IDisposable
             {
                 // The group notices the missing consumer after its session timeout.
             }
-            _client.Dispose();
+            foreach (var partition in _partitions.Values) partition.Revoked = true;
+            // Closing the client frees memory that a running call uses, and drops a commit without waking the thread
+            // that waits for it. If there is such a call, close the client on its thread as soon as it ends.
+            Closed = Task.WhenAll(_commit, _lookup).ContinueWith(_ => _client.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
     }
 }

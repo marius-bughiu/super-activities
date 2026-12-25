@@ -14,10 +14,10 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
 
     /// <summary>Lines or rows that hold no event of a supported version.</summary>
     internal long Unreadable { get; private set; }
-    /// <summary>Files with an error that Azure or Splunk reported or with as many rows as Azure returns, so results can be missing.</summary>
+    /// <summary>Files with an error that Azure or Splunk reported, with only a preview or with as many rows as Azure returns, so results can be missing.</summary>
     internal int PartialFiles { get; private set; }
 
-    private bool _partial;
+    private bool _partial, _preview;
 
     /// <summary>Files of a folder in a fixed order, or the file itself.</summary>
     internal static IEnumerable<string> Expand(string path)
@@ -40,8 +40,10 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
         int count = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, token);
         int mark = head.AsSpan(0, count).StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
         stream.Position = mark;
-        _partial = false;
+        _partial = _preview = false;
         var format = Detect(head.AsSpan(mark, count - mark));
+        if (format == Format.Lines && await IsDocumentAsync(stream, token)) format = Format.Document;
+        stream.Position = mark;
         long read = 0;
         var rows = format switch
         {
@@ -55,7 +57,8 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
             if (record?.Validate() is { } time) yield return (time, record);
             else Unreadable++;
         }
-        if (_partial || format != Format.Lines && read == azureRows) PartialFiles++;
+        // The result after a preview is missing.
+        if (_partial || _preview || format != Format.Lines && read == azureRows) PartialFiles++;
     }
 
     private enum Format { Lines, Document, Csv }
@@ -63,21 +66,48 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
     private static Format Detect(ReadOnlySpan<byte> head)
     {
         var text = head.TrimStart(" \t\r\n"u8);
-        if (text.IsEmpty || text[0] == '[') return text.IsEmpty ? Format.Lines : Format.Document;
-        if (text[0] != '{') return Format.Csv;
+        return text.IsEmpty || text[0] == '{' ? Format.Lines : text[0] == '[' ? Format.Document : Format.Csv;
+    }
+
+    // Looks at the fields of the first object, in any order and as far as its end. One token at a time is in memory.
+    private static async Task<bool> IsDocumentAsync(Stream stream, CancellationToken token)
+    {
+        var buffer = new byte[64 * 1024];
+        int length = 0;
+        JsonReaderState state = default;
+        while (true)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory(length), token);
+            length += read;
+            if (IsDocument(buffer.AsSpan(0, length), read == 0, ref state, out int used) is { } found) return found;
+            length -= used;
+            buffer.AsSpan(used, length).CopyTo(buffer);
+            if (length < buffer.Length) continue;
+            // As one line, this is too long to be an event and counts as unreadable.
+            if (length >= LineReader.MaxLine) return false;
+            Array.Resize(ref buffer, length * 2);
+        }
+    }
+
+    // Null if the object goes on after these bytes.
+    private static bool? IsDocument(ReadOnlySpan<byte> bytes, bool last, ref JsonReaderState state, out int used)
+    {
+        used = 0;
         try
         {
-            var reader = new Utf8JsonReader(text, isFinalBlock: false, default);
-            if (reader.Read() && reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            var reader = new Utf8JsonReader(bytes, last, state);
+            while (reader.Read())
             {
-                if (reader.ValueTextEquals("tables") || reader.ValueTextEquals("error")) return Format.Document;
+                if (reader.CurrentDepth == 0 && reader.TokenType == JsonTokenType.EndObject) return false;
                 // The results endpoint of Splunk returns one document. Its export endpoint returns lines.
-                if (reader.ValueTextEquals("preview") && reader.Read() && reader.Read() && reader.TokenType == JsonTokenType.PropertyName &&
-                    reader.ValueTextEquals("init_offset")) return Format.Document;
+                if (reader.CurrentDepth == 1 && reader.TokenType == JsonTokenType.PropertyName && (reader.ValueTextEquals("tables") ||
+                    reader.ValueTextEquals("error") || reader.ValueTextEquals("results") || reader.ValueTextEquals("init_offset"))) return true;
             }
+            (used, state) = ((int)reader.BytesConsumed, reader.CurrentState);
+            return last ? false : null;
         }
-        catch (JsonException) { /* The first line is broken. The others can still be events. */ }
-        return Format.Lines;
+        // The first line is broken. The others can still be events.
+        catch (JsonException) { return false; }
     }
 
     private async IAsyncEnumerable<EventRecord?> LinesAsync(Stream stream, [EnumeratorCancellation] CancellationToken token)
@@ -100,14 +130,13 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return true;
             // Splunk repeats the results of a running search. Only the final ones count.
-            if (root.TryGetProperty("preview", out var preview) && preview.ValueKind == JsonValueKind.True) return false;
+            if (root.TryGetProperty("preview", out var preview)) _preview = preview.ValueKind == JsonValueKind.True;
+            if (preview.ValueKind == JsonValueKind.True) return false;
+            _partial |= HasProblem(root);
             if (root.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object) root = result;
-            else if (root.TryGetProperty("messages", out _))
-            {
-                _partial |= HasProblem(root);
+            // Anything else in the line could be an event in a format that this reader does not know.
+            else if (root.EnumerateObject().Any() && root.EnumerateObject().All(field => field.Name is "preview" or "offset" or "lastrow" or "messages"))
                 return false;
-            }
-            else if (root.TryGetProperty("preview", out _) || root.TryGetProperty("lastrow", out _)) return false;
             record = ReadRow(root.EnumerateObject().Select(field => (Field(field.Name), field.Value)));
         }
         catch (JsonException) { }
@@ -128,6 +157,11 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
         bool splunk = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("results", out var results) &&
             results.ValueKind == JsonValueKind.Array;
         if (splunk) _partial |= HasProblem(json.RootElement);
+        if (splunk && json.RootElement.TryGetProperty("preview", out var preview) && preview.ValueKind == JsonValueKind.True)
+        {
+            _preview = true;
+            yield break;
+        }
         if (splunk || json.RootElement.ValueKind == JsonValueKind.Array)
         {
             // az monitor log-analytics query returns one object for each row too.
@@ -187,28 +221,38 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
     private static EventRecord? ReadRow(IEnumerable<(string? Field, JsonElement Value)> fields)
     {
         var record = new EventRecord();
+        bool clear = true;
         foreach (var (field, value) in fields)
         {
             if (field == null) continue;
-            // Splunk writes a list if it found a field twice.
+            // Splunk writes a list if it found a field twice. Different values leave open what the step did.
             var single = value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0 ? value[0] : value;
+            if (value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Skip(1).Any(other => !JsonElement.DeepEquals(single, other)))
+            {
+                clear = false;
+                continue;
+            }
             if (field == EventRecord.Record && single.ValueKind == JsonValueKind.Object) return EventRecord.Parse(single);
             if (single.ValueKind != JsonValueKind.String) continue;
             string text = single.GetString()!;
-            if (field != EventRecord.Record) record.Set(field, text);
+            if (field != EventRecord.Record) clear &= record.Set(field, text);
             else if (text.Length != 0) return EventRecord.Parse(text);
         }
-        return record;
+        return clear ? record : null;
     }
 
     private static EventRecord? ReadRow(IEnumerable<(string? Field, string Value)> fields)
     {
         var record = new EventRecord();
+        bool clear = true;
         foreach (var (field, value) in fields)
         {
             if (field == EventRecord.Record && value.Length != 0) return EventRecord.Parse(value);
-            if (field is not null and not EventRecord.Record) record.Set(field, value);
+            if (field is null or EventRecord.Record) continue;
+            // Splunk writes a list as the lines of one cell.
+            var lines = value.Contains('\n') ? value.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [value];
+            foreach (string line in lines) clear &= record.Set(field, line);
         }
-        return record;
+        return clear ? record : null;
     }
 }

@@ -150,6 +150,54 @@ public sealed class SnapshotTests : IDisposable
         Assert.StartsWith("- (document): {", Verify(job, "order.json", "[]").Diff);
     }
 
+    public static TheoryData<object, string> SpecialValues => new()
+    {
+        { new JValue(0.1234567890123456789012345678m), "0.1234567890123456789012345678" },
+        { new JValue(9007199254740993m), "9007199254740993.0" },
+        { new JValue(decimal.MaxValue), "79228162514264337593543950335.0" },
+        { new JValue(1e28m), "10000000000000000000000000000.0" },
+        { new JValue(10.50m), "10.50" },
+        { new JValue(0.1F), "0.1" },
+        { new JValue(1e300), "1E+300" },
+        { new JValue(1e28), "1E+28" },
+        { new JValue(1.234567890123456e-15), "1.234567890123456E-15" },
+        { new JValue(1e-30), "1E-30" },
+        { new JValue(ulong.MaxValue), "18446744073709551615" },
+        { new JValue(System.Numerics.BigInteger.Pow(10, 40)), "10000000000000000000000000000000000000000" },
+        { new JValue(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1)), "\"2026-01-02T03:04:05.0000001Z\"" },
+        { new JValue(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2))), "\"2026-01-02T03:04:05+02:00\"" },
+        { new JValue("2026-01-02T03:04:05.000Z"), "\"2026-01-02T03:04:05.000Z\"" },
+        { new JValue(new TimeSpan(1, 2, 3)), "\"01:02:03\"" },
+        { new JValue(new Guid("00112233-4455-6677-8899-aabbccddeeff")), "\"00112233-4455-6677-8899-aabbccddeeff\"" },
+        { new JValue(new byte[] { 1, 2, 3 }), "\"AQID\"" },
+        { new JValue(new Uri("https://example.com/a b")), "\"https://example.com/a b\"" },
+        { "[9007199254740993.0, 0.12345678901234567891]", "[\n  9007199254740993.0,\n  0.12345678901234567891\n]" },
+        { new Dictionary<string, object> { ["id"] = 0.12345678901234567891m }, "{\n  \"id\": 0.12345678901234567891\n}" }
+    };
+
+    [Theory, MemberData(nameof(SpecialValues), DisableDiscoveryEnumeration = true)]
+    public void AnUnchangedValueMatchesItsOwnSnapshot(object actual, string file)
+    {
+        var job = Job(update: true);
+        Assert.True(Verify(job, "a.json", actual).Updated);
+        Assert.Equal(file + "\n", File.ReadAllText(Golden(job, "a.json")));
+        Assert.Equal((true, "", false), Verify(job, "a.json", actual));
+        Assert.Equal((true, "", false), Verify(job, "a.json", file));
+        Assert.Equal((true, "", false), Verify(job, "a.json", actual, anyOrder: true));
+    }
+
+    [Theory]
+    [InlineData("9007199254740993.0", "9007199254740992.0")]
+    [InlineData("0.1234567890123456789012345678", "0.1234567890123456789012345679")]
+    public void NumbersThatADoubleCannotTellApartDiffer(string golden, string other)
+    {
+        var job = Job();
+        Golden(job, "a.json", golden);
+        Assert.True(Verify(job, "a.json", golden).Matches);
+        Assert.Equal($"- (document): {golden}\n+ (document): {other}", Verify(job, "a.json", other).Diff);
+        Assert.False(Verify(job, "a.json", new JValue(decimal.Parse(other, System.Globalization.CultureInfo.InvariantCulture))).Matches);
+    }
+
     [Fact]
     public void InvalidJsonIsAnErrorWithoutItsContent()
     {

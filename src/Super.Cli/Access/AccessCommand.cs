@@ -99,7 +99,7 @@ internal static class AccessCommand
             }
             if (log.Events.Count == 0)
                 throw new InvalidDataException(FormattableString.Invariant(
-                    $"No event lies between {window.Start:yyyy-MM-dd HH:mm} and {window.End:yyyy-MM-dd HH:mm} UTC. {log.OutsideWindow} events lie outside, and {reader.Unreadable} lines or rows were not readable."));
+                    $"No event lies between {window.Start:yyyy-MM-dd HH:mm} and {window.End:yyyy-MM-dd HH:mm} UTC. {log.OutsideWindow} events lie outside, {reader.Unreadable} lines or rows were not readable, and {reader.PartialFiles} files can lack results."));
 
             var report = new AccessReport(log, reader.Unreadable, reader.PartialFiles, grants, grants == null ? null : new(log, grants));
             await SaveAsync(target, ReportWriter.Files(report), token);

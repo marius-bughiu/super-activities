@@ -428,6 +428,9 @@ public sealed class ReportTests : IDisposable
     // A call can return one of its texts or build a new one.
     [InlineData("VB", """ "Basic " & Convert.ToBase64String(Encoding.UTF8.GetBytes("bob:Kx7!rainy-Tulip")) """)]
     [InlineData("VB", """ Connect(password:=Tools.Decode("Kx7!rainy-Tulip").Trim) """)]
+    // In Visual Basic this can also be the entry of a variable. Nothing here tells them apart.
+    [InlineData("VB", """ Connect(password:=Decode("Kx7!rainy-Tulip")) """)]
+    [InlineData("VB", """ "Pass" & "word=" & Decode("Kx7!rainy-Tulip") """)]
     [InlineData("VB", """ Connect(password:=Tools.Build("Kx7", suffix, "!q4")) """)]
     [InlineData("VB", """ New NetworkCredential("bob", Tools.Decode("Kx7!rainy-Tulip")) """)]
     [InlineData("VB", """ "https://bob:" & Uri.EscapeDataString("Kx7!rainy-Tulip") & "@example.com" """)]
@@ -443,7 +446,7 @@ public sealed class ReportTests : IDisposable
 
     // The text in a call can be the name of an entry, a column or an encoding.
     [Theory]
-    [InlineData("VB", """ "Basic " & Convert.ToBase64String(Encoding.GetEncoding("ISO-8859-1").GetBytes(Config("User").ToString & ":" & row.Item("Login").ToString)) """)]
+    [InlineData("VB", """ "Basic " & Convert.ToBase64String(Encoding.GetEncoding("ISO-8859-1").GetBytes(Config.Item("User").ToString & ":" & row.Item("Login").ToString)) """)]
     [InlineData("VB", """ "Basic " & Encode(rows(0)("Login").ToString, row.Field(Of String)("Secret name")) """)]
     [InlineData("VB", """ "Bearer " & JObject.Parse(response).SelectToken("access_token").ToString """)]
     [InlineData("VB", """ table.DefaultView.ToTable(False, "User", "Password", "Server") """)]

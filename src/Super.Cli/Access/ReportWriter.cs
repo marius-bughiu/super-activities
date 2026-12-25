@@ -28,7 +28,7 @@ internal sealed record AccessReport(UsageLog Log, long Unreadable, int PartialFi
         if (Unreadable > 0)
             yield return FormattableString.Invariant($"{Unreadable} lines or rows hold no readable event. An access that they used can look unused.");
         if (PartialFiles > 0)
-            yield return FormattableString.Invariant($"{PartialFiles} files can lack results. Azure or Splunk reported a problem, or the file has exactly the {EventReader.AzureRows} rows that Azure returns at most.");
+            yield return FormattableString.Invariant($"{PartialFiles} files can lack results. Azure or Splunk reported a problem, the file holds only a preview of a search, or it has exactly the {EventReader.AzureRows} rows that Azure returns at most.");
         long unnamed = Log.Targets.Where(pair => pair.Key.Kind is "asset.read" or "credential.read" or "secret.read").Sum(pair => pair.Value.Count);
         if (unnamed > 0)
             yield return FormattableString.Invariant($"{unnamed} reads of an asset do not name it. Assets that they can mean count as possibly used. Turn on SUPER_SIEM_CAPTURE_INPUTS.");
