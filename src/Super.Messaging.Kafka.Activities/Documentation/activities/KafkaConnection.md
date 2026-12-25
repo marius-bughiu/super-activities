@@ -21,7 +21,8 @@ consumer group and closes the connection when Body ends, fails or is canceled.
 
 Kafka gives the partitions of a silent consumer to another one. The scope keeps in touch with the broker
 while your workflow works, for up to **Maximum processing time** after a message arrived. Raise it if one batch
-takes longer than 30 minutes. A stuck job then loses its messages to another job after that time.
+takes longer than 30 minutes. A stuck job then loses its messages to another job after that time. A message whose
+acknowledgement failed still counts as open work.
 
 ## Failures and cancellation
 

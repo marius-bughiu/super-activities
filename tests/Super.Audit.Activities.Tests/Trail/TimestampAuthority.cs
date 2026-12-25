@@ -12,17 +12,27 @@ internal sealed class TimestampAuthority : IDisposable
     private readonly X509Certificate2 _root, _signer;
     internal DateTimeOffset Time { get; init; } = DateTimeOffset.UtcNow;
 
-    internal TimestampAuthority()
+    /// <param name="issuer">
+    /// The address of a certificate between the root and the signer. The token does not have that one, so nobody can
+    /// check the signer without a download.
+    /// </param>
+    internal TimestampAuthority(string? issuer = null)
     {
         var (from, to) = (DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(2));
         using var rootKey = RSA.Create(2048);
         var root = new CertificateRequest("CN=Sample timestamp root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         root.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         _root = root.CreateSelfSigned(from, to);
+        using var middleKey = RSA.Create(2048);
+        var middle = new CertificateRequest("CN=Sample timestamp issuer", middleKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        middle.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var between = middle.Create(_root, from, to, [1, 2]);
+        using var parent = between.CopyWithPrivateKey(middleKey);
         using var key = RSA.Create(2048);
         var signer = new CertificateRequest("CN=Sample timestamp signer", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         signer.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], critical: true));
-        using var issued = signer.Create(_root, from, to, [1, 2, 3]);
+        if (issuer != null) signer.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(null, [issuer]));
+        using var issued = signer.Create(issuer == null ? _root : parent, from, to, [1, 2, 3]);
         _signer = issued.CopyWithPrivateKey(key);
     }
 

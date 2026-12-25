@@ -147,7 +147,10 @@ public sealed class CompareTests
         Assert.Equal(0.1234567890123456789012345678m, ((JValue)token["b"]!["c"]!).Value);
         Assert.Equal("2026-01-02T03:04:05Z", ((JValue)token["d"]!).Value);
         Assert.Equal(0.1234567890123456789m, ((JValue)JsonComparer.ToToken(new Dictionary<string, object> { ["a"] = 0.1234567890123456789m })["a"]!).Value);
+        // A Double is written with an exponent. Its text must stay the same Double.
         Assert.Equal(1e28, ((JValue)JsonComparer.ToToken("1E+28")).Value);
+        Assert.Equal(1e28m, ((JValue)JsonComparer.ToToken("10000000000000000000000000000.0")).Value);
+        Assert.Empty(JsonComparer.Compare(JsonComparer.ToToken("[10000000000000000000000000000]"), JsonComparer.ToToken("[10000000000000000000000000000.0]")));
     }
 
     [Fact]

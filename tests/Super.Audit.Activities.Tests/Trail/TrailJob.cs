@@ -100,8 +100,13 @@ internal sealed class TrailJob : IDisposable
         var lines = Store.Lines.ToList();
         change?.Invoke(lines);
         File.WriteAllText(Path.Combine(folder.FullName, "chain.jsonl"), string.Concat(lines.Select(line => line + "\n")));
+        return VerifyFolder(folder.FullName);
+    }
+
+    internal ChainVerifier VerifyFolder(string folder)
+    {
         var verifier = new ChainVerifier([new TrustedKey(Pem)], []);
-        verifier.Verify(ChainFiles.Find(folder.FullName).SelectMany(file => ChainFiles.Read(file, default)));
+        verifier.Verify(ChainFiles.Find(folder).SelectMany(file => ChainFiles.Read(file, default)));
         return verifier;
     }
 
@@ -174,6 +179,7 @@ internal sealed class TestSigner(ECDsa key) : IDigestSigner
 internal sealed class TestStore : IAuditStore
 {
     private readonly List<SealedSegment> _segments = [];
+    public string Address { get; } = Guid.NewGuid().ToString();
     internal Func<CancellationToken, Task>? Before { get; set; }
     /// <summary>Chooses segments that do not arrive.</summary>
     internal Func<SealedSegment, bool>? Refuse { get; set; }
