@@ -128,15 +128,17 @@ internal sealed class AiCatalog
                         if (!IsCode(unit.Name) || !unit.Value.TryGetDecimal(out decimal cost) || cost < 0 ||
                             !units.TryAdd(unit.Name.ToUpperInvariant(), cost)) throw new FormatException();
                     break;
-                case "hostIn" when activity: host = field.Value.GetString(); break;
-                case "agentIn" when activity: agent = field.Value.GetString(); break;
-                case "connectorIn" when activity: connector = field.Value.GetString(); break;
+                case "hostIn" when activity: host = Property(field.Value); break;
+                case "agentIn" when activity: agent = Property(field.Value); break;
+                case "connectorIn" when activity: connector = Property(field.Value); break;
                 case "verified" or "source": break;
                 default: throw new FormatException();
             }
         }
         if (!Kinds.Contains(kind) && !(connector != null && kind == ConnectorKind)) throw new FormatException();
         return new(item.Name, kind!, units, host, agent, connector);
+
+        static string Property(JsonElement value) => value.GetString() is { Length: > 0 } name ? name : throw new FormatException();
     }
 
     /// <summary>What a step of a workflow counts as, judged by its design. Null if it is not AI use.</summary>
