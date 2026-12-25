@@ -202,7 +202,8 @@ A cached token must have more than **Refresh early by seconds** remaining.
 The default is 60 and the range is 0–3600. The activity measures `expires_in`
 from the start of the token request. Use the default unless the issuer has a
 shorter lifetime. A token without `expires_in` is never cached, so each call
-sends another request.
+sends another request. A token that expires before the activity can return it, for example while the
+disk cache is in use, is an error.
 
 On Windows, **Use Windows disk cache** enables a separate cache partition
 and the [current-user encrypted file](security/local-artifacts.md#oauth-token-cache).

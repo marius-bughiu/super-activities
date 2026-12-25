@@ -166,7 +166,7 @@ internal static class AccessCommand
         output.WriteLine(FormattableString.Invariant(
             $"Window {log.Window.Start:yyyy-MM-dd HH:mm} to {log.Window.End:yyyy-MM-dd HH:mm} UTC, {log.Window.Days} days. {log.Events.Count} events of {log.Processes.Count} processes."));
         foreach (var (name, process) in log.Processes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Take(ShownProcesses))
-            output.WriteLine($"  {(name.Length == 0 ? "(no name)" : name)}: {process.Events.Count} events, {log.Window.Days - process.Days.Count} of {log.Window.Days} days without events");
+            output.WriteLine($"  {(name.Length == 0 ? "(no name)" : report.Show(name))}: {process.Events.Count} events, {log.Window.Days - process.Days.Count} of {log.Window.Days} days without events");
         if (log.Processes.Count > ShownProcesses) output.WriteLine($"  and {log.Processes.Count - ShownProcesses} more in report.json");
         foreach (string warning in report.Warnings()) output.WriteLine("Warning: " + warning);
         if (report.Review == null) output.WriteLine("No grants were given, so the report does not judge any access.");

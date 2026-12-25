@@ -127,7 +127,7 @@ internal sealed class CertificateSigner : IDigestSigner
         using var rsa = certificate.GetRSAPrivateKey();
         Algorithm = (ec, rsa) switch
         {
-            ({ KeySize: 256 }, _) => SignatureAlgorithm.ES256,
+            ({ } key, _) when CheckpointSignature.IsP256(key) => SignatureAlgorithm.ES256,
             (_, { KeySize: >= 2048 }) => SignatureAlgorithm.PS256,
             _ => throw new FormatException("Use a certificate with a P-256 key or an RSA key of at least 2048 bits.")
         };

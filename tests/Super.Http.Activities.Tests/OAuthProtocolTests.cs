@@ -174,6 +174,26 @@ public sealed class OAuthProtocolTests
         CheckSanitized(error);
     }
 
+    [Theory]
+    [InlineData(429, "[]", true)]
+    [InlineData(503, """{"error":"invalid_client"}""", true)]
+    [InlineData(429, """{"error":"synthetic-private-value"}""", true)]
+    [InlineData(401, """{"error":"invalid_client"}""", false)]
+    [InlineData(200, "[]", false)]
+    public async Task ABusyProviderIsTransientAndItsWaitIsKept(int status, string body, bool transient)
+    {
+        using var provider = new Provider(_ =>
+        {
+            var reply = Reply(body, status);
+            reply.Headers.TryAddWithoutValidation("Retry-After", "60");
+            return reply;
+        });
+        var error = await Assert.ThrowsAsync<OAuthFailure>(() => provider.Acquire(Credentials()));
+        Assert.Equal(transient, error.Transient);
+        if (transient) Assert.Equal(TimeSpan.FromSeconds(60), error.RetryAfter);
+        CheckSanitized(error);
+    }
+
     [Fact]
     public async Task ProviderAndTransportFailuresDoNotCarryPrivateExceptionDetails()
     {

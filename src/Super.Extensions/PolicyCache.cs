@@ -9,7 +9,7 @@ namespace Super.Extensions;
 /// </summary>
 internal sealed class PolicyCache
 {
-    // Enough for jobs that finish a read at the same time. The newest file always holds the highest version.
+    // Enough for jobs that read the folder while others save.
     private const int MaxFiles = 4, Days = 3650;
     private readonly PolicyOptions _options;
     private readonly string? _directory;
@@ -27,28 +27,36 @@ internal sealed class PolicyCache
     /// The highest version that was ever read, with the time of its last read. Null without one. A time in the future
     /// comes from a wrong clock. It says nothing about the age, so it only counts if this version has no other.
     /// </summary>
-    internal (SuperPolicy Policy, DateTime Read)? Newest(DateTime utcNow)
+    internal (SuperPolicy Policy, DateTime Read)? Newest(DateTime utcNow) =>
+        Read(utcNow).FirstOrDefault() is { Policy: { } policy } best ? (policy, best.Stamp) : null;
+
+    // The best copy first. Files that say nothing, such as those of a removed key, come last.
+    private List<(FileInfo File, DateTime Stamp, SuperPolicy? Policy)> Read(DateTime utcNow)
     {
-        (SuperPolicy Policy, DateTime Read)? best = null;
-        (long, bool, DateTime) Rank(SuperPolicy policy, DateTime read) => (policy.Stamp.Version, read <= utcNow, read);
+        var files = new List<(FileInfo File, DateTime Stamp, SuperPolicy? Policy)>();
         try
         {
-            if (_directory == null || PrivateFiles.Local(_directory) is not { Exists: true } folder) return null;
+            if (_directory == null || PrivateFiles.Local(_directory) is not { Exists: true } folder) return files;
             foreach (var (file, stamp) in PrivateFiles.Policy.List(folder))
             {
-                try
-                {
-                    if (file.Length > SignedDocument.MaxLength) continue;
-                    var policy = SuperPolicy.Parse(SignedDocument.Verify(File.ReadAllText(file.FullName), _options.Pins).Payload);
-                    if (_options.Id != null && policy.Stamp.Id != _options.Id) continue;
-                    if (best is not { } known || Rank(policy, stamp).CompareTo(Rank(known.Policy, known.Read)) > 0) best = (policy, stamp);
-                }
-                // A file of a removed key, a damaged one or one that another job deleted.
-                catch (Exception ex) when (ex is PolicyException or IOException or UnauthorizedAccessException) { }
+                try { files.Add((file, stamp, Verify(file))); }
+                // Another job deleted it, or nobody can read it now.
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
-        return best;
+        return files.OrderByDescending(item => (item.Policy?.Stamp.Version ?? 0, item.Stamp <= utcNow, item.Stamp)).ToList();
+    }
+
+    private SuperPolicy? Verify(FileInfo file)
+    {
+        if (file.Length > SignedDocument.MaxLength) return null;
+        try
+        {
+            var policy = SuperPolicy.Parse(SignedDocument.Verify(File.ReadAllText(file.FullName), _options.Pins).Payload);
+            return _options.Id == null || policy.Stamp.Id == _options.Id ? policy : null;
+        }
+        catch (PolicyException) { return null; }
     }
 
     internal bool Save(string document)
@@ -56,21 +64,30 @@ internal sealed class PolicyCache
         if (_directory == null) return false;
         try
         {
-            var now = DateTime.UtcNow;
-            PrivateFiles.Policy.Publish(_directory, Encoding.UTF8.GetBytes(document.Trim()), MaxFiles, Days, now);
-            RemoveFuture(now);
+            // Retention by time could remove the highest version, because a slower job can still save an older one.
+            PrivateFiles.Policy.Publish(_directory, Encoding.UTF8.GetBytes(document.Trim()), 10000, Days, DateTime.UtcNow, delete: static _ => { });
+            RemoveOld(DateTime.UtcNow);
             return true;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
-    // Retention keeps the newest files, so copies from a clock that was ahead would hold their places until that date.
-    // The caller has just saved the same or a higher version. Spare what another job saved in the meantime.
-    private void RemoveFuture(DateTime now)
+    // Jobs in several processes do this at the same time without a lock. Each one keeps the best copies that it sees, so
+    // none can delete the highest version. A copy from a clock that was ahead must not look fresh when that date comes.
+    private void RemoveOld(DateTime utcNow)
     {
-        foreach (var (file, stamp) in PrivateFiles.Policy.List(PrivateFiles.Local(_directory!)).ToArray())
+        int kept = 0;
+        bool known = false;
+        foreach (var (file, stamp, _) in Read(utcNow))
         {
-            try { if (stamp - now > TimeSpan.FromMinutes(5)) file.Delete(); }
+            bool future = stamp - utcNow > TimeSpan.FromMinutes(5);
+            if (kept < MaxFiles && !(future && known))
+            {
+                kept++;
+                known |= !future;
+                continue;
+            }
+            try { file.Delete(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }

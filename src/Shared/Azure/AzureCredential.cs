@@ -68,6 +68,9 @@ internal sealed class AzureCredential
         _ => error is HttpRequestException or IOException or OperationCanceledException
     };
 
+    /// <summary>How long whoever issues the token asked to wait.</summary>
+    internal static TimeSpan? RetryAfter(Exception error) => (error as OAuthFailure)?.RetryAfter ?? (error as CloudRefusal)?.RetryAfter;
+
     internal async Task<string> TokenAsync(string resource, CancellationToken cancellation)
     {
         if (TenantId == null || TokenFile != null)
@@ -155,7 +158,7 @@ internal sealed class AzureCredential
         {
             using var question = Request(null);
             using var challenge = await _identity.SendAsync(question, cancellation).ConfigureAwait(false);
-            if (challenge.StatusCode != HttpStatusCode.Unauthorized) throw new HttpRequestException("The service sent no challenge.", null, challenge.StatusCode);
+            if (challenge.StatusCode != HttpStatusCode.Unauthorized) throw new CloudRefusal("The service sent no challenge.", challenge);
             proof = await ArcProofAsync(challenge, cancellation).ConfigureAwait(false);
         }
         using var final = Request(proof);

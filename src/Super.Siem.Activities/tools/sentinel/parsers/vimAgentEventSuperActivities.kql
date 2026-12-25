@@ -11,6 +11,9 @@ SuperSecurity_CL
     EventCount = int(1),
     EventEndTime = EventTime,
     EventStartTime = EventTime,
+    // The schema has no list of types. EventUid is the ID that Azure gives to the record.
+    EventType = coalesce(GenAiOperationName, EventName),
+    EventUid = _ItemId,
     EventOriginalUid = EventId,
     EventOriginalType = GenAiOperationName,
     EventOriginalResultDetails = AiOutcome,
@@ -23,7 +26,7 @@ SuperSecurity_CL
     ActorUsernameType = iff(isempty(UserName), "", "Simple"),
     ActingAppName = ServiceName,
     AdditionalFields = iff(pack, bag_pack("JobKey", JobKey, "WorkflowInstanceId", WorkflowInstanceId, "AiVerdict", AiVerdict, "AiDecision", AiDecision), dynamic(null))
-| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventOriginalUid, EventOriginalType, EventOriginalResultDetails,
+| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventType, EventUid, EventOriginalUid, EventOriginalType, EventOriginalResultDetails,
     EventOriginalErrorType, EventProduct, EventVendor, EventSchema, EventSchemaVersion, ActorUsername, ActorUsernameType, ActingAppName,
     TargetAgentName = GenAiAgentName, ModelProviderName = GenAiProviderName, ModelName = coalesce(GenAiResponseModel, GenAiRequestModel),
     InputTokensUsed = GenAiUsageInputTokens, OutputTokensUsed = GenAiUsageOutputTokens, ToolName = GenAiToolName,
