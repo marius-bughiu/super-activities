@@ -1,0 +1,5 @@
+// The events of M.Super.Siem.Activities, each one once. A robot repeats a request when it does not know whether
+// Azure has it. Set starttime. A filter by TimeGenerated behind this function runs only after it has read everything.
+SuperSecurity_CL
+| where (isnull(starttime) or TimeGenerated >= starttime) and (isnull(endtime) or TimeGenerated <= endtime)
+| summarize arg_min(TimeGenerated, *) by EventId

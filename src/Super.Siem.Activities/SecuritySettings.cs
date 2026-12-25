@@ -70,6 +70,7 @@ internal sealed class SecuritySettings
                     "Super.Siem.StandardOutput.Enabled, are not affected.", log: true);
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
             if (SplunkSettings.Open(settings, flush) is { } splunk) destinations.Add(splunk);
+            if (SentinelSettings.Open(settings, flush) is { } sentinel) destinations.Add(sentinel);
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

@@ -42,7 +42,8 @@
     <None Include="../../samples/event-log/*" Link="siem/event-log/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.Siem.Activities/tools/*.ps1"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/splunk.md" Link="siem/splunk.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/splunk.md;../../docs/sentinel.md" Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Super.Siem.Activities/tools/sentinel/**" Link="siem/sentinel/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/siem/packages.json" Link="siem/packages.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -231,9 +231,4 @@ public sealed class DigestSignerTests : IDisposable
         Assert.Equal("300", service.Requests[0].Headers["X-aws-ec2-metadata-token-ttl-seconds"]);
         Assert.All(service.Requests.Where(request => request.Line.StartsWith("GET")), request => Assert.Equal("metadata-token", request.Headers["X-aws-ec2-metadata-token"]));
     }
-
-    private static HttpProfile Trusting(OutboundTestServer server) => OutboundHttp.Resolve(new RunConfiguration(
-        environment: name => name == RunConfiguration.Variable(SuperExtensionsSettingKeys.OutboundHttp)
-            ? JsonSerializer.Serialize(new { proxyMode = "none", caBundle = server.Bundle }) : null,
-        machine: () => new Dictionary<string, string>())).Profile;
 }

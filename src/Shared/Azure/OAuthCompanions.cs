@@ -1,5 +1,5 @@
-// The parts of the HTTP package that the shared OAuth client names and the audit trail does not use. They stay
-// internal here, because the enums are public API of M.Super.Http.Activities.
+// The parts of the HTTP package that the shared OAuth client names. Its enums are public API of
+// M.Super.Http.Activities and stay internal in the packages that only sign in to a cloud.
 using Super.Shared;
 
 namespace Super.Http.Activities;
@@ -15,7 +15,7 @@ internal static class DeviceAuthorization
     internal static void Prompt(Uri verification, string code, int seconds) => throw OAuthFailure.Attended();
 }
 
-// Tokens of the trail stay in memory.
+// These packages keep tokens in memory.
 internal sealed class OAuthDisk(string? testRoot)
 {
     internal string? Root { get; } = testRoot;

@@ -25,7 +25,9 @@ HTTP = "M.Super.Http.Activities"
 JSON = "M.Super.Json.Activities"
 MCP = "M.Super.Mcp.Activities"
 MESSAGING = "M.Super.Messaging.Activities"
-SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
+SIEM = "M.Super.Siem.Activities"
+SHARED = {"OAuth": (HTTP, AUDIT, MCP, SIEM), "OAuthClient": (HTTP, AUDIT, SIEM), "Azure": (AUDIT, SIEM),
+          "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
           "Scopes": (COORDINATION, MCP, MESSAGING), "Processes": (MCP,),
           "Files": (DATA, JSON), "Yaml": (CONFIG, DATA)}
 BUSINESS = ("M.Super.Activities", COORDINATION, JSON, "M.Super.Testing.Activities")

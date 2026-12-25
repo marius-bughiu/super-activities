@@ -819,6 +819,29 @@ deployment, the versions, the scopes and the result.
 | Search the destinations for the test values of job arguments, also with **Include Raw Record** | No match |
 | Open the three activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, the note, the list of sources and the bindings survive saving and reopening |
 
+## Verify the Microsoft Sentinel destination
+
+**Every check below is unverified.** The automated tests of the [Sentinel destination](sentinel.md) use a model of the Logs Ingestion
+API and of the token endpoints, written from Microsoft's documentation. CI compiles the Azure template and does not deploy it.
+Nobody has run the queries. Use a test subscription and synthetic data. Issue
+[#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks the other checks with Azure.
+
+| Check | Expected result |
+| --- | --- |
+| Deploy the packed template with `createWorkspace=true` into an empty resource group. Deploy it a second time without this parameter. | Both succeed without a manual step. The outputs work as settings. |
+| Deploy with `retentionInDays=90` and `totalRetentionInDays=730`, deploy again with the same values and then without them | The table has 90 and 730 days after the first two deployments. After the third one it has the default of the workspace. |
+| Deploy it with `privateLink=true` into the group of a workspace that exists | The settings of the workspace stay. The output is the address of the data collection endpoint. |
+| Send one event of each kind with a client secret, a certificate, a managed identity of an Azure VM and one of a server with Azure Arc | All events are in `SuperSecurity_CL`. Every field has its value and type, and `AdditionalFields` is empty. `TimeGenerated` equals `EventTime`. |
+| Repeat with workload identity federation and with a user-assigned identity | The same. Record how long the token in the file lasts. |
+| Send events before the role assignment, right after it and with the ID of a wrong rule | HTTP 403 and 404 with their messages. Record the delay until the first 204. |
+| Send a request of nearly 1 MB, and more than 12,000 requests per minute to one rule | The first one is accepted. The others get 429 with `Retry-After`, and every event arrives. |
+| Send an event that is three days old, and one with a field that the rule does not know | `TimeGenerated` is the time of arrival. The other field is missing, and the metric for dropped columns counts it. |
+| Run `SuperSecurity(starttime=ago(1h))` on a table with more than 30 days of events | The query details show a time span of hours and not of the whole table. Events that arrived twice are in the result once. |
+| Run `SuperSecurity()`, both ASIM parsers and `_Im_AuditEvent` with each filter | No error. Microsoft's [ASIM tester](https://learn.microsoft.com/en-us/azure/sentinel/normalization-develop-parsers#test-parsers) reports no missing mandatory field. |
+| Remove public access from the network of a Robot and use a private link | The events arrive. **Check Super Connections** reports the route. |
+| Use Azure Government and Azure operated by 21Vianet | The sign-in and the endpoint of each cloud work |
+| Run an unattended job with Robot 24.10 and 2026.10. Supply the secret through **Credentials**. | **Delivered** is true and the secret is neither in the Robot log at Verbose level nor in the job details |
+
 ## Verify OpenTelemetry traces
 
 **Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was

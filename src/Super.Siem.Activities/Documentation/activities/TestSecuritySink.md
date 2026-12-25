@@ -36,3 +36,6 @@ If **Delivered** is false, check the following points:
 - If the operator turned on
   [Splunk](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md#if-nothing-arrives),
   the Robot log has a message that starts with `Splunk` and names the cause.
+- The same applies to
+  [Microsoft Sentinel](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md#if-nothing-arrives).
+  A new role assignment can need 30 minutes.

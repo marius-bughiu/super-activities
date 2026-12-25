@@ -141,6 +141,7 @@ case-insensitive hosts.
 | `Super.Governance.AiUsageDirectory` | `SUPER_GOVERNANCE_AI_USAGE_DIRECTORY` (environment or machine file only) |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
+| [`Super.Siem.Sentinel.ClientSecret`](sentinel.md#the-identity) | `SUPER_SIEM_SENTINEL_CLIENT_SECRET` |
 | [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |
 
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the
@@ -149,7 +150,8 @@ case-insensitive hosts.
 The settings that turn on [security events](security-events.md#settings) or the
 [audit trail](audit-trail.md#settings) and choose their destinations accept only the environment and the
 machine file. Values from a workflow, an asset or a project have no effect on them. The one exception is the
-value of the asset that the operator names for the [Splunk token](splunk.md#the-token).
+value of the asset that the operator names for the [Splunk token](splunk.md#the-token)
+or a secret for [Microsoft Sentinel](sentinel.md#the-identity).
 
 For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference under
 the key setting, even in the environment. Bind that name through **Credentials** or
@@ -167,7 +169,7 @@ credential is separate. Use a protected job variable, a credential input or an
 asset provider for it. Literal client secrets in Studio, JSON or the plain
 Configuration dictionary are ignored. The same rule applies to the API key and the
 request headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key), to the
-[Splunk token](splunk.md#the-token) and to the secrets of the [audit trail](audit-trail.md#settings).
+[Splunk token](splunk.md#the-token) and to the secrets for [Microsoft Sentinel](sentinel.md#the-identity) and the [audit trail](audit-trail.md#settings).
 
 ## Supply assets from the workflow
 

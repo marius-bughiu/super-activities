@@ -68,7 +68,8 @@ internal sealed class OAuthProtocol(HttpClient client)
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            throw new OAuthFailure("The OAuth request failed. Check connectivity, certificate settings and the provider response.");
+            throw new OAuthFailure("The OAuth request failed. Check connectivity, certificate settings and the provider response.",
+                transient: ex is HttpRequestException or IOException or OperationCanceledException);
         }
     }
 

@@ -86,7 +86,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | RSA | Signs a checkpoint with PSS and a 32-byte salt | At least 2048 bits for a certificate. The key service decides otherwise | The same | The key service signs. Platform for a certificate | Key service, or Robot for a certificate | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
 | SHA-256 | Hash that RSA signs, and the fingerprint of the certificate | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
 | SHA-1 thumbprint | Finds the signing certificate in its store | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
-| SHA-256 | Key of a cached token of a managed identity | None | None | Platform | Robot | [AzureCredential.cs](../../src/Shared/Cloud/AzureCredential.cs) | #59 |
+| SHA-256 | Key of a cached token of a managed identity or a federated one | None | None | Platform | Robot | [AzureCredential.cs](../../src/Shared/Azure/AzureCredential.cs) | #59, #19 |
 | HMAC-SHA-256 | Signs a request to AWS | Set by AWS | Secret access key from the environment, the asset provider of a custom host or the role of the EC2 instance | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
 | SHA-256 | Digest of a request to AWS | None | None | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
 | SHA-256 | Checksum of an object that S3 locks | None | None | Platform | Robot | [AuditStores.cs](../../src/Super.Audit.Activities/Trail/AuditStores.cs) | #59 |

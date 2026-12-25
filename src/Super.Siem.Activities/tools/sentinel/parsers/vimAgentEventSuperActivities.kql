@@ -1,0 +1,30 @@
+// ASIM agent events: the AI calls that a process reported with Write AI Audit Record.
+// The forwarder knows no IDs of agents, so a filter by ID finds nothing.
+SuperSecurity_CL
+| where not(disabled)
+| where EventName == "ai.call"
+| where (isnull(starttime) or TimeGenerated >= starttime) and (isnull(endtime) or TimeGenerated <= endtime)
+| where array_length(agentid_has_any) == 0
+| where array_length(agentname_has_any) == 0 or GenAiAgentName has_any (agentname_has_any)
+| where array_length(username_has_any) == 0 or UserName has_any (username_has_any)
+| extend
+    EventCount = int(1),
+    EventEndTime = EventTime,
+    EventStartTime = EventTime,
+    EventOriginalUid = EventId,
+    EventOriginalType = GenAiOperationName,
+    EventOriginalResultDetails = AiOutcome,
+    EventOriginalErrorType = AiErrorType,
+    EventProduct = "Super Activities",
+    EventVendor = "Super",
+    EventSchema = "AgentEvent",
+    EventSchemaVersion = "1.0.0",
+    ActorUsername = UserName,
+    ActorUsernameType = iff(isempty(UserName), "", "Simple"),
+    ActingAppName = ServiceName,
+    AdditionalFields = iff(pack, bag_pack("JobKey", JobKey, "WorkflowInstanceId", WorkflowInstanceId, "AiVerdict", AiVerdict, "AiDecision", AiDecision), dynamic(null))
+| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventOriginalUid, EventOriginalType, EventOriginalResultDetails,
+    EventOriginalErrorType, EventProduct, EventVendor, EventSchema, EventSchemaVersion, ActorUsername, ActorUsernameType, ActingAppName,
+    TargetAgentName = GenAiAgentName, ModelProviderName = GenAiProviderName, ModelName = coalesce(GenAiResponseModel, GenAiRequestModel),
+    InputTokensUsed = GenAiUsageInputTokens, OutputTokensUsed = GenAiUsageOutputTokens, ToolName = GenAiToolName,
+    EventSessionId = GenAiConversationId, EventResponseId = GenAiResponseId, AdditionalFields

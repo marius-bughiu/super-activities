@@ -8,6 +8,7 @@
   Object Lock or a local folder. Only the operator of the machine can enable it. Check it with `super audit verify`.
 - Get Job Provenance reports the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) under `job.policy`.
 - The policy can require the audit trail, forbid inputs in it, lower its checkpoint limits and raise its retention.
+  A managed identity of an Azure VM, of App Service or of a server with Azure Arc can sign in to Azure.
 - **Get Job Provenance** lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
   if its caller passes a trace context.
 - Get Job Provenance reports the running package, observed assemblies and host
