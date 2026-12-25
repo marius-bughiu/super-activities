@@ -124,6 +124,15 @@ public sealed class CredentialFlowTests : IDisposable
         }
     }
 
+    // The search marks each variable with a control character. A text can have the same one as an escape sequence.
+    [Theory]
+    [InlineData(@"\u0001-1\u0001")]
+    [InlineData(@"\u00017\u0001")]
+    [InlineData(@"\u0001x\u0001")]
+    [InlineData(@"\x01")]
+    public Task AControlCharacterIsAnOrdinaryPartOfAText(string text) => HiddenAsync(Workflow(Steps(Kennwort.Replace("\" />", "\" Default=\"{0}\" />")
+        + $"""<ui:Custom><ui:Custom.Value><CSharpValue x:TypeArguments="x:String">Connect(password: kennwort + "{text}")</CSharpValue></ui:Custom.Value></ui:Custom>""")));
+
     // As for a text, a token must be random.
     [Fact]
     public async Task ARandomValueBehindBearerIsHidden()
@@ -191,6 +200,7 @@ public sealed class CredentialFlowTests : IDisposable
     [InlineData("""<ui:Custom Value="[&quot;Server=&quot; &amp; data.ToString &amp; &quot;;Password=Wq5!windy-Fern&quot;]" />""")]
     [InlineData("""<ui:Custom Value="[&quot;Password=Wq5!windy-Fern;Server=&quot; &amp; data.ToString]" />""")]
     [InlineData("""<ui:Custom Value="[&quot;Password for &quot; &amp; data.ToString]" />""")]
+    [InlineData("""<ui:Custom><ui:Custom.Value><CSharpValue x:TypeArguments="x:String">Connect(user: data, password: "\u00010\u0001")</CSharpValue></ui:Custom.Value></ui:Custom>""")]
     [InlineData("""<ui:Custom Value="[&quot;Password=&quot; &amp; data(&quot;DbPassword&quot;).ToString]" />""")]
     [InlineData("""<ui:Custom Value="[Connect(password:=code, user:=data)]" />""")]
     // The value of a case is a condition, and a reference to a step is a connection.

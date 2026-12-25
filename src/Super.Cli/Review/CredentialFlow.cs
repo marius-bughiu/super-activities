@@ -1,3 +1,4 @@
+using System.Globalization;
 using Super.Cli.Xaml;
 using Super.Shared;
 
@@ -197,8 +198,12 @@ internal sealed class CredentialFlow
         var code = Code(text);
         // Nothing around the variable says what it is.
         if (code.Tokens.Count == 1 || References(code, entries: false).ToArray() is not { Length: > 0 } references) return;
-        var marked = code.With(references.Select((reference, number) => (reference.Index, number)).ToDictionary(pair => pair.Index, pair => $"{mark}{pair.number}{mark}"));
-        foreach (var literal in marked.Literals)
+        var texts = new Dictionary<int, string>();
+        for (int i = 0; i < references.Length; i++) texts[references[i].Index] = $"{mark}{i}{mark}";
+        // A text can have the same sign as an escape sequence. No other mark may stay.
+        for (int i = 0; i < code.Tokens.Count; i++)
+            if (code.At(i) is { Kind: TokenKind.Text } token && token.Value.Contains(mark)) texts[i] = token.Value.Replace(mark, ' ');
+        foreach (var literal in code.With(texts).Literals)
             foreach (string value in literal.Text.Split(SecretScanner.Hole))
             {
                 // Every second part is the number of a variable.
@@ -206,8 +211,8 @@ internal sealed class CredentialFlow
                 if (parts.Length < 3 || Secret(Join(0, parts.Length, Sample)) is not { } all) continue;
                 bool known = Secret(Join(0, parts.Length, "")) != null;
                 for (int i = 1; i < parts.Length; i += 2)
-                    if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret && int.TryParse(parts[i], out int number) && number < references.Length)
-                        references[number].Variable.Names.Add(Credential(secret) ?? "password");
+                    if ((parts.Length > 2 * MaxSamples ? all : Secret(Around(i, known))) is { } secret)
+                        references[int.Parse(parts[i], CultureInfo.InvariantCulture)].Variable.Names.Add(Credential(secret) ?? "password");
 
                 string Join(int start, int end, string sample) => string.Concat(parts[start..end].Select((part, i) => (start + i) % 2 == 0 ? part : sample));
                 string? Secret(string joined) => SafeText.Secret(joined, names: literal.Name);
