@@ -1,5 +1,6 @@
 using System.Activities.Statements;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Super.Cli.Trail;
@@ -104,6 +105,22 @@ public sealed class TimestampTests : IDisposable
         Assert.Contains(_job.Messages, message => message.Contains("no timestamp"));
         Assert.Empty(Verify(null));
         Assert.All(Verify(_authority.Pem), finding => Assert.Equal("timestamp", finding.Kind));
+    }
+
+    // A token can come from a stranger, and its certificate names any address that this stranger wants.
+    [Fact]
+    public void VerifyNeverDownloadsACertificateThatATokenNames()
+    {
+        var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        try
+        {
+            using var authority = new TimestampAuthority($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/issuer.crt");
+            Assert.Null(_job.Run(new StartProcess(), _job.Settings(timestamps: Client(new Service(authority.Reply)))));
+            Assert.Equal("timestamp", Assert.Single(Verify(authority.Pem)).Kind);
+            Assert.False(server.Pending());
+        }
+        finally { server.Stop(); }
     }
 
     [Fact]
