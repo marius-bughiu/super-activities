@@ -293,6 +293,10 @@ Update these versions by hand. Dependabot does not read the digests, and
   out its native network library for Windows, because the license check rejects its terms, and
   switch the driver to its managed network code.
 
-These tests do not cover two physical machines, a failover, a cloud service or that native
+[One test](../tests/Super.Coordination.Activities.Tests/NativePackageTests.cs) starts a process like a workflow
+host, where nothing says where native files are. It checks with another library in the place of the real one that the
+driver gets the file from the package folder.
+
+These tests do not cover two physical machines, a failover, a cloud service or the real native
 library, which the driver uses by default on Windows. The
 [open checks](robot-compatibility.md#check-the-coordination-activities) list what is left.

@@ -642,8 +642,9 @@ and driver versions with a sanitized result to
    in a file that you call with **Invoke Workflow File** and return the handle, with and without
    **Isolated**. Note when the lock ends and which error appears.
 7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
-   and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
-   driver stays.
+   and without `UiPath.Database.Activities`. Start without it on Windows, because its activities also help
+   .NET to [find the native library](coordination.md#sql-server) of the driver. Remove unused packages in Studio
+   and check whether the driver stays.
 8. **Studio.** Check icons, tooltips, lists and required fields of all thirteen activities. Create the
    variable for **Handle** from the property. Save, close and reopen the workflow.
 9. **Other servers.** Repeat the first two checks with SQL Server on another machine, Azure SQL
