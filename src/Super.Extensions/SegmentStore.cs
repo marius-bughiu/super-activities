@@ -84,10 +84,13 @@ internal sealed class Segment : IDisposable
     internal Segment(FileStream file, string path)
     {
         (_file, _path) = (file, path);
-        // A process that died while writing leaves a part of its last line.
-        byte[] content = file.Length == 0 ? [] : ReadTo(file.Length);
+        // A process that died while writing leaves a part of its last line. Its start is rarely far from the end, and
+        // a long outage can leave thousands of files that every run looks at.
+        long start = Math.Max(0, file.Length - 4096);
+        byte[] content = Read(start, file.Length);
+        if (start > 0 && Array.IndexOf(content, (byte)'\n') < 0) (start, content) = (0, Read(0, file.Length));
         int end = Array.LastIndexOf(content, (byte)'\n') + 1;
-        Length = end;
+        Length = start + end;
         if (end < content.Length && content[end] == '#') _marks = Encoding.ASCII.GetString(content, end, content.Length - end);
     }
 
@@ -120,12 +123,12 @@ internal sealed class Segment : IDisposable
 
     internal bool HasMark(string word) => _marks.Split('#').Contains(word);
 
-    internal byte[] Read() => ReadTo(Length);
+    internal byte[] Read() => Read(0, Length);
 
-    private byte[] ReadTo(long length)
+    private byte[] Read(long start, long end)
     {
-        var bytes = new byte[length];
-        _file.Position = 0;
+        var bytes = new byte[end - start];
+        _file.Position = start;
         for (int at = 0, count; at < bytes.Length; at += count)
             if ((count = _file.Read(bytes, at, bytes.Length - at)) == 0) throw new EndOfStreamException();
         return bytes;
