@@ -1,5 +1,6 @@
 #!/bin/sh
-# Checks what is staged, not what is in the folder. Turn it on once per clone with
+# Checks what is staged, not what is in the folder. That includes the script and the rules in checks.
+# Turn it on once per clone with
 #   git config core.hooksPath .githooks
 # git commit --no-verify skips every hook, so the pipeline repeats these checks.
 set -eu
@@ -17,7 +18,7 @@ if ! command -v uip > /dev/null; then
   echo 'uip is not installed, so only the pipeline runs the Workflow Analyzer.' >&2
   export SKIP_ANALYZER=1
 fi
-sh checks/check.sh "$snapshot/repository/$project" "$snapshot/reports" || {
+(cd "$snapshot/repository" && sh checks/check.sh "$project" "$snapshot/reports") || {
   echo 'The commit was stopped. Fix the problems above and stage the files again.' >&2
   exit 1
 }

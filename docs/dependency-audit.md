@@ -22,7 +22,7 @@ super deps audit --feed ./published-packages --configfile ./nuget.config
 ```
 
 Always pass the NuGet configuration that the Robot uses. Without `--configfile`, the command
-uses the settings of the current user.
+uses the NuGet settings of the current user and the machine. It ignores a `nuget.config` in the project and in the temporary folder.
 
 The table goes to standard output. `--json` and `--sarif` write new files and never replace one.
 
@@ -144,7 +144,8 @@ address in the signature, which NuGet does not do.
 - `unsigned-package` and `untrusted-signer` appear if `signatureValidationMode` is `require`, or if the policy says so.
 
 On Linux and macOS, the audit reports all of these packages. NuGet would stop at the first one, so the audit restores with
-a temporary copy of the configuration that does not require signatures, and it turns the
+a temporary copy of the configuration that does not require signatures. Without `--configfile` the copy combines the settings of
+the user and the machine. The audit also turns the
 [verification of NuGet](https://learn.microsoft.com/en-us/dotnet/core/tools/nuget-signed-package-verification) off for this restore.
 On Windows, NuGet always verifies. A changed package in a project therefore stops the restore there. The audit ends with exit code 2 and
 names the first refused package. In a feed scan, the process that needs it is under **Not checked**.

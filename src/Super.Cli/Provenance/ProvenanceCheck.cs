@@ -7,12 +7,15 @@ namespace Super.Cli.Provenance;
 internal enum ReviewState { Reviewed, Missing, OtherContent, AgentReviewer, AgentCommit }
 
 /// <summary>A file that an agent wrote or changed. Commit is set if a commit names the agent, and not only an entry.</summary>
-internal sealed record AgentFile(string Path, string Sha256, ReviewState State, string Agent, string? Commit);
+internal sealed record AgentFile(string Path, EntryKind Kind, string Sha256, ReviewState State, string Agent, string? Commit);
 
 internal sealed record ProvenanceReport(string? Base, string Head, int Commits, int AgentCommits, AgentFile[] Files, string[] Deleted, bool BaseIgnored)
 {
     internal bool Passed => Files.All(file => file.State == ReviewState.Reviewed);
 }
+
+/// <summary>One file of a commit. Exact is false if its name is not valid UTF-8.</summary>
+internal readonly record struct GitFile(EntryKind Kind, string Id, bool Exact);
 
 /// <summary>
 /// Answers one question: does every file that an agent wrote or changed in a range of commits have a recorded review of
@@ -22,6 +25,7 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
 {
     private const int MaxCommits = 50_000, MaxVersions = 5_000;
     private readonly Dictionary<string, HashSet<ProvenanceEntry>?> _versions = new(StringComparer.Ordinal);
+    private readonly Dictionary<(EntryKind, string), string> _hashes = [];
 
     // before: null checks the whole history.
     internal async Task<ProvenanceReport> RunAsync(string? before, string after, CancellationToken token)
@@ -37,22 +41,22 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
         // An empty range is a wrong order of the versions, or the same version twice.
         if (commits.Count == 0) throw new InvalidDataException("The second version has no commit that the first one does not have. Nothing was checked.");
         var agents = commits.Select(commit => (commit.Id, Agent: KnownAgents.In(commit))).Where(commit => commit.Agent != null).ToDictionary(commit => commit.Id, commit => commit.Agent!);
-        var changes = await GitRepository.ChangesAsync(folder, commits.Select(commit => commit.Id), token);
+        var changes = await GitRepository.ChangesAsync(folder, commits, token);
         var parents = commits.ToDictionary(commit => commit.Id, commit => Math.Max(1, commit.Parents.Length));
 
         using var objects = new GitRepository.Objects(folder);
         var files = await FilesAsync(head, token);
-        var old = new List<Dictionary<string, (EntryKind Kind, string Id)>>();
+        var old = new List<Dictionary<string, GitFile>>();
         foreach (string common in bases) old.Add(await FilesAsync(common, token));
 
-        var (entries, accepted, ignored) = await EntriesAsync(objects, files, old, changes, agents, parents, token);
-        var names = new LaterNames(changes);
+        var (entries, known, accepted, ignored) = await EntriesAsync(objects, files, old, changes, agents, parents, token);
+        var names = new LaterNames(commits, changes);
         var origins = new Dictionary<string, (string Agent, string? Commit)>(StringComparer.Ordinal);
         names.Follow(origins, Own(changes, parents).Where(own => agents.ContainsKey(own.Key.Commit)).Select(own => (own.Key.Path, own.Key.Commit))
             .Concat(await DiscardedAsync(commits.Where(commit => agents.ContainsKey(commit.Id)), token))
-            .Select(own => (own.Path, agents[own.Commit], (string?)own.Commit)));
+            .Select(own => new AgentMark(own.Path, agents[own.Commit], own.Commit, own.Commit)), token);
         // An entry makes a file an agent's file for good. Also one that this range removed.
-        names.Follow(origins, entries.Concat(accepted).Select(entry => (entry.Path, entry.Agent, (string?)null)));
+        names.Follow(origins, await MarksAsync(objects, entries.Union(accepted), known, names, changes, token), token);
 
         var byPath = entries.ToLookup(entry => entry.Path, StringComparer.Ordinal);
         var found = new List<AgentFile>();
@@ -67,32 +71,34 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
                 continue;
             }
             // Two such names can look the same here, so one could hide the other.
-            if (path.Contains('\uFFFD')) throw new InvalidDataException("A coding agent changed a file whose name is not valid UTF-8. No entry can name it. Rename the file.");
+            if (!file.Exact) throw new InvalidDataException("A coding agent changed a file whose name is not valid UTF-8. No entry can name it. Rename the file.");
             // The target already has this content. An agent's change that was taken back needs no review.
             if (old.Any(version => version.TryGetValue(path, out var same) && same == file)) continue;
             string hash = await HashAsync(objects, file.Kind, file.Id, token);
-            found.Add(new(path, hash, State(byPath[path], accepted, hash), agent, commit));
+            found.Add(new(path, file.Kind, hash, State(byPath[path], accepted, file.Kind, hash, agent), agent, commit));
         }
         return new(target, head, commits.Count, agents.Count, [.. found], [.. deleted], ignored);
     }
 
-    private static ReviewState State(IEnumerable<ProvenanceEntry> entries, HashSet<ProvenanceEntry> accepted, string hash)
+    private static ReviewState State(IEnumerable<ProvenanceEntry> entries, HashSet<ProvenanceEntry> accepted, EntryKind kind, string hash, string agent)
     {
         // Somebody can also name an agent that the table does not know, as the agent and as the reviewer.
-        var names = entries.SelectMany(entry => new[] { entry.Agent, entry.Model }).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bool ByAgent(ProvenanceEntry entry) => names.Contains(entry.Reviewer!.Trim()) || KnownAgents.IsNoPerson(entry.Reviewer);
+        var names = entries.SelectMany(entry => new[] { entry.Agent, entry.Model ?? "" }).Append(agent).SelectMany(KnownAgents.Parts).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool ByAgent(ProvenanceEntry entry) => KnownAgents.Parts(entry.Reviewer!).Any(names.Contains) || KnownAgents.IsNoPerson(entry.Reviewer);
         var reviews = entries.Where(entry => entry.Reviewer != null).ToList();
-        var exact = reviews.Where(entry => entry.Sha256 == hash).ToList();
+        var exact = reviews.Where(entry => entry.Kind == kind && entry.Sha256 == hash).ToList();
         return exact.Any(entry => !ByAgent(entry) && accepted.Contains(entry)) ? ReviewState.Reviewed
             : exact.Any(entry => !ByAgent(entry)) ? ReviewState.AgentCommit
             : exact.Count != 0 ? ReviewState.AgentReviewer
             : reviews.Count != 0 ? ReviewState.OtherContent : ReviewState.Missing;
     }
 
-    private async Task<Dictionary<string, (EntryKind Kind, string Id)>> FilesAsync(string commit, CancellationToken token)
+    private async Task<Dictionary<string, GitFile>> FilesAsync(string commit, CancellationToken token)
     {
-        var files = new Dictionary<string, (EntryKind, string)>(StringComparer.Ordinal);
-        foreach (var (path, _, kind, id) in await GitRepository.EntriesAsync(folder, commit, token)) files[path] = (kind, id);
+        var files = new Dictionary<string, GitFile>(StringComparer.Ordinal);
+        // Several names can look the same here, but only one of them is valid. An invalid one must not hide behind it.
+        foreach (var (path, exact, kind, id) in await GitRepository.EntriesAsync(folder, commit, token))
+            if (!exact || !files.ContainsKey(path)) files[path] = new(kind, id, exact);
         return files;
     }
 
@@ -139,11 +145,32 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
         .GroupBy(change => (change.Commit, change.Path)).Where(group => group.DistinctBy(change => change.Parent).Count() == parents[group.Key.Commit]);
 
     /// <summary>
-    /// The entries of the last commit, and those among them that count as a review: the target already has them, or a commit
-    /// without an agent added them. An agent that writes a review into the file by itself would else pass.
+    /// The files that the entries name. An entry of this range stands for the file that had its content, and not for another
+    /// one that used the same path before. If no version has the content, it stands for every file with this path.
     /// </summary>
-    private async Task<(HashSet<ProvenanceEntry> Entries, HashSet<ProvenanceEntry> Accepted, bool Ignored)> EntriesAsync(GitRepository.Objects objects,
-        Dictionary<string, (EntryKind Kind, string Id)> files, List<Dictionary<string, (EntryKind Kind, string Id)>> old,
+    private async Task<List<AgentMark>> MarksAsync(GitRepository.Objects objects, IEnumerable<ProvenanceEntry> entries, HashSet<ProvenanceEntry> known, LaterNames names,
+        List<GitChange> changes, CancellationToken token)
+    {
+        var versions = changes.SelectMany(change => new[] { (Path: change.OldPath ?? change.Path, Kind: change.OldKind, Id: change.Before, Since: change.Parent), (Path: change.Path, Kind: change.Kind, Id: change.After, Since: change.Commit) })
+            .Where(version => names.Has(version.Path) && version.Id.Any(c => c != '0')).ToLookup(version => version.Path, StringComparer.Ordinal);
+        var marks = new List<AgentMark>();
+        foreach (var entry in entries)
+        {
+            int count = marks.Count;
+            if (!known.Contains(entry))
+                foreach (var (path, kind, id, since) in versions[entry.Path])
+                    if (kind == entry.Kind && await HashAsync(objects, kind, id, token) == entry.Sha256) marks.Add(new(path, entry.Agent, null, since));
+            if (marks.Count == count) marks.Add(new(entry.Path, entry.Agent, null, null));
+        }
+        return marks;
+    }
+
+    /// <summary>
+    /// The entries of the last commit and of the target, and all that count as a review: the target already has them, or a
+    /// commit without an agent added them. An agent that writes a review into the file by itself would else pass.
+    /// </summary>
+    private async Task<(HashSet<ProvenanceEntry> Entries, HashSet<ProvenanceEntry> Known, HashSet<ProvenanceEntry> Accepted, bool Ignored)> EntriesAsync(GitRepository.Objects objects,
+        Dictionary<string, GitFile> files, List<Dictionary<string, GitFile>> old,
         List<GitChange> changes, Dictionary<string, string> agents, Dictionary<string, int> parents, CancellationToken token)
     {
         HashSet<ProvenanceEntry> entries = [];
@@ -153,15 +180,16 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
             entries = ProvenanceFile.Parse(await objects.ReadAsync(file.Id, ProvenanceFile.MaxBytes, token)
                 ?? throw new InvalidDataException($"{ProvenanceFile.Path} is larger than 8 MiB. Remove entries of old versions."));
         }
-        var accepted = new HashSet<ProvenanceEntry>();
+        var known = new HashSet<ProvenanceEntry>();
         bool ignored = false;
         foreach (var version in old)
         {
             if (!version.TryGetValue(ProvenanceFile.Path, out var before)) continue;
             // Refusing here would leave no way to repair the file.
-            if (await VersionAsync(objects, before.Kind, before.Id, token) is { } known) accepted.UnionWith(known);
+            if (await VersionAsync(objects, before.Kind, before.Id, token) is { } valid) known.UnionWith(valid);
             else ignored = true;
         }
+        var accepted = known.ToHashSet();
         if (squashed) accepted.UnionWith(entries);
         foreach (var commit in Own(changes, parents).Where(group => group.Key.Path == ProvenanceFile.Path && !agents.ContainsKey(group.Key.Commit)))
         {
@@ -173,7 +201,7 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
                 if (change.OldPath == null && await VersionAsync(objects, EntryKind.File, change.Before, token) is { } parent) added.ExceptWith(parent);
             accepted.UnionWith(added);
         }
-        return (entries, accepted, ignored);
+        return (entries, known, accepted, ignored);
     }
 
     // The entries of an older version, or null if there is no valid file.
@@ -190,18 +218,15 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
     }
 
     /// <summary>
-    /// SHA-256 of the committed bytes. A link or a submodule has a marker in front, so that a review of a file never
-    /// covers a link with the same bytes.
+    /// SHA-256 of the committed bytes, which are the target for a link. A submodule has no content here, so its commit ID
+    /// counts. Two kinds can have the same hash, so compare the kind too.
     /// </summary>
-    private static async Task<string> HashAsync(GitRepository.Objects objects, EntryKind kind, string id, CancellationToken token)
+    private async Task<string> HashAsync(GitRepository.Objects objects, EntryKind kind, string id, CancellationToken token)
     {
+        if (_hashes.TryGetValue((kind, id), out string? known)) return known;
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        if (kind == EntryKind.Submodule) hash.AppendData(Encoding.ASCII.GetBytes("submodule " + id));
-        else
-        {
-            if (kind == EntryKind.Link) hash.AppendData("link "u8);
-            await objects.CopyAsync(id, piece => hash.AppendData(piece.Span), token);
-        }
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        if (kind == EntryKind.Submodule) hash.AppendData(Encoding.ASCII.GetBytes(id));
+        else await objects.CopyAsync(id, piece => hash.AppendData(piece.Span), token);
+        return _hashes[(kind, id)] = Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 }

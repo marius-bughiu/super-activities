@@ -10,8 +10,11 @@ None on its own. The package has no network code. The connection comes from
 
 ## Data
 
-- **Publish Message** passes the body, key, IDs and headers of the step to the broker. It adds the headers `traceparent` and
-  `tracestate` if the job has a trace. They hold random IDs and no data of the job.
+- **Publish Message** passes the body, key, IDs and headers of the step to the broker. It adds the header `traceparent`
+  if the job has a trace. It holds the trace ID, a span ID and flags.
+- It also adds `tracestate` if the trace has one. **This is text that another system or the caller of the job chose.** The activity copies
+  it without a check or a filter, so nobody should put a secret or personal data into it. Set `traceparent` in **Headers** to
+  send neither value of the job.
 - **Receive Messages** and **Peek Messages** return messages to the workflow. This is text from outside.
 - The package writes nothing to the Robot log. A `BrokerException` names the operation and the kind of failure, without the
   message, the address or the user.

@@ -72,7 +72,7 @@ A capture on a Robot with a live resource [is still open](../robot-compatibility
 | Item | Fields |
 | --- | --- |
 | Request | Process name or root activity in `name`, the outcome in `responseCode`, `success`, start and `duration` |
-| Dependency | Display name of the activity in `name`, its state in `resultCode`, `success`, start and `duration` |
+| Dependency | Display name of the activity in `name`, or `process` and the queue name for a [queue item](#queue-items). Its state in `resultCode`, `success`, start and `duration` |
 | Exception | Class name of the exception and a message. **Its text leaves only with Capture exception messages**, which is off by default. Super never sends a stack trace, so `hasFullStack` is false. |
 
 Each item also has these tags:
@@ -89,16 +89,31 @@ If `APPLICATIONINSIGHTS_CLOUD_ROLE_NAME`, `APPLICATIONINSIGHTS_CLOUD_ROLE_INSTAN
 is set for the executor, its value replaces the role, the machine name or the version. To withhold a name, add a
 pattern for it to the [redaction policy](../redaction-policy.md).
 
-The dimensions below start with `io.github.marius_bughiu.super.`, except `error.type`. The [telemetry
-conventions](../telemetry/1.2.0.md) describe each field.
+The dimensions below start with `io.github.marius_bughiu.super.`, except `error.type`, `_MS.links` and the names that start with
+`messaging.`. The [telemetry conventions](../telemetry/1.2.0.md) describe each field.
 
 | Item | Dimensions |
 | --- | --- |
-| All three | `schema.version`, `job.key`, and `error.type` after a failure |
-| Request | `run.outcome`, `run.segment`, `run.suspended`, `workflow.file`, `workflow.instance.id`, `process.key`, and the counts of the [run summary](M.Super.Diagnostics.Activities.md#data) if that package is installed. `folder.name`, `robot.name`, `tenant.name` and `organization.id` only if you enter them on Super Initialize. |
-| Dependency | `activity.type`, `activity.clr_type`, `activity.id`, `activity.instance.id`, `activity.state`, `activity.milestone`, and the attributes of your [custom spans](../custom-spans.md) |
+| All three | `schema.version`, `job.key`, and `error.type` after a failure. With a [signed policy](../signed-policy.md) also `policy.id`, `policy.version` and `policy.sha256`. |
+| Request | `run.outcome`, `run.segment`, `run.suspended`, `workflow.file`, `workflow.instance.id`, `process.key`, and the counts of the [run summary](M.Super.Diagnostics.Activities.md#data) and the totals of the [AI usage](../ai-usage.md) if these packages are installed. `folder.name`, `robot.name`, `tenant.name` and `organization.id` only if you enter them on Super Initialize. |
+| Dependency | `activity.type`, `activity.clr_type`, `activity.id`, `activity.instance.id`, `activity.state`, `activity.started` for a step that never ran, `activity.milestone`, and the attributes of your [custom spans](../custom-spans.md) |
 | Exception | The dimensions of its dependency, `activity.display_name`, `workflow.file`, `fault.kind` and `fault.handled` |
 | Dependency and exception | **Argument values** as `activity.argument.<name>`, only with **Capture arguments**. It is off by default. |
+| Request and dependency | `_MS.links` with the trace and span IDs of linked jobs. See [queue items](#queue-items). |
+
+#### Queue items
+
+**Link Trace From Item** adds fields to the container around it. **They leave the Robot also without Capture arguments.** The
+dependency of the container and its exceptions have
+
+- `queue.name`, if the author entered a **Queue name**. The name of the dependency then has it too.
+- `messaging.message.id`, if the author entered an **Item ID** and the container handled one item
+- `messaging.system.name`, `messaging.operation.name` and `messaging.operation.type`, which always have the same values
+- `_MS.links` with the trace ID and span ID of the job that added each item. The request has this link instead if no container is sent.
+
+The queue name and the item ID pass the redaction rules, which can miss personal data. Do not use a reference with personal
+data as the item ID. The request of a [suspended job](../app-insights-transactions.md#jobs-that-pause) also links to the part before it, and a
+request can link to the [caller](../trace-context.md).
 
 ### Events
 
@@ -124,6 +139,8 @@ Versioned names start with `io.github.marius_bughiu.super.` and replace the defa
 | Job ID | Not sent | `job.key` | Jobs that report an ID |
 | Version of the conventions | Not sent | `schema.version` | Every event |
 
+**Add Span Event** sends one event with its name, time and attributes, and with `schema.version` and `job.key`. With a
+[signed policy](../signed-policy.md) every event also has `policy.id`, `policy.version` and `policy.sha256`, always with the prefix.
 Custom code can also send an event directly. It has only the name, the time, the properties, the version and the tags.
 
 Names and values pass the [redaction rules](../telemetry-capture.md) before they enter the queue. The
