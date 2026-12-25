@@ -575,6 +575,29 @@ class RobotCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "SecOps", hashes)
 
+    def test_a_project_with_the_placement_rule_starts_with_super_initialize(self):
+        # Every package that depends on Extensions brings SUPER-001 along, which is an Error.
+        kinds = [kind for kind, package in check.FEATURES.items() if check.EXTENSIONS in check.closure(package)]
+        self.assertIn("Testing", kinds)
+        for kind in kinds:
+            with self.subTest(kind):
+                folder = check.project(self.root, kind, "net8.0", "Portable", "2.0.0-probe.5")
+                steps = [step.tag.partition("}")[2] for step in ET.parse(folder / "Main.xaml").find("{*}Sequence")]
+                self.assertEqual("SuperInitialize", [step for step in steps if "." not in step and step != "LoadConfiguration"][0])
+
+    def test_testing_compiles_every_activity_without_the_recorder_package(self):
+        package, version = check.FEATURES["Testing"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Testing", "net8.0", "Windows", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        self.assertIn("Super.Testing.Activities", [item.text for item in main.findall(".//{*}AssemblyReference")])
+        catalog = json.loads((check.ROOT / "src/Super.Testing.Activities/Resources/ActivitiesMetadata.json").read_text())
+        self.assertEqual({step.tag.partition("}")[2] for step in main.iter() if "Super.Testing" in step.tag},
+                         {item["ShortName"] for item in catalog["Activities"]})
+        self.assertEqual(set(check.closure(package)),
+                         {package, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.JSON_ACTIVITIES})
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")

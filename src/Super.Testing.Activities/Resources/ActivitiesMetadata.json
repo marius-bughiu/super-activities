@@ -1,0 +1,41 @@
+{
+  "AssemblyRelativePath": "Super.Testing.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Testing.Activities.DiffDataTables",
+      "ShortName": "DiffDataTables",
+      "DisplayNameKey": "Diff Data Tables",
+      "DescriptionKey": "Compares two DataTables by key columns and lists each different cell, row and column. Writes nothing to the log.",
+      "CategoryKey": "Testing",
+      "IconKey": "DiffDataTables.svg",
+      "ViewModelType": "Super.Testing.Activities.ViewModels.DiffDataTablesViewModel"
+    },
+    {
+      "FullName": "Super.Testing.Activities.VerifySnapshot",
+      "ShortName": "VerifySnapshot",
+      "DisplayNameKey": "Verify Snapshot",
+      "DescriptionKey": "Compares text or JSON with a golden file next to the project and returns a readable diff.",
+      "CategoryKey": "Testing",
+      "IconKey": "VerifySnapshot.svg",
+      "ViewModelType": "Super.Testing.Activities.ViewModels.VerifySnapshotViewModel"
+    },
+    {
+      "FullName": "Super.Testing.Activities.InjectFault",
+      "ShortName": "InjectFault",
+      "DisplayNameKey": "Inject Fault",
+      "DescriptionKey": "Throws an exception inside a Super Scope in test runs. Does nothing while the Test profile setting is off, which is the default.",
+      "CategoryKey": "Testing",
+      "IconKey": "InjectFault.svg",
+      "ViewModelType": "Super.Testing.Activities.ViewModels.InjectFaultViewModel"
+    },
+    {
+      "FullName": "Super.Testing.Activities.CheckActivityRuns",
+      "ShortName": "CheckActivityRuns",
+      "DisplayNameKey": "Check Activity Runs",
+      "DescriptionKey": "Checks how often or in which order activities ran, from the JSON of Get Flight Recorder.",
+      "CategoryKey": "Testing",
+      "IconKey": "CheckActivityRuns.svg",
+      "ViewModelType": "Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel"
+    }
+  ]
+}

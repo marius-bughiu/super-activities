@@ -109,6 +109,8 @@ Counters continue after warnings stop. The final summary has its own line.
   initialization attempts. A failed startup consumes one report for its own code.
   Some sources report once. A sender created outside a run limits its own captured
   logger to three coded reports.
+- Two events are logged each time without this limit. They are an exception from Inject Fault (`SUPER-D025`) and a golden file
+  that Verify Snapshot wrote (`SUPER-D024`).
 - The dispatcher uses **Extension failure threshold** (default 10) for two separate
   limits. It logs callback failures (`SUPER-D005`) per extension and internal
   dispatcher errors (`SUPER-D007`) per dispatcher. With the default threshold,
@@ -132,7 +134,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D010` | Tracking coverage, event subscriptions or timing was incomplete | Move initialization first and check the tracked root, profile and active instance count. |
 | `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |
 | `SUPER-D012` | A value could not be formatted safely or capture exclusions could not be loaded | Check supported argument types and project settings access. |
-| `SUPER-D013` | Activity, volume or extension selection settings are invalid, or the [capture level override](capture-level.md#when-the-override-cannot-be-read) cannot be read | Validate the JSON, the allow-list and the level in both execution modes. |
+| `SUPER-D013` | Activity, volume or extension selection settings are invalid, the [capture level override](capture-level.md#when-the-override-cannot-be-read) cannot be read, or a source other than Project Settings tried to turn on a test setting | Validate the JSON, the allow-list and the level in both execution modes. |
 | `SUPER-D014` | Extension discovery, registration or cleanup issue, or an extension that cannot use one of its settings or destinations | Read the message. For a missing extension, verify direct dependencies, declarations, unique names and disposal. For security events, compare the [settings](security-events.md#settings) and check whether the [event log is registered](event-log.md#if-the-log-is-not-registered). |
 | `SUPER-D015` | An extension requested arguments after the tracking profile was fixed | Enable capture in the original host registration if appropriate. |
 | `SUPER-D016` | Run summary without a reported sink failure or rejection | Check pending work, selection counts and disabled extensions. |
@@ -142,6 +144,9 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D020` | Application Insights activation or explicit event configuration issue, or a diagnostics library that cannot carry [requests and dependencies](app-insights-transactions.md#limits) | Check the connection, authentication mode, enabled setting, `OTEL_SDK_DISABLED` and event name. |
 | `SUPER-D021` | OpenTelemetry activation or setting issue | Correct the [setting](opentelemetry.md#if-no-trace-arrives) that the message names. |
 | `SUPER-D022` | Trace context missing, malformed or not recorded by the caller | See [If the parts are not connected](trace-context.md#if-the-parts-are-not-connected). |
+| `SUPER-D023` | The [test profile](testing-activities.md#turn-on-the-test-profile) is on, so Inject Fault can fail the run | Expected in a test. In production, turn off the project setting and publish again. |
+| `SUPER-D024` | Verify Snapshot wrote a golden file or refused to | Review the file and turn off [Update snapshots](testing-activities.md#compare-with-a-snapshot). |
+| `SUPER-D025` | Inject Fault threw an exception on purpose | Expected in a test. See `SUPER-D023`. |
 | `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |
 | `SUPER-D027` | A [local MCP server](mcp.md#read-the-errors-of-a-server) did not get ready | Read the end of its error output in the message. Check the command, its version and the variables that it needs. |
 | `SUPER-D028` | An MCP server describes tools that a client must leave out | Ask the operator of the server to correct the `x-mcp-header` entries of these tools. Call MCP Tool does not run them. The other tools work. |

@@ -29,6 +29,7 @@ public sealed class HttpClientConstructionTests
     [InlineData("Super.Mcp.Activities")]
     [InlineData("Super.OpenTelemetry.Activities")]
     [InlineData("Super.SecOps.Activities")]
+    [InlineData("Super.Testing.Activities")]
 #endif
     public void ShippingCodeCreatesClientsOnlyInTheSharedFactory(string assembly)
     {

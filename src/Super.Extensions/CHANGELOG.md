@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- The project setting **Test profile** turns on fault injection and whole-run recordings for tests. It is off by
+  default. Each run with it logs a warning, and only Project Settings can turn it on. See the
+  [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/testing-activities.md#turn-on-the-test-profile).
 - The span tree accepts [custom spans](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md) from M.Super.OpenTelemetry.Activities. The enum `SpanKind`
   is new. The message of an exception from a private activity now stays out also if another activity throws it again or
   records it or one of its inner exceptions.

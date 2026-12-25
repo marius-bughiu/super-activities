@@ -31,14 +31,20 @@ public static partial class SuperExtensions
     /// unavailable only a valid SUPER-Dnnn code can reach the process-wide event source.
     /// </summary>
     public static void LogDiagnostic(ActivityContext context, string code, string message,
-        TraceEventType level = TraceEventType.Warning)
+        TraceEventType level = TraceEventType.Warning) => WriteDiagnostic(context, code, message, level, limited: true);
+
+    // For an event that must stay visible each time, such as an exception thrown on purpose. The caller bounds the number.
+    internal static void LogEachDiagnostic(ActivityContext context, string code, string message) =>
+        WriteDiagnostic(context, code, message, TraceEventType.Warning, limited: false);
+
+    private static void WriteDiagnostic(ActivityContext context, string code, string message, TraceEventType level, bool limited)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(code);
         try
         {
             var state = StateFor(context);
-            if (!state.Health.Allow(code)) return;
+            if (limited && !state.Health.Allow(code)) return;
             DiagnosticLog.Write(context.GetExtension<IExecutorRuntime>(), code,
                 state.Binding?.Scrub(message) ?? message, level);
         }

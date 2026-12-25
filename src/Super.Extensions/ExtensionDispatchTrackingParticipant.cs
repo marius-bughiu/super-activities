@@ -262,6 +262,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         _suspended = true;
         EndProvenance();
         DiscardVolume();
+        LostStates += _early?.Count(static item => item.Record is ActivityStateRecord) ?? 0;
         _early = null;
     }
 
@@ -299,6 +300,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 _paused = true;
                 DiscardVolume();
                 Timings.LoseStarts();
+                if (record is ActivityStateRecord) LostStates++;
                 // Disposal runs extension code and needs the same containment as callbacks.
                 if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
                     WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
@@ -351,6 +353,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 ApplyLink(key, null);
             }
             Configuration?.Health.Unmapped();
+            // A host can track a part of the workflow on purpose. Otherwise the map has a gap.
+            if (SeesWholeWorkflow) LostStates++;
             return;
         }
 

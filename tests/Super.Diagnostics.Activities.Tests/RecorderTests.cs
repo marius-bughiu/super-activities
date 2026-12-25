@@ -90,6 +90,116 @@ public sealed class RecorderTests
     }
 
     [Fact]
+    public void TheProjectTestProfileKeepsTheWholeRunAndPublishesNothing()
+    {
+        Assert.Same(RecorderSettings.Off, RecorderSettings.Read(Project(false)));
+        var settings = RecorderSettings.Read(Project(true));
+        Assert.True(settings is { Enabled: true, WholeRun: true, Arguments: false, Targets: FlightTarget.None });
+        Assert.Equal((10_000, 4 * 1024 * 1024), (settings.Count, settings.Bytes));
+        // The switch of the recorder adds its targets, and an explicit limit wins.
+        settings = RecorderSettings.Read(Project(true, new() { [RecorderSettings.Prefix + "Enabled"] = "true",
+            [RecorderSettings.Prefix + "MaxTransitions"] = "7" }));
+        Assert.True(settings is { WholeRun: true, Targets: FlightTarget.RobotLog, Count: 7 });
+        Assert.False(RecorderSettings.Read(Project(false, new() { [RecorderSettings.Prefix + "Enabled"] = "true" })).WholeRun);
+
+        static RunConfiguration Project(bool test, Dictionary<string, string>? inputs = null) =>
+            new(new ProjectReader(test), inputs: inputs, environment: _ => null, machine: () => new Dictionary<string, string>());
+    }
+
+    private sealed class ProjectReader(bool test) : UiPath.Activities.Api.Base.IActivitiesSettingsReader
+    {
+        public bool TryGetValue<T>(string key, out T value)
+        {
+            bool found = key == SuperExtensionsSettingKeys.TestProfile && typeof(T) == typeof(bool);
+            value = found ? (T)(object)test : default!;
+            return found;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public void AHiddenActivityMakesATestRecordingIncomplete(bool wholeRun, int dropped)
+    {
+        var recorder = new FlightRecorderExtension(new RecorderSettings { Enabled = true, Targets = FlightTarget.Sinks, WholeRun = wholeRun });
+        var receiver = new Receiver();
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"Hidden step","level":"Off"}]"""
+        });
+        var root = new Sequence
+        {
+            Activities = { new Sequence { DisplayName = "Hidden step" }, new Fail(new InvalidOperationException()) { DisplayName = "Shown" } }
+        };
+        Assert.Throws<InvalidOperationException>(() =>
+            new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, receiver], projectSettings: settings).Invoke(Limit));
+        using var json = JsonDocument.Parse(Assert.Single(receiver.Snapshots).Properties["Record"]);
+        Assert.Equal(dropped, json.RootElement.GetProperty("dropped"u8).GetInt64());
+        // Zero does not mean that an ordinary recording has every step.
+        Assert.False(json.RootElement.GetProperty("complete"u8).GetBoolean());
+        Assert.DoesNotContain("Hidden step", json.RootElement.GetRawText());
+    }
+
+    private sealed class LongTexts : CodeActivity
+    {
+        public InArgument<string> First { get; set; } = new();
+        public InArgument<string> Second { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) { }
+    }
+
+    [Theory]
+    [InlineData(200, false)]
+    [InlineData(20, true)]
+    public void AShortenedNameMakesATestRecordingIncomplete(int length, bool complete)
+    {
+        string? json = null;
+        var recorder = FlightRecorderExtension.CreateTestProfile(text => json = text, maxBytes: 4096, captureArguments: true);
+        // The two texts need more than the limit once they are JSON.
+        var root = new LongTexts { DisplayName = new string('a', length), First = new string('"', 512), Second = new string('"', 512) };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        Assert.Contains(document.RootElement.GetProperty("transitions"u8).EnumerateArray(), step => step.GetProperty("displayName"u8).GetString()!.Length == Math.Min(length, 64));
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+    }
+
+    [Theory]
+    [InlineData(256, 128, 4 * 1024 * 1024, true)]
+    [InlineData(257, 1, 4 * 1024 * 1024, false)]
+    [InlineData(1, 129, 4 * 1024 * 1024, false)]
+    // The two texts need more than the smallest limit once they are JSON.
+    [InlineData(64, 64, 4096, true)]
+    [InlineData(65, 1, 4096, false)]
+    [InlineData(1, 65, 4096, false)]
+    public void ANameOrDesignerIdThatDoesNotFitMakesATestRecordingIncomplete(int name, int id, int bytes, bool complete)
+    {
+        string? json = null;
+        var recorder = FlightRecorderExtension.CreateTestProfile(text => json = text, maxBytes: bytes, captureArguments: true);
+        var root = new LongTexts { DisplayName = new string('a', name), First = new string('"', 512), Second = new string('"', 512) };
+        WorkflowViewState.SetIdRef(root, new string('b', id));
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+        Assert.Contains(document.RootElement.GetProperty("transitions"u8).EnumerateArray(),
+            step => step.GetProperty("reduced"u8).GetBoolean() == (bytes == 4096 || !complete) && step.GetProperty("displayName"u8).GetString()!.StartsWith('a'));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ARecordingOfAPartOfTheWorkflowIsIncomplete(bool part, bool complete)
+    {
+        string? json = null;
+        var tracked = new Sequence { DisplayName = "Tracked", Activities = { new Sequence { DisplayName = "Inside" } } };
+        var root = new Sequence { Activities = { new Sequence { DisplayName = "Outside" }, tracked } };
+        new WorkflowInvoker(root).UseSuperExtensions(part ? tracked : root, [FlightRecorderExtension.CreateTestProfile(text => json = text)]).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        // The host chose the part, so the steps outside it are not lost. A test must still not take them for steps that never ran.
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+        Assert.Contains("Inside", json);
+        Assert.Equal(!part, json!.Contains("Outside"));
+    }
+
+    [Fact]
     public void FaultedCompletionWithoutSourcePublishesOnce()
     {
         var recorder = new FlightRecorderExtension(new RecorderSettings

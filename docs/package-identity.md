@@ -187,6 +187,10 @@ For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.m
 disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its
 license, and describe the [known mistakes](ioc-toolkit.md#know-the-mistakes) of the extraction.
 
+For `M.Super.Testing.Activities`, run the [test cases](../samples/test-cases/README.md) in Studio with the current
+UiPath.Testing.Activities. Check the four designers and both project settings. Run RetryOrder once with the test profile off
+and confirm that no fault occurs. State that results reach Test Manager only through UiPath's own activities.
+
 For each candidate, also complete these shared checks.
 
 - [ ] Inspect the final manifest. Provide the license link in the listing, retain the MIT

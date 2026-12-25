@@ -30,6 +30,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions and the NuGet client libraries. |
 
 ## Versioning (MinVer)
@@ -295,6 +296,11 @@ that nothing is written while the forwarder is disabled. On a Windows machine, r
 `tools/Register-SuperEventLog.ps1`, check one [event](docs/event-log.md) and remove the log again.
 Before announcing the Splunk destination, run the [checks with a real instance](docs/robot-compatibility.md#verify-the-splunk-destination).
 
+Release **M.Super.Testing.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
+Check that **Inject Fault** does nothing with the default settings, run the [test cases](samples/test-cases/README.md)
+and record the [open checks](docs/robot-compatibility.md#check-the-testing-activities). The archive must
+not depend on M.Super.Diagnostics.Activities or UiPath.Testing.Activities.
+
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
 source check. Preview Abstractions, Core, Extensions and App Insights together for this migration.
@@ -321,7 +327,7 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
 includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
-Activities and JSON include `src/Shared/Business/*.cs`.
+Activities, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.

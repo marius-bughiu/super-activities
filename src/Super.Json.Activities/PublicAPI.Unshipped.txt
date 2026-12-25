@@ -249,6 +249,7 @@ override Super.Json.Activities.JsonValidationError.Equals(object? obj) -> bool
 override Super.Json.Activities.JsonValidationError.GetHashCode() -> int
 override Super.Json.Activities.JsonValidationError.ToString() -> string!
 static Super.Json.Activities.JsonComparer.Compare(object! expected, object! actual, Super.Json.Activities.JsonCompareOptions? options = null) -> Super.Json.Activities.JsonDifference![]!
+static Super.Json.Activities.JsonComparer.ToToken(object! document) -> Newtonsoft.Json.Linq.JToken!
 static Super.Json.Activities.JsonDifference.operator !=(Super.Json.Activities.JsonDifference? left, Super.Json.Activities.JsonDifference? right) -> bool
 static Super.Json.Activities.JsonDifference.operator ==(Super.Json.Activities.JsonDifference? left, Super.Json.Activities.JsonDifference? right) -> bool
 static Super.Json.Activities.JsonSchemaValidator.Validate(object! data, string! schema) -> Super.Json.Activities.JsonValidationError![]!

@@ -12,6 +12,8 @@ internal sealed class RecorderSettings
     internal const string Prefix = "Super.Diagnostics.FlightRecorder.";
     internal const int MaximumCount = 100_000;
     internal const int MaximumBytes = 8 * 1024 * 1024;
+    internal const int TestCount = 10_000;
+    internal const int TestBytes = 4 * 1024 * 1024;
     internal static readonly RecorderSettings Off = new();
     internal bool Enabled { get; init; }
     internal bool Arguments { get; init; }
@@ -22,13 +24,16 @@ internal sealed class RecorderSettings
     internal int Files { get; init; } = 10;
     internal int Days { get; init; } = 7;
     internal FailureSettings? Failures { get; init; }
+    /// <summary>A test asks for every activity, so an activity hidden by its capture level counts as dropped.</summary>
+    internal bool WholeRun { get; init; }
 
     internal static RecorderSettings Test(Action<string> completed, int count, int bytes, bool arguments)
     {
         ArgumentNullException.ThrowIfNull(completed);
         if (count is < 1 or > MaximumCount) throw new ArgumentOutOfRangeException(nameof(count));
         if (bytes is < 4096 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(bytes));
-        return new() { Enabled = true, Count = count, Bytes = bytes, Arguments = arguments, Targets = FlightTarget.None };
+        return new() { Enabled = true, Count = count, Bytes = bytes, Arguments = arguments, Targets = FlightTarget.None,
+            WholeRun = true };
     }
 
 #pragma warning disable SUPEREXP001
@@ -44,7 +49,9 @@ internal sealed class RecorderSettings
 
             var failure = FailureSettings.Read(resolver);
             bool flight = Flag(Value("Enabled", "SUPER_FLIGHT_RECORDER"));
-            if (!flight && failure == null) return Off;
+            // The project's test profile needs no second switch and no target. Workflows read the recording.
+            bool test = resolver is RunConfiguration { TestProfile: true };
+            if (!flight && failure == null && !test) return Off;
             var targets = FlightTarget.None;
             foreach (var target in flight ? (Value("Targets") ?? "RobotLog").Split(',') : Array.Empty<string>())
             {
@@ -71,9 +78,10 @@ internal sealed class RecorderSettings
             {
                 Enabled = true,
                 Failures = failure,
+                WholeRun = test,
                 Arguments = Flag(Value("CaptureArguments")),
-                Count = Limit(Value("MaxTransitions"), 100, 1, MaximumCount),
-                Bytes = Limit(Value("MaxBytes"), 256 * 1024, 4096, MaximumBytes),
+                Count = Limit(Value("MaxTransitions"), test ? TestCount : 100, 1, MaximumCount),
+                Bytes = Limit(Value("MaxBytes"), test ? TestBytes : 256 * 1024, 4096, MaximumBytes),
                 Targets = targets,
                 Directory = directory,
                 Files = Limit(Value("MaxFiles"), 10, 1, 10000),

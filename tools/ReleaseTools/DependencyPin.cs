@@ -62,7 +62,7 @@ internal static class DependencyPin
                 "M.Super.DataProtection.Activities" => [path, redaction],
                 "M.Super.Governance.Activities" => [path, shared, analyzer, secrets],
                 "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
-                "M.Super.Activities" or "M.Super.Json.Activities" => [path, ":(glob)src/Shared/Business/*.cs"],
+                "M.Super.Activities" or "M.Super.Json.Activities" or "M.Super.Testing.Activities" => [path, ":(glob)src/Shared/Business/*.cs"],
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],
                 "M.Super.Audit.Activities" => [path, oauth, oauthClient, chain, ":(glob)src/Shared/Cloud/*.cs"],
                 "M.Super.Coordination.Activities" => [path, scopes],

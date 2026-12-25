@@ -1,0 +1,39 @@
+<Activity x:Class="CheckInvoice"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:testing="clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities"
+    xmlns:uta="clr-namespace:UiPath.Testing.Activities;assembly=UiPath.Testing.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Testing.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Check an invoice">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="invoice" />
+      <Variable x:TypeArguments="x:String" Name="diff" />
+      <Variable x:TypeArguments="x:Boolean" Name="matches" />
+    </Sequence.Variables>
+    <super:SuperInitialize />
+    <Assign DisplayName="When the process creates an invoice">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[invoice]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[&quot;{&quot;&quot;number&quot;&quot;:&quot;&quot;INV-7&quot;&quot;,&quot;&quot;total&quot;&quot;:120.0,&quot;&quot;lines&quot;&quot;:[{&quot;&quot;text&quot;&quot;:&quot;&quot;Service&quot;&quot;,&quot;&quot;amount&quot;&quot;:120}],&quot;&quot;createdAt&quot;&quot;:&quot;&quot;&quot; &amp; System.DateTime.UtcNow.ToString(&quot;o&quot;) &amp; &quot;&quot;&quot;}&quot;]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <testing:VerifySnapshot DisplayName="Then compare it with the snapshot" SnapshotName="invoice.json"
+        IgnoredPaths="[{&quot;/createdAt&quot;}]" Matches="[matches]" Diff="[diff]">
+      <testing:VerifySnapshot.Actual>
+        <InArgument x:TypeArguments="x:Object">[invoice]</InArgument>
+      </testing:VerifySnapshot.Actual>
+    </testing:VerifySnapshot>
+    <uta:VerifyExpression DisplayName="Verify Expression" Expression="[matches]" OutputMessageFormat="[diff]" />
+  </Sequence>
+</Activity>
