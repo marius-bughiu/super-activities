@@ -2,6 +2,7 @@ using System.Activities;
 using System.ComponentModel;
 using System.Net;
 using System.Security;
+using Super.Shared;
 
 namespace Super.Coordination.Activities;
 

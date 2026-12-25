@@ -166,6 +166,11 @@ Do not set `TRACEPARENT` with `Environment.SetEnvironmentVariable` in a workflow
 executor would read it. None of these patterns is verified on a Robot yet. The
 [checks](robot-compatibility.md#coverage-across-executors) say what to look for.
 
+### Call an MCP server
+
+The [MCP activities](mcp.md#follow-each-call) put both values into the `_meta` field of each request, as the
+[specification](https://modelcontextprotocol.io/specification/2026-07-28/basic) describes.
+
 ### Call other systems from C# code
 
 A [coded workflow](coded-workflows.md#connect-the-traces-of-several-systems) reads the same values from

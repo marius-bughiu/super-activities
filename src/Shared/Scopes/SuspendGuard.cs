@@ -3,32 +3,34 @@ using System.Activities.Statements;
 using System.Activities.Validation;
 using System.Reflection;
 
-namespace Super.Coordination.Activities;
+namespace Super.Shared;
 
 /// <summary>
 /// Finds activities that suspend the job. A scope blocks persistence, so UiPath's Wait activities would
-/// neither suspend nor fail in its body. The job would keep the lock and hang.
+/// neither suspend nor fail in its body. The job would keep what the scope holds and hang.
 /// </summary>
-internal static class SuspendGuard
+/// <param name="holding">What the scope does meanwhile, such as "it holds a lock". Part of the message.</param>
+internal sealed class SuspendGuard<TScope>(string holding) where TScope : Activity
 {
     // Read from the metadata of UiPath's packages. docs/coordination-stores.md names the versions.
     private const string Persistent = "UiPath.Activities.Contracts.Persistence.PersistentActivityAttribute";
     private const string DependsOn = "UiPath.Platform.Attributes.ValidatePersistenceDependsOnAttribute";
 
     /// <summary>Reports the problem while the workflow is designed, and again before it starts.</summary>
-    internal static Constraint CreateConstraint()
+    internal Constraint CreateConstraint()
     {
-        var scope = new DelegateInArgument<CoordinationScope>();
+        var scope = new DelegateInArgument<TScope>();
         var validation = new DelegateInArgument<ValidationContext>();
-        return new Constraint<CoordinationScope>
+        return new Constraint<TScope>
         {
-            Body = new ActivityAction<CoordinationScope, ValidationContext>
+            Body = new ActivityAction<TScope, ValidationContext>
             {
                 Argument1 = scope,
                 Argument2 = validation,
                 Handler = new Check
                 {
                     Scope = scope,
+                    Holding = holding,
                     Content = new InArgument<IEnumerable<Activity>>(new GetChildSubtree { ValidationContext = validation })
                 }
             }
@@ -36,15 +38,15 @@ internal static class SuspendGuard
     }
 
     /// <summary>Checks a running scope, for hosts that do not evaluate constraints.</summary>
-    internal static string? Inspect(CoordinationScope scope) => Problem(scope, Content(scope));
+    internal string? Inspect(TScope scope) => Problem(scope, Content(scope), holding);
 
     private static IEnumerable<Activity> Content(Activity parent) =>
         WorkflowInspectionServices.GetActivities(parent).SelectMany(child => Content(child).Prepend(child));
 
-    private static string? Problem(CoordinationScope scope, IEnumerable<Activity> content) =>
+    private static string? Problem(TScope scope, IEnumerable<Activity> content, string holding) =>
         content.FirstOrDefault(Suspends) is { } activity
             ? $"'{scope.DisplayName}' cannot contain '{activity.DisplayName}', because a job cannot be suspended while " +
-              "it holds a lock. Move this activity before or after the scope."
+              $"{holding}. Move this activity before or after the scope."
             : null;
 
     private static bool Suspends(Activity activity)
@@ -73,13 +75,14 @@ internal static class SuspendGuard
 
     private sealed class Check : NativeActivity
     {
-        public InArgument<CoordinationScope> Scope { get; set; } = new();
+        internal string Holding { get; init; } = "";
+        public InArgument<TScope> Scope { get; set; } = new();
         public InArgument<IEnumerable<Activity>> Content { get; set; } = new();
 
         protected override void Execute(NativeActivityContext context)
         {
-            if (Problem(Scope.Get(context), Content.Get(context)) is { } problem)
-                Constraint.AddValidationError(context, new ValidationError(problem, false, nameof(CoordinationScope.Body)));
+            if (Problem(Scope.Get(context), Content.Get(context), Holding) is { } problem)
+                Constraint.AddValidationError(context, new ValidationError(problem, false, "Body"));
         }
     }
 }

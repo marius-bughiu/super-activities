@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Mcp.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Mcp.Activities-v</MinVerTagPrefix>
+    <Description>Call tools and read resources and prompts of Model Context Protocol servers from UiPath workflows, over stdio or Streamable HTTP, with an allow-list and an audit record for each call.</Description>
+    <PackageTags>UiPathActivities UiPath RPA MCP Model Context Protocol AI agent tools stdio Streamable HTTP allow-list audit</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/OAuth/*.cs" LinkBase="Shared/OAuth" />
+    <Compile Include="../Shared/Processes/*.cs" LinkBase="Shared/Processes" />
+    <Compile Include="../Shared/Scopes/*.cs" LinkBase="Shared/Scopes" />
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="System.Text.Json" />
+    <InternalsVisibleTo Include="Super.Mcp.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

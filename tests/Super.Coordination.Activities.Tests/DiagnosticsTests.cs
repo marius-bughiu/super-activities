@@ -161,7 +161,7 @@ public sealed class DiagnosticsTests
         var text = string.Join('\n', _robot.Lines.Select(line => line.Message)
             .Concat(_spans.SelectMany(span => span.TagObjects).Concat(_measurements.SelectMany(one => one.Tags)).Select(tag => $"{tag.Value}"))
             .Append(busy.TerminationException.ToString()).Append(lost.TerminationException.ToString()));
-        Assert.DoesNotContain("4711", text);
+        Assert.DoesNotContain(resource, text);
         Assert.DoesNotContain("synthetic", text);
         Assert.DoesNotContain("password", text);
         Assert.Contains(ResourceKey.Short(ResourceKey.Create("lock", resource)), text);

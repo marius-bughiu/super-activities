@@ -67,6 +67,8 @@
     <PackageVersion Include="UiPath.CodedWorkflows" Version="26.10.0" Condition="'$(TargetFramework)' == 'net10.0'" />
     <!-- Decodes exporter output in tests, independently of the encoder under test. -->
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <!-- Only in the test server, which runs in its own process. See docs/mcp-client.md. -->
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="xunit" Version="2.9.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>

@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Security;
 using Super.Extensions;
+using Super.Shared;
 using UiPath.Robot.Activities.Api;
 
 namespace Super.Http.Activities;
@@ -26,15 +27,15 @@ public sealed partial class GetOAuthToken
         }
         return new OAuthRequest
         {
-            Endpoint = OAuthRequest.Https(TokenEndpoint.Get(context)),
+            Endpoint = OAuthEndpoint.Https(TokenEndpoint.Get(context)),
             Client = ClientId.Get(context),
             Profile = ReadProfile(context),
             Grant = Grant,
             Authentication = Authentication,
             Scopes = Scopes?.Get(context) ?? "",
-            Secret = OAuthRequest.Read(ClientSecret?.Get(context)),
-            Refresh = OAuthRequest.Read(RefreshToken?.Get(context)),
-            Assertion = OAuthRequest.Read(JwtAssertion?.Get(context)),
+            Secret = OAuthEndpoint.Read(ClientSecret?.Get(context)),
+            Refresh = OAuthEndpoint.Read(RefreshToken?.Get(context)),
+            Assertion = OAuthEndpoint.Read(JwtAssertion?.Get(context)),
             DeviceUrl = DeviceAuthorizationEndpoint?.Get(context),
             AttendedWorkflow = attended,
             Pfx = PfxPath?.Get(context),

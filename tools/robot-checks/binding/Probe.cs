@@ -10,6 +10,11 @@ using Microsoft.ApplicationInsights.Extensibility;
 using Azure.Monitor.OpenTelemetry.Exporter;
 #elif OTLP
 using OpenTelemetry.Exporter;
+#elif MCP
+using System.IO.Pipelines;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 #elif SUPER
 using System.Activities.Statements;
 using System.Net;
@@ -25,7 +30,7 @@ var assemblies = AppDomain.CurrentDomain.GetAssemblies()
     .Where(a => a.Name is "System.Activities" or "System.Diagnostics.DiagnosticSource" or
         "Microsoft.Identity.Client" or "Azure.Core" or "Azure.Identity" or "System.Text.Json" or
         "Azure.Monitor.OpenTelemetry.Exporter" or "Microsoft.ApplicationInsights" or
-        "OpenTelemetry" or "OpenTelemetry.Exporter.OpenTelemetryProtocol")
+        "OpenTelemetry" or "OpenTelemetry.Exporter.OpenTelemetryProtocol" or "ModelContextProtocol.Core")
     .OrderBy(a => a.Name)
     .Select(a => $"{a.Name}={a.Version}");
 Console.WriteLine($"{RuntimeInformation.FrameworkDescription} {string.Join(", ", assemblies)}");
@@ -64,6 +69,12 @@ public sealed class Probe : CodeActivity
             Endpoint = new Uri("http://127.0.0.1:1/v1/logs"),
             Protocol = OtlpExportProtocol.HttpProtobuf,
         });
+#elif MCP
+        // Client and server talk in memory.
+        Pipe requests = new(), answers = new();
+        var server = McpServer.Create(new StreamServerTransport(requests.Reader.AsStream(), answers.Writer.AsStream()), new McpServerOptions());
+        _ = server.RunAsync();
+        McpClient.CreateAsync(new StreamClientTransport(requests.Writer.AsStream(), answers.Reader.AsStream())).Wait(TimeSpan.FromSeconds(20));
 #elif SUPER
         var collector = new TcpListener(IPAddress.Loopback, 0);
         collector.Start();

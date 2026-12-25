@@ -116,7 +116,7 @@ has the expected values.
 ## Reject activities that suspend the job
 
 A scope blocks persistence. A UiPath activity that waits for a suspension could then hang in the
-body and keep the lock. [SuspendGuard](../src/Super.Coordination.Activities/SuspendGuard.cs)
+body and keep the lock. [SuspendGuard](../src/Shared/Scopes/SuspendGuard.cs)
 finds these activities by the full names of two attributes, so the package needs no reference
 to UiPath's activities.
 

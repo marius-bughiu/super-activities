@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using Super.Shared;
 using Xunit;
 
 namespace Super.Http.Activities.Tests;

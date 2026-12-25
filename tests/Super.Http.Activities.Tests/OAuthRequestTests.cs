@@ -2,6 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Super.Extensions;
 using Super.Extensions.Tests;
+using Super.Shared;
 using Xunit;
 
 namespace Super.Http.Activities.Tests;

@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Shared;
 using Xunit;
 
 namespace Super.Http.Activities.Tests;
@@ -205,7 +206,7 @@ public sealed class OAuthProtocolTests
             Success[..^1] + ""","scope":" "}""", Success[..^1] + ""","scope":null}""", Success[..^1] + ""","scope":[]}""",
             Success[..^1] + ""","refresh_token":null}""",
             Success[..^1] + ""","refresh_token":"line\nbreak"}""",
-            Success.PadRight(OAuthProtocol.BodyLimit + 1)
+            Success.PadRight(OAuthEndpoint.BodyLimit + 1)
         })
         {
             using var provider = new Provider(_ => Reply(bad));
@@ -457,7 +458,7 @@ public sealed class OAuthProtocolTests
     {
         foreach (var url in new[] { "http://issuer.example/token", "https://issuer.example/token#fragment",
             "https://user:synthetic-private-value@issuer.example/token", "https://issuer.example/white space" })
-            CheckSanitized(Assert.Throws<OAuthFailure>(() => OAuthRequest.Https(url)));
+            CheckSanitized(Assert.Throws<OAuthFailure>(() => OAuthEndpoint.Https(url)));
 
         var endpoint = new Uri(Endpoint);
         foreach (var request in new[]
@@ -519,7 +520,7 @@ public sealed class OAuthProtocolTests
         int skew = 60, string endpoint = Endpoint, string profile = "{}",
         OAuthClientAuthentication authentication = OAuthClientAuthentication.Basic) => new()
     {
-        Endpoint = OAuthRequest.Https(endpoint), Client = client, Secret = secret, Scopes = scopes, Skew = skew,
+        Endpoint = OAuthEndpoint.Https(endpoint), Client = client, Secret = secret, Scopes = scopes, Skew = skew,
         Authentication = authentication, Profile = Profile(profile)
     };
 
@@ -588,7 +589,7 @@ public sealed class OAuthProtocolTests
             request.Validate();
             using var client = new HttpClient(this, disposeHandler: false)
             {
-                MaxResponseContentBufferSize = OAuthProtocol.BodyLimit
+                MaxResponseContentBufferSize = OAuthEndpoint.BodyLimit
             };
             var protocol = new OAuthProtocol(client)
             {

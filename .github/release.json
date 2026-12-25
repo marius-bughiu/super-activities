@@ -14,6 +14,7 @@
     "M.Super.DataProtection.Activities": ["M.Super.Extensions.Abstractions"],
     "M.Super.Diagnostics.Activities": ["M.Super.Extensions"],
     "M.Super.Http.Activities": ["M.Super.Extensions"],
+    "M.Super.Mcp.Activities": ["M.Super.Extensions"],
     "M.Super.OpenTelemetry.Activities": ["M.Super.Extensions"],
     "M.Super.SecOps.Activities": [],
     "M.Super.Siem.Activities": ["M.Super.Extensions"],

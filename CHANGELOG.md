@@ -39,6 +39,10 @@ for affected and patched versions.
 - [Coded workflows](docs/coded-workflows.md) report their run, steps, scopes and events to every
   Super extension with `SuperCode` in **M.Super.Extensions**. Copy one adapter file into the
   project. Try the [sample](samples/coded-workflow/README.md).
+- [M.Super.Mcp.Activities](docs/mcp.md) uses Model Context Protocol servers on the Robot or behind an HTTPS address,
+  without Integration Service. **MCP Client Scope** starts or connects to a server. **List MCP Tools**, **Call MCP
+  Tool**, **List MCP Resources**, **Read MCP Resource** and **Get MCP Prompt** use it. A project must first allow the
+  server and each tool in its settings. Each call leaves an audit record. Try the [sample](samples/mcp-client/README.md).
 - [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
   rules for hardcoded credentials, insecure transport, SQL and commands built from values,
   and credentials that reach a log. The [sample policy](docs/governance.md) lists them with

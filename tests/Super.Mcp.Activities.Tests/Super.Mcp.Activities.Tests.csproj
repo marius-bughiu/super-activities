@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Activities.Tests/WorkflowFile.cs" Link="WorkflowFile.cs" />
+    <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
+    <None Include="../../samples/mcp-client/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Mcp.Activities/Super.Mcp.Activities.csproj" />
+    <!-- Built first and started as a program of its own. Without the framework of this project it is the same build as the one
+         of the solution. Two builds at the same time would write the same files. -->
+    <ProjectReference Include="../Super.Mcp.TestServer/Super.Mcp.TestServer.csproj" ReferenceOutputAssembly="false" Private="false"
+                      SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+    <AssemblyMetadata Include="TestServer" Value="$(MSBuildThisFileDirectory)../Super.Mcp.TestServer/bin/$(Configuration)/net10.0/Super.Mcp.TestServer.dll" />
+  </ItemGroup>
+</Project>

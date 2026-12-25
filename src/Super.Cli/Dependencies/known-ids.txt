@@ -266,6 +266,7 @@ M.Super.Governance.Activities
 M.Super.Guardrails.Activities
 M.Super.Http.Activities
 M.Super.Json.Activities
+M.Super.Mcp.Activities
 M.Super.OpenTelemetry.Activities
 M.Super.SecOps.Activities
 M.Super.Siem.Activities
