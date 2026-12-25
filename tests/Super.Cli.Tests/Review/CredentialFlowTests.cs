@@ -196,6 +196,8 @@ public sealed class CredentialFlowTests : IDisposable
     [InlineData("""New Dictionary(Of String, String) From {{&quot;Password&quot;, Decode(kennwort)}, {&quot;Server&quot;, host}}""", """new Dictionary&lt;string, string&gt; { [&quot;Password&quot;] = Decode(kennwort), [&quot;Server&quot;] = host }""")]
     [InlineData("""&quot;Password=&quot; &amp; Read(Of String)(kennwort) &amp; &quot;;Server=&quot; &amp; host""", """&quot;Password=&quot; + Read&lt;Dictionary&lt;string, int[]&gt;&gt;(kennwort) + &quot;;Server=&quot; + host""")]
     [InlineData("""String.Format(CultureInfo.InvariantCulture, &quot;Server=&#123;0};Password={1}&quot;, host, Decode(kennwort))""", """string.Format(CultureInfo.InvariantCulture, &quot;Server=&#123;0};Password={1}&quot;, host, Decode(kennwort))""")]
+    [InlineData("""String.Format(CultureInfo.InvariantCulture, (&quot;Server=&#123;0};&quot; &amp; &quot;Password={1}&quot;), host, kennwort)""", """string.Format(CultureInfo.InvariantCulture, (&quot;Server=&#123;0};&quot; + &quot;Password={1}&quot;), host, kennwort)""")]
+    [InlineData("""String.Format(&quot;Server=&#123;0};Password={10}&quot;, host, 1, 2, 3, 4, 5, 6, 7, 8, 9, kennwort)""", """string.Format(&quot;Server=&#123;0};Password={10}&quot;, host, 1, 2, 3, 4, 5, 6, 7, 8, 9, kennwort)""")]
     [InlineData("""String.Format(&quot;Server=&#123;0};Password={1}&quot;, New Object() {host, kennwort})""", """string.Format(&quot;Server=&#123;0};Password={1}&quot;, new object[] { host, kennwort })""")]
     [InlineData("""String.Format(&quot;Server=&#123;0};&quot; &amp; &quot;Password={1}&quot;, host, kennwort)""", """string.Format(&quot;Server=&#123;0};&quot; + (&quot;Password={1}&quot;), host, kennwort)""")]
     [InlineData("""String.Format(&quot;&#123;0}={1};Server={2}&quot;, &quot;Password&quot;, kennwort, host)""", """string.Format(&quot;&#123;0}={1};Server={2}&quot;, &quot;Password&quot;, kennwort, host)""")]
@@ -243,12 +245,17 @@ public sealed class CredentialFlowTests : IDisposable
         foreach (string source in (string[])[
             $"F({Many("\"Password={0};\"", " & ")}, {{{Many("code", ", ")}}})",
             $"F({Many("\"Password={0};\"", ", ")}, {Many("code", ", ")})",
-            $"F(format:=\"{Many("Password={0};", "")}\", {Many("value:=code", ", ")})"])
+            $"F(format:=\"{Many("Password={0};", "")}\", {Many("value:=code", ", ")})",
+            // No value stands behind these formats, and the number of the last one has no end.
+            $"F({Many("code", ", ")}, password:=code, {Many("\"{0}\"", " & ")})",
+            $"F(\"Password={{{new string('1', 100 * Count)}\", code)"])
         {
             var code = Super.Shared.Expression.Whole(source, csharp: false);
             int[] values = [.. Enumerable.Range(0, code.Tokens.Count).Where(i => code.At(i).Value == "code")];
             long before = GC.GetAllocatedBytesForCurrentThread();
+            var clock = Stopwatch.StartNew();
             var credentials = new CodeValues(code, values).Credentials;
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5);
             Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 150_000_000);
             Assert.NotEmpty(credentials);
             Assert.InRange(credentials.Sum(found => found.Values.Length), 1, 3 * Count);

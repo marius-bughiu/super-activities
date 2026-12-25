@@ -28,16 +28,18 @@ internal sealed partial class CodeValues
     // The texts of the expression are the values. Otherwise they are the variables that the caller knows.
     private readonly bool _texts;
     private readonly int[] _values;
-    // The bracket around each token that gives a value of its own, such as the one of a call, and how many of them are around it.
-    private readonly int[] _outer, _depth;
+    // The bracket around each token that gives a value of its own, such as the one of a call, how many of them are around it, and
+    // which argument in it has the token.
+    private readonly int[] _outer, _depth, _argument;
     // Brackets with named arguments or properties, as in Connect(password:=code) or New Login With {.Password = code}.
     private readonly HashSet<int> _named = [];
     private readonly List<int[]> _marks = [];
     private readonly Dictionary<(int Start, int End), string> _known = [];
     private readonly HashSet<(int Mark, string Credential)> _found = [];
-    // Texts with the values that a call puts into them, and the arguments of these calls. A format can have its values in a list.
+    // Texts with the values that a call puts into them, and the brackets of these calls.
     private readonly Dictionary<int, string> _filled = [];
-    private readonly Dictionary<int, List<(int Start, int End)>> _formats = [], _lists = [];
+    private readonly HashSet<int> _formats = [];
+    private readonly Dictionary<int, List<(int Start, int End)>> _arguments = [];
 
     /// <summary>The texts that the expression builds. A hole stands for each value that is no text.</summary>
     internal IReadOnlyList<Literal> Literals { get; }
@@ -53,7 +55,7 @@ internal sealed partial class CodeValues
 
     private CodeValues(Expression code, int[] values, bool texts)
     {
-        (_code, _texts, _outer, _depth) = (code, texts, new int[code.Tokens.Count], new int[code.Tokens.Count]);
+        (_code, _texts, _outer, _depth, _argument) = (code, texts, new int[code.Tokens.Count], new int[code.Tokens.Count], new int[code.Tokens.Count]);
         ReadBrackets();
         int levels = values.Length == 0 ? 0 : values.Max(value => _depth[value]);
         _values = values;
@@ -99,7 +101,8 @@ internal sealed partial class CodeValues
                 if (token.Is(":=") || token.Is("=") || _code.CSharp && token.Is(":") && (_code.At(i - 2).Is(",") || around == i - 2)) _named.Add(around);
             }
         for (int i = 0; i < own.Length; i++)
-            (_outer[i], _depth[i]) = _code.Enclosing(i) is >= 0 and var around ? own[around] ? (around, _depth[around] + 1) : (_outer[around], _depth[around]) : (-1, 0);
+            (_outer[i], _depth[i], _argument[i]) = _code.Enclosing(i) is not (>= 0 and var around) ? (-1, 0, 0)
+                : own[around] ? (around, _depth[around] + 1, _code.Argument(i)) : (_outer[around], _depth[around], _argument[around]);
     }
 
     private bool IsJoin(Token token) => token.Is("+") || token.Is("&") && !_code.CSharp;
@@ -154,7 +157,7 @@ internal sealed partial class CodeValues
     }
 
     // If(live, first, second) returns one of its texts, and a format already has the values.
-    private bool IsList(int open) => open >= 0 && !_formats.ContainsKey(open) && !_named.Contains(open) && !Vocabulary.PassThrough.Contains(_code.At(open - 1).Value ?? "", _code.CSharp);
+    private bool IsList(int open) => open >= 0 && !_formats.Contains(open) && !_named.Contains(open) && !Vocabulary.PassThrough.Contains(_code.At(open - 1).Value ?? "", _code.CSharp);
 
     private string Marked(int start, int end)
     {
@@ -195,25 +198,23 @@ internal sealed partial class CodeValues
 
     private string Format(string text, int index, int call)
     {
-        // A format can have several parts, and a culture can stand in front of it.
-        while (_code.Enclosing(index) != call) index = _code.Enclosing(index);
-        if (!_formats.TryGetValue(call, out var arguments)) arguments = [.. _code.Arguments(call)];
-        // Named arguments can stand in any order.
+        // A format can have several parts, and a culture can stand in front of it. Named arguments can stand in any order.
+        var arguments = Arguments(call);
         bool named = _named.Contains(call);
-        int first = _code.Argument(index) + 1;
+        int first = _argument[index] + 1;
         if (first >= arguments.Count && !named) return text;
-        _formats[call] = arguments;
+        _formats.Add(call);
         var values = arguments;
         // String.Format("Password={0}", New Object() {code}) has the values in a list.
         if (!named && first == arguments.Count - 1 && _code.At(arguments[first].End - 1).Is("}") && _code.Open(arguments[first].End - 1) is >= 0 and var list)
-        {
-            if (!_lists.TryGetValue(list, out values)) _lists[list] = values = [.. _code.Arguments(list)];
-            first = 0;
-        }
+            (values, first) = (Arguments(list), 0);
         // Any value can stand in a place without an argument, such as the ones of an array in a variable.
         return Put(text, Placeholder(), match => !named && int.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out int number) && number < values.Count - first
             ? Value(values[first + number]) : Marked(call + 1, arguments[^1].End));
     }
+
+    // Each bracket is read once. A call can have thousands of texts.
+    private List<(int Start, int End)> Arguments(int open) => _arguments.TryGetValue(open, out var known) ? known : _arguments[open] = [.. _code.Arguments(open)];
 
     private string Value((int Start, int End) argument) => Alone(argument) ?? Marked(argument.Start, argument.End);
 
@@ -266,7 +267,7 @@ internal sealed partial class CodeValues
         if (_values.Length == 0) return;
         for (int i = 2; i < _code.Tokens.Count - 1; i++)
         {
-            if (!_code.Tokens[i].Is(",") || _formats.ContainsKey(_code.Enclosing(i)) || _code.At(i - 1) is not { Kind: TokenKind.Text, IsNumber: false } name || !_code.At(i - 2).Is(",") && _code.Enclosing(i) != i - 2) continue;
+            if (!_code.Tokens[i].Is(",") || _formats.Contains(_code.Enclosing(i)) || _code.At(i - 1) is not { Kind: TokenKind.Text, IsNumber: false } name || !_code.At(i - 2).Is(",") && _code.Enclosing(i) != i - 2) continue;
             if (_texts && name.Value is not ['-' or '/' or '@', ..] || SafeText.Secret(Sample, names: name.Value) is not { } secret) continue;
             int end = i + 1;
             while (end < _code.Tokens.Count && !(_code.Tokens[end].Is(",") || _code.Tokens[end].IsClose)) end = _code.Tokens[end].IsOpen ? _code.After(end) : end + 1;
@@ -274,8 +275,8 @@ internal sealed partial class CodeValues
         }
     }
 
-    // {0} or {1,10:N2} in a format.
-    [GeneratedRegex(@"\{([0-9]+)[^{}]*\}")]
+    // {0} or {1,10:N2} in a format. The number is read only once, however long it is.
+    [GeneratedRegex(@"\{((?>[0-9]+))[^{}]*\}")]
     private static partial Regex Placeholder();
 
     [GeneratedRegex(@"\A\s*[A-Za-z_][\w .-]*[:=]")]
