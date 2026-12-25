@@ -258,21 +258,24 @@ public sealed class SinkPipelineTests
         internal TaskCompletionSource<IReadOnlySet<int>>[] Results { get; } =
             [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<IReadOnlySet<int>>())];
         internal TaskCompletionSource Sent { get; } = Signal();
+        /// <summary>Set to hold back the first step of a batch, which is the sending.</summary>
+        internal Task<Task<IReadOnlySet<int>>>? Sending { get; init; }
         internal bool Disposed { get; private set; }
         /// <summary>What each call of Hurry said.</summary>
-        internal List<long> Hurries { get; } = [];
+        internal ConcurrentQueue<long> Hurries { get; } = new();
 
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
 
         public void Hurry(long until)
         {
-            Hurries.Add(until);
+            Hurries.Enqueue(until);
             throw new InvalidOperationException("The queue must go on.");
         }
 
         public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
         {
             Batches.Add(string.Join(' ', batch.Select(static item => item.Name)));
+            if (Sending != null) return new(Sending);
             if (_sent == Results.Length)
             {
                 Sent.SetResult();
@@ -286,30 +289,61 @@ public sealed class SinkPipelineTests
         public void Dispose() => Disposed = true;
     }
 
-    // Only the sink knows that it waits for a better moment, and only the caller knows how long it will wait for the sink.
+    // Only the sink knows that it waits for a better moment, and only the callers know how long they wait for the sink.
     [Fact]
-    public async Task ASinkLearnsUntilWhenACallerWaits()
+    public async Task ASinkLearnsHowLongAnybodyWaitsForIt()
     {
         var sink = new Confirming();
         var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = TimeSpan.FromMinutes(1) });
-        // Nothing is missing yet.
+        // Nothing is missing, and then nobody waits.
         Assert.True(pipeline.Flush());
+        Assert.True(pipeline.TryEnqueue(new("first")));
+        pipeline.BeginFlush(Environment.TickCount64);
         Assert.Empty(sink.Hurries);
-        Assert.True(pipeline.TryEnqueue(new("event")));
-        long start = Environment.TickCount64;
-        pipeline.BeginFlush(start);
-        Assert.Equal([start + 60_000], sink.Hurries);
-        // At the end of the process there is less time than the sink usually has.
-        SinkPipeline.RunWithin(TimeSpan.FromSeconds(5), () => pipeline.BeginFlush(Environment.TickCount64));
-        Assert.InRange(sink.Hurries[1], start + 5_000, Environment.TickCount64 + 5_000);
-        pipeline.BeginFlush(start);
-        // The end of the queue belongs to the last flush.
-        var end = Task.Run(pipeline.Dispose);
-        Assert.True(SpinWait.SpinUntil(() => pipeline.IsClosing && sink.Count == 1, Guard));
+
+        // The end of a shorter wait takes nothing from a longer one.
+        long[] times = [Environment.TickCount64, 0];
+        var flush = Task.Run(pipeline.Flush);
+        Assert.True(SpinWait.SpinUntil(() => sink.Hurries.Count == 1, Guard));
+        times[1] = Environment.TickCount64;
+        SinkPipeline.RunWithin(TimeSpan.FromMilliseconds(20), () => Assert.False(pipeline.Flush()));
+        Assert.InRange(Assert.Single(sink.Hurries), times[0] + 60_000, times[1] + 60_000);
         sink.Results[0].SetResult(Confirming.All);
-        await end.WaitAsync(Guard);
-        Assert.Equal([start + 60_000, start + 60_000], sink.Hurries.Skip(2));
-        Assert.Equal(1, pipeline.ExportedCount);
+        Assert.True(await flush.WaitAsync(Guard));
+        Assert.Equal(0, sink.Hurries.Last());
+
+        // The other way round the time grows and shrinks again.
+        Assert.True(pipeline.TryEnqueue(new("second")));
+        SinkPipeline.RunWithin(TimeSpan.FromMilliseconds(20), () => Assert.False(pipeline.Flush()));
+        Assert.Equal(4, sink.Hurries.Count);
+        Assert.InRange(sink.Hurries.ElementAt(2), times[1] + 20, Environment.TickCount64 + 20);
+        Assert.Equal(0, sink.Hurries.Last());
+
+        // At the end of a run each sink learns it before the wait for the first one.
+        long start = pipeline.BeginClose(Environment.TickCount64);
+        Assert.Equal((5, start + 60_000), (sink.Hurries.Count, sink.Hurries.Last()));
+        sink.Results[1].SetResult(Confirming.All);
+        await pipeline.FinishShutdown(start).WaitAsync(Guard);
+        Assert.Equal((5, 2L), (sink.Hurries.Count, pipeline.ExportedCount));
+    }
+
+    // Before a host saves a workflow, it waits only until the sinks have sent the events.
+    [Fact]
+    public async Task ACheckpointHurriesOnlyWhileItWaits()
+    {
+        var sent = new TaskCompletionSource<Task<IReadOnlySet<int>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new Confirming { Sending = sent.Task };
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = TimeSpan.FromMinutes(1) });
+        Assert.True(pipeline.TryEnqueue(new("event")));
+        long through = pipeline.BeginFlush(Environment.TickCount64), until = Environment.TickCount64 + 60_000;
+        var checkpoint = Task.Run(() => pipeline.AwaitCheckpoint(through, until));
+        Assert.True(SpinWait.SpinUntil(() => !sink.Hurries.IsEmpty, Guard));
+        Assert.Equal([until], sink.Hurries);
+        sent.SetResult(Task.FromResult(Confirming.All));
+        await checkpoint.WaitAsync(Guard);
+        Assert.Equal([until, 0], sink.Hurries);
+        pipeline.AwaitCheckpoint(through, until);
+        Assert.Equal(2, sink.Hurries.Count);
     }
 
     [Fact]

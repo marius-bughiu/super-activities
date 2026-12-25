@@ -105,6 +105,8 @@ internal sealed partial class SplunkSink
     private bool _watching;
     // How often an answer showed that the indexer had restarted, and the number of all signs that the watcher knows.
     private int _restarts, _seen;
+    // Set without the lock when somebody begins to wait for the events.
+    private volatile bool _askSoon;
     private long _confirmed;
     // False after no acknowledgement came for all copies of a batch. Resending every later batch would only multiply the events.
     private bool _confirms = true;
@@ -233,9 +235,10 @@ internal sealed partial class SplunkSink
                     _watching = false;
                     return;
                 }
-                if (_seen != Breaks)
+                if (_seen != Breaks || _askSoon)
                 {
                     _seen = Breaks;
+                    _askSoon = false;
                     AskSoon();
                 }
                 due = TakeQuestions();

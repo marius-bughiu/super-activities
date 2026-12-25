@@ -1545,6 +1545,31 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Equal(1, posts);
     }
 
+    // Only the wait of the request itself can become shorter. The time that the server asked for is one pause and not 1,200.
+    [Theory]
+    [InlineData(300_000, -5, 300_000)]
+    [InlineData(300_000, 20_000, 300_000)]
+    [InlineData(100, 20_000, 250)]
+    [InlineData(-5, 20_000, 250)]
+    [InlineData(-5, 100, 100)]
+    [InlineData(-5_000_000_000, -5_000_000_000, 0)]
+    public void OnlyTheOwnWaitConsistsOfShortPauses(long server, long own, int pause) => Assert.Equal(pause, SecurityHttp.Pause(server, own));
+
+    // The queue of the events stands still during this call.
+    [Fact]
+    public async Task TheHintAboutAWaitingCallerDoesNotWaitForTheAcknowledgements()
+    {
+        using var sink = Scripted((_, _, _) => Task.FromResult(Accepted(0)), Quick);
+        var gate = typeof(SplunkSink).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
+        Task hint;
+        lock (gate)
+        {
+            hint = Task.Run(() => sink.Hurry(Environment.TickCount64 + 1_000));
+            Assert.True(hint.Wait(Limit));
+        }
+        await hint;
+    }
+
     // The pauses between the questions grow, from 0.4 to 3.2 seconds here. The job can end during a long one, or the pauses
     // can grow so long while the end already waits.
     [Theory]
@@ -1572,6 +1597,26 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
         Assert.Equal(1, posts);
         Assert.Empty(Reports);
+    }
+
+    // A flush in the middle of a job must not leave the sink asking all the time.
+    [Fact]
+    public async Task ThePausesBetweenTheQuestionsGrowAgainAfterAFlush()
+    {
+        var times = new ConcurrentQueue<long>();
+        var pipeline = new SinkPipeline(Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(0));
+            times.Enqueue(Environment.TickCount64);
+            return Task.FromResult(Confirmed(body, _ => false));
+        }, Quick with { Acknowledge = 4 * Limit, LastPoll = Limit }), SplunkSink.Options(TimeSpan.FromMilliseconds(100)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => times.Count >= 2);
+        Assert.False(pipeline.Flush());
+        int asked = times.Count;
+        // From 10 milliseconds on, each pause is twice as long as the one before.
+        await Until(() => times.Skip(asked).Zip(times.Skip(asked + 1), static (first, next) => next - first).Any(static pause => pause >= 600));
+        pipeline.Dispose();
     }
 
     // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
