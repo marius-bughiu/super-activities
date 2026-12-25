@@ -269,9 +269,10 @@ internal static class GuardProcess
         {
             var output = process.StandardOutput.ReadToEndAsync(limit.Token);
             var error = process.StandardError.ReadToEndAsync(limit.Token);
-            await process.StandardInput.WriteAsync(payload.AsMemory(), limit.Token);
+            // An asynchronous write waits for a thread of the pool on Windows. While other tests use them all, the guard could give up first.
+            process.StandardInput.Write(payload);
             if (close) process.StandardInput.Close();
-            else await process.StandardInput.FlushAsync(limit.Token);
+            else process.StandardInput.Flush();
             await process.WaitForExitAsync(limit.Token);
             return (process.ExitCode, await output, await error);
         }
