@@ -49,6 +49,23 @@ namespace Super.Coordination.Activities.Tests
         }
 
         [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ScopesWithSharedStateRejectItToo(bool constraints)
+        {
+            foreach (var scope in new Activity[] { Limit(new Persist { DisplayName = "Save" }), Circuit(new Persist { DisplayName = "Save" }) })
+            {
+                if (!constraints)
+                    ((System.Collections.IList)typeof(Activity).GetProperty("Constraints", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(scope)!).Clear();
+                var message = constraints ? Assert.Throws<InvalidWorkflowException>(() => Run(scope)).Message
+                    : (await Run(scope).Fails<InvalidOperationException>()).Message;
+                Assert.Contains($"'{scope.DisplayName}' cannot contain 'Save', because a job cannot be suspended while this scope runs.", message);
+            }
+            Assert.Empty(_server.Opened);
+            await Run(new Sequence { Activities = { new Persist(), Circuit(Limit(Step(() => { }))), new Persist() } }).Succeeds();
+        }
+
+        [Theory]
         [InlineData(JobExecutionMode.None)]
         [InlineData(JobExecutionMode.Busy)]
         public async Task ActivityThatOnlySuspendsInAnotherModeIsAllowed(JobExecutionMode mode)

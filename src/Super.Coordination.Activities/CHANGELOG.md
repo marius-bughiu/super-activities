@@ -10,6 +10,11 @@
 - Add **Run Once** to [skip a side effect](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-once.md)
   that an earlier job has finished, with optional outputs for later steps.
 - Add **Was Step Done**, **Mark Step Done** and **Clear Idempotency Key** to read and change these records.
+- Add **Rate Limit Scope** to [share a rate limit](https://github.com/marius-bughiu/super-activities/blob/main/docs/resilience.md)
+  between jobs. Waiting jobs start in order and do not poll the server.
+- Add **Circuit Breaker Scope**, **Get Circuit State** and **Reset Circuit** to stop calls to a system that failed in
+  any job. After a break one job tests it. Retry With Backoff does not retry an open circuit.
+- Keep rate limits and circuits in the memory of one job if no server is needed.
 - Use your SQL Server, PostgreSQL, Redis or Valkey, or an Azure Blob container to decide who enters.
-  Azure Blob supports locks only. The package contains the table scripts for the two databases.
-- Report waits in the job log and send wait times and lost locks to .NET telemetry listeners.
+  Azure Blob supports locks only and no steps, rate limits or circuits. The package contains the table scripts for the two databases.
+- Report waits in the job log and send wait times, lost locks and circuit changes to .NET telemetry listeners.

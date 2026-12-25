@@ -25,6 +25,8 @@
     <None Include="../../samples/coordination/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.Coordination.Activities/Schema/*.sql" Link="Schema/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
+    <!-- Retry With Backoff must recognize the exceptions of the real package by their names. -->
+    <ProjectReference Include="../../src/Super.Activities/Super.Activities.csproj" />
     <ProjectReference Include="../Super.TestFixtures/Super.TestFixtures.csproj" />
   </ItemGroup>
 </Project>

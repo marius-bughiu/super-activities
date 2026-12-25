@@ -39,6 +39,7 @@ public sealed class RedisStoreTests : IDisposable
     public async Task RecordsFollowTheContract()
     {
         await RecordContract.Check(() => new RedisStore(_server.Connection), Task.Delay, TimeSpan.FromMilliseconds(300));
+        await RecordContract.CheckState(() => new RedisStore(_server.Connection), Task.Delay, slow: TimeSpan.FromSeconds(9));
         await using var store = await Open();
         _server.Error = "OOM command not allowed";
         var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.AskAsync(new(RecordOperation.Find, "key"), default));

@@ -412,6 +412,12 @@
           "xunit.extensibility.core": "[2.9.2]"
         }
       },
+      "M.Super.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Coordination.Activities": {
         "type": "Project",
         "dependencies": {
@@ -844,6 +850,12 @@
         "contentHash": "rKMpq4GsIUIJibXuZoZ8lYp5EpROlnYaRpwu9Zr0sRZXE7JqJfEEbCsUriZqB+ByXCLFBJyjkTRULMdC+U566g==",
         "dependencies": {
           "xunit.extensibility.core": "[2.9.2]"
+        }
+      },
+      "M.Super.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.Coordination.Activities": {

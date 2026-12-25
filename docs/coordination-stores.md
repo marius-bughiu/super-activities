@@ -1,14 +1,15 @@
 # ADR · Keep locks on a server that the robots already use
 
 **Accepted 2026-12-23 for [COO-01](https://github.com/marius-bughiu/super-activities/issues/69) and extended
-for [COO-02](https://github.com/marius-bughiu/super-activities/issues/70).**
-[Locks between robots](coordination.md) and [Run a step once](run-once.md) explain the use in workflows. This page is for changes
+for [COO-02](https://github.com/marius-bughiu/super-activities/issues/70) and
+[COO-03](https://github.com/marius-bughiu/super-activities/issues/74).**
+[Locks between robots](coordination.md), [Run a step once](run-once.md) and [Rate limits and circuit breakers](resilience.md) explain the use in workflows. This page is for changes
 to `M.Super.Coordination.Activities`.
 
 ## Decision
 
 - One .NET 6 package has all activities and supports SQL Server, PostgreSQL, Redis and Azure Blob.
-  Finished steps need one of the first three.
+  Finished steps, rate limits and circuits need one of the first three.
 - Its only client library is StackExchange.Redis. It needs no other Super package, because the
   connection is an input and log lines go to the Robot runtime as in Retry With Backoff.
 - SQL Server and PostgreSQL use the driver of the UiPath project, which the store loads by name.
@@ -204,23 +205,47 @@ A lease and the metadata of a blob could hold the same record. But a claim would
 the token would need read permission and nothing would delete old blobs except a policy of the
 storage account. The activities refuse this provider during validation.
 
-## Add the next activities
+## Rate limits and circuits
 
-[Shared rate limits and circuit breakers](https://github.com/marius-bughiu/super-activities/issues/74)
-extend `ICoordinationStore` with their operations. They reuse the connection, the error rules,
-the key format and the way tests replace the server. The interface is internal, so it can
-change until then.
+[Rate Limit Scope and the circuit activities](resilience.md) add three operations to `ICoordinationStore`:
+`Take`, `Read` and `Swap`. They need no new table. A limit or circuit is one more row in
+`super.coordination`, or one key in Redis, and expires like the others.
+
+**Rate limit.** The record is only the time at which the bucket will be full again. `Take` moves it by the time
+that one permit needs to come back and refuses if it would then be too far away. The job calculates its start time
+from the answer. This is the [virtual scheduling](https://en.wikipedia.org/wiki/Generic_cell_rate_algorithm) form of a
+token bucket. It allows the same starts as counting tokens, but needs no polling and serves the jobs in order.
+
+- `System.Threading.RateLimiting` counts tokens in the memory of one process and adds them with a timer. We only
+  read its algorithm.
+- The time per permit is rounded up to whole milliseconds. Rounding never allows more than the limit.
+- A permit of a canceled job stays used. Giving it back would move jobs that already have their start time.
+- PostgreSQL decides on the newest row, but the rest of the statement still sees the row from before a wait for other
+  jobs. A refusal with that older row would tell a time that is too short or even negative. The statement gives no
+  answer then, and the store repeats it.
+- A scope that had to wait looks for circuits among the execution properties of the workflow and asks them again.
+  Otherwise all jobs in the queue would still call a system that failed in the meantime.
+
+**Circuit.** The rules are in one C# class, `Circuit`, and not in each server's language. A job reads the state with
+the server's time, calculates the new one and writes it with `Swap`. The server accepts it only if the state is
+still the one that was read. Otherwise the job starts again after a short random pause. One change at a time therefore
+wins, which also selects the one job that tests a half-open circuit.
+
+- A closed circuit without a failure costs one request. Successes are not counted, so there is no failure ratio.
+  [Polly](https://www.pollydocs.org/strategies/circuit-breaker.html) needs at least 100 calls in 30 seconds by default to
+  judge a ratio. Robots make fewer calls, so a number of failures is easier to choose.
+- The names closed, open and half-open and the property `RetryAfter` are the same as in Polly.
+- The text of a circuit is `open until|tester|lease until|failure times`. Newer releases must still read it, because
+  jobs with different versions share one server.
+
+**Azure Blob** cannot take part. It has a compare-and-swap with ETags, but the token would need read permission too,
+its clock is only in response headers with whole seconds, and old state would stay forever.
 
 | Need | Redis | SQL Server and PostgreSQL |
 | --- | --- | --- |
 | Time | `TIME` in a script | `SYSUTCDATETIME()` or `clock_timestamp()` after the row is locked |
 | One atomic change | One script per operation | One batch or statement |
-| State that outlives the job | A key with an expiry | A table in the schema scripts, which must stay safe to repeat |
-
-- Azure Blob needs several requests to read and change a state. Decide per activity whether to
-  support it.
-- Retry With Backoff already ends its attempts on
-  `Super.Coordination.Activities.CircuitOpenException`. Use exactly this name for an open circuit.
+| State that outlives the job | A key with an expiry | A row in the table of the schema scripts, which must stay safe to repeat |
 
 ## Test with real servers
 

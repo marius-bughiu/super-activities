@@ -117,6 +117,8 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Activities-v", "Shared/Business", true)]
     [InlineData("M.Super.Json.Activities-v", "Shared/Business", true)]
     [InlineData("M.Super.Testing.Activities-v", "Shared/Business", true)]
+    [InlineData("M.Super.Coordination.Activities-v", "Shared/Business", true)]
+    [InlineData("M.Super.Coordination.Activities-v", "Shared", false)]
     [InlineData("M.Super.Activities-v", "Shared", false)]
     [InlineData("M.Super.Json.Activities-v", "Shared", false)]
     [InlineData("M.Super.Extensions-v", "Shared/Business", false)]

@@ -194,6 +194,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
         main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")
         steps = compile_only(main, root, server="sec:SecureString", handle="coord:LockHandle",
+                             state="coord:CircuitState",
                              outputs="scg:Dictionary(x:String, x:Object)")
         # The compiler of UiPath resolves the type of a variable through this list.
         reference_assemblies(main, "Super.Coordination.Activities")
@@ -214,6 +215,15 @@ def project(output, kind, target, platform, version):
                       Provider="PostgreSql", ConnectionString="[server]")
         for activity in ("WasStepDone", "ClearIdempotencyKey"):
             ET.SubElement(steps, f"coord:{activity}", Key="probe", Provider="Redis", ConnectionString="[server]")
+        for activity, inputs in (("RateLimitScope", {"Permits": "10", "Burst": "1", "SharedBy": "ThisJob"}),
+                                 ("CircuitBreakerScope", {"FailureThreshold": "3", "Provider": "SqlServer",
+                                                          "ConnectionString": "[server]"})):
+            scope = ET.SubElement(steps, f"coord:{activity}", inputs, Resource="probe")
+            body = ET.SubElement(ET.SubElement(scope, f"coord:{activity}.Body"), "ActivityAction")
+            ET.SubElement(body, "WriteLine", Text="Inside")
+        ET.SubElement(steps, "coord:GetCircuitState", Resource="probe", State="[state]", Provider="PostgreSql",
+                      ConnectionString="[server]")
+        ET.SubElement(steps, "coord:ResetCircuit", Resource="probe", Provider="Redis", ConnectionString="[server]")
     elif kind == "DataProtection":
         main.set("xmlns:data", "clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities")
         steps = compile_only(main, root, key="sec:SecureString", text="x:String", findings="data:SensitiveFinding[]")
