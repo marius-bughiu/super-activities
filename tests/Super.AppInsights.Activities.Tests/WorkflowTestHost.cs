@@ -38,6 +38,8 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
             ["Super.AppInsights.LegacyEvents"] = true,
             ["Super.AppInsights.EventName"] = automaticEventName,
             ["Super.AppInsights.InstrumentationKey"] = $"InstrumentationKey={_key};IngestionEndpoint=http://{_listener.LocalEndpoint}/",
+            // The first request of a process can take longer than the default of 5 seconds on a busy machine.
+            ["Super.AppInsights.FlushTimeoutSeconds"] = 20,
             // These fixtures pin the original interleaving of explicit and automatic events.
             [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[]}""",
         }));

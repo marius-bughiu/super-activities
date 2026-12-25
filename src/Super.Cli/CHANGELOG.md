@@ -8,6 +8,10 @@
 - Check the `uip` commands of coding agents with `super guard`, a hook for Claude Code, Codex, Copilot CLI,
   Gemini CLI and Antigravity. A policy allows, asks or denies each command. Unknown commands are denied. Each
   decision writes one audit record without secrets. No agent has run it live yet.
+- Compare workflows, `project.json` and the Object Repository with `super diff`. Versions are files, folders or Git commits.
+  Layout changes are left out, and moved activities are recognized. The report is text, Markdown or JSON with a schema.
+  `.github/actions/super-diff` keeps one comment on a pull request up to date.
+- Print a compact outline of a workflow or a project with `super digest`. It has a size limit and names what it left out.
 - Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0 with `super sarif`.
 - Generate a CycloneDX or SPDX inventory of a UiPath project or process package with `super sbom`.
   Only SPDX reports use SHA-1, because the format requires it. If the operating system refuses

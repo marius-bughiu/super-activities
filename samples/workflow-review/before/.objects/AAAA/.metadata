@@ -1,0 +1,9 @@
+{
+  "Name": "Finance",
+  "Type": "App",
+  "Id": "app",
+  "Reference": "sample/app",
+  "ParentRef": "sample/library",
+  "Created": "2026-01-05T08:00:00Z",
+  "Updated": "2026-01-05T08:00:00Z"
+}

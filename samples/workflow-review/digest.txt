@@ -1,0 +1,20 @@
+Project "Invoices" (Process, Portable, VisualBasic), main Main.xaml
+Description: Synthetic project for super diff
+Dependencies: UiPath.System.Activities [26.8.2], UiPath.UIAutomation.Activities [25.10.1]
+Main.xaml: 6 activities
+ in in_InvoiceNumber String
+ in in_NetAmount Decimal
+ in in_TaxRate Decimal
+ invokes Workflows\PostInvoice.xaml
+ Sequence "Post an invoice" @20
+  var total Decimal
+  Assign "Calculate total" @29 To=[total] Value=[in_NetAmount * (1D + in_TaxRate)]
+  If "Ask for approval above the limit" @37 Condition=[total > 10000D]
+   Then: LogMessage "Log approval" @39 Level=Warn Message=["Invoice " & in_InvoiceNumber & " needs an approval."]
+  InvokeWorkflowFile "Post invoice" @42 UnSafe=False WorkflowFileName=Workflows\PostInvoice.xaml Arguments["in_InvoiceNumber"]=[in_InvoiceNumber] Arguments["in_Total"]=[total]
+  LogMessage "Log total" @48 Level=Info Message=["Total: " & total.ToString]
+Workflows/PostInvoice.xaml: 2 activities
+ in in_InvoiceNumber String
+ in in_Total Decimal
+ Sequence "Post to the finance system" @13
+  LogMessage "Log posting" @14 Level=Info Message=["Post " & in_InvoiceNumber & " with " & in_Total.ToString]

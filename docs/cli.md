@@ -18,6 +18,10 @@ upload the report to code scanning.
 Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other coding
 agents. It allows, asks or denies their `uip` commands and records each decision.
 
+Use [`super diff`](diff.md) to compare two versions of workflows, `project.json` and the Object Repository without
+layout changes. The [GitHub action](../.github/actions/super-diff/README.md) comments the result on a pull request.
+Use [`super digest`](digest.md) to print a short outline of a workflow or a project for a reviewer or a coding agent.
+
 ## Try one project
 
 `M.Super.Cli` is an unreleased .NET 10 tool. It runs outside the Robot. To try

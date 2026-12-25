@@ -963,3 +963,26 @@ version of the agent, its operating system and the `super` version with each res
    repeat it. Expect a question again. Record the oldest version that knows `force_ask`.
 8. **Command table.** Confirm that the CI step that compares the table with the installed `uip` help passes, and that it reports a
    command that you remove from the table.
+
+## Verify the workflow comparison
+
+**Every check below is unverified.** The tests of [super diff and super digest](diff.md) use files of this repository and synthetic ones.
+No Studio wrote or opened them for these tests. Use a test repository and a project without real data. Record the Studio
+build and the `super` version with each result.
+
+1. **Layout.** In each of Studio 2024.10, 2025.10 and 2026.10, open a workflow with a Sequence, a Flowchart and a State Machine and commit
+   it. Move and collapse some boxes, save and run `super diff HEAD .`. Expect exit code 0 and one file that differs only in layout.
+2. **One edit.** Change the expression of one Assign, save and compare again. Expect this one change with its display name and `IdRef`.
+   Then rename an argument in the **Arguments** panel, drag one activity to another place, and copy and paste another one.
+   Expect one entry for each, apart from the expressions that Studio adapted to the new name. Drag an activity to another branch of an
+   **Else If** and expect it as moved.
+3. **Other values.** Change a type, an import and an annotation. Upgrade an activity package and open the project again. Record every
+   entry that shows no change for the user.
+4. **Object Repository.** Commit a project with an application, two screens and some elements. Change one selector, take a new picture of another
+   element, rename one element and move one between the screens. Expect the selector, the name and the place, but no entry for the picture.
+5. **Digest.** Create a project from the UiPath REFramework template and run `super digest` for its `Main.xaml`. Record the size
+   and compare it with the [budget](digest.md#size).
+6. **Comment.** Add the [action](../.github/actions/super-diff/README.md) to the test repository. Open a pull request, push a second commit and check that
+   there is one comment with the new report. Check its links, names and code on GitHub.
+7. **Fork.** Open a pull request from a fork. Expect no comment and the report in the job summary. Do the same with a job without
+   `pull-requests: write`, and expect a warning too.

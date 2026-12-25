@@ -1,0 +1,10 @@
+{
+  "Name": "Post",
+  "Type": "Element",
+  "TaxonomyType": "Button",
+  "Id": "element",
+  "Reference": "sample/element",
+  "ParentRef": "sample/screen",
+  "Created": "2026-01-05T08:00:00Z",
+  "Updated": "2026-06-05T08:00:00Z"
+}

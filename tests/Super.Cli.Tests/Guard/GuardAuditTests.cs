@@ -121,6 +121,13 @@ public sealed class GuardAuditTests : IDisposable
     [InlineData("uip or jobs start -h", "uip or jobs start -h")]
     [InlineData("uip --output json --version", "uip --output json --version")]
     [InlineData("uip rpa analyze 22>/dev/null", "uip rpa analyze ***")]
+    // A secret can end like a project file.
+    [InlineData("uip rpa analyze -phunter.cs", "uip rpa analyze ***")]
+    [InlineData("uip rpa analyze -Phunter.xaml Main.xaml", "uip rpa analyze *** ***")]
+    [InlineData("uip rpa analyze Password=hunter.cs", "uip rpa analyze ***")]
+    [InlineData("uip rpa analyze https://feed.example.org/hunter/a.nupkg", "uip rpa analyze ***")]
+    [InlineData("uip rpa analyze ''", "uip rpa analyze ***")]
+    [InlineData("uip rpa analyze ./src/Main.xaml", "uip rpa analyze ./src/Main.xaml")]
     // Options in front of the command and between its words stay in the record.
     [InlineData("uip --profile Prod or jobs start Key", "uip or jobs start --profile Prod ***")]
     [InlineData("uip or --output=json jobs --verbose list --limit 5", "uip or jobs list --output=json --verbose --limit 5")]
@@ -240,12 +247,13 @@ public sealed class GuardAuditTests : IDisposable
 /// <summary>Starts the real command, as an agent does.</summary>
 internal static class GuardProcess
 {
-    internal static Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args) => Run(payload, true, args);
+    internal static Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args) => Run(payload, true, "", args);
 
     /// <param name="payload">What the agent writes.</param>
     /// <param name="close">False if the agent keeps the input open until the guard ends.</param>
+    /// <param name="threads">The number of threads in the pool, or empty for the normal one.</param>
     /// <param name="args">The options of the guard.</param>
-    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, bool close, params string[] args)
+    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, bool close, string threads, params string[] args)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -253,15 +261,18 @@ internal static class GuardProcess
             StandardInputEncoding = new UTF8Encoding(false)
         };
         foreach (string arg in (string[])[typeof(Program).Assembly.Location, "guard", .. args]) start.ArgumentList.Add(arg);
+        // The largest number is never below the smallest one, which is the number of processors.
+        foreach (string setting in threads.Length > 0 ? new[] { "Min", "Max" } : []) start.Environment[$"DOTNET_ThreadPool_Force{setting}WorkerThreads"] = threads;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var process = Process.Start(start)!;
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(limit.Token);
             var error = process.StandardError.ReadToEndAsync(limit.Token);
-            await process.StandardInput.WriteAsync(payload.AsMemory(), limit.Token);
+            // An asynchronous write waits for a thread of the pool on Windows. While other tests use them all, the guard could give up first.
+            process.StandardInput.Write(payload);
             if (close) process.StandardInput.Close();
-            else await process.StandardInput.FlushAsync(limit.Token);
+            else process.StandardInput.Flush();
             await process.WaitForExitAsync(limit.Token);
             return (process.ExitCode, await output, await error);
         }

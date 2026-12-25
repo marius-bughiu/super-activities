@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/diff.schema.json",
+  "title": "Super CLI workflow comparison",
+  "description": "The output of super diff --format json, version 1. A new optional property does not change the version, so accept unknown properties.",
+  "type": "object",
+  "required": ["schemaVersion", "base", "head", "complete", "files", "layoutOnly", "notCompared"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "base": { "type": "string", "description": "The first version as given on the command line." },
+    "head": { "type": "string", "description": "The second version as given on the command line." },
+    "complete": { "type": "boolean", "description": "False if a file could not be compared. See notCompared. The exit code is 1 with changes and 3 without." },
+    "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+    "layoutOnly": { "type": "array", "items": { "type": "string" }, "description": "Files with other bytes and the same content." },
+    "notCompared": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "version", "reason"],
+        "properties": {
+          "path": { "type": "string" },
+          "version": { "enum": ["base", "head"] },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "required": ["path", "kind", "status", "changes"],
+      "properties": {
+        "path": { "type": "string", "description": "The path in the second version, or in the first one for a removed file." },
+        "oldPath": { "type": "string", "description": "The path in the first version of a renamed file." },
+        "kind": { "enum": ["workflow", "project", "objectRepository"] },
+        "status": { "enum": ["added", "removed", "renamed", "changed"] },
+        "count": { "type": "integer", "minimum": 0, "description": "The activities or objects in an added or removed file." },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/change" } }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["change", "item"],
+      "properties": {
+        "change": { "enum": ["added", "removed", "renamed", "moved", "changed"], "description": "One entry can have a new place and new values. It is then moved and has properties." },
+        "item": { "enum": ["workflow", "argument", "variable", "import", "reference", "activity", "dependency", "setting", "object"] },
+        "name": { "type": "string", "description": "The display name of an activity, or its type if it has none." },
+        "oldName": { "type": "string" },
+        "type": { "type": "string", "description": "The activity type, the direction and type of an argument, the type of a variable or the kind of an object." },
+        "idRef": { "type": "string", "description": "WorkflowViewState.IdRef of the activity. For a variable, the one of its container." },
+        "oldIdRef": { "type": "string", "description": "Only if it differs." },
+        "line": { "type": "integer", "minimum": 0, "description": "The line in the second version." },
+        "oldLine": { "type": "integer", "minimum": 0, "description": "The line in the first version." },
+        "container": { "$ref": "#/$defs/container" },
+        "oldContainer": { "$ref": "#/$defs/container" },
+        "properties": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/property" } }
+      }
+    },
+    "container": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "The names around the item from the outside to the inside. A name ends with the branch in parentheses if there are several. The first item is ... if the path is longer."
+    },
+    "property": {
+      "type": "object",
+      "required": ["name", "before", "after"],
+      "properties": {
+        "name": { "type": "string" },
+        "before": { "$ref": "#/$defs/value" },
+        "after": { "$ref": "#/$defs/value" },
+        "moreDifferences": { "type": "boolean", "description": "True if the texts also differ behind the shown part." }
+      }
+    },
+    "value": {
+      "description": "Null if this version does not set the value.",
+      "type": ["object", "null"],
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": ["literal", "visualBasic", "csharp", "type", "markup", "null", "reference", "object"],
+          "description": "markup is a text in braces that a reader of XAML does not accept. Valid markup is an object, and each argument is a property."
+        },
+        "text": { "type": "string", "description": "An expression has no brackets. At most 20,000 characters and dots. A longer text starts near the first difference." },
+        "length": { "type": "integer", "minimum": 0, "description": "The full length of a text that was cut." },
+        "canonical": { "type": "string", "description": "The full name of a type with its namespace. The text has only the short name." },
+        "line": { "type": "integer", "minimum": 1, "description": "The line of the step or object that a reference leads to. Two steps can have the same name." },
+        "idRef": { "type": "string", "description": "The IdRef of the step that a reference leads to." },
+        "hidden": { "type": "string", "description": "The kind of secret that the value looks like. The value has no text then." }
+      },
+      "not": { "type": "object", "required": ["text", "hidden"] }
+    }
+  }
+}

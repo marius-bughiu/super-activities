@@ -21,7 +21,13 @@
              Link="HttpClientConstructionTests.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <None Include="../../docs/dependency-policy.schema.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Data/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/workflow-review/**" LinkBase="workflow-review" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Every workflow of this repository, for the tests of super diff and super digest. -->
+    <None Include="../../samples/**/*.xaml" LinkBase="corpus/samples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/**/*.xaml" LinkBase="corpus/tools" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../**/*.xaml" Exclude="../*/bin/**;../*/obj/**;Data/**" LinkBase="corpus/tests" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Super.Extensions.Tests/AnalyzerFixtures/*.xaml" Link="AnalyzerFixtures/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/agent-guard/*.json;../../docs/agent-guard/*.json;../../docs/telemetry/security/1.*.schema.json"

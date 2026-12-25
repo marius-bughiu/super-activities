@@ -1,0 +1,57 @@
+name: Workflow comparison
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/diff.yml
+      - .github/actions/super-diff/**
+      - samples/workflow-review/**
+      - src/Super.Cli/Review/**
+      - src/Super.Cli/Xaml/**
+      - src/Super.Cli/GitRepository.cs
+      - src/Super.Cli/XamlSource.cs
+      - tools/diff/**
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: super diff and super digest without Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROBE_VERSION: 2.0.0-probe.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install the packed tool and check the action
+        run: |
+          dotnet restore src/Super.Cli --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet pack src/Super.Cli -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride="$PROBE_VERSION"
+          dotnet tool install M.Super.Cli --tool-path artifacts/tools --source artifacts/feed --version "$PROBE_VERSION"
+          bash tools/diff/test-action.sh artifacts/tools/super
+          echo "$PWD/artifacts/tools" >> "$GITHUB_PATH"
+      - name: Compare and outline the sample
+        working-directory: samples/workflow-review
+        run: |
+          code=0
+          super diff before after --format markdown --output "$RUNNER_TEMP/sample.md" || code=$?
+          [[ $code == 1 ]]
+          diff report.md "$RUNNER_TEMP/sample.md"
+          super digest after | diff digest.txt -
+      # The versions are the target branch and this pull request. The report goes to the summary of the job.
+      - name: Compare this pull request
+        id: compare
+        uses: ./.github/actions/super-diff
+        with:
+          comment: 'false'
+      - name: Check the report
+        env:
+          REPORT_PATH: ${{ steps.compare.outputs.report }}
+        run: grep -Fx '### Workflow changes' "$REPORT_PATH"

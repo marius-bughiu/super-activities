@@ -137,7 +137,8 @@ The check only reads names in source text. Review these yourself:
   The build rule cannot see this. To avoid these hashes, change the methods that the proxy offers.
 - **Random identifiers.** GUIDs, trace IDs and span IDs only have to be unique. Super never uses one
   as a key or a secret.
-- **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`, and `super deps audit` starts `dotnet restore`. The Robot,
+- **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`, and `super deps audit` starts `dotnet restore`.
+  `super diff` and the batch commands start Git, which names its objects with SHA-1 or SHA-256. The Robot,
   Studio and Orchestrator protect credential assets and their own connections.
 
 ## Planned
