@@ -1,0 +1,6 @@
+# Settings of LoadOrders.xaml
+status: Open
+batchSize: 2
+columns:
+  Amount: decimal(18,2)
+  Ordered: timestamp(us)

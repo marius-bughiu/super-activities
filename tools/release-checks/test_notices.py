@@ -353,6 +353,15 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "StackExchange.Redis")
 
+    def test_data_uses_managed_libraries_only(self):
+        approved = {"System.Activities.ViewModels", "Newtonsoft.Json", "Snappier", "YamlDotNet", "ZstdSharp.Port"}
+        self.verify_activity_dependencies("Data", approved, approved)
+        for extra in ("M.Super.Json.Activities", "ParquetSharp", "Parquet.Net", "IronCompress", "Apache.Avro"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Data dependency"):
+                self.verify_activity_dependencies("Data", approved, approved | {extra})
+        with self.assertRaisesRegex(ValueError, "Data dependency"):
+            self.verify_activity_dependencies("Data", approved, approved - {"Snappier"})
+
     def test_secops_depends_on_the_designer_library_only(self):
         approved = {"System.Activities.ViewModels"}
         self.verify_activity_dependencies("SecOps", approved, approved)

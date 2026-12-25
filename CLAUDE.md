@@ -21,6 +21,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
+| `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
@@ -265,6 +266,10 @@ Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](doc
 [Rate Limit Scope and Circuit Breaker Scope](docs/resilience.md) per database and Redis on a real server.
 Confirm that the archive has both schema scripts and no database driver, which each project adds itself.
 
+Release **M.Super.Data.Activities** independently. It depends on no other Super package.
+Check that the archive has no native library and that a file of the previous version keeps its
+[column types](docs/data-files.md#types).
+
 Release **M.Super.DataProtection.Activities** after its **M.Super.Extensions.Abstractions** dependency.
 It does not need Extensions. Restore a [token](docs/token-format.md) of the previous version and compare
 **Hash for Join** with telemetry in the `hmac` mode.
@@ -349,6 +354,7 @@ Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
+JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
@@ -560,8 +566,11 @@ in the job log. A package from another feed may lack public advisory data.
 Both checks share the SPDX list and the package exceptions in the workflow. These packages have one:
 
 - `System.Activities.ViewModels` for its UiPath MSSA terms.
-- `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses). The entry names the
-  reviewed version, so an update needs a new review.
+- `librdkafka.redist` for the [libraries in its files](docs/kafka-client.md#licenses).
+- `Apache.Arrow` because its license file is the one of the whole Arrow project. It also lists the terms of code
+  that is not in this package. Only the tests of `M.Super.Data.Activities` use it, through ParquetSharp.
+
+An entry with a version needs a new review for each update.
 
 For each new or changed `Manual review` entry, inspect the package,
 linked terms and feed agreement, then record the license and redistribution decision in the PR.

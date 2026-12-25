@@ -191,6 +191,11 @@ restore check compares the version and SHA-512 hash of `StackExchange.Redis` wit
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
 Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
 
+**Data** references only `M.Super.Data.Activities`. It compiles all eleven
+[data file activities](data-files.md) in a branch that never runs. The restore check compares the versions and
+SHA-512 hashes of its four libraries with the [package lock](../src/Super.Data.Activities/packages.lock.json).
+The [open checks](#check-the-data-file-activities) need Studio and a Robot.
+
 **DataProtection** references only `M.Super.DataProtection.Activities`. It compiles all five
 [data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
 restore check fails if the package starts to need anything from Super except Abstractions.
@@ -505,6 +510,31 @@ all callbacks fired.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
+
+## Check the data file activities
+
+The [tests](../tests/Super.Data.Activities.Tests) run every activity, the [sample](../samples/data-files/README.md) and the
+examples of the reference in Visual Basic and C#. They exchange files with Apache Arrow and the Apache Avro
+library. None of the following checks has been done. Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of all eleven activities and both **Compression** lists.
+   Drop two activities into **For Each Data Batch** and use `batch.Rows.Count`. Create a variable for **Table** and one
+   for **Result** of Read YAML from the property. Save, close and reopen the workflow. Repeat it in a C# project.
+2. **Windows and Linux Robot.** Run the sample as an unattended job on both, in projects with Minimum Robot version
+   22.4 and 24.10. On Linux use a Robot container without extra system packages. Confirm that the total is 3250.50.
+   The .NET 6 project also shows whether the Robot loads the copy of System.Runtime.CompilerServices.Unsafe that Snappier
+   brings.
+3. **Large file.** Create a Parquet file of at least 5 GB with the [test command](data-files.md#large-files) and `SUPER_DATA_FILE`, or
+   with another program. Copy it to the Robot. Read it with **For Each Data Batch** and record the working set of the
+   executor every minute. It must stay level after the first batches.
+   Stop the job in the middle and check that it ends.
+4. **Break.** Use UiPath's **Break** in the body and record what happens.
+5. **Other programs.** Write the types of the [type table](data-files.md#types) with **Write Parquet** and **Write Avro**. Open the files
+   in Spark or Databricks, Snowflake, BigQuery and DuckDB. Compare decimals, times, UUIDs and missing values.
+   Export one table with each compression from there and read it back.
+6. **Network share.** Write a file to an SMB share while another robot has the old file open. The activity must
+   fail and leave the old file unchanged.
 
 ## Check the IOC activities
 

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <!-- Independent implementations of both formats. The package itself does not depend on them. -->
+    <PackageReference Include="ParquetSharp" />
+    <PackageReference Include="Apache.Avro" />
+    <ProjectReference Include="../../src/Super.Data.Activities/Super.Data.Activities.csproj" />
+    <None Include="../../src/Super.Data.Activities/Documentation/activities/*.md" Link="Reference/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/data-files/*.*" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

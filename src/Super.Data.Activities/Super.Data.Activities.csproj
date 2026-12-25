@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Data.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Data.Activities-v</MinVerTagPrefix>
+    <Description>Read and write Parquet, Avro and YAML in UiPath workflows. Process large files in batches and convert between CSV and Parquet without loading the whole file. No native libraries.</Description>
+    <PackageTags>UiPathActivities UiPath RPA Parquet Avro YAML CSV DataTable lakehouse Kafka data</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Files/*.cs;../Shared/Yaml/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Snappier" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="ZstdSharp.Port" />
+    <InternalsVisibleTo Include="Super.Data.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

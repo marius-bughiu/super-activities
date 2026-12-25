@@ -1,9 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Super.Extensions;
-using YamlDotNet.Core;
-using YamlDotNet.Core.Events;
+using Super.Shared;
 
 namespace Super.Config.Activities;
 
@@ -85,81 +83,14 @@ internal static class StructuredLayer
         }
     }
 
-    // Consume a small YAML subset as events. Never bind a CLR type, follow an
-    // alias or merge a mapping. The same key and value checks then apply to both formats.
+    // Reads a strict YAML subset. The same key and value checks then apply to both formats.
     private static JsonDocument Yaml(string text)
     {
         using var source = new StringReader(text);
-        var parser = new Parser(source);
+        var yaml = YamlJson.Read(source, new(MaxDepth, 2 * MaxNodes, MaxBytes, Strict: true));
+        if (yaml.Count != 1) throw new FormatException();
         using var buffer = new MemoryStream();
-        using var writer = new Utf8JsonWriter(buffer);
-        int nodes = 0;
-        parser.Consume<StreamStart>();
-        parser.Consume<DocumentStart>();
-        Map(1);
-        parser.Consume<DocumentEnd>();
-        parser.Consume<StreamEnd>();
-        writer.Flush();
+        using (var writer = new Utf8JsonWriter(buffer)) yaml.Write(writer, 0);
         return JsonDocument.Parse(buffer.ToArray(), Options);
-
-        T Node<T>() where T : NodeEvent
-        {
-            var node = parser.Consume<T>();
-            // A mapping can add at most one key event per value.
-            if (++nodes > 2 * MaxNodes || !node.Anchor.IsEmpty || !node.Tag.IsEmpty) throw new FormatException();
-            return node;
-        }
-
-        void Map(int depth)
-        {
-            if (depth > MaxDepth) throw new FormatException();
-            Node<MappingStart>();
-            writer.WriteStartObject();
-            while (!parser.TryConsume<MappingEnd>(out _))
-            {
-                var key = Node<Scalar>();
-                if (key.Style == ScalarStyle.Plain && (Null(key.Value) || bool.TryParse(key.Value, out _)))
-                    throw new FormatException();
-                writer.WritePropertyName(key.Value);
-                if (parser.Current is MappingStart) Map(depth + 1);
-                else if (parser.Current is SequenceStart)
-                {
-                    if (depth == MaxDepth) throw new FormatException();
-                    Node<SequenceStart>();
-                    writer.WriteStartArray();
-                    while (!parser.TryConsume<SequenceEnd>(out _)) WriteScalar();
-                    writer.WriteEndArray();
-                }
-                else WriteScalar();
-            }
-            writer.WriteEndObject();
-        }
-
-        void WriteScalar()
-        {
-            var scalar = Node<Scalar>();
-            string value = scalar.Value;
-            // Do not let the JSON writer silently substitute a malformed escaped surrogate.
-            Utf8.GetByteCount(value);
-            if (scalar.Style == ScalarStyle.Plain)
-            {
-                if (Null(value)) throw new FormatException();
-                if (bool.TryParse(value, out bool flag))
-                {
-                    writer.WriteBooleanValue(flag);
-                    return;
-                }
-                // Identify JSON numbers without converting to floating point or changing precision.
-                if (Regex.IsMatch(value, @"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z"))
-                {
-                    writer.WriteRawValue(value);
-                    return;
-                }
-            }
-            writer.WriteStringValue(value);
-        }
-
-        static bool Null(string value) =>
-            value.Length == 0 || value == "~" || value.Equals("null", StringComparison.OrdinalIgnoreCase);
     }
 }

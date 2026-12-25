@@ -26,6 +26,7 @@ COORDINATION = "M.Super.Coordination.Activities"
 AUDIT = "M.Super.Audit.Activities"
 CALENDAR = "M.Super.Calendar.Activities"
 CONFIG = "M.Super.Config.Activities"
+DATA = "M.Super.Data.Activities"
 GOVERNANCE = "M.Super.Governance.Activities"
 GUARDRAILS = "M.Super.Guardrails.Activities"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
@@ -40,10 +41,13 @@ FEATURES = {package.split(".")[-2]: package for package in DEPENDENCIES
 # The libraries of other publishers that a package brings along.
 LIBRARIES = {JSON_ACTIVITIES: ("Corvus.Text.Json", "Newtonsoft.Json"), CONFIG: ("YamlDotNet",),
              CALENDAR: ("Cronos", "TimeZoneConverter"), COORDINATION: ("StackExchange.Redis",),
+             DATA: ("Newtonsoft.Json", "Snappier", "YamlDotNet", "ZstdSharp.Port"),
              GUARDRAILS: ("Markdig", "AngleSharp"), HTTP: ("System.Security.Cryptography.ProtectedData",),
              "M.Super.Messaging.Kafka.Activities": ("Confluent.Kafka",),
              "M.Super.Messaging.RabbitMQ.Activities": ("RabbitMQ.Client",),
              "M.Super.Messaging.ServiceBus.Activities": ("Azure.Messaging.ServiceBus",)}
+# The assembly of this package has another name.
+ASSEMBLIES = {"ZstdSharp.Port": "ZstdSharp"}
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
@@ -234,6 +238,30 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "coord:GetCircuitState", Resource="probe", State="[state]", Provider="PostgreSql",
                       ConnectionString="[server]")
         ET.SubElement(steps, "coord:ResetCircuit", Resource="probe", Provider="Redis", ConnectionString="[server]")
+    elif kind == "Data":
+        main.set("xmlns:files", "clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities")
+        main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")
+        main.set("xmlns:linq", "clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json")
+        steps = compile_only(main, root, table="sd:DataTable", text="x:String", settings="linq:JToken")
+        reference_assemblies(main, "Super.Data.Activities", "Newtonsoft.Json", "System.Data.Common")
+        for activity, inputs in (
+                ("ConvertCsvToParquet", {"SourceFile": "probe.csv", "TargetFile": "probe.parquet"}),
+                ("GetParquetSchema", {"FilePath": "probe.parquet", "Columns": "[table]"}),
+                ("ReadParquet", {"FilePath": "probe.parquet", "Columns": '[{"Id", "Amount"}]', "Table": "[table]"}),
+                ("WriteParquet", {"FilePath": "probe.parquet", "Table": "[table]", "Compression": "Zstandard"}),
+                ("ConvertParquetToCsv", {"SourceFile": "probe.parquet", "TargetFile": "probe.csv"}),
+                ("WriteAvro", {"FilePath": "probe.avro", "Table": "[table]", "Compression": "Snappy"}),
+                ("ReadAvro", {"FilePath": "probe.avro", "Table": "[table]", "Schema": "[text]"}),
+                ("ReadYaml", {"Text": "retries: 3", "Result": "[settings]"}),
+                ("WriteYaml", {"Value": "[settings]", "Text": "[text]"}),
+                ("ConvertYamlToJson", {"Text": "[text]", "Json": "[text]"})):
+            ET.SubElement(steps, f"files:{activity}", inputs)
+        scope = ET.SubElement(steps, "files:ForEachDataBatch", FilePath="probe.parquet", BatchSize="500")
+        action = ET.SubElement(ET.SubElement(scope, "files:ForEachDataBatch.Body"), "ActivityAction",
+                               {"x:TypeArguments": "sd:DataTable"})
+        ET.SubElement(ET.SubElement(action, "ActivityAction.Argument"), "DelegateInArgument",
+                      {"x:TypeArguments": "sd:DataTable", "Name": "batch"})
+        ET.SubElement(action, "WriteLine", Text="[batch.Rows.Count.ToString()]")
     elif kind == "DataProtection":
         main.set("xmlns:data", "clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities")
         steps = compile_only(main, root, key="sec:SecureString", text="x:String", findings="data:SensitiveFinding[]")
@@ -438,7 +466,7 @@ def check_runtime_dependencies(assets, locked):
             elif (version != expected
                   or assets["libraries"].get(key, {}).get("sha512") != locked[package]["contentHash"]):
                 raise ValueError(f"Unexpected {key} binary on {target}")
-            if not any(path.endswith(f"/{package}.dll") for path in entries[key].get("runtime", {})):
+            if not any(path.endswith(f"/{ASSEMBLIES.get(package, package)}.dll") for path in entries[key].get("runtime", {})):
                 raise ValueError(f"Missing runtime assembly for {key} on {target}")
 
 
