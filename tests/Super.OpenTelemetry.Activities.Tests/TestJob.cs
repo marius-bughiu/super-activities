@@ -25,16 +25,22 @@ internal sealed class TestJob : IDisposable
     internal Guid Id { get; } = Guid.NewGuid();
     internal IExecutorRuntime Executor { get; } = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
     internal RecordingExecutorRuntime Robot => (RecordingExecutorRuntime)Executor;
+    /// <summary>The job runs in a process that another job started for an isolated workflow.</summary>
+    internal bool Child { init => (((Information)Robot.JobInformation!).Child, Robot.NewestJobInformation) = (value, value); }
     internal Dictionary<string, object> Settings { get; } = new() { [SuperExtensionsSettingKeys.VolumePolicy] = Everything };
     internal IEnumerable<string> Warnings =>
         Robot.Entries.Where(static entry => entry.Level <= TraceEventType.Warning).Select(static entry => entry.Message);
 
-    internal TestJob(string? collector = null, bool summary = false)
+    /// <param name="collector">Address of the collector.</param>
+    /// <param name="summary">Also install the run summary.</param>
+    /// <param name="metrics">Send metrics, which are on by default. Tests of traces count requests, so they go without.</param>
+    internal TestJob(string? collector = null, bool summary = false, bool metrics = false)
     {
         File.WriteAllText(Path.Combine(_project.FullName, "project.json"),
             summary ? """{"dependencies":{"M.Super.OpenTelemetry.Activities":"[1.0.0]","M.Super.Diagnostics.Activities":"[1.0.0]"}}"""
                 : """{"dependencies":{"M.Super.OpenTelemetry.Activities":"[1.0.0]"}}""");
         if (collector != null) Settings[Keys.Endpoint] = collector;
+        if (!metrics) Settings[Keys.Metrics] = false;
         var job = DispatchProxy.Create<IRunningJobInformation, Information>();
         ((Information)job).Id = Id;
         ((Information)job).Project = _project.FullName;
@@ -86,6 +92,7 @@ internal sealed class TestJob : IDisposable
     {
         internal Guid Id { get; set; }
         internal string Project { get; set; } = "";
+        internal bool Child { get; set; }
 
         protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name["get_".Length..] switch
         {
@@ -94,6 +101,7 @@ internal sealed class TestJob : IDisposable
             nameof(IRunningJobInformation.ProcessVersion) => "1.2.3",
             nameof(IRunningJobInformation.WorkflowFilePath) => "/projects/orders/Main.xaml",
             nameof(IRunningJobInformation.ProjectDirectory) => Project,
+            nameof(IRunningJobInformation.IsChildExecutor) => Child,
             _ => null,
         };
     }
@@ -153,6 +161,8 @@ internal sealed class Variables : IDisposable
     [ModuleInitializer]
     internal static void RemoveInheritedSettings()
     {
+        // Real jobs of this user keep the identities of their metrics in the usual folder.
+        MetricSlot.Folder = Path.Combine(AppContext.BaseDirectory, "MetricSlots");
         foreach (string name in Environment.GetEnvironmentVariables().Keys)
             if (name.StartsWith("OTEL_", StringComparison.Ordinal) || name.StartsWith("SUPER_OPENTELEMETRY_", StringComparison.Ordinal))
                 Environment.SetEnvironmentVariable(name, null);

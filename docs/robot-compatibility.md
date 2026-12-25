@@ -176,7 +176,7 @@ can load it is one of the [live checks](#verify-messaging-on-a-licensed-test-rob
 
 **OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
 requests the hierarchy and fault events. The workflow compiles the four activities for
-[custom spans](custom-spans.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
+[custom spans](custom-spans.md) and the two for [metrics](metrics.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
 exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
@@ -883,7 +883,7 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
     preset, the address that the vendor shows and the key. Check the tree, the status, the exception event and the
     resource fields. For Azure Monitor use a Collector with a Microsoft Entra identity. For Elastic confirm that HTTP with
     protobuf is accepted. For Datadog compare the address for traces with the example in the guide. Sentry must show no
-    exception event, and Prometheus must leave the exporter dormant with one message.
+    exception event, and Prometheus must get metrics only.
 
 ### Verify custom spans
 
@@ -898,6 +898,31 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
 3. **Application Insights.** Run the sample with the App Insights package and compare the tables and the queries
    with the [guide](custom-spans.md#application-insights).
 4. **Pause.** Put a **Wait for** activity of a long-running workflow into Start Span. Expect one span with the same name in each part.
+
+### Verify metrics
+
+**Every check below is unverified.** Use the [metrics sample](../samples/metrics/README.md) with synthetic data.
+
+1. **Designer.** In Studio 2024.10, 2025.10 and 2026.10 drag **Record Metric** and **Increment Counter** into a workflow. Add a row, choose
+   **Gauge**, save and reopen. Check the rows, the icons and the tooltips. Enter the name `1st` and expect a validation error. In Project
+   Settings, check the four settings for metrics.
+2. **Prometheus.** Send the sample to Prometheus 3 with its OTLP receiver, ten times in a row and then from three jobs at the same time.
+   Run the [queries](metrics.md#queries). `invoice_pages_total` must have increased by 78, and `count(target_info)` must be at most 3 for the process.
+3. **Queue activities.** On Robot 24.10 and 2026.10 run a REFramework process with successful, business and application
+   results. Expect `transactions.completed` with the name of the queue, and `transaction.duration` close to the time in Orchestrator.
+   Repeat with an empty queue. If the queue name is missing, the item has no public property `QueueName`.
+   In the REFramework both activities are in files that **Invoke Workflow File** calls without **Isolated**. Run Super Initialize in
+   the main workflow only, then also in both files. Each time expect one `job.duration` for the job and one `transaction.duration` for each item.
+4. **Retry Scope.** Let a scope fail twice and succeed. Expect one attempt with `retry.repeated` `false` and two with `true`.
+5. **Identity.** Run an attended and an unattended job at the same time, also with different users on one computer, and jobs in containers.
+   Compare `service.instance.id` with the [guide](metrics.md#which-job-a-value-belongs-to). Repeat with
+   `OTEL_RESOURCE_ATTRIBUTES=service.instance.id=robot-7` for the whole computer. Two users must still get different IDs. End a job from the Task Manager and check that the next one uses its place.
+6. **Delta backends.** Send the sample to Azure Monitor through a Collector, and to Datadog, Dynatrace, New Relic, Elastic and Splunk
+   Observability. Compare the sum of `invoice.pages` for jobs one after another and at the same time. In Azure, check how a histogram with fixed limits
+   is stored and queried.
+7. **Long job.** Run a job of ten minutes and expect new values each minute. Stop the backend for two minutes in the middle. The sums must
+   be complete at the end. Suspend a long-running workflow and expect
+   `job.duration` with the outcome `Suspended`.
 
 ## Verify Application Insights transactions
 

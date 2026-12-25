@@ -24,11 +24,15 @@ public class RecordingExecutorRuntime : DispatchProxy
     /// <summary>What the runtime returns as the running job's information.</summary>
     public IRunningJobInformation? JobInformation { get; set; }
 
+    /// <summary>The Robot also has the fields that version 24.2 added.</summary>
+    public bool NewestJobInformation { get; set; }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IExecutorRuntime.HasFeature) && args is [string key])
             return key == ExecutorFeatureKeys.Settings || key == ExecutorFeatureKeys.LogMessage ||
-                (JobInformation != null && (key == ExecutorFeatureKeys.RunningJobInformation || key == ExecutorFeatureKeys.RunningJobInformationV7));
+                (JobInformation != null && (key == ExecutorFeatureKeys.RunningJobInformation || key == ExecutorFeatureKeys.RunningJobInformationV7 ||
+                    NewestJobInformation && key == ExecutorFeatureKeys.RunningJobInformationV9));
 
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
         {

@@ -232,6 +232,8 @@ public sealed class CustomSpanTests
     [InlineData(typeof(AddSpanAttributes), typeof(AddSpanAttributesViewModel), "Attributes", "Target")]
     [InlineData(typeof(AddSpanEvent), typeof(AddSpanEventViewModel), "EventName", "Attributes")]
     [InlineData(typeof(RecordException), typeof(RecordExceptionViewModel), "Exception", "SetErrorStatus")]
+    [InlineData(typeof(RecordMetric), typeof(RecordMetricViewModel), "MetricName", "Value", "Instrument", "Attributes")]
+    [InlineData(typeof(IncrementCounter), typeof(IncrementCounterViewModel), "CounterName", "Increment", "Attributes")]
     public async Task TheDesignerShowsWhatTheActivityNeeds(Type activity, Type designer, params string[] card)
     {
         var entry = Assert.Single(ActivityMetadata.Read(activity.Assembly), entry => entry.FullName == activity.FullName);
@@ -240,12 +242,12 @@ public sealed class CustomSpanTests
         await model.InitializeAsync([]);
         var properties = (await model.GetBrowsablePropertiesAsync()).Where(static property => property.Name != "DisplayName").OrderBy(static property => property.OrderIndex).ToArray();
         Assert.Equal(card, properties.Where(static property => property.IsPrincipal).Select(static property => property.Name));
-        Assert.Equal(card[0], Assert.Single(properties, static property => property.IsRequired).Name);
+        Assert.Equal(activity == typeof(RecordMetric) ? card[..2] : card[..1], properties.Where(static property => property.IsRequired).Select(static property => property.Name));
         foreach (var property in properties)
         {
             if (property.Name == "Attributes") Assert.Equal(ViewModelWidgetType.Dictionary, property.Widget.Type);
             if (property.Name == "Activities") Assert.Equal(ViewModelWidgetType.Container, property.Widget.Type);
-            if (property.Name is "Kind" or "Target") Assert.Equal(ViewModelWidgetType.Dropdown, property.Widget.Type);
+            if (property.Name is "Kind" or "Target" or "Instrument") Assert.Equal(ViewModelWidgetType.Dropdown, property.Widget.Type);
         }
     }
 }

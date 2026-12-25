@@ -61,6 +61,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             extension is IProtectedRecordConsumer { ProtectRecords: true });
         _fingerprints = registry.Any(extension => extension is IProtectedRecordConsumer { FingerprintInputs: true });
         SubscribeSpans(registry);
+        SubscribeMetrics(registry);
         SelectSummary(registry);
         _usage = registry.OfType<IAiUsageSource>().FirstOrDefault();
         // A newly discovered observer can precede a host listener. Rebuild in registry

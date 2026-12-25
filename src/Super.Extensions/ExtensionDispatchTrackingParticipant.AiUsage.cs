@@ -53,12 +53,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     /// A text input of the activity whose record is being delivered. It ignores the capture settings, so a caller may
     /// compare the text with a list and must never keep or send it.
     /// </summary>
-    internal string? PeekInput(ExtensionExecutionContext context, string name)
+    internal string? PeekInput(ExtensionExecutionContext context, string name) => PeekArgument(context, name) as string;
+
+    /// <summary>An argument of that activity. The rules of <see cref="PeekInput"/> apply to everything in it.</summary>
+    internal object? PeekArgument(ExtensionExecutionContext context, string name)
     {
         if (IsCode || _dispatching is not { } record || record.Activity.InstanceId != context.InstanceId) return null;
         // See ReadArguments. The new record reads the arguments of the live instance.
         var live = new ActivityStateRecord(record.InstanceId, record.RecordNumber, record.Activity, record.State);
-        return live.Arguments.TryGetValue(name, out var value) ? value as string : null;
+        return live.Arguments.TryGetValue(name, out var value) ? value : null;
     }
 
     /// <summary>

@@ -25,7 +25,7 @@ public sealed class StartSpanViewModel : DesignPropertiesViewModel
     protected override void InitializeModel()
     {
         base.InitializeModel();
-        SpanDesigner.DescribeName(DisplayName, span: true);
+        SpanDesigner.DescribeName(DisplayName, "The span uses it if Name is empty.");
         SpanDesigner.Configure(Name, 0, "Name", StartSpan.NameDescription, required: true);
         SpanDesigner.Configure(Attributes, 1, "Attributes", StartSpan.AttributesDescription);
         SpanDesigner.Rows(Attributes);

@@ -297,6 +297,43 @@ public sealed class CodedRun : IDisposable
     }
 
     /// <summary>
+    /// Record a value of a metric, such as an amount or the length of a list. Each name has one instrument and unit per run.
+    /// Never throws. Returns false if a rule hides the current step, the name, the unit or the value is not valid or no
+    /// destination takes metrics.
+    /// </summary>
+    /// <param name="name">Fixed name, such as <c>invoice.amount</c>. Put variable data into attributes.</param>
+    /// <param name="value">A finite number.</param>
+    /// <param name="unit">Optional UCUM code, such as <c>s</c> or <c>{page}</c>.</param>
+    /// <param name="instrument">How a destination aggregates the values.</param>
+    /// <param name="attributes">Attributes with few different values. Keep sensitive data out.</param>
+    public bool RecordMetric(string name, double value, string? unit = null, MetricInstrument instrument = MetricInstrument.Histogram,
+        IReadOnlyDictionary<string, object?>? attributes = null) =>
+        Record(instrument == MetricInstrument.Gauge ? MetricKind.Gauge : MetricKind.Histogram, name, value, unit, attributes);
+
+    /// <summary>Add to a counter, such as processed pages. The other rules are those of <see cref="RecordMetric"/>.</summary>
+    /// <param name="name">Fixed name, such as <c>invoice.pages</c>. Put variable data into attributes.</param>
+    /// <param name="increment">Zero or more.</param>
+    /// <param name="unit">Optional UCUM code, such as <c>{page}</c>.</param>
+    /// <param name="attributes">Attributes with few different values. Keep sensitive data out.</param>
+    public bool IncrementCounter(string name, double increment = 1, string? unit = null,
+        IReadOnlyDictionary<string, object?>? attributes = null) => Record(MetricKind.Counter, name, increment, unit, attributes);
+
+    private bool Record(MetricKind kind, string name, double value, string? unit, IReadOnlyDictionary<string, object?>? attributes)
+    {
+        string? problem;
+        lock (_gate)
+        {
+            if (!Observed) return false;
+            problem = _dispatcher!.TakesMetrics ? CustomMetrics.Validate(kind, name, value, unit) : CustomMetrics.NoDestination;
+            if (problem == null)
+                return _dispatcher.RecordMetric(Around().Item.Definition.Id, kind, name, value, unit, attributes?.ToArray() ?? []);
+        }
+        if (_state.Health.FirstMetricWarning(problem == CustomMetrics.NoDestination))
+            DiagnosticLog.Write(_state.Current?.Runtime, CustomMetrics.DiagnosticCode, CustomMetrics.Explain(problem), TraceEventType.Warning);
+        return false;
+    }
+
+    /// <summary>
     /// Write one audit record of a call to a model, a tool or an agent, for the step that runs this code. Call it in
     /// a <c>finally</c> block. The same <paramref name="call"/> produces one record at most. Never throws because of
     /// a problem with the record. Returns false if no sink accepted it.

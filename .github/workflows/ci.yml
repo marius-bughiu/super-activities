@@ -309,6 +309,13 @@ jobs:
             --filter FullyQualifiedName~CollectorTests \
             -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
 
+      - name: Send metrics to Prometheus
+        run: |
+          bash tools/integration/run.sh prometheus \
+            dotnet test tests/Super.OpenTelemetry.Activities.Tests -f net10.0 -c Release --no-build \
+            --filter FullyQualifiedName~PrometheusTests \
+            -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+
       - name: Report the skipped Splunk check
         if: vars.SUPER_SPLUNK_LICENSE != 'accepted'
         run: |

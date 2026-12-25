@@ -122,6 +122,7 @@ definition of the activity and never from an argument value.
 | The activity is in a workflow that runs as its own instance | Counts only in the summary of that instance, if it runs Super Initialize |
 | A coded workflow calls `system.SetTransactionStatus` | Not visible to Super |
 
+The [OpenTelemetry metrics](metrics.md) count transactions by the same rules, with the name of the queue.
 The record has no transaction reference, item content or reason. Orchestrator remains the source for the
 state of a queue.
 
