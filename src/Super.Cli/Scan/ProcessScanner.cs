@@ -57,18 +57,20 @@ internal sealed class ProcessScanner
         }
 
         // A compiled package has the names of its entry points and none of the files.
-        _sources = !_report.IsPackage || legacyLayout || _files.Paths.Any(IsWorkflow);
+        _sources = !_report.IsPackage || legacyLayout || _report.Compatibility.Value == ProjectFacts.Legacy || _files.Paths.Any(IsWorkflow);
         _report.Sources = !_report.IsPackage ? "project" : _sources ? "included" : "none";
         var entries = Entries(manifest, out var tests);
         var states = (entries ?? []).ToDictionary(entry => entry, entry => _files.Paths.Contains(entry) ? IsCode(entry) ? "coded" : "unreadable"
             : !_sources ? IsCode(entry) ? "coded" : "unavailable"
             // Studio leaves test cases out of a package.
-            : _report.IsPackage && tests.Contains(entry) ? "unavailable" : "missing", StringComparer.Ordinal);
+            : _report.IsPackage && tests.Contains(entry) ? "unavailable" : _files.MayHide(entry) ? "unreadable" : "missing", StringComparer.Ordinal);
         if (_sources)
         {
             foreach (string path in _files.Paths.Where(IsWorkflow))
                 await WorkflowAsync(path, states, token);
-            foreach (string path in states.Where(state => state.Value == "missing").Select(state => state.Key)) Problem(path, "The entry point does not exist.");
+            foreach (var (path, state) in states)
+                if (state == "missing") Problem(path, "The entry point does not exist.");
+                else if (state == "unreadable" && !_files.Paths.Contains(path)) Problem(path, "The entry point cannot be read.");
         }
         if (entries is { Length: > 0 })
         {
@@ -77,9 +79,7 @@ internal sealed class ProcessScanner
             _report.InitializeFirst = !_sources || present.Length == 0 ? Fact.Unavailable<bool>() : present.Contains("notFirst") ? false
                 : present.FirstOrDefault(state => state != "first") is { } other ? Fact.Unknown<bool>(other) : true;
         }
-        var settings = await ConfigurationAsync(token);
-        _report.Settings = settings == null ? Fact.Absent<IReadOnlyList<SuperSetting>>()
-            : settings.OrderBy(setting => setting.Configuration, StringComparer.Ordinal).ThenBy(setting => setting.Key, StringComparer.Ordinal).ToArray();
+        _report.Settings = await ConfigurationAsync(token);
     }
 
     private void Publish()
@@ -145,11 +145,15 @@ internal sealed class ProcessScanner
         }
     }, token);
 
-    /// <summary>Reads the configuration files and returns the Super settings, or null without a file of project settings.</summary>
-    private async Task<List<SuperSetting>?> ConfigurationAsync(CancellationToken token)
+    /// <summary>Reads the configuration files and returns the Super settings.</summary>
+    private async Task<Fact<IReadOnlyList<SuperSetting>>> ConfigurationAsync(CancellationToken token)
     {
-        List<SuperSetting>? settings = null;
+        var settings = new List<SuperSetting>();
+        int found = 0, read = 0;
         foreach (string path in _files.Paths.Where(path => ConfigurationFiles.IsConfiguration(path[(path.LastIndexOf('/') + 1)..]) && !InSkippedFolder(path)))
+        {
+            bool isSettings = path.StartsWith(SuperSettingsReader.Folder + "/", StringComparison.Ordinal) && path.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+            if (isSettings) found++;
             await CheckAsync(path, async () =>
             {
                 if (await BytesAsync(path, SourceFile.MaxBytes, token) is not { } bytes) return;
@@ -165,14 +169,15 @@ internal sealed class ProcessScanner
                     foreach (string kind in Detectors.Find(value.Value, value.Name))
                         Add(_configurationSecrets, new("SUPER-SEC-002", ScanText.Path(path), ScanText.Clean(value.Location), LineOf(value.Location), kind));
                 }
-                if (path.StartsWith(SuperSettingsReader.Folder, StringComparison.Ordinal) && path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                {
-                    // A damaged file does not mean that all settings have their defaults.
-                    settings ??= [];
-                    settings.AddRange(SuperSettingsReader.Read(path, SourceFile.Decode(path, bytes).Text));
-                }
+                if (!isSettings) return;
+                settings.AddRange(SuperSettingsReader.Read(path, SourceFile.Decode(path, bytes).Text));
+                read++;
             }, token);
-        return settings;
+        }
+        // A file that cannot be read may change any setting, also one that another file has.
+        if (read < found || _files.MayHide(SuperSettingsReader.Folder)) return Fact.Unknown<IReadOnlyList<SuperSetting>>();
+        return found == 0 ? Fact.Absent<IReadOnlyList<SuperSetting>>()
+            : settings.OrderBy(setting => setting.Configuration, StringComparer.Ordinal).ThenBy(setting => setting.Key, StringComparer.Ordinal).ToArray();
     }
 
     private static int LineOf(string location) =>

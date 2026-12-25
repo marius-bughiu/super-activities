@@ -235,8 +235,12 @@ public sealed class FieldLimitTests
     [InlineData("[redacted:Byte[][,]]", 16)]
     [InlineData("[redacted:Byte[][,]]", 19)]
     [InlineData("[unformattable:Order[]]", 22)]
+    [InlineData("[redacted:Long]", 1000)]
+    [InlineData("[unformattable:Long[]]", 1000)]
     public void ACutNeverSplitsACharacterOrAReplacement(string unit, int inside)
     {
+        // The longest type name that .NET allows.
+        unit = unit.Replace("Long", new string('N', 1023));
         int room = FieldLimits.Value - Marker(10_000).Length;
         var text = new string('x', room - inside) + unit;
         text += new string('x', 10_000 - text.Length);
