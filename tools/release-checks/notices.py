@@ -166,6 +166,8 @@ def verify_archive(path, projects):
                     "m.super.config.activities": common | {"m.super.json.activities", "yamldotnet"},
                     "m.super.http.activities": common | {"system.security.cryptography.protecteddata"},
                     "m.super.siem.activities": common,
+                    # The MCP SDK needs a newer DiagnosticSource than executors load. See docs/mcp-client.md.
+                    "m.super.mcp.activities": common,
                     "m.super.diagnostics.activities": common,
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},

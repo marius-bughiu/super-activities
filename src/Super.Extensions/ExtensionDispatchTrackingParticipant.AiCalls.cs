@@ -41,7 +41,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         record.Activity(step, definition == null ? step.TypeName : SecurityActivityMap.TypeName(definition.GetType()), duration: null,
             named: !known || !IsHidden(found));
         record.Location(PathTo(step.Id), definition == null ? null : ActivityIdentity.IdRef(definition));
-        record.Describe(call, previews: definition != null && AllowsPreviews() &&
+        record.Describe(call, previews: !call.WithoutPreviews && definition != null && AllowsPreviews() &&
             !Policy.HidesText(definition) && !InExcludedContainer(definition));
         return record;
     }

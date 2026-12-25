@@ -161,6 +161,10 @@ For `M.Super.Http.Activities`, verify [Get OAuth Token and Clear Token Cache](oa
 with a local test endpoint and synthetic credentials. Check cache reuse and expiry,
 confirm that logs omit tokens and document the token type expected by HTTP Request.
 
+For `M.Super.Mcp.Activities`, run the [sample](../samples/mcp-client/README.md) and verify all six designers.
+Call a tool that the [allow-list](mcp.md#allow-servers-and-tools) does not name and show the error. State that
+the user provides the server and that its texts are not trusted.
+
 For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
 with a test collector. The [activities](custom-spans.md) have no outputs, so the output rule above does
 not apply. Name the data that leaves the Robot in the listing.

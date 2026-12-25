@@ -1,0 +1,59 @@
+{
+  "AssemblyRelativePath": "Super.Mcp.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Mcp.Activities.McpClientScope",
+      "ShortName": "McpClientScope",
+      "DisplayNameKey": "MCP Client Scope",
+      "DescriptionKey": "Connects to a Model Context Protocol server for the activities in its body.",
+      "CategoryKey": "MCP",
+      "IconKey": "McpClientScope.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.McpClientScopeViewModel"
+    },
+    {
+      "FullName": "Super.Mcp.Activities.ListMcpTools",
+      "ShortName": "ListMcpTools",
+      "DisplayNameKey": "List MCP Tools",
+      "DescriptionKey": "Lists the tools of an MCP server.",
+      "CategoryKey": "MCP",
+      "IconKey": "ListMcpTools.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.ListMcpToolsViewModel"
+    },
+    {
+      "FullName": "Super.Mcp.Activities.CallMcpTool",
+      "ShortName": "CallMcpTool",
+      "DisplayNameKey": "Call MCP Tool",
+      "DescriptionKey": "Calls a tool of an MCP server that the project allows.",
+      "CategoryKey": "MCP",
+      "IconKey": "CallMcpTool.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.CallMcpToolViewModel"
+    },
+    {
+      "FullName": "Super.Mcp.Activities.ListMcpResources",
+      "ShortName": "ListMcpResources",
+      "DisplayNameKey": "List MCP Resources",
+      "DescriptionKey": "Lists the resources of an MCP server.",
+      "CategoryKey": "MCP",
+      "IconKey": "ListMcpResources.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.ListMcpResourcesViewModel"
+    },
+    {
+      "FullName": "Super.Mcp.Activities.ReadMcpResource",
+      "ShortName": "ReadMcpResource",
+      "DisplayNameKey": "Read MCP Resource",
+      "DescriptionKey": "Reads a resource of an MCP server.",
+      "CategoryKey": "MCP",
+      "IconKey": "ReadMcpResource.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.ReadMcpResourceViewModel"
+    },
+    {
+      "FullName": "Super.Mcp.Activities.GetMcpPrompt",
+      "ShortName": "GetMcpPrompt",
+      "DisplayNameKey": "Get MCP Prompt",
+      "DescriptionKey": "Gets a prompt of an MCP server, filled with arguments.",
+      "CategoryKey": "MCP",
+      "IconKey": "GetMcpPrompt.svg",
+      "ViewModelType": "Super.Mcp.Activities.ViewModels.GetMcpPromptViewModel"
+    }
+  ]
+}

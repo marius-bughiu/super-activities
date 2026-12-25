@@ -15,6 +15,8 @@ CANDIDATES = {
     "client": ("Microsoft.ApplicationInsights", "3.2.0", 10),
     "logs": ("Azure.Monitor.OpenTelemetry.Exporter", "1.10.0", 10),
     "otlp": ("OpenTelemetry.Exporter.OpenTelemetryProtocol", "1.22.0", 11),
+    # The official MCP client. See docs/mcp-client.md.
+    "mcp": ("ModelContextProtocol.Core", "2.5.0", 11),
     # Super's exporter from this checkout needs only the host API. Each runtime supplies its own DiagnosticSource.
     "super": ("UiPath.Activities.Api", "24.10.1", None),
 }
@@ -28,7 +30,7 @@ def build(root, name, targets):
     if name != "host":
         package, version, _ = CANDIDATES[name]
         packages[package] = version
-        if name != "super":
+        if name not in ("mcp", "super"):
             packages["System.Text.Json"] = "10.0.16"
         if name in ("client", "logs"):
             packages["Azure.Identity"] = "1.21.0"

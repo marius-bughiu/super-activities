@@ -1,6 +1,6 @@
 using System.Activities;
 
-namespace Super.Coordination.Activities;
+namespace Super.Shared;
 
 /// <summary>Runs asynchronous work away from the workflow thread. The work reports its result by itself.</summary>
 internal sealed class AsyncStep : AsyncCodeActivity

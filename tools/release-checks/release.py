@@ -17,6 +17,8 @@ from package_history import ROOT, git
 
 CHECKS = ROOT / "tools/release-checks"
 GOVERNANCE = "M.Super.Governance.Activities"
+MCP = "M.Super.Mcp.Activities"
+SHARED = {"OAuth": ("M.Super.Http.Activities", MCP), "Scopes": ("M.Super.Coordination.Activities", MCP), "Processes": (MCP,)}
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 
@@ -40,6 +42,9 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
     if package in ("M.Super.Activities", "M.Super.Json.Activities"):
         paths.append(":(glob)src/Shared/Business/*.cs")
+    for folder, packages in SHARED.items():
+        if package in packages:
+            paths.append(f":(glob)src/Shared/{folder}/*.cs")
     if package == manifest.CLI:
         paths.extend("src/" + sibling.removeprefix("M.") for sibling in manifest.CLI_BUNDLE)
     return paths

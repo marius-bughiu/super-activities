@@ -150,7 +150,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
     if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
-                "OpenTelemetry", "Siem"):
+                "OpenTelemetry", "Siem", "Mcp"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         # App Insights and OpenTelemetry warn at every attach without these events.
@@ -175,6 +175,21 @@ def project(output, kind, target, platform, version):
                       TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
                       ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
+    elif kind == "Mcp":
+        main.set("xmlns:mcp", "clr-namespace:Super.Mcp.Activities;assembly=Super.Mcp.Activities")
+        steps = compile_only(main, root, secret="sec:SecureString", tools="mcp:McpTool[]", text="x:String")
+        reference_assemblies(main, "Super.Mcp.Activities")
+        for server in ({"Command": "npx", "Arguments": '[{"-y", "example-server@1.2.3"}]'},
+                       {"Transport": "StreamableHttp", "Url": "https://example.invalid/mcp", "BearerToken": "[secret]",
+                        "ProtocolVersion": "V2026_07_28"}):
+            scope = ET.SubElement(steps, "mcp:McpClientScope", server)
+            action = ET.SubElement(ET.SubElement(scope, "mcp:McpClientScope.Body"), "ActivityAction")
+            body = ET.SubElement(action, "Sequence", DisplayName="Use the server")
+            ET.SubElement(body, "mcp:ListMcpTools", Tools="[tools]")
+            ET.SubElement(body, "mcp:CallMcpTool", Tool="[tools(0).Name]", ArgumentsJson='{}{"id":7}', Text="[text]")
+            ET.SubElement(body, "mcp:ListMcpResources")
+            ET.SubElement(body, "mcp:ReadMcpResource", Uri="example://note", Text="[text]")
+            ET.SubElement(body, "mcp:GetMcpPrompt", Prompt="review", Text="[text]")
     elif kind == "Coordination":
         main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
         main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")

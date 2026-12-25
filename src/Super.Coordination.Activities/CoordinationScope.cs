@@ -1,5 +1,6 @@
 using System.Activities;
 using System.ComponentModel;
+using Super.Shared;
 
 namespace Super.Coordination.Activities;
 
@@ -10,10 +11,11 @@ namespace Super.Coordination.Activities;
 public abstract class CoordinationScope : CoordinationActivity
 {
     internal const string BodyDescription = "Steps that run while this job holds the resource. They cannot suspend the job.";
+    private static readonly SuspendGuard<CoordinationScope> Suspension = new("it holds a lock");
     // A definition does not change after its first run, so one check is enough. Empty means no problem.
     private string? _problem;
 
-    private protected CoordinationScope() => Constraints.Add(SuspendGuard.CreateConstraint());
+    private protected CoordinationScope() => Constraints.Add(Suspension.CreateConstraint());
 
     /// <summary>Steps that run while this job holds the resource. They cannot suspend the job.</summary>
     [Description(BodyDescription)]
@@ -28,7 +30,7 @@ public abstract class CoordinationScope : CoordinationActivity
 
     private protected override (string Primitive, string? Name, int Permits) Describe(NativeActivityContext context)
     {
-        _problem ??= SuspendGuard.Inspect(this) ?? string.Empty;
+        _problem ??= Suspension.Inspect(this) ?? string.Empty;
         return _problem.Length == 0 ? Identify(context) : throw new InvalidOperationException(_problem);
     }
 

@@ -629,6 +629,32 @@ public sealed class CustomSpanTests
     }
 
     [Theory]
+    [InlineData("Use the server", true)]
+    [InlineData("Private: use the server", false)]
+    public void ABodyThatFollowsTheRulesOfTheProjectCanAddText(string name, bool visible)
+    {
+        const string text = "Synthetic text";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.CaptureExceptionMessages] = true;
+        PassingScope Scope(params Activity[] steps)
+        {
+            var body = new Sequence { DisplayName = "Body" };
+            foreach (var step in steps) body.Activities.Add(step);
+            return new() { DisplayName = name, Body = new() { Handler = body } };
+        }
+        Fail Throw() => new(new InvalidOperationException(text));
+        job.Run(Workflow(Scope(Set("a", text), Catch<Exception>(Throw(), error => Keep(error))),
+            Catch<Exception>(Scope(Throw()), error => Keep(error))));
+
+        var root = Job(receiver);
+        Assert.Equal(visible ? text : null, root.Attributes.GetValueOrDefault("a"));
+        Assert.Equal(2, root.Events.Length);
+        // The scope itself stays private, and it throws the second exception again.
+        Assert.Equal([visible ? text : null, null], root.Events.Select(static item => (string?)item.Attributes.GetValueOrDefault(Names.ExceptionMessage)));
+    }
+
+    [Theory]
     [InlineData("Start Span", true)]
     [InlineData("Add Span Attributes", true)]
     [InlineData("Add Span Event", true)]
@@ -704,6 +730,34 @@ public sealed class CustomSpanTests
         received = One(receiver, "Large");
         Assert.InRange(received.Attributes.Count + received.Events.Length, 190, 210);
         Assert.Single(job.Warnings, static warning => warning.Contains(CustomSpans.DiagnosticCode));
+    }
+
+    /// <summary>Ends like MCP Client Scope. It handles a fault of its body and throws the exception again.</summary>
+    private sealed class PassingScope : NativeActivity, ISuppressArgumentCapture, IOpenBody
+    {
+        private readonly Variable<Exception?> _failure = new();
+        public ActivityAction? Body { get; set; }
+        bool IOpenBody.IsBody(Activity child) => ReferenceEquals(child, Body?.Handler);
+
+        protected override void CacheMetadata(NativeActivityMetadata metadata)
+        {
+            base.CacheMetadata(metadata);
+            metadata.AddImplementationVariable(_failure);
+        }
+
+        protected override void Execute(NativeActivityContext context) => context.ScheduleAction(Body, OnBody, OnFault);
+
+        private void OnFault(NativeActivityFaultContext context, Exception failure, ActivityInstance body)
+        {
+            _failure.Set(context, failure);
+            context.CancelChild(body);
+            context.HandleFault();
+        }
+
+        private void OnBody(NativeActivityContext context, ActivityInstance body)
+        {
+            if (_failure.Get(context) is { } failure) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
     }
 
     /// <summary>Runs test code with the value of an exception variable.</summary>
