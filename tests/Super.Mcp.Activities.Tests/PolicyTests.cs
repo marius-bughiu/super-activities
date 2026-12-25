@@ -10,6 +10,7 @@ namespace Super.Mcp.Activities.Tests;
 public sealed class PolicyTests
 {
     private const string Ai = TelemetrySchema.Prefix + "ai.";
+    private const string Digest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private static readonly McpTarget Remote = new("shop", Url: new("https://mcp.example.com/mcp"));
 
     private static McpTarget Local(string command, params string[] arguments) => new("local", Command: command, Arguments: arguments);
@@ -207,6 +208,16 @@ public sealed class PolicyTests
     [InlineData("npm", "-y x example-server", true)]
     [InlineData("npm", "--yes exec -- example-server@1.2.3", false)]
     [InlineData("npm", "--silent start", false)]
+    // The package can also stand there, and npm installs all of them.
+    [InlineData("npm", "--package=example-server exec --package=other@1.2.3 -- example-server", true)]
+    [InlineData("npm", "--package example-server exec --package other@1.2.3 -- example-server", true)]
+    [InlineData("npm", "--package=example-server@1.2.3 exec --package=other@1.2.3 -- example-server", false)]
+    [InlineData("npm", "--package=other@1.2.3 exec --package=example-server -- example-server", true)]
+    [InlineData("npm", "--package exec example-server@1.2.3", true)]
+    [InlineData("pnpm", "--package=example-server@1.2.3 dlx example-server", false)]
+    [InlineData("pnpm", "--package=example-server dlx example-server", true)]
+    [InlineData("pnpm", "--package=example-server@1.2.3 --package=other dlx example-server", true)]
+    [InlineData("cmd", "/c pnpm --package=example-server dlx example-server", true)]
     [InlineData("uv", "--quiet tool run example-server", true)]
     [InlineData("uv", "tool --quiet run example-server", true)]
     [InlineData("uv", "--quiet tool run example-server==1.2.3", false)]
@@ -226,17 +237,108 @@ public sealed class PolicyTests
     [InlineData("cmd", "/c server.cmd", false)]
     [InlineData("cmd", "/d", false)]
     public void ALauncherNeedsAnExactVersion(string command, string arguments, bool unpinned) =>
-        Assert.Equal(unpinned, PackageLauncher.IsUnpinned(command, arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Equal(unpinned ? PackageProblem.Unpinned : null, Check(command, arguments));
+
+    private static PackageProblem? Check(string command, string arguments) =>
+        PackageLauncher.Check(command, arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    [Theory]
+    [InlineData("run example/server" + Digest)]
+    [InlineData("run example/server:1.2.3" + Digest + " --root /data")]
+    [InlineData("run -i --rm -e MODE=test -v /data:/data --name server --network none example/server" + Digest)]
+    [InlineData("run --rm=true --name=server --unknown=value example/server" + Digest)]
+    // Short options can be joined, and the last one can have its value behind it.
+    [InlineData("run -it example/server" + Digest)]
+    [InlineData("run -itv /data:/data -eMODE=test -p=80:80 example/server" + Digest)]
+    [InlineData("run -i -- example/server" + Digest)]
+    [InlineData("--context remote run -i example/server" + Digest)]
+    public void AnImageNeedsItsDigest(string arguments)
+    {
+        foreach (var program in new[] { "docker", "podman" })
+        {
+            Assert.Null(Check(program, arguments));
+            Assert.Null(Check(program, "container " + arguments[arguments.IndexOf("run")..]));
+            Assert.Equal(PackageProblem.Unpinned, Check(program, arguments.Replace(Digest, "")));
+        }
+    }
+
+    [Theory]
+    // Behind the image, the digest is an argument of the program inside.
+    [InlineData("run alpine:latest echo other" + Digest)]
+    [InlineData("run -i --rm alpine other" + Digest)]
+    [InlineData("run -- alpine other" + Digest)]
+    // As the value of an option it says nothing about the image.
+    [InlineData("run -e BASE=other" + Digest + " alpine")]
+    [InlineData("run -eBASE=other" + Digest + " alpine")]
+    [InlineData("run -ite BASE=other" + Digest + " alpine")]
+    [InlineData("run --env BASE=other" + Digest + " alpine")]
+    [InlineData("run --env=BASE=other" + Digest + " alpine")]
+    [InlineData("run --unknown=other" + Digest + " alpine")]
+    [InlineData("run -l other" + Digest)]
+    [InlineData("--log-level error run --label other" + Digest + " alpine")]
+    // Not a digest of an image.
+    [InlineData("run alpine" + Digest + "0")]
+    [InlineData("run " + Digest)]
+    [InlineData("run")]
+    public void ADigestInAWrongPlaceDoesNotPinTheImage(string arguments)
+    {
+        foreach (var program in new[] { "docker", "podman" })
+        {
+            Assert.Equal(PackageProblem.Unpinned, Check(program, arguments));
+            Assert.Equal(PackageProblem.Unpinned, Check("cmd", $"/c {program} {arguments}"));
+            Assert.Equal(PackageProblem.Unpinned, PackageLauncher.Check("cmd", ["/c", $"{program} {arguments}"]));
+        }
+    }
+
+    [Theory]
+    [InlineData("docker", "run --unknown other" + Digest + " alpine")]
+    [InlineData("docker", "run --unknown example/server" + Digest)]
+    [InlineData("podman", "run -iX other" + Digest + " alpine")]
+    [InlineData("podman", "run -Xother" + Digest + " alpine")]
+    [InlineData("npx", "--unknown other@1.2.3 example-server")]
+    [InlineData("npx", "-c example-server other@1.2.3")]
+    [InlineData("npx", "-p other@1.2.3 --unknown value -p example-server serve")]
+    [InlineData("uvx", "--unknown other==1.2.3 example-server")]
+    [InlineData("uv", "run --unknown value --with example-server server.py")]
+    [InlineData("dnx", "--unknown Other@1.2.3 Example.Server")]
+    [InlineData("cmd", "/c npx --unknown other@1.2.3 example-server")]
+    public void AnUnknownOptionBeforeThePackageIsNotClear(string command, string arguments)
+    {
+        Assert.Equal(PackageProblem.Unclear, Check(command, arguments));
+        // With its value in one argument, the package is clear again.
+        Assert.NotEqual(PackageProblem.Unclear, Check(command, arguments.Replace("--unknown ", "--unknown=").Replace("-iX ", "-ie").Replace("-X", "-e").Replace("-c ", "--call=")));
+    }
+
+    [Theory]
+    // A version in the value of another option.
+    [InlineData("npx", "--node-options other@1.2.3 example-server", true)]
+    [InlineData("npx", "--loglevel silent example-server@1.2.3", false)]
+    [InlineData("npx", "-yq example-server@1.2.3", false)]
+    [InlineData("npx", "-p=example-server@1.2.3 serve", false)]
+    [InlineData("npx", "-y --silent -- example-server@1.2.3", false)]
+    [InlineData("uvx", "-P other==1.2.3 example-server", true)]
+    [InlineData("uvx", "--upgrade-package other==1.2.3 example-server==1.2.3", false)]
+    [InlineData("uvx", "-qp3.12 --isolated example-server==1.2.3", false)]
+    [InlineData("uv", "run --extra cli --with example-server server.py", true)]
+    [InlineData("uv", "run --unknown server.py", false)]
+    [InlineData("uv", "run server.py --with example-server", false)]
+    [InlineData("dnx", "Example.Server@1.2.3 --unknown value", false)]
+    [InlineData("npx.cmd ", "example-server", true)]
+    public void AVersionInAWrongPlaceDoesNotPinThePackage(string command, string arguments, bool unpinned) =>
+        Assert.Equal(unpinned ? PackageProblem.Unpinned : null, Check(command, arguments));
 
     [Theory, InlineData("npx -y example-server", true), InlineData("npx -y example-server@1.2.3", false), InlineData("\"npx\" example-server", true)]
-    public void AWholeCommandLineForCmdIsReadToo(string line, bool unpinned) => Assert.Equal(unpinned, PackageLauncher.IsUnpinned("cmd.exe", ["/c", line]));
+    public void AWholeCommandLineForCmdIsReadToo(string line, bool unpinned) => Assert.Equal(unpinned ? PackageProblem.Unpinned : null, PackageLauncher.Check("cmd.exe", ["/c", line]));
 
     [Fact]
     public void CmdCanStartAProgramWithSpacesInItsPath()
     {
         const string npx = "C:\\Program Files\\nodejs\\npx.cmd";
-        Assert.True(PackageLauncher.IsUnpinned("cmd", ["/c", npx, "example-server"]));
-        Assert.False(PackageLauncher.IsUnpinned("cmd", ["/c", npx, "example-server@1.2.3"]));
+        Assert.Equal(PackageProblem.Unpinned, PackageLauncher.Check("cmd", ["/c", npx, "example-server"]));
+        Assert.Null(PackageLauncher.Check("cmd", ["/c", npx, "example-server@1.2.3"]));
+        // An argument with a space stays one argument.
+        Assert.Null(PackageLauncher.Check("cmd", ["/c", "docker", "run", "-v", "C:\\My Data:/data", "example/server" + Digest]));
+        Assert.Equal(PackageProblem.Unpinned, PackageLauncher.Check("cmd", ["/c", "docker", "run", "-e", "A=b other" + Digest, "alpine"]));
     }
 
     [Fact]
@@ -252,5 +354,21 @@ public sealed class PolicyTests
         Assert.Contains("exact version", (await new Job(scope, allowed).Fails<McpException>()).Message);
         scope.AllowUnpinnedPackage = true;
         Assert.DoesNotContain("exact version", (await new Job(scope, allowed).Fails<McpConnectionException>()).Message);
+    }
+
+    [Fact]
+    public async Task AnUnclearImageSaysHowToWriteTheOption()
+    {
+        var scope = new McpClientScope
+        {
+            Command = "docker", Arguments = In(new[] { "run", "--synthetic", "other" + Digest, "super-activities-does-not-exist" }),
+            Body = new() { Handler = new ListMcpTools() }, WorkingFolder = Path.Combine(Path.GetTempPath(), "super-mcp-missing")
+        };
+        const string allowed = """{"servers":[{"command":"docker","arguments":["run","*"]}]}""";
+        var error = await new Job(scope, allowed).Fails<McpException>();
+        Assert.Contains("--option=value", error.Message);
+        Assert.DoesNotContain("synthetic", error.Message);
+        scope.AllowUnpinnedPackage = true;
+        Assert.DoesNotContain("--option=value", (await new Job(scope, allowed).Fails<McpConnectionException>()).Message);
     }
 }

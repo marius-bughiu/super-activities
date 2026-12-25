@@ -195,6 +195,129 @@ public sealed class UsageReportTests : IDisposable
         Assert.DoesNotContain("SECRET", result.Output + result.Text("report.json"));
     }
 
+    [Theory]
+    [InlineData("""{"results":[ROW],"preview":false,"init_offset":0,"messages":[]}""")]
+    [InlineData("""{"preview":false,"messages":[],"init_offset":0,"results":[ROW]}""")]
+    [InlineData("""{"messages":[],"highlighted":{"results":1},"results":[ROW],"preview":false}""")]
+    // Far behind the start of the file, and behind a value that is longer than one read.
+    [InlineData("""{"preview":false,"fields":[FIELDS],"messages":[{"type":"INFO","text":"LONG"}],"init_offset":0,"results":[ROW]}""")]
+    [InlineData("""{"LONG":1,"results":[ROW]}""")]
+    [InlineData("""{"statistics":{"query":"LONG"},"tables":[{"columns":[{"name":"RawData","type":"string"}],"rows":[RAW]}]}""")]
+    public async Task ADocumentIsFoundByItsFieldsInAnyOrder(string text)
+    {
+        string raw = JsonSerializer.Serialize(Event(asset: "Limit"));
+        text = text.Replace("ROW", $$"""{"_raw":{{raw}}}""").Replace("RAW", $"[{raw}]").Replace("LONG", new string('x', 200_000))
+            .Replace("FIELDS", string.Join(',', Enumerable.Repeat("""{"name":"results"}""", 5000)));
+        // Without the document the other file would make a complete report that calls Limit unused.
+        string other = Save("other.jsonl", Event("http.request"));
+        string grants = Save("grants.json", GrantsFile(Folder("Shared", """{"name":"Limit"}""")));
+        foreach (string layout in new[] { text, text.Replace("],\"", "],\n  \""), "\uFEFF\n" + text })
+        {
+            var result = await Report([Save("results.json", layout), other, "--grants", grants, "--as-of", "2026-03-31", "--days", "31"]);
+            Assert.Equal((0, ""), (result.Code, result.Error));
+            Assert.Equal((2, 0), (result.Input("events"), result.Input("unreadable")));
+            Assert.Contains("Shared Limit used", result.Statuses());
+        }
+    }
+
+    [Theory]
+    // Other formats of Splunk hold the events too.
+    [InlineData("""{"preview":false,"messages":[],"init_offset":0,"fields":["_raw"],"rows":[["EVENT"]]}""", 2)]
+    [InlineData("""{"messages":[],"preview":false,"init_offset":0,"fields":["_raw"],"columns":[["EVENT"]]}""", 2)]
+    [InlineData("""{"preview":false,"offset":0,"row":{"_raw":"EVENT"}}""", 3)]
+    [InlineData("""{"messages":[],"rows":[["EVENT"]]}""", 3)]
+    // Two answers in one file.
+    [InlineData("LINE\n{\"results\":[{\"_raw\":\"EVENT\"}],\"messages\":[],\"preview\":false}", 3)]
+    [InlineData("LINE\n{\"error\":{\"code\":\"BadArgument\"}}", 3)]
+    // The download stopped.
+    [InlineData("""{"messages":[],"results":[{"_raw":"EVENT"}""", 2)]
+    [InlineData("""{"messages":[],"preview":false,"init_off""", 3)]
+    public async Task AJsonFileThatIsNotUnderstoodIsNeverSkipped(string text, int code)
+    {
+        string file = Save("results.json", text.Replace("EVENT", JsonEncodedText.Encode(Event(asset: "Limit")).ToString()).Replace("LINE", Event()));
+        var result = await Report([file, Save("other.jsonl", Event("http.request")), "--as-of", "2026-03-31", "--days", "31"]);
+        Assert.True(code == result.Code, result.Output + result.Error);
+        if (code == 3) Assert.Equal(1, result.Input("unreadable"));
+    }
+
+    [Fact]
+    public async Task APreviewOfASearchIsNoResult()
+    {
+        static string Document(bool preview, params string[] lines) =>
+            JsonSerializer.Serialize(new { preview, init_offset = 0, results = lines.Select(line => new { _raw = line }) });
+        static string Line(bool preview, string line) => JsonSerializer.Serialize(new { preview, offset = 0, result = new { _raw = line } });
+        const string end = """{"preview":false,"lastrow":true}""";
+        string grants = Save("grants.json", GrantsFile(Folder("Shared", """{"name":"Limit"},{"name":"Rate"}""")));
+        string used = Event(asset: "Limit"), provisional = Event(asset: "Rate");
+        Task<Result> Both(string first) =>
+            Report([Save("first.json", first), Save("final.json", Document(false, used)), "--grants", grants, "--as-of", "2026-03-31", "--days", "31"]);
+
+        // The complete result of the same search can be missing, so nothing else in the report is certain.
+        foreach (string preview in new[] { Document(true, used, provisional), Line(true, used) + "\n" + Line(true, provisional), Line(false, "{}").Replace("false", "true") })
+        {
+            var result = await Both(preview);
+            Assert.Equal((3, ""), (result.Code, result.Error));
+            Assert.Equal((1, 1, 0), (result.Input("events"), result.Input("partialFiles"), result.Input("unreadable")));
+            Assert.DoesNotContain("Shared Rate used", result.Statuses());
+            Assert.Contains("only a preview", result.Output);
+        }
+
+        // An export sends the previews before the result. A search without a result ends with a line that has no event.
+        var final = await Both(Line(true, provisional) + "\n" + Line(false, provisional) + "\n" + end);
+        Assert.Equal((0, 2, 0), (final.Code, final.Input("events"), final.Input("partialFiles")));
+        var none = await Both(Line(true, provisional) + "\n" + end);
+        Assert.Equal((1, 1, 0), (none.Code, none.Input("events"), none.Input("partialFiles")));
+
+        var alone = await March(Document(true, used));
+        Assert.Equal(2, alone.Code);
+        Assert.Contains("1 files can lack results", alone.Error);
+    }
+
+    [Fact]
+    public async Task DifferentValuesOfOneFieldMakeTheRowUnreadable()
+    {
+        string grants = GrantsFile(Folder("Shared", """{"name":"Limit"},{"name":"Other"}"""));
+        const string row = """{"preview":false,"result":{"security.time":"2026-03-10T08:00:00Z","event_name":EVENT,"app":"Orders","user":USER,"folder.name":"Shared","activity.argument.AssetName":ASSET}}""";
+        Task<Result> Splunk(string asset, string user = "\"robot-a\"", string kind = "\"asset.read\"") =>
+            March(Event("http.request") + "\n" + row.Replace("EVENT", kind).Replace("USER", user).Replace("ASSET", asset), grants);
+
+        var same = await Splunk("""["Limit","Limit"]""", """["robot-a","robot-a"]""", """["asset.read","asset.read"]""");
+        Assert.Equal((1, 0), (same.Code, same.Input("unreadable")));
+        Assert.Contains("Shared Limit used", same.Statuses());
+        // Each report uses the same files, so only one runs at a time.
+        foreach (var run in new[] { () => Splunk("""["Limit","Other"]"""), () => Splunk("""["Limit",null]"""), () => Splunk("\"Limit\"", """["robot-a","robot-b"]"""),
+            () => Splunk("\"Limit\"", kind: """["asset.read","http.request"]""") })
+        {
+            var result = await run();
+            Assert.Equal((3, 1, 1), (result.Code, result.Input("events"), result.Input("unreadable")));
+        }
+
+        // Splunk writes the values of a list on separate lines of a CSV cell.
+        Task<Result> Table(string asset, string more = "") => March("security.time,security.event,user.name,folder.name,activity.argument.AssetName,"
+            + "activity.argument.FolderPath,io.github.marius_bughiu.super.activity.argument.AssetName\n2026-03-10T08:00:00Z,asset.read,robot-a,Shared," + asset + ",Shared," + more + "\n"
+            + "2026-03-10T08:00:00Z,http.request,robot-a,Shared,,,\n", grants, name: "table.csv");
+        foreach (var run in new[] { () => Table("\"Limit\nLimit\""), () => Table("\"Limit\r\nLimit\r\n\""), () => Table("Limit", "Limit") })
+        {
+            var result = await run();
+            Assert.Equal((1, 0), (result.Code, result.Input("unreadable")));
+            Assert.Contains("Shared Limit used", result.Statuses());
+        }
+        // Two columns can stand for the same field.
+        foreach (var run in new[] { () => Table("\"Limit\nOther\""), () => Table("Limit", "Other") })
+        {
+            var result = await run();
+            Assert.Equal((3, 1, 1), (result.Code, result.Input("events"), result.Input("unreadable")));
+        }
+
+        // The original record is one answer, whatever the columns next to it say.
+        string raw = JsonSerializer.Serialize(Event(asset: "Limit"));
+        var original = await March($$$"""{"result":{"activity.argument.AssetName":["Limit","Other"],"_raw":{{{raw}}}}}""", grants);
+        Assert.Equal((1, 0), (original.Code, original.Input("unreadable")));
+        Assert.Contains("Shared Limit used", original.Statuses());
+        Assert.Equal(3, (await March(Event("http.request") + "\n" + $$$"""{"result":{"_raw":[{{{raw}}},"{}"]}}""", grants)).Code);
+        Assert.Equal(3, (await March(Event("http.request") + "\n" + Event(asset: "Limit", more: ("activity.argument.AssetName", "Other")), grants)).Code);
+    }
+
     [Fact]
     public async Task TheWindowIncludesItsStartAndNotItsEnd()
     {
@@ -291,6 +414,23 @@ public sealed class UsageReportTests : IDisposable
         // The list of assets of a folder is missing, so its role can belong to the read.
         var unread = await March(Event(asset: "Other"), GrantsFile(Folder("Shared"), Folder("Finance", unread: "\"assets\"")));
         Assert.Equal((3, "Finance Automation User possibly-used"), (unread.Code, unread.Statuses()[0]));
+    }
+
+    [Fact]
+    public async Task ARuleCannotHideThatAStepReadsACredential()
+    {
+        string grants = GrantsFile(Folder("Shared", """{"name":"Portal","type":"Credential"},{"name":"Rate"},{"name":"Key","type":"Secret"}"""));
+        Task<Result> Labeled(string kind, string type, string? asset = null) =>
+            March(Event("mail.send") + "\n" + Event(kind, asset: asset, more: [(Prefix + "activity.clr_type", type)]), grants);
+        var unnamed = await Labeled("http.request", "UiPath.Activities.System.GetUsernamePasswordX");
+        Assert.Equal(["Shared Rate unused", "Shared Portal possibly-used", "Shared Automation User used", "Shared Key unused"], unnamed.Statuses());
+        Assert.Contains("1 reads of an asset do not name it", unnamed.Output);
+        var hidden = await Labeled("asset.read", "UiPath.Core.Activities.GetRobotCredential", "[redacted]");
+        Assert.Contains("Shared Portal possibly-used", hidden.Statuses());
+        Assert.Contains("Shared Rate unused", hidden.Statuses());
+        // Records about a step that were not made by its own action read nothing.
+        foreach (string kind in new[] { "activity.fault", "business", "run.completed", "ai.call" })
+            Assert.Contains("Shared Portal unused", (await Labeled(kind, "UiPath.Activities.System.GetUsernamePasswordX")).Statuses());
     }
 
     [Theory]

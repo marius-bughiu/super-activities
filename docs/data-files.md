@@ -64,6 +64,7 @@ the row and the column. It never names the value, because messages reach logs.
 | Double with a fraction for a whole-number type, or outside its range | Error |
 | Time with steps of 100 ns, such as `DateTime.Now` | The column is stored as `timestamp(ns)`. These cover the years 1677 to 2262. A value outside them is an error. |
 | Time with single nanoseconds in a file | Error when reading, or exact text with **Text columns** |
+| Date or timestamp of a file outside the years 1 to 9999 | Error when reading. With **Text columns** you get the number in the file, because some databases store infinity this way. |
 | DateTimeOffset with an offset other than zero | Error. `timestamp_utc(us)` in **Column types** stores the UTC time, `string` keeps the offset as text. |
 | DateTime with kind Local | Stored as the clock time without a zone. Convert it with `ToUniversalTime()` first if the moment matters. |
 | DateTime values of kind Utc and of others in one Object column | Error. A normal DataTable column drops the kind itself, before the activity sees it. |
@@ -77,12 +78,12 @@ a fixed length above. Name `decimal(18,2)` for amounts, because many databases e
 ### Files of other programs
 
 - The old INT96 timestamps of Spark and Impala are read as DateTime without a zone. The format does not say which
-  zone the writer used.
+  zone the writer used. Steps of 100 ns are exact in all years from 1 to 9999.
 - Lists, maps and groups become JSON text. A map with text keys becomes an object, another map a list of
   `key` and `value`. Binary values become Base64. Writing nested Parquet columns is not supported.
 - An Avro union of `null` and one type is a column that can be empty. Other unions become JSON text.
 - Avro reads with the schema in the file. It cannot map the data to another reader schema. For **Write Avro** you can
-  supply the schema of the receiver, and its fields without a column get their defaults.
+  supply the schema of the receiver, and its fields without a column get their defaults. A default that does not fit its type is an error.
 - Parquet files with encryption, LZO, the old Hadoop form of LZ4 or data in other files are rejected. Avro files
   with bzip2 or xz are rejected. The message names the reason.
 

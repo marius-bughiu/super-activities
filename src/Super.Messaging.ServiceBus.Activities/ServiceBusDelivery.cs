@@ -9,7 +9,8 @@ namespace Super.Messaging.ServiceBus.Activities;
 /// <summary>A locked message. Its lock is renewed until the message is settled or the time limit ends.</summary>
 internal sealed class ServiceBusDelivery : BrokerDelivery
 {
-    private static readonly TimeSpan MinDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RetryPause = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan ClockPause = TimeSpan.FromSeconds(1);
     private readonly CancellationTokenSource _stop = new();
 
     private ServiceBusDelivery(ServiceBusReceiver receiver, ServiceBusReceivedMessage original, BrokerMessage message)
@@ -28,15 +29,14 @@ internal sealed class ServiceBusDelivery : BrokerDelivery
 
     internal void StopRenewal() => _stop.Cancel();
 
-    // The receiver never extends a lock by itself. Renew at half of the remaining time.
+    // The receiver never extends a lock by itself.
     private async Task RenewAsync(TimeSpan processingTime)
     {
         var watch = Stopwatch.StartNew();
-        while (!_stop.IsCancellationRequested)
+        for (var first = true; !_stop.IsCancellationRequested; first = false)
         {
-            var delay = (Original.LockedUntil - DateTimeOffset.UtcNow) / 2;
-            if (delay < MinDelay) delay = MinDelay;
-            if (watch.Elapsed + delay > processingTime) return;
+            var delay = NextDelay(Original.LockedUntil - DateTimeOffset.UtcNow, first);
+            if (watch.Elapsed + delay >= processingTime) return;
             try
             {
                 await Task.Delay(delay, _stop.Token).ConfigureAwait(false);
@@ -46,6 +46,18 @@ internal sealed class ServiceBusDelivery : BrokerDelivery
             catch (Exception) when (_stop.IsCancellationRequested || Original.LockedUntil > DateTimeOffset.UtcNow) { }
             catch (Exception) { return; }
         }
+    }
+
+    /// <summary>
+    /// Renews at half of the remaining time, so that a failed renewal can be repeated. The first one also comes in
+    /// time for a lock that is nearly over. Later ones keep a pause, and a longer one if the lock seems to have ended
+    /// right after a renewal. The clock of the robot is then ahead.
+    /// </summary>
+    internal static TimeSpan NextDelay(TimeSpan left, bool first)
+    {
+        var delay = left > TimeSpan.Zero ? left / 2 : TimeSpan.Zero;
+        var pause = first ? TimeSpan.Zero : left > TimeSpan.Zero ? RetryPause : ClockPause;
+        return delay > pause ? delay : pause;
     }
 
     internal static BrokerMessage Read(ServiceBusReceivedMessage message, string source, bool peeked) => new(Body(message))
@@ -70,6 +82,7 @@ internal sealed class ServiceBusDelivery : BrokerDelivery
     {
         DateTime or DateTimeOffset => ((IFormattable)value).ToString("O", CultureInfo.InvariantCulture),
         bool flag => flag ? "true" : "false",
+        byte[] bytes => Encoding.UTF8.GetString(bytes),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""
     };
 }

@@ -19,7 +19,7 @@ internal sealed class McpSession(McpTransport transport, McpProtocolVersion pin,
 
     internal string Version => transport.Link!.Version;
 
-    /// <summary>Names of tools that the last list left out, because their definitions break the rules for headers.</summary>
+    /// <summary>Names of tools that the last list left out, because their definitions break the rules for headers. They cannot be called.</summary>
     internal IReadOnlyList<string> InvalidTools { get; private set; } = [];
 
     /// <summary>
@@ -157,7 +157,13 @@ internal sealed class McpSession(McpTransport transport, McpProtocolVersion pin,
             async Task<JsonElement> CallAsync()
             {
                 IReadOnlyList<MirroredArgument>? mirrored;
-                lock (_mirrored) _mirrored.TryGetValue(tool, out mirrored);
+                lock (_mirrored)
+                {
+                    if (InvalidTools.Contains(tool))
+                        throw new McpConnectionException($"The MCP server describes the tool '{McpPolicy.Printable(tool)}' with invalid rules for HTTP headers. " +
+                            "The specification forbids its use, so it did not run. The operator of the server must correct it.");
+                    _mirrored.TryGetValue(tool, out mirrored);
+                }
                 return (await SendAsync("tools/call", new() { ["name"] = tool, ["arguments"] = arguments.DeepClone() }, tool, trace,
                     mirrored == null ? null : HttpHeaders.Values(mirrored, arguments), token).ConfigureAwait(false)).Result;
             }
@@ -193,19 +199,20 @@ internal sealed class McpSession(McpTransport transport, McpProtocolVersion pin,
     private IReadOnlyList<JsonElement> Mirror(List<JsonElement> tools)
     {
         if (transport is not HttpTransport || !transport.IsModern) return tools;
-        var invalid = new List<string>();
         lock (_mirrored)
         {
             _mirrored.Clear();
-            tools.RemoveAll(tool =>
+            var invalid = new List<string>();
+            foreach (var tool in tools)
             {
-                if (tool.Text("name") is not { } name) return false;
+                if (tool.Text("name") is not { } name) continue;
                 if (HttpHeaders.Read(tool) is { } arguments) _mirrored[name] = arguments;
                 else invalid.Add(name);
-                return invalid.Contains(name);
-            });
+            }
+            InvalidTools = invalid;
+            // A name that is there twice is not clear either.
+            tools.RemoveAll(tool => tool.Text("name") is { } name && invalid.Contains(name));
         }
-        InvalidTools = invalid;
         return tools;
     }
 

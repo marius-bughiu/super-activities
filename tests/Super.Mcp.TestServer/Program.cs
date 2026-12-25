@@ -4,7 +4,7 @@ using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using Super.Mcp.TestServer;
 
-// Usage: stdio|http [--version revision] [--log file] [--child file] [--refuse text] [--key value] [--delay milliseconds]
+// Usage: wait | arguments [any...] | stdio|http [--version revision] [--log file] [--child file] [--refuse text] [--key value] [--delay milliseconds]
 string? Option(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : null;
 
 if (args is ["wait"])
@@ -12,6 +12,13 @@ if (args is ["wait"])
     // Stands for a program that a server starts and forgets.
     Thread.Sleep(Timeout.Infinite);
     return 0;
+}
+if (args is ["arguments", .. var given])
+{
+    // Shows what a program receives through a script such as npx.cmd: its arguments, its input and both outputs.
+    Console.Error.WriteLine("on the error stream");
+    Console.WriteLine(JsonSerializer.Serialize(new { arguments = given, input = Console.In.ReadToEnd() }));
+    return 5;
 }
 // npx and uvx download a package before the server starts.
 if (Option("--delay") is { } delay) Thread.Sleep(int.Parse(delay));

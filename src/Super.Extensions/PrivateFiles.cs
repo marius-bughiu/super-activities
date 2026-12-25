@@ -58,26 +58,36 @@ internal sealed class PrivateFiles
     // Create an empty file for appending. Its writer has it open before the name exists,
     // so retention in another run or executor never finds it unused.
     internal (FileStream Stream, string Path) Open(string directory, int maxFiles, int days, DateTime utcNow) =>
-        Add(directory, maxFiles, days, utcNow, DeleteUnlessOpen, path =>
+        Add(directory, maxFiles, days, utcNow, DeleteUnlessOpen, OpenNew);
+
+    // The same without retention, for files that must stay until they are delivered.
+    internal (FileStream Stream, string Path) OpenAndKeep(string directory, DateTime utcNow)
+    {
+        var folder = Local(directory);
+        Prepare(folder);
+        return OpenNew(Path.Combine(folder.FullName, Name(utcNow, Guid.NewGuid())));
+    }
+
+    private (FileStream, string) OpenNew(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0), path);
+        CreateTemporary(Path.GetDirectoryName(path)!, _prefix, out string temporary).Dispose();
+        FileStream? writer = null;
+        try
         {
-            if (OperatingSystem.IsWindows())
-                return (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0), path);
-            CreateTemporary(Path.GetDirectoryName(path)!, _prefix, out string temporary).Dispose();
-            FileStream? writer = null;
-            try
-            {
-                // Opening by name also takes the advisory lock that DeleteUnlessOpen checks.
-                writer = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
-                File.Move(temporary, path, overwrite: false);
-                return (writer, path);
-            }
-            catch
-            {
-                writer?.Dispose();
-                File.Delete(temporary);
-                throw;
-            }
-        });
+            // Opening by name also takes the advisory lock that DeleteUnlessOpen checks.
+            writer = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
+            File.Move(temporary, path, overwrite: false);
+            return (writer, path);
+        }
+        catch
+        {
+            writer?.Dispose();
+            File.Delete(temporary);
+            throw;
+        }
+    }
 
     // Read the end of a file that several executors share, and append a line to it. Only one of them can have it
     // open, so two never build on the same total. An IOException means that it stayed busy. The stamp is the start of

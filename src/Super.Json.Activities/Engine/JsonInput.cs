@@ -13,12 +13,12 @@ internal static class JsonInput
     internal const int MaxDepth = 64;
 
     /// <summary>Reads a document. A string is JSON text. A token is checked and returned as is, so clone it before an edit.</summary>
-    internal static JToken Read(object? data, string name)
+    internal static JToken Read(object? data, string name, bool keepDigits = false)
     {
         if (data is null) throw new ArgumentNullException(name, $"{name} has no value. Use the text null for a JSON null.");
         if (data is not (string or JToken or JsonElement) && !JsonText.IsDictionary(data))
             throw new ArgumentException($"{name} must be JSON text, a JSON token or a string-keyed dictionary.", name);
-        return Convert(data, name);
+        return Convert(data, name, keepDigits);
     }
 
     /// <summary>Converts a workflow value to a new token. A string becomes a JSON string.</summary>
@@ -32,7 +32,7 @@ internal static class JsonInput
         _ => Convert(value, name)
     };
 
-    private static JToken Convert(object data, string name)
+    private static JToken Convert(object data, string name, bool keepDigits = false)
     {
         try
         {
@@ -47,7 +47,7 @@ internal static class JsonInput
                 JsonElement { ValueKind: System.Text.Json.JsonValueKind.Undefined } => throw new JsonException(),
                 JsonElement element => element.GetRawText(),
                 _ => JsonText.FromObject(data)
-            });
+            }, keepDigits);
         }
         catch (FormatException error) { throw new ArgumentException($"{name} {error.Message}", name); }
         catch (Exception error) when (error is JsonException or NotSupportedException or ObjectDisposedException)
@@ -57,7 +57,7 @@ internal static class JsonInput
     }
 
     /// <summary>Parses strict JSON text. Dates stay text. The message of a FormatException continues a sentence.</summary>
-    internal static JToken Parse(string text)
+    internal static JToken Parse(string text, bool keepDigits = false)
     {
         try
         {
@@ -80,7 +80,29 @@ internal static class JsonInput
         // Json.NET limits an integer to 380 digits.
         catch (JsonReaderException) { throw new FormatException("contains a number that is too long."); }
         Measure(token);
+        if (keepDigits)
+        {
+            using var document = SchemaEngine.Parse(text);
+            KeepDigits(token, document.RootElement);
+        }
         return token;
+    }
+
+    // Json.NET reads 9007199254740993.0 as a Double, which ends in 2. That is another ID.
+    private static void KeepDigits(JToken token, JsonElement source)
+    {
+        if (token is JObject map)
+        {
+            foreach (var member in source.EnumerateObject()) KeepDigits(map.Property(member.Name)!.Value, member.Value);
+        }
+        else if (token is JArray list)
+        {
+            foreach (var (item, element) in list.Zip(source.EnumerateArray())) KeepDigits(item, element);
+        }
+        // A decimal must be the closer one of the two. It rounds a very small number more than a Double does.
+        else if (token is JValue { Value: double number } value && source.TryGetDecimal(out var exact) &&
+            double.Parse(exact.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) == number &&
+            JsonScalar.CompareNotation(new JValue(exact), value) != 0) value.Value = exact;
     }
 
     /// <summary>Counts the values of a tree without recursion and rejects what JSON text cannot represent.</summary>

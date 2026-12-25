@@ -73,6 +73,7 @@ public sealed class ServiceBusTests
         {
             ["traceparent"] = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
             ["count"] = 3L, ["ratio"] = 1.5, ["flag"] = true, ["at"] = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            ["binary"] = "text from Go €"u8.ToArray(),
             ["DeadLetterReason"] = "InvalidOrder"
         }));
         bus.Ready.Enqueue(Message("b", "id-2"));
@@ -86,6 +87,7 @@ public sealed class ServiceBusTests
         {
             ["traceparent"] = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
             ["count"] = "3", ["ratio"] = "1.5", ["flag"] = "true", ["at"] = "2026-01-02T03:04:05.0000000+00:00",
+            ["binary"] = "text from Go €",
             ["DeadLetterReason"] = "InvalidOrder"
         }, first.Headers);
         Assert.Equal((1, false), (messages[1].DeliveryCount, messages[1].Redelivered));
@@ -187,21 +189,52 @@ public sealed class ServiceBusTests
                 new Delay { Duration = TimeSpan.FromSeconds(1.5) }
             }
         });
-        Assert.InRange(renewals, 2, 3);
+        // The fake extends the lock by one second each time. A slow machine renews less often.
+        Assert.InRange(renewals, 2, 8);
         Assert.Equal(renewals, bus.Count("renew id-1"));
     }
 
     [Fact]
     public void RenewalStopsAfterTheProcessingTimeAndCanBeTurnedOff()
     {
-        foreach (var (limit, expected) in new[] { (TimeSpan.Zero, 0), (TimeSpan.FromSeconds(1.5), 1) })
+        foreach (var (limit, least, most) in new[] { (TimeSpan.Zero, 0, 0), (TimeSpan.FromSeconds(1.5), 1, 3) })
         {
             var bus = new FakeServiceBus();
+            // A renewal every half second would make seven.
             bus.Ready.Enqueue(Message("a", locked: TimeSpan.FromSeconds(1)));
-            Receive(bus, _ => new Delay { Duration = TimeSpan.FromSeconds(3) }, scope => scope.MaxProcessingTime = limit);
-            Assert.Equal(expected, bus.Count("renew id-1"));
+            Receive(bus, _ => new Delay { Duration = TimeSpan.FromSeconds(4) }, scope => scope.MaxProcessingTime = limit);
+            Assert.InRange(bus.Count("renew id-1"), least, most);
         }
     }
+
+    [Fact]
+    public void AMessageWhoseLockIsNearlyOverIsRenewedInTime()
+    {
+        // The renewal has half of this time. A busy machine can miss that, so there are several attempts.
+        var renewed = false;
+        for (var i = 0; i < 10 && !renewed; i++)
+        {
+            var bus = new FakeServiceBus { EndsLocks = true };
+            bus.Ready.Enqueue(Message("a", locked: TimeSpan.FromMilliseconds(900)));
+            Receive(bus, _ => new Delay { Duration = TimeSpan.FromSeconds(1.2) });
+            renewed = bus.Count("renew id-1") > 1;
+        }
+        Assert.True(renewed);
+    }
+
+    [Theory]
+    [InlineData(60_000, true, 30_000)]
+    [InlineData(60_000, false, 30_000)]
+    [InlineData(750, true, 375)]
+    [InlineData(750, false, 375)]
+    [InlineData(80, true, 40)]
+    [InlineData(-5, true, 0)]
+    // Failed attempts do not follow each other faster and faster.
+    [InlineData(80, false, 100)]
+    // The clock of the robot is ahead, so every lock seems to be over.
+    [InlineData(-70_000, false, 1_000)]
+    public void ARenewalComesBeforeTheLockEndsButNotInATightLoop(int left, bool first, int expected) =>
+        Assert.Equal(TimeSpan.FromMilliseconds(expected), ServiceBusDelivery.NextDelay(TimeSpan.FromMilliseconds(left), first));
 
     [Fact]
     public void AFailedRenewalIsRetriedWhileTheLockLasts()
@@ -217,8 +250,8 @@ public sealed class ServiceBusTests
         {
             Activities = { new Delay { Duration = TimeSpan.FromSeconds(4.5) }, new AcknowledgeMessage { Message = First(messages) } }
         });
-        // Two attempts fit into the lock and one ends it. Settling still decides the outcome.
-        Assert.InRange(failures, 2, 3);
+        // The attempts come at half of the remaining time and then with a pause. Settling still decides the outcome.
+        Assert.InRange(failures, 2, 8);
         Assert.Contains("complete id-1", bus.Calls);
     }
 

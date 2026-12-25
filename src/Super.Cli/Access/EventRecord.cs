@@ -12,18 +12,17 @@ internal sealed partial class EventRecord
     /// <summary>A mapping can name this field for a column that holds a whole record as JSON.</summary>
     internal const string Record = "record";
 
-    private string? _version, _spareTime;
+    private readonly Dictionary<string, string> _fields = new(StringComparer.Ordinal);
 
-    internal string? Time { get; private set; }
-    internal string? Event { get; private set; }
-    internal string? Process { get; private set; }
-    internal string? Robot { get; private set; }
-    internal string? User { get; private set; }
-    internal string? FolderLabel { get; private set; }
-    internal string? ClrType { get; private set; }
-    internal string? AiServer { get; private set; }
-    internal string? AiProvider { get; private set; }
-    internal string? AiModel { get; private set; }
+    internal string? Event => _fields.GetValueOrDefault("security.event");
+    internal string? Process => _fields.GetValueOrDefault("service.name");
+    internal string? Robot => _fields.GetValueOrDefault("robot.name");
+    internal string? User => _fields.GetValueOrDefault("user.name");
+    internal string? FolderLabel => _fields.GetValueOrDefault("folder.name");
+    internal string? ClrType => _fields.GetValueOrDefault("activity.clr_type");
+    internal string? AiServer => _fields.GetValueOrDefault("ai.server");
+    internal string? AiProvider => _fields.GetValueOrDefault("gen_ai.provider.name");
+    internal string? AiModel => _fields.GetValueOrDefault("gen_ai.request.model");
     /// <summary>Inputs of the step and properties of a business event, without their prefix.</summary>
     internal List<(string Name, string Value)> Values { get; } = [];
 
@@ -46,25 +45,14 @@ internal sealed partial class EventRecord
         };
     }
 
-    internal void Set(string field, string value)
+    /// <summary>False if the field already has another value. Nobody can tell which of them is right.</summary>
+    internal bool Set(string field, string value)
     {
-        if (value.Length == 0) return;
-        switch (field)
-        {
-            case "security.time": Time = value; break;
-            case "_time": _spareTime = value; break;
-            case "security.event": Event = value; break;
-            case "security.version": _version = value; break;
-            case "service.name": Process = value; break;
-            case "robot.name": Robot = value; break;
-            case "user.name": User = value; break;
-            case "folder.name": FolderLabel = value; break;
-            case "activity.clr_type": ClrType = value; break;
-            case "ai.server": AiServer = value; break;
-            case "gen_ai.provider.name": AiProvider = value; break;
-            case "gen_ai.request.model": AiModel = value; break;
-            default: Values.Add((field[(field.StartsWith(Argument, StringComparison.Ordinal) ? Argument : Property).Length..], value)); break;
-        }
+        if (value.Length == 0) return true;
+        if (!_fields.TryAdd(field, value)) return _fields[field] == value;
+        if (field.StartsWith(Argument, StringComparison.Ordinal)) Values.Add((field[Argument.Length..], value));
+        else if (field.StartsWith(Property, StringComparison.Ordinal)) Values.Add((field[Property.Length..], value));
+        return true;
     }
 
     /// <summary>Whether an event shows what an account did. Runs, business events, faults and AI totals only show that it worked.</summary>
@@ -83,8 +71,8 @@ internal sealed partial class EventRecord
         if (json.ValueKind != JsonValueKind.Object) return null;
         var record = new EventRecord();
         foreach (var property in json.EnumerateObject())
-            if (property.Value.ValueKind == JsonValueKind.String && Resolve(property.Name) is { } field and not Record)
-                record.Set(field, property.Value.GetString()!);
+            if (property.Value.ValueKind == JsonValueKind.String && Resolve(property.Name) is { } field and not Record &&
+                !record.Set(field, property.Value.GetString()!)) return null;
         return record;
     }
 
@@ -102,9 +90,9 @@ internal sealed partial class EventRecord
     internal DateTime? Validate()
     {
         // Every 1.x version only adds fields. A result of a query can lack the version.
-        if (_version != null && !_version.StartsWith("1.", StringComparison.Ordinal) || Event is not { Length: <= 64 } name || !EventName().IsMatch(name))
+        if (_fields.TryGetValue("security.version", out string? version) && !version.StartsWith("1.", StringComparison.Ordinal) || Event is not { Length: <= 64 } name || !EventName().IsMatch(name))
             return null;
-        string? time = Time ?? _spareTime;
+        string? time = _fields.GetValueOrDefault("security.time") ?? _fields.GetValueOrDefault("_time");
         // A time without a zone would silently move events into another day.
         return time != null && ZonedTime().IsMatch(time) && DateTimeOffset.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed.UtcDateTime : null;

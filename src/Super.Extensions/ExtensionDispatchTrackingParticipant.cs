@@ -355,7 +355,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
             Configuration?.Health.Unmapped();
             // A host can track a part of the workflow on purpose. Otherwise the map has a gap.
-            if (ReferenceEquals(_root, Instance?.WorkflowDefinition)) LostStates++;
+            if (SeesWholeWorkflow) LostStates++;
             return;
         }
 

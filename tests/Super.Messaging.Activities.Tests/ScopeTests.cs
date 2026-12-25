@@ -164,7 +164,7 @@ public sealed class ScopeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheNextCallWaitsForACanceledOneButNotForAStuckClient(bool stuck)
+    public void TheNextCallWaitsForACanceledOneAndFailsAfterAStuckOne(bool stuck)
     {
         FakeBroker? broker = null;
         broker = new FakeBroker
@@ -180,15 +180,62 @@ public sealed class ScopeTests
                 }
             }
         };
+        PublishMessage Publish() => new() { Destination = "orders", Body = new InArgument<object>(_ => "a") };
+        var errors = new List<string>();
         WorkflowInvoker.Invoke(new FakeConnection(broker,
             new Parallel
             {
                 CompletionCondition = true,
                 Branches = { Receive(), new Delay { Duration = TimeSpan.FromMilliseconds(100) } }
             },
-            new PublishMessage { Destination = "orders", Body = new InArgument<object>(_ => "a") }), Job.Limit);
-        Assert.Equal(stuck ? ["open", "receive", "publish", "close"]
-            : ["open", "receive", "cleaned up", "publish", "close"], broker.Calls);
+            Catch<BrokerException>(Publish(), errors), Catch<BrokerException>(Publish(), errors)), Job.Limit);
+        // A provider never gets two calls at a time. Closing is allowed.
+        Assert.Equal(stuck ? ["open", "receive", "close"]
+            : ["open", "receive", "cleaned up", "publish", "publish", "close"], broker.Calls);
+        Assert.Equal(stuck ? 2 : 0, errors.Count);
+        Assert.All(errors, error => Assert.Contains("this connection cannot be used any more. Repeat the work in a new connection scope.", error));
+    }
+
+    private static TryCatch Catch<T>(Activity step, List<string> errors) where T : Exception
+    {
+        var error = new DelegateInArgument<T>();
+        return new()
+        {
+            Try = step,
+            Catches = { new Catch<T> { Action = new() { Argument = error, Handler = new Read<T>(error, value => errors.Add(value.Message)) } } }
+        };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedSettlementNeverOverlapsTheFirstOne(bool stuck)
+    {
+        var (running, most) = (0, 0);
+        var broker = new FakeBroker
+        {
+            Before = async (call, _) =>
+            {
+                if (call != "acknowledge") return;
+                most = Math.Max(most, Interlocked.Increment(ref running));
+                // The client ignores the token.
+                await Task.Delay(stuck ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(2));
+                Interlocked.Decrement(ref running);
+            }
+        };
+        broker.Add("a");
+        var messages = new Variable<BrokerMessage[]>("messages");
+        var (timeouts, refused) = (new List<string>(), new List<string>());
+        AcknowledgeMessage Acknowledge() => new() { Message = new InArgument<BrokerMessage>(context => messages.Get(context)[0]) };
+        var scope = new FakeConnection(broker, new ReceiveMessages { Source = "orders", Messages = messages },
+            Catch<TimeoutException>(Acknowledge(), timeouts),
+            Catch<TimeoutException>(Catch<BrokerException>(Acknowledge(), refused), timeouts)) { Timeout = TimeSpan.FromSeconds(1) };
+        ((Sequence)scope.Body!.Handler).Variables.Add(messages);
+        WorkflowInvoker.Invoke(scope, Job.Limit);
+        Assert.Equal(1, most);
+        Assert.Equal(stuck ? (1, 1, 1) : (2, 2, 0), (timeouts.Count, broker.Calls.Count(call => call == "acknowledge"), refused.Count));
+        // The message was not confirmed, so it stays with the broker.
+        if (stuck) Assert.Equal(["a"], broker.Waiting);
     }
 
     [Fact]
