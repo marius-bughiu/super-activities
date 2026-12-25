@@ -95,7 +95,8 @@ SQL Server, PostgreSQL and Redis can remember steps. All jobs need the same serv
 the first two the same database. Azure Blob is not supported. It would need several requests
 for each change and does not delete old entries.
 
-For **SQL Server** and **PostgreSQL** an administrator creates the table once.
+For **SQL Server** and **PostgreSQL** an administrator creates the table once. [Rate limits and circuits](resilience.md)
+and locks in PostgreSQL use the same table.
 
 1. Take `sqlserver.sql` or `postgresql.sql` from the folder `content/schema` of the package or
    [from this repository](../src/Super.Coordination.Activities/Schema).

@@ -20,7 +20,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
-| `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
+| `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
@@ -250,9 +250,9 @@ Verify both dependency versions and test [configuration loading and validation](
 with the restored YAML parser and JSON Schema evaluator.
 
 Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
-Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](docs/run-once.md) per database and
-Redis on a real server. Confirm that the archive has both schema scripts and no database driver,
-which each project adds itself.
+Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](docs/run-once.md),
+[Rate Limit Scope and Circuit Breaker Scope](docs/resilience.md) per database and Redis on a real server.
+Confirm that the archive has both schema scripts and no database driver, which each project adds itself.
 
 Release **M.Super.DataProtection.Activities** after its **M.Super.Extensions.Abstractions** dependency.
 It does not need Extensions. Restore a [token](docs/token-format.md) of the previous version and compare
@@ -327,7 +327,7 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
 includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
-Activities, JSON and Testing include `src/Shared/Business/*.cs`.
+Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.

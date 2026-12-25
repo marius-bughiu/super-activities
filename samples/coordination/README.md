@@ -1,6 +1,6 @@
-# Share a ledger and never post twice
+# Share a ledger, never post twice and protect an API
 
-Three Visual Basic workflows show the [coordination activities](../../docs/coordination.md).
+Four Visual Basic workflows show the [coordination activities](../../docs/coordination.md).
 They only write text, so you can run them before you add your own steps.
 
 | Workflow | What it shows |
@@ -8,14 +8,16 @@ They only write text, so you can run them before you add your own steps.
 | [PostInvoices.xaml](PostInvoices.xaml) | **Ensure Single Instance** skips the job while another one of the same process runs. Inside, **Semaphore Scope** admits two jobs to the OCR steps and **Lock Scope** protects the ledger. |
 | [CloseMonth.xaml](CloseMonth.xaml) | **Acquire Lock** and **Release Lock** keep the same ledger locked across several steps. The workflow checks the lock again before the last one. |
 | [PostQueueItem.xaml](PostQueueItem.xaml) | Two **Run Once** scopes post an invoice and send its confirmation. When the queue item is retried, only the unfinished step runs. The document number comes back from the first run. |
+| [CallApi.xaml](CallApi.xaml) | **Rate Limit Scope** starts at most ten calls per minute on all robots. **Circuit Breaker Scope** stops them when the API fails, and **Retry With Backoff** repeats a failed call. |
 
 ## Set up a test process
 
 1. Create a Visual Basic project for Windows or cross-platform. Install
    `M.Super.Coordination.Activities` and `UiPath.System.Activities`, and copy the files into it.
+   `CallApi.xaml` also needs `M.Super.Activities`.
 2. The files use Redis. For another server change **Provider** in all activities. SQL Server
    and PostgreSQL also need [a driver](../../docs/coordination.md#sql-server). For
-   `PostQueueItem.xaml` they need [the table](../../docs/run-once.md#prepare-the-server) too.
+   `PostQueueItem.xaml` and `CallApi.xaml` they need [the table](../../docs/run-once.md#prepare-the-server) too.
 3. Create an Orchestrator **Credential** asset with the connection string of a test server as
    its password.
 4. In Main read the asset with [Get Credential](https://docs.uipath.com/activities/other/latest/workflow/get-robot-credential).
@@ -46,5 +48,20 @@ They only write text, so you can run them before you add your own steps.
 5. Remove the **Throw**. The retry writes `Confirmation sent for DOC-…` and no second `Invoice posted`.
    The job log says that the first scope skipped its body.
 
+## Call an API with limits
+
+1. Call `CallApi.xaml` with **Invoke Workflow File**. Pass the connection as `in_Connection` and 200 as
+   `in_StatusCode`. Bind `out_Called` and `out_RetryAfter`.
+2. Call it twelve times in a loop. The first ten calls write `API called` at once. The job log then shows how long the
+   next ones wait.
+3. Pass 503 instead. Three attempts fail, and the job log says that the circuit opened. Start more jobs. They do not
+   write `API called` until one minute has passed. The same applies to jobs that already waited for a permit.
+   `out_Called` is false, and `out_RetryAfter` tells how long to wait.
+4. Replace the **Write Line** with **HTTP Request**. Set **Continue on error** to False and **Retry policy type** to
+   No retry. Use its status code instead of `in_StatusCode`. The
+   [guide](../../docs/resilience.md#combine-with-http-request) explains why.
+
+In a queue process, postpone the item by `out_RetryAfter` when `out_Called` is false.
+
 The [tests](../../tests/Super.Coordination.Activities.Tests/SampleTests.cs) run all files against
-a server in memory, including the skipped job, a lost lock and the retried queue item.
+a server in memory, including the skipped job, a lost lock, the retried queue item and the open circuit.

@@ -44,7 +44,40 @@ internal static class Backend
     /// <param name="start">Time of the first step on the clock of the machine, for processes that must ask together.</param>
     internal static Holder Start(CoordinationProvider provider, string resource, int holders, int rounds, int hold, int lease, long start = 0) =>
         new([provider.ToString(), resource, $"{holders}", $"{rounds}", $"{hold}", $"{lease}", $"{start}"]);
+
+    /// <summary>Starts a process that writes a line for each permit until the given time.</summary>
+    internal static Holder StartLimit(CoordinationProvider provider, string resource, long end) =>
+        new(["limit", provider.ToString(), resource, $"{end}"]);
+
+    /// <summary>Starts a process that calls a dependency until the given time. All calls that end before the repair fail.</summary>
+    internal static Holder StartCircuit(CoordinationProvider provider, string resource, int hold, long repaired, long end) =>
+        new(["circuit", provider.ToString(), resource, $"{hold}", $"{repaired}", $"{end}"]);
+
+    internal static RateLimitScope Limit(CoordinationProvider provider, string resource, Activity body) => new()
+    {
+        Provider = provider,
+        ConnectionString = new InArgument<SecureString>(_ => Make.Secret(Connection(provider))),
+        Resource = resource,
+        Permits = 10,
+        Interval = TimeSpan.FromSeconds(3),
+        WaitTimeout = TimeSpan.FromSeconds(10),
+        Body = Make.Body(body)
+    };
+
+    internal static CircuitBreakerScope Circuit(CoordinationProvider provider, string resource, int threshold, Activity body) => new()
+    {
+        Provider = provider,
+        ConnectionString = new InArgument<SecureString>(_ => Make.Secret(Connection(provider))),
+        Resource = resource,
+        FailureThreshold = threshold,
+        BreakDuration = TimeSpan.FromSeconds(2),
+        LeaseDuration = TimeSpan.FromSeconds(5),
+        Body = Make.Body(body)
+    };
 }
+
+/// <summary>What the dependency behind a circuit throws while it is broken.</summary>
+internal sealed class DependencyException : Exception;
 
 /// <summary>Runs a theory on the server of one provider, or shows why it was skipped.</summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]

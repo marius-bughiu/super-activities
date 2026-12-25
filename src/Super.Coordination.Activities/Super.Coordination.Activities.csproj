@@ -4,12 +4,13 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Coordination.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Coordination.Activities-v</MinVerTagPrefix>
-    <Description>Locks, semaphores, single-instance guards and idempotency keys for UiPath jobs on different robots. Uses your SQL Server, PostgreSQL, Redis or Azure Blob Storage.</Description>
-    <PackageTags>UiPathActivities UiPath RPA distributed lock semaphore mutex single instance idempotency run once Redis SQL Server PostgreSQL Azure Blob Storage</PackageTags>
+    <Description>Locks, semaphores, single-instance guards, idempotency keys, rate limits and circuit breakers for UiPath jobs on different robots. Uses your SQL Server, PostgreSQL, Redis or Azure Blob Storage.</Description>
+    <PackageTags>UiPathActivities UiPath RPA distributed lock semaphore mutex single instance idempotency run once rate limit throttling circuit breaker Redis SQL Server PostgreSQL Azure Blob Storage</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../Shared/Scopes/*.cs" LinkBase="Scopes" />
+    <Compile Include="../Shared/Business/ExceptionNames.cs" Link="ExceptionNames.cs" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
     <PackageReference Include="System.Activities.ViewModels" />

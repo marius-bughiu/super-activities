@@ -81,6 +81,42 @@
       "CategoryKey": "Coordination",
       "IconKey": "ClearIdempotencyKey.svg",
       "ViewModelType": "Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.RateLimitScope",
+      "ShortName": "RateLimitScope",
+      "DisplayNameKey": "Rate Limit Scope",
+      "DescriptionKey": "Starts its body only as often as a limit that several jobs share allows.",
+      "CategoryKey": "Coordination",
+      "IconKey": "RateLimitScope.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.RateLimitScopeViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.CircuitBreakerScope",
+      "ShortName": "CircuitBreakerScope",
+      "DisplayNameKey": "Circuit Breaker Scope",
+      "DescriptionKey": "Stops calling a dependency for a while after it failed several times in any job.",
+      "CategoryKey": "Coordination",
+      "IconKey": "CircuitBreakerScope.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.CircuitBreakerScopeViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.GetCircuitState",
+      "ShortName": "GetCircuitState",
+      "DisplayNameKey": "Get Circuit State",
+      "DescriptionKey": "Tells whether a circuit is open, for example before a long preparation.",
+      "CategoryKey": "Coordination",
+      "IconKey": "GetCircuitState.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.GetCircuitStateViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.ResetCircuit",
+      "ShortName": "ResetCircuit",
+      "DisplayNameKey": "Reset Circuit",
+      "DescriptionKey": "Closes a circuit for all jobs and forgets its failures.",
+      "CategoryKey": "Coordination",
+      "IconKey": "ResetCircuit.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.ResetCircuitViewModel"
     }
   ]
 }

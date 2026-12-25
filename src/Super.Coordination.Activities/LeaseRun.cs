@@ -2,15 +2,16 @@ using System.Activities;
 
 namespace Super.Coordination.Activities;
 
-/// <summary>What an activity holds, as shown in log lines, errors and telemetry.</summary>
-internal sealed record LeaseTarget(CoordinationProvider Provider, string Primitive, string Key)
+/// <summary>What an activity holds, as shown in log lines, errors and telemetry. State of one job has no provider.</summary>
+internal sealed record LeaseTarget(CoordinationProvider? Provider, string Primitive, string Key)
 {
     internal string ProviderName => Provider switch
     {
         CoordinationProvider.SqlServer => "sql_server",
         CoordinationProvider.Redis => "redis",
         CoordinationProvider.PostgreSql => "postgresql",
-        _ => "azure_blob"
+        CoordinationProvider.AzureBlob => "azure_blob",
+        _ => "in_memory"
     };
 
     public override string ToString() => $"{Primitive} {ResourceKey.Short(Key)}";

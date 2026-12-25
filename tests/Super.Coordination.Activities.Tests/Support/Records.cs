@@ -8,6 +8,8 @@ internal sealed class Records(Clock clock)
     private sealed record Row(string Owner, bool Done, TimeSpan End, string? Outputs);
 
     private readonly Dictionary<string, Row> _rows = [];
+    // The production store for one job follows the same contract.
+    private readonly MemoryStore _state = new(clock);
 
     internal int Claims
     {
@@ -26,9 +28,11 @@ internal sealed class Records(Clock clock)
 
     internal RecordAnswer Ask(RecordRequest request)
     {
+        if (request.Operation is RecordOperation.Take or RecordOperation.Read or RecordOperation.Swap)
+            return _state.AskAsync(request, default).Result;
         lock (_rows)
         {
-            var (operation, key, owner, time, outputs) = request;
+            var (operation, key, owner, time, outputs, _, _) = request;
             // Redis deletes an expired record, and a cleanup does so in the databases. No answer may depend on it.
             if (_rows.GetValueOrDefault(key)?.End <= clock.Now) _rows.Remove(key);
             var live = _rows.GetValueOrDefault(key);
@@ -156,11 +160,110 @@ internal static class RecordContract
         await Expect(RecordState.Changed, one, RecordOperation.Clear);
     }
 
+    /// <summary>What a store must do with a rate limit and a circuit.</summary>
+    /// <param name="slow">How late an answer may be.</param>
+    internal static async Task CheckState(Func<ICoordinationStore> open, Func<TimeSpan, Task> pass, TimeSpan slow)
+    {
+        await using var one = open();
+        await using var two = open();
+        await one.ConnectAsync(default);
+        await two.ConnectAsync(default);
+        var key = ResourceKey.Create("limit", $"{Guid.NewGuid()}");
+        async Task Take(RecordState state, ICoordinationStore store, int full, int seconds = 20, int limit = 60)
+        {
+            var answer = await store.AskAsync(new(RecordOperation.Take, key, Time: TimeSpan.FromSeconds(seconds), Limit: TimeSpan.FromSeconds(limit)), default);
+            Assert.Equal(state, answer.State);
+            Assert.InRange(long.Parse(answer.Outputs!), full * 1000 - slow.TotalMilliseconds, full * 1000);
+        }
+
+        // Each permit moves the end further away, for all connections. A refused one changes nothing.
+        await Take(RecordState.Changed, one, 20);
+        await Take(RecordState.Changed, two, 40);
+        await Take(RecordState.Changed, one, 60);
+        await Take(RecordState.Claimed, two, 80);
+        await Take(RecordState.Claimed, one, 80);
+        await Take(RecordState.Changed, two, 62, seconds: 2, limit: 62);
+        // The first permit can already be too much, as with a wait that is shorter than the spacing.
+        key = ResourceKey.Create("limit", $"{Guid.NewGuid()}");
+        await Take(RecordState.Changed, one, 1, seconds: 1);
+        await pass(TimeSpan.FromSeconds(1.5));
+        await Take(RecordState.Changed, two, 86400, seconds: 86400, limit: 86400);
+        await Take(RecordState.Claimed, two, 2 * 86400, seconds: 86400, limit: 86400);
+
+        key = ResourceKey.Create("circuit", $"{Guid.NewGuid()}");
+        async Task<long> Read(ICoordinationStore store, string? expected)
+        {
+            var answer = await store.AskAsync(new(RecordOperation.Read, key), default);
+            Assert.Equal(expected is null ? RecordState.None : RecordState.Done, answer.State);
+            var parts = answer.Outputs!.Split('|', 2);
+            Assert.Equal(expected, parts.ElementAtOrDefault(1));
+            return long.Parse(parts[0]);
+        }
+        async Task Swap(RecordState state, ICoordinationStore store, string owner, string previous, string text, double seconds = 3600) =>
+            Assert.Equal(new RecordAnswer(state), await store.AskAsync(new(RecordOperation.Swap, key, owner, TimeSpan.FromSeconds(seconds), text, Previous: previous), default));
+
+        // Only the job that knows the present state can replace it.
+        var start = await Read(one, null);
+        await Swap(RecordState.Changed, one, "a", "", "1|x|2|3,4");
+        await Read(two, "a|1|x|2|3,4");
+        await Swap(RecordState.None, two, "b", "", "lost");
+        await Swap(RecordState.None, two, "b", "z", "lost");
+        await Swap(RecordState.Changed, two, "b", "a", "0||0|");
+        await Swap(RecordState.None, one, "c", "a", "lost");
+        await Read(one, "b|0||0|");
+        await Swap(RecordState.Changed, one, "c", "b", "short", 0.3);
+        // An expired state is gone. The time is that of the server.
+        await pass(TimeSpan.FromSeconds(1));
+        Assert.InRange(await Read(one, null) - start, 995, 1000 + slow.TotalMilliseconds);
+        await Swap(RecordState.Changed, two, "d", "", "new");
+        await Read(one, "d|new");
+    }
+
     /// <summary>Many jobs ask for the same keys at the same moment. Each key goes to one of them.</summary>
     internal static async Task CheckRace(Func<ICoordinationStore> open, int jobs, int rounds)
     {
         var name = $"{Guid.NewGuid()}";
         var won = new int[rounds];
+        await Race(open, jobs, rounds, (store, job, round) =>
+        {
+            var answer = store.AskAsync(new(RecordOperation.Claim, ResourceKey.Create("step", $"{name} {round}"), $"{job}",
+                TimeSpan.FromMinutes(1)), default).GetAwaiter().GetResult();
+            if (answer.State == RecordState.Changed) Interlocked.Increment(ref won[round]);
+        });
+        Assert.All(won, count => Assert.Equal(1, count));
+    }
+
+    /// <summary>
+    /// Many jobs ask for a permit of the same limits at the same moment. Each limit has five, one per minute.
+    /// Every refused job must learn when the next one is free, not when it was before the others came.
+    /// </summary>
+    internal static async Task CheckLimitRace(Func<ICoordinationStore> open, Func<TimeSpan, Task> pass, int jobs, int rounds)
+    {
+        var name = $"{Guid.NewGuid()}";
+        RecordRequest Take(int round, int seconds) => new(RecordOperation.Take, ResourceKey.Create("limit", $"{name} {round}"),
+            Time: TimeSpan.FromSeconds(seconds), Limit: TimeSpan.FromMinutes(5));
+        // The jobs find an expired record in one half of the rounds and a permit that is used in the other.
+        await using (var store = open())
+        {
+            await store.ConnectAsync(default);
+            for (var round = 0; round < rounds; round++) await store.AskAsync(Take(round, round % 2 == 0 ? 1 : 60), default);
+        }
+        await pass(TimeSpan.FromSeconds(1.5));
+        var answers = Enumerable.Range(0, rounds).Select(_ => new System.Collections.Concurrent.ConcurrentBag<RecordAnswer>()).ToArray();
+        await Race(open, jobs, rounds, (store, _, round) => answers[round].Add(store.AskAsync(Take(round, 60), default).GetAwaiter().GetResult()));
+        for (var round = 0; round < rounds; round++)
+        {
+            Assert.Equal(round % 2 == 0 ? 5 : 4, answers[round].Count(answer => answer.State == RecordState.Changed));
+            Assert.All(answers[round].Where(answer => answer.State != RecordState.Changed), answer =>
+            {
+                Assert.Equal(RecordState.Claimed, answer.State);
+                Assert.InRange(long.Parse(answer.Outputs!), 300_000, 360_000);
+            });
+        }
+    }
+
+    private static async Task Race(Func<ICoordinationStore> open, int jobs, int rounds, Action<ICoordinationStore, int, int> ask)
+    {
         using var barrier = new Barrier(jobs);
         await Task.WhenAll(Enumerable.Range(0, jobs).Select(job => Task.Factory.StartNew(() =>
         {
@@ -170,12 +273,9 @@ internal static class RecordContract
             {
                 // A job that fails never comes back to the barrier.
                 if (!barrier.SignalAndWait(TimeSpan.FromMinutes(1))) throw new TimeoutException("Another job stopped.");
-                var answer = store.AskAsync(new(RecordOperation.Claim, ResourceKey.Create("step", $"{name} {round}"), $"{job}",
-                    TimeSpan.FromMinutes(1)), default).GetAwaiter().GetResult();
-                if (answer.State == RecordState.Changed) Interlocked.Increment(ref won[round]);
+                ask(store, job, round);
             }
             store.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }, TaskCreationOptions.LongRunning)));
-        Assert.All(won, count => Assert.Equal(1, count));
     }
 }

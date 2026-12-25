@@ -62,13 +62,14 @@ internal sealed class FakeSql(DbProviderFactory? driver = null) : DbProviderFact
             if (Hidden()) return null;
             object? Given(string name) => values.Contains(name) ? values[name].Value : null;
             var (state, outputs) = Records.Ask(new(operation, (string)Value("@key"), Given("@owner") as string ?? "",
-                TimeSpan.FromMilliseconds(Given("@time") as long? ?? 0), Given("@outputs") as string));
+                TimeSpan.FromMilliseconds(Given("@time") as long? ?? 0), Given("@outputs") as string,
+                TimeSpan.FromMilliseconds(Given("@limit") as long? ?? 0), Given("@previous") as string ?? ""));
             if (Lost > 0)
             {
                 Lost--;
                 throw new TimeoutException();
             }
-            return state == RecordState.None && driver is not null ? null : $"{(int)state}{outputs}";
+            return state == RecordState.None && outputs is null && driver is not null ? null : $"{(int)state}{outputs}";
         }
         var name = (string)Value("@name");
         var held = _locks.TryGetValue(name, out var owner) && owner == connection;
@@ -93,18 +94,24 @@ internal sealed class FakeSql(DbProviderFactory? driver = null) : DbProviderFact
 
         public override async Task OpenAsync(CancellationToken cancellation)
         {
-            server.ConnectionStrings.Add(ConnectionString);
+            lock (server._connections) server.ConnectionStrings.Add(ConnectionString);
             await server.Opening(cancellation);
             _state = ConnectionState.Open;
-            server._connections.Add(this);
-            server.Open++;
+            lock (server._connections)
+            {
+                server._connections.Add(this);
+                server.Open++;
+            }
         }
 
         public override void Close()
         {
-            if (_state == ConnectionState.Open) server.Open--;
-            _state = ConnectionState.Closed;
-            server._connections.Remove(this);
+            lock (server._connections)
+            {
+                if (_state == ConnectionState.Open) server.Open--;
+                _state = ConnectionState.Closed;
+                server._connections.Remove(this);
+            }
             foreach (var name in server._locks.Where(held => held.Value == this).Select(held => held.Key).ToList())
                 server._locks.Remove(name);
         }

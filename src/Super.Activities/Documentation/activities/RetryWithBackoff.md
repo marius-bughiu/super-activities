@@ -35,7 +35,8 @@ includes base classes, inner exceptions and all causes in an aggregate.
 Any exclusion overrides an allowed match. An empty allow-list accepts every
 eligible failure. Cancellation exceptions, fatal errors such as running out of
 memory and the exact type `Super.Coordination.Activities.CircuitOpenException`
-never trigger retries.
+never trigger retries. [Circuit Breaker Scope](https://github.com/marius-bughiu/super-activities/blob/main/docs/resilience.md)
+of `M.Super.Coordination.Activities` throws the last one while a system is down.
 **Stop on business exception** defaults to true for
 `UiPath.Core.BusinessRuleException` and its subclasses, and for the
 `Super.Activities.DataValidationException` of the validation activities.
