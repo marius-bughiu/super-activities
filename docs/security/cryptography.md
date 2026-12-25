@@ -85,6 +85,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | CMS | Checks that a timestamp token answers the request | Set by the authority | Public certificate in the token | `System.Security.Cryptography.Pkcs` | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
 | Random numbers | Nonce of a timestamp request | 128 bits | Operating system | Platform | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
 | SHA-256 | Digest algorithm of a timestamp request | None | None | Platform | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
+| ECDSA | Reads the curve of a public key, because ES256 needs P-256 | 256 bits | Certificate of the signer or public key file of the verifier | Platform | Robot, CLI | [AuditChain.cs](../../src/Shared/Chain/AuditChain.cs) | #59 |
 | ECDSA | `super audit verify` checks ES256 signatures | 256 bits | Public key file that you pass | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
 | RSA | `super audit verify` checks PS256 signatures | At least 2048 bits | Public key file that you pass | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
 | SHA-256 | Hash that those signatures and timestamps cover | None | None | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
