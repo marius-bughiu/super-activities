@@ -20,7 +20,10 @@ public sealed class FlightSnapshot
     public string Json { get; }
     /// <summary>Number of transitions present in <see cref="Json"/>.</summary>
     public int Count { get; }
-    /// <summary>Transitions lost to recording limits or discarded after resolving a new credential.</summary>
+    /// <summary>
+    /// Transitions lost to recording limits or discarded after resolving a new credential. With a test profile also
+    /// those that a capture level hid or that came before the recorder was ready.
+    /// </summary>
     public long Dropped { get; }
 }
 
@@ -35,6 +38,8 @@ internal sealed class Recording(RecorderSettings settings)
     private string? _lastFault;
     private bool _failed;
     private bool _released;
+    private bool _sawStart;
+    private bool _shortened;
     private int _sensitiveValueCount;
 
     // Never attempt to match newly resolved credentials against clipped
@@ -65,7 +70,13 @@ internal sealed class Recording(RecorderSettings settings)
 
     internal void Observe(ExtensionExecutionContext context)
     {
-        if (!context.Settings.ShouldEmit(context.State)) return;
+        // A late attachment, a reload and a new binding all start an empty recording in the middle of a run.
+        if (context.IsRoot && context.State == ActivityStates.Executing) lock (_gate) _sawStart = true;
+        if (!context.Settings.ShouldEmit(context.State))
+        {
+            if (settings.WholeRun) lock (_gate) if (!_failed) _ring.Skip();
+            return;
+        }
         var arguments = settings.Arguments ? context.Arguments : null;
         lock (_gate)
         {
@@ -110,6 +121,7 @@ internal sealed class Recording(RecorderSettings settings)
             // Even a very large argument or display name must leave a usable identity.
             buffer.Clear();
             Serialize(details: false);
+            _shortened |= activity.Name.Length > 64;
         }
         if (_ring.Append(buffer.WrittenSpan))
             _lastFault = state == ActivityStates.Faulted ? activity.InstanceId : null;
@@ -175,6 +187,7 @@ internal sealed class Recording(RecorderSettings settings)
         lock (_gate)
         {
             CheckCredentials();
+            long dropped = _ring.Dropped + (settings.WholeRun ? RuntimeScope.Dispatcher?.LostStates ?? 0 : 0);
             var bytes = new ArrayBufferWriter<byte>(_ring.BytesUsed + Envelope);
             using (var json = new Utf8JsonWriter(bytes))
             {
@@ -187,12 +200,14 @@ internal sealed class Recording(RecorderSettings settings)
                 else json.WriteNull("jobId");
                 json.WriteString("traceId", run.TraceId);
                 json.WriteNumber("count", _ring.Count);
-                json.WriteNumber("dropped", _ring.Dropped);
+                json.WriteNumber("dropped", dropped);
+                // Only a whole-run recorder counts what it did not see, so only it can say that nothing is missing.
+                json.WriteBoolean("complete", settings.WholeRun && _sawStart && !_shortened && dropped == 0);
                 json.WritePropertyName("transitions");
                 _ring.WriteTo(json);
                 json.WriteEndObject();
             }
-            return new(Encoding.UTF8.GetString(bytes.WrittenSpan), _ring.Count, _ring.Dropped);
+            return new(Encoding.UTF8.GetString(bytes.WrittenSpan), _ring.Count, dropped);
         }
     }
 }

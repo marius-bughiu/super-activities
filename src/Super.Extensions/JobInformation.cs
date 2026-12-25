@@ -14,6 +14,8 @@ internal sealed class JobInformation
     internal string? ProcessVersion { get; private init; }
     internal string? WorkflowFilePath { get; private init; }
     internal string? InitiatedBy { get; private init; }
+    /// <summary>The SDK names Studio, StudioX and StudioPro, and other names for Orchestrator, Assistant and the rest.</summary>
+    internal bool StartedByStudio => InitiatedBy?.StartsWith("Studio", StringComparison.Ordinal) == true;
     internal string? ProjectDirectory { get; private init; }
     internal string? TargetFramework { get; private init; }
     internal string? ProcessKey { get; private init; }

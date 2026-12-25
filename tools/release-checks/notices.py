@@ -169,6 +169,8 @@ def verify_archive(path, projects):
                     # The MCP SDK needs a newer DiagnosticSource than executors load. See docs/mcp-client.md.
                     "m.super.mcp.activities": common,
                     "m.super.diagnostics.activities": common,
+                    # The recording is text, so the recorder package stays a choice of the project.
+                    "m.super.testing.activities": common | {"m.super.json.activities"},
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.

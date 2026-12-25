@@ -20,6 +20,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     internal const int BufferCapacity = 256;
     private List<(object Record, DateTime Time)>? _early;
     private int _dropped;
+    /// <summary>
+    /// Activity state records that no extension has seen or will see, although the workflow delivered them. A
+    /// recording that claims to have the whole run has to add them.
+    /// </summary>
+    internal long LostStates { get; private set; }
     private bool _bound;
     private bool _unloaded;
     internal bool Unloaded => _unloaded;
@@ -59,6 +64,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         if (_early.Count == BufferCapacity)
         {
             _dropped++;
+            if (record is ActivityStateRecord) LostStates++;
             return;
         }
         var id = record.InstanceId;

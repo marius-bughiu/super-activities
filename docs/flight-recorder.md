@@ -146,6 +146,23 @@ steps. When the run learns a new secret, the recorder discards older transitions
 before its next append, read or export. A clipped value could contain just
 part of the secret. This cannot recall copies already returned or published.
 
+## Record a test
+
+The project setting **Super Extensions > Test profile** is a second way to turn on the recorder. It keeps the whole
+run in memory with limits of 10,000 transitions and 4 MiB and adds no target. Explicit limits
+from the table above win. Argument values stay out unless **CaptureArguments** is on.
+
+Read the recording with **Get Flight Recorder** and check it with
+[Check Activity Runs](testing-activities.md#check-which-steps-ran). With this profile, `dropped` also counts transitions that a
+capture level hides and those that came before **Super Initialize** and did not fit into its buffer of 256 records.
+The recorder's own activities are in the recording too.
+
+`complete` is true only if the recorder has this profile, saw the start of the workflow, lost nothing and shortened no
+name. It is always false for an ordinary recorder. There, a `dropped` value of zero says nothing about hidden steps.
+
+Every run with the profile logs a warning with code `SUPER-D023`. Only Project Settings can turn it on. Turn it off
+[before you publish](testing-activities.md#turn-on-the-test-profile).
+
 ## Collect test evidence in a host
 
 Register a test profile before invoking the workflow. It calls your callback
@@ -162,7 +179,7 @@ var recorder = FlightRecorderExtension.CreateTestProfile(
 new WorkflowInvoker(root).UseSuperExtensions(root, [recorder]).Invoke();
 ```
 
-The callback is synchronous. Keep it short and check `dropped` before making
+The callback is synchronous. Keep it short and check `complete` before making
 whole-run assertions. A test host needs both its own argument opt-in and
 `captureArguments: true` on the test profile to collect values. An activity
 can reuse the same buffer via `FlightRecorderExtension.GetSnapshot(context)`.

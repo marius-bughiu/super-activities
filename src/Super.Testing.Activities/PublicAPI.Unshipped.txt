@@ -1,0 +1,199 @@
+#nullable enable
+Super.Testing.Activities.ActivityMatch
+Super.Testing.Activities.ActivityMatch.DisplayName = 0 -> Super.Testing.Activities.ActivityMatch
+Super.Testing.Activities.ActivityMatch.IdRef = 1 -> Super.Testing.Activities.ActivityMatch
+Super.Testing.Activities.ActivityRecording
+Super.Testing.Activities.ActivityRecording.CountRuns(string! activity, Super.Testing.Activities.ActivityMatch by = Super.Testing.Activities.ActivityMatch.DisplayName) -> int
+Super.Testing.Activities.ActivityRecording.Dropped.get -> long
+Super.Testing.Activities.ActivityRecording.IsComplete.get -> bool
+Super.Testing.Activities.ActivityRecording.RanBefore(string! activity, string! other, Super.Testing.Activities.ActivityMatch by = Super.Testing.Activities.ActivityMatch.DisplayName) -> bool
+Super.Testing.Activities.ActivityRecording.Runs.get -> System.Collections.Generic.IReadOnlyList<Super.Testing.Activities.ActivityRun!>!
+Super.Testing.Activities.ActivityRun
+Super.Testing.Activities.ActivityRun.ActivityType.get -> string!
+Super.Testing.Activities.ActivityRun.DisplayName.get -> string!
+Super.Testing.Activities.ActivityRun.Duration.get -> System.TimeSpan?
+Super.Testing.Activities.ActivityRun.FirstSeen.get -> System.DateTime
+Super.Testing.Activities.ActivityRun.IdRef.get -> string?
+Super.Testing.Activities.ActivityRun.InstanceId.get -> string!
+Super.Testing.Activities.ActivityRun.State.get -> string!
+Super.Testing.Activities.ActivityRunCheck
+Super.Testing.Activities.ActivityRunCheck.NeverRan = 1 -> Super.Testing.Activities.ActivityRunCheck
+Super.Testing.Activities.ActivityRunCheck.RanBefore = 2 -> Super.Testing.Activities.ActivityRunCheck
+Super.Testing.Activities.ActivityRunCheck.RanTimes = 0 -> Super.Testing.Activities.ActivityRunCheck
+Super.Testing.Activities.CheckActivityRuns
+Super.Testing.Activities.CheckActivityRuns.Activity.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.CheckActivityRuns.Activity.set -> void
+Super.Testing.Activities.CheckActivityRuns.Check.get -> Super.Testing.Activities.ActivityRunCheck
+Super.Testing.Activities.CheckActivityRuns.Check.set -> void
+Super.Testing.Activities.CheckActivityRuns.CheckActivityRuns() -> void
+Super.Testing.Activities.CheckActivityRuns.MatchBy.get -> Super.Testing.Activities.ActivityMatch
+Super.Testing.Activities.CheckActivityRuns.MatchBy.set -> void
+Super.Testing.Activities.CheckActivityRuns.Message.get -> System.Activities.OutArgument<string!>!
+Super.Testing.Activities.CheckActivityRuns.Message.set -> void
+Super.Testing.Activities.CheckActivityRuns.OtherActivity.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.CheckActivityRuns.OtherActivity.set -> void
+Super.Testing.Activities.CheckActivityRuns.Passed.get -> System.Activities.OutArgument<bool>!
+Super.Testing.Activities.CheckActivityRuns.Passed.set -> void
+Super.Testing.Activities.CheckActivityRuns.Recording.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.CheckActivityRuns.Recording.set -> void
+Super.Testing.Activities.CheckActivityRuns.RunCount.get -> System.Activities.OutArgument<int>!
+Super.Testing.Activities.CheckActivityRuns.RunCount.set -> void
+Super.Testing.Activities.CheckActivityRuns.Times.get -> System.Activities.InArgument<int>!
+Super.Testing.Activities.CheckActivityRuns.Times.set -> void
+Super.Testing.Activities.DiffDataTables
+Super.Testing.Activities.DiffDataTables.Actual.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Testing.Activities.DiffDataTables.Actual.set -> void
+Super.Testing.Activities.DiffDataTables.AreEqual.get -> System.Activities.OutArgument<bool>!
+Super.Testing.Activities.DiffDataTables.AreEqual.set -> void
+Super.Testing.Activities.DiffDataTables.CheckRowOrder.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.DiffDataTables.CheckRowOrder.set -> void
+Super.Testing.Activities.DiffDataTables.ConvertText.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.DiffDataTables.ConvertText.set -> void
+Super.Testing.Activities.DiffDataTables.DateTolerance.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Testing.Activities.DiffDataTables.DateTolerance.set -> void
+Super.Testing.Activities.DiffDataTables.DiffDataTables() -> void
+Super.Testing.Activities.DiffDataTables.DifferenceCount.get -> System.Activities.OutArgument<long>!
+Super.Testing.Activities.DiffDataTables.DifferenceCount.set -> void
+Super.Testing.Activities.DiffDataTables.Differences.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Testing.Activities.DiffDataTables.Differences.set -> void
+Super.Testing.Activities.DiffDataTables.DuplicateKeys.get -> System.Activities.OutArgument<int>!
+Super.Testing.Activities.DiffDataTables.DuplicateKeys.set -> void
+Super.Testing.Activities.DiffDataTables.EmptyEqualsNull.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.DiffDataTables.EmptyEqualsNull.set -> void
+Super.Testing.Activities.DiffDataTables.Expected.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Testing.Activities.DiffDataTables.Expected.set -> void
+Super.Testing.Activities.DiffDataTables.IgnoreCase.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.DiffDataTables.IgnoreCase.set -> void
+Super.Testing.Activities.DiffDataTables.IgnoredColumns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.DiffDataTables.IgnoredColumns.set -> void
+Super.Testing.Activities.DiffDataTables.KeyColumns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.DiffDataTables.KeyColumns.set -> void
+Super.Testing.Activities.DiffDataTables.MaxDifferences.get -> System.Activities.InArgument<int>!
+Super.Testing.Activities.DiffDataTables.MaxDifferences.set -> void
+Super.Testing.Activities.DiffDataTables.NumericTolerance.get -> System.Activities.InArgument<double>!
+Super.Testing.Activities.DiffDataTables.NumericTolerance.set -> void
+Super.Testing.Activities.DiffDataTables.TrimText.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.DiffDataTables.TrimText.set -> void
+Super.Testing.Activities.InjectFault
+Super.Testing.Activities.InjectFault.ExceptionType.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.InjectFault.ExceptionType.set -> void
+Super.Testing.Activities.InjectFault.InjectFault() -> void
+Super.Testing.Activities.InjectFault.Message.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.InjectFault.Message.set -> void
+Super.Testing.Activities.InjectFault.Times.get -> System.Activities.InArgument<int>!
+Super.Testing.Activities.InjectFault.Times.set -> void
+Super.Testing.Activities.SnapshotMismatchException
+Super.Testing.Activities.SnapshotMismatchException.Diff.get -> string!
+Super.Testing.Activities.TestingDesignRegistration
+Super.Testing.Activities.TestingDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Testing.Activities.TestingDesignRegistration.TestingDesignRegistration() -> void
+Super.Testing.Activities.TestingSettingKeys
+Super.Testing.Activities.VerifySnapshot
+Super.Testing.Activities.VerifySnapshot.Actual.get -> System.Activities.InArgument<object!>!
+Super.Testing.Activities.VerifySnapshot.Actual.set -> void
+Super.Testing.Activities.VerifySnapshot.Diff.get -> System.Activities.OutArgument<string!>!
+Super.Testing.Activities.VerifySnapshot.Diff.set -> void
+Super.Testing.Activities.VerifySnapshot.IgnoreArrayOrder.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.VerifySnapshot.IgnoreArrayOrder.set -> void
+Super.Testing.Activities.VerifySnapshot.IgnoredPaths.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.VerifySnapshot.IgnoredPaths.set -> void
+Super.Testing.Activities.VerifySnapshot.Matches.get -> System.Activities.OutArgument<bool>!
+Super.Testing.Activities.VerifySnapshot.Matches.set -> void
+Super.Testing.Activities.VerifySnapshot.ScrubPatterns.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.VerifySnapshot.ScrubPatterns.set -> void
+Super.Testing.Activities.VerifySnapshot.SnapshotName.get -> System.Activities.InArgument<string!>!
+Super.Testing.Activities.VerifySnapshot.SnapshotName.set -> void
+Super.Testing.Activities.VerifySnapshot.ThrowOnMismatch.get -> System.Activities.InArgument<bool>!
+Super.Testing.Activities.VerifySnapshot.ThrowOnMismatch.set -> void
+Super.Testing.Activities.VerifySnapshot.Updated.get -> System.Activities.OutArgument<bool>!
+Super.Testing.Activities.VerifySnapshot.Updated.set -> void
+Super.Testing.Activities.VerifySnapshot.VerifySnapshot() -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Activity.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Activity.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Check.get -> System.Activities.DesignViewModels.DesignProperty<Super.Testing.Activities.ActivityRunCheck>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Check.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.CheckActivityRunsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.MatchBy.get -> System.Activities.DesignViewModels.DesignProperty<Super.Testing.Activities.ActivityMatch>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.MatchBy.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Message.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Message.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.OtherActivity.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.OtherActivity.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Passed.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Passed.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Recording.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Recording.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.RunCount.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.RunCount.set -> void
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Times.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Testing.Activities.ViewModels.CheckActivityRunsViewModel.Times.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Actual.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Actual.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.AreEqual.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.AreEqual.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.CheckRowOrder.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.CheckRowOrder.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.ConvertText.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.ConvertText.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DateTolerance.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DateTolerance.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DiffDataTablesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DifferenceCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DifferenceCount.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Differences.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Differences.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DuplicateKeys.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.DuplicateKeys.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.EmptyEqualsNull.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.EmptyEqualsNull.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Expected.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.Expected.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.IgnoreCase.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.IgnoreCase.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.IgnoredColumns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.IgnoredColumns.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.KeyColumns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.KeyColumns.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.MaxDifferences.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.MaxDifferences.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.NumericTolerance.get -> System.Activities.DesignViewModels.DesignInArgument<double>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.NumericTolerance.set -> void
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.TrimText.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.DiffDataTablesViewModel.TrimText.set -> void
+Super.Testing.Activities.ViewModels.InjectFaultViewModel
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.ExceptionType.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.ExceptionType.set -> void
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.InjectFaultViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Message.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Message.set -> void
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Note.set -> void
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Times.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Testing.Activities.ViewModels.InjectFaultViewModel.Times.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Actual.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Actual.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Diff.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Diff.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.IgnoreArrayOrder.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.IgnoreArrayOrder.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.IgnoredPaths.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.IgnoredPaths.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Matches.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Matches.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.ScrubPatterns.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.ScrubPatterns.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.SnapshotName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.SnapshotName.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.ThrowOnMismatch.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.ThrowOnMismatch.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Updated.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.Updated.set -> void
+Super.Testing.Activities.ViewModels.VerifySnapshotViewModel.VerifySnapshotViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.Testing.Activities.TestingSettingKeys.Category = "Super.Testing" -> string!
+const Super.Testing.Activities.TestingSettingKeys.SnapshotFolder = "Super.Testing.SnapshotFolder" -> string!
+const Super.Testing.Activities.TestingSettingKeys.UpdateSnapshots = "Super.Testing.UpdateSnapshots" -> string!
+override Super.Testing.Activities.SnapshotMismatchException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
+static Super.Testing.Activities.ActivityRecording.Parse(string! json) -> Super.Testing.Activities.ActivityRecording!

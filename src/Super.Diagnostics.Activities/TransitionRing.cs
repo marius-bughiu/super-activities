@@ -82,6 +82,9 @@ internal sealed class TransitionRing
         writer.WriteEndArray();
     }
 
+    /// <summary>Count a transition that must not be kept.</summary>
+    internal void Skip() => Dropped++;
+
     internal void DiscardHistory()
     {
         long lost = Dropped + Count;

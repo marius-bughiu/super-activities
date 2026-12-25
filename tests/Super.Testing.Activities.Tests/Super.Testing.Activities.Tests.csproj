@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
+    <Compile Include="../Super.TestFixtures/WaitForSignal.cs" Link="WaitForSignal.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Testing.Activities/Super.Testing.Activities.csproj" />
+    <!-- The package reads recordings as text. Only a project that records installs this one. -->
+    <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Activities/Super.Activities.csproj" />
+    <ProjectReference Include="../Super.UiPathStandIn/Super.UiPathStandIn.csproj" />
+    <ProjectReference Include="../Super.UiPathTestingStandIn/Super.UiPathTestingStandIn.csproj" />
+    <None Include="../../samples/test-cases/**" LinkBase="Sample" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

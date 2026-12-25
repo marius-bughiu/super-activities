@@ -24,6 +24,7 @@ on:
       - 'M.Super.OpenTelemetry.Activities-v*'
       - 'M.Super.SecOps.Activities-v*'
       - 'M.Super.Siem.Activities-v*'
+      - 'M.Super.Testing.Activities-v*'
       - 'M.Super.Governance.Activities-v*'
       - 'M.Super.Cli-v*'
   workflow_dispatch:
@@ -51,6 +52,7 @@ on:
           - M.Super.OpenTelemetry.Activities
           - M.Super.SecOps.Activities
           - M.Super.Siem.Activities
+          - M.Super.Testing.Activities
           - M.Super.Governance.Activities
           - M.Super.Cli
           - train
@@ -100,7 +102,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Calendar\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Config\.Activities|M\.Super\.Coordination\.Activities|M\.Super\.DataProtection\.Activities|M\.Super\.Diagnostics\.Activities|M\.Super\.Http\.Activities|M\.Super\.Mcp\.Activities|M\.Super\.OpenTelemetry\.Activities|M\.Super\.SecOps\.Activities|M\.Super\.Siem\.Activities|M\.Super\.Governance\.Activities|M\.Super\.Cli'
+          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Calendar\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Config\.Activities|M\.Super\.Coordination\.Activities|M\.Super\.DataProtection\.Activities|M\.Super\.Diagnostics\.Activities|M\.Super\.Http\.Activities|M\.Super\.Mcp\.Activities|M\.Super\.OpenTelemetry\.Activities|M\.Super\.SecOps\.Activities|M\.Super\.Siem\.Activities|M\.Super\.Testing\.Activities|M\.Super\.Governance\.Activities|M\.Super\.Cli'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages|train)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2

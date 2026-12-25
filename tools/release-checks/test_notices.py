@@ -258,6 +258,14 @@ class NoticeTests(unittest.TestCase):
             with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(approved, dll)
 
+    def test_testing_uses_both_siblings_without_the_recorder_or_a_schema_evaluator(self):
+        runtime = {"System.Activities.ViewModels", "System.Text.Json"}
+        approved = runtime | {"M.Super.Extensions", "M.Super.Json.Activities"}
+        self.verify_activity_dependencies("Testing", runtime, approved)
+        for extra in ("M.Super.Diagnostics.Activities", "UiPath.Testing.Activities", "Corvus.Text.Json"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Testing dependency"):
+                self.verify_activity_dependencies("Testing", runtime, approved | {extra})
+
     def test_diagnostics_depends_on_extensions_without_bundling_other_exporters(self):
         self.verify_observer("Diagnostics")
 

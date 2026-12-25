@@ -1,0 +1,50 @@
+<Activity x:Class="CompareOrders"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:data="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:testing="clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities"
+    xmlns:uta="clr-namespace:UiPath.Testing.Activities;assembly=UiPath.Testing.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>Newtonsoft.Json</AssemblyReference>
+      <AssemblyReference>Super.Testing.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Compare orders">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="data:DataTable" Name="expected" />
+      <Variable x:TypeArguments="data:DataTable" Name="actual" />
+      <Variable x:TypeArguments="data:DataTable" Name="differences" />
+      <Variable x:TypeArguments="x:Boolean" Name="equal" />
+      <Variable x:TypeArguments="x:Int64" Name="count" />
+    </Sequence.Variables>
+    <super:SuperInitialize />
+    <Assign DisplayName="Given the correct orders">
+      <Assign.To>
+        <OutArgument x:TypeArguments="data:DataTable">[expected]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="data:DataTable">[Newtonsoft.Json.JsonConvert.DeserializeObject(Of System.Data.DataTable)("[{'OrderId':1,'Customer':'Example A','Total':10.0},{'OrderId':2,'Customer':'Example B','Total':20.5}]")]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="When the process writes its report">
+      <Assign.To>
+        <OutArgument x:TypeArguments="data:DataTable">[actual]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="data:DataTable">[Newtonsoft.Json.JsonConvert.DeserializeObject(Of System.Data.DataTable)("[{'OrderId':2,'Customer':'EXAMPLE B','Total':20.501,'ReadAt':'08:00'},{'OrderId':1,'Customer':'Example A','Total':10.0,'ReadAt':'08:00'}]")]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <testing:DiffDataTables DisplayName="Then compare both tables" Expected="[expected]" Actual="[actual]"
+        KeyColumns="[{&quot;OrderId&quot;}]" IgnoredColumns="[{&quot;ReadAt&quot;}]" NumericTolerance="[0.01]" IgnoreCase="True"
+        AreEqual="[equal]" DifferenceCount="[count]" Differences="[differences]" />
+    <uta:VerifyExpression DisplayName="Verify Expression" Expression="[equal]"
+        OutputMessageFormat="[&quot;The report has &quot; &amp; count &amp; &quot; differences.&quot;]" />
+  </Sequence>
+</Activity>

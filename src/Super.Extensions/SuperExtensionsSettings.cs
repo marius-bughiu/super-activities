@@ -50,6 +50,12 @@ public static class SuperExtensionsSettingKeys
     /// </summary>
     public const string CaptureLevel = "Super.Extensions.CaptureLevel";
 
+    /// <summary>
+    /// When true, Inject Fault raises its faults and the flight recorder keeps the whole run. Only Project
+    /// Settings can turn it on. False by default. Never publish a production process with it.
+    /// </summary>
+    public const string TestProfile = "Super.Extensions.TestProfile";
+
     /// <summary>Shared JSON proxy, TLS and timeout settings for outgoing HTTP requests.</summary>
     public const string OutboundHttp = "Super.Extensions.OutboundHttp";
 

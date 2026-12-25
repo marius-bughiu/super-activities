@@ -666,6 +666,7 @@ Super.Extensions.ViewModels.SuperInitializeViewModel.TraceParent.get -> System.A
 Super.Extensions.ViewModels.SuperInitializeViewModel.TraceParent.set -> void
 Super.Extensions.ViewModels.SuperInitializeViewModel.TraceState.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Extensions.ViewModels.SuperInitializeViewModel.TraceState.set -> void
+const Super.Extensions.SuperExtensionsSettingKeys.TestProfile = "Super.Extensions.TestProfile" -> string!
 const Super.Extensions.SuperExtensionsSettingKeys.TraceIdFromJobKey = "Super.Extensions.TraceIdFromJobKey" -> string!
 const Super.Extensions.TelemetryConventions.MessagingDestinationName = "messaging.destination.name" -> string!
 const Super.Extensions.TelemetryConventions.MessagingMessageId = "messaging.message.id" -> string!

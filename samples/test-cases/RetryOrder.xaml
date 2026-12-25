@@ -1,0 +1,54 @@
+<Activity x:Class="RetryOrder"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:actions="clr-namespace:Super.Activities;assembly=Super.Activities"
+    xmlns:diagnostics="clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:testing="clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities"
+    xmlns:uta="clr-namespace:UiPath.Testing.Activities;assembly=UiPath.Testing.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Testing.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Retry an order">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="order" />
+      <Variable x:TypeArguments="x:String" Name="recording" />
+      <Variable x:TypeArguments="x:String" Name="attempts" />
+      <Variable x:TypeArguments="x:String" Name="sent" />
+      <Variable x:TypeArguments="x:Boolean" Name="threeAttempts" />
+      <Variable x:TypeArguments="x:Boolean" Name="sentOnce" />
+    </Sequence.Variables>
+    <super:SuperInitialize />
+    <actions:RetryWithBackoff DisplayName="Retry the order" MaxAttempts="3" InitialDelay="00:00:00.1"
+        RetryOn="System.TimeoutException">
+      <actions:RetryWithBackoff.Body>
+        <ActivityAction>
+          <super:SuperScope DisplayName="Attempt">
+            <testing:InjectFault DisplayName="Fail two times" ExceptionType="System.TimeoutException" Times="2" />
+            <Assign DisplayName="Send order">
+              <Assign.To>
+                <OutArgument x:TypeArguments="x:String">[order]</OutArgument>
+              </Assign.To>
+              <Assign.Value>
+                <InArgument x:TypeArguments="x:String">[&quot;SO-1001&quot;]</InArgument>
+              </Assign.Value>
+            </Assign>
+          </super:SuperScope>
+        </ActivityAction>
+      </actions:RetryWithBackoff.Body>
+    </actions:RetryWithBackoff>
+    <diagnostics:GetFlightRecorder DisplayName="Read the recording" Json="[recording]" />
+    <testing:CheckActivityRuns DisplayName="Check the attempts" Recording="[recording]" Activity="Attempt"
+        Times="3" Passed="[threeAttempts]" Message="[attempts]" />
+    <testing:CheckActivityRuns DisplayName="Check the order" Recording="[recording]" Activity="Send order"
+        Times="1" Passed="[sentOnce]" Message="[sent]" />
+    <uta:VerifyExpression DisplayName="Verify the attempts" Expression="[threeAttempts]" OutputMessageFormat="[attempts]" />
+    <uta:VerifyExpression DisplayName="Verify the order" Expression="[sentOnce]" OutputMessageFormat="[sent]" />
+  </Sequence>
+</Activity>

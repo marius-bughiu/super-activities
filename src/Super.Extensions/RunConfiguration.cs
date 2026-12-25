@@ -228,6 +228,45 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     /// <summary>Read once per binding, so an unreadable override logs one warning.</summary>
     internal CaptureLevels CaptureLevels => _captureLevels ??= CaptureLevels.Read(this);
 
+    private bool? _testProfile;
+    /// <summary>
+    /// Whether the run may fail on purpose and record everything. Read once per binding. Each run that has it on
+    /// logs a warning, because the same project can reach production.
+    /// </summary>
+    internal bool TestProfile
+    {
+        get
+        {
+            if (_testProfile is { } known) return known;
+            bool on = ProjectSwitch(SuperExtensionsSettingKeys.TestProfile);
+            _testProfile = on;
+            if (on && Health.Allow("SUPER-D023"))
+                DiagnosticLog.Write(Runtime, "SUPER-D023", "The test profile is on. Inject Fault can fail this run on purpose. " +
+                    (JobInformation.Read(Runtime).StartedByStudio ? "" : "This run was not started by Studio. ") +
+                    "For production, turn off Project Settings > Super Extensions > Test profile and publish again.",
+                    TraceEventType.Warning);
+            return on;
+        }
+    }
+
+    // For a setting that is dangerous in production. Only Project Settings can turn it on, where a review sees it.
+    // Every other source can turn it off, such as the machine file of a production Robot. Unreadable means off.
+    internal bool ProjectSwitch(string key)
+    {
+        if (Disabled || Failed) return false;
+        try
+        {
+            var value = ResolveCore(key, secret: false, environmentVariable: null, optional: true);
+            if (value == null || !bool.Parse(value.GetValue())) return false;
+            if (value.Source == ConfigurationSource.Project) return true;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        if (Health.Allow("SUPER-D013"))
+            DiagnosticLog.Write(Runtime, "SUPER-D013", $"{key} stays off. Only Project Settings can turn it on, with the value true.",
+                TraceEventType.Warning);
+        return false;
+    }
+
     // The literal defaults in the order of Select, for a setting whose selected value cannot be read.
     // The caller must pass the one it uses to CheckPolicy.
     internal IEnumerable<ConfigurationValue> LiteralDefaults(string key)
