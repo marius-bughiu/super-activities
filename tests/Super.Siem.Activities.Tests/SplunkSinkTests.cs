@@ -1561,13 +1561,21 @@ public sealed class SplunkSinkTests : IDisposable
         return (http, sending, attempts);
     }
 
-    [Fact]
-    public async Task AHintEndsAPauseThatHasBegun()
+    // What the server asked for still counts, here with two seconds.
+    [Theory]
+    [InlineData(0, SecurityHttp.HurriedWaitMs)]
+    [InlineData(2, 2_000)]
+    public async Task AHintEndsAPauseThatHasBegun(int asked, int shortest)
     {
-        var (http, sending, attempts) = Waiting(static () => Reply("", 502));
+        var (http, sending, attempts) = Waiting(() =>
+        {
+            var reply = Reply("", 502);
+            if (asked > 0) reply.Headers.RetryAfter = new(TimeSpan.FromSeconds(asked));
+            return reply;
+        });
         http.Hurry(Environment.TickCount64 + (long)Limit.TotalMilliseconds);
         Assert.True((await sending.WaitAsync(Limit)).Accepted);
-        Assert.InRange(attempts.Last() - attempts.First(), SecurityHttp.HurriedWaitMs - 100, 10_000);
+        Assert.InRange(attempts.Last() - attempts.First(), shortest - 100, 10_000);
     }
 
     // The caller of the hint can also be gone at once.
@@ -1584,6 +1592,32 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Single(attempts);
         stop.Cancel();
         Assert.Null((await sending.WaitAsync(Limit)).Status);
+    }
+
+    // The server can ask one request for a longer wait while another one already waits.
+    [Fact]
+    public async Task ALongerWaitHoldsBackARequestThatAlreadyWaits()
+    {
+        static HttpResponseMessage Later(int seconds)
+        {
+            var reply = Reply("", 503);
+            reply.Headers.RetryAfter = new(TimeSpan.FromSeconds(seconds));
+            return reply;
+        }
+        var slow = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = new ConcurrentQueue<long>();
+        var http = Client(new HttpClient(new Script((_, _, _) =>
+        {
+            attempts.Enqueue(Environment.TickCount64);
+            return attempts.Count switch { 1 => slow.Task, 2 => Task.FromResult(Later(1)), _ => Task.FromResult(Accepted(0)) };
+        })), firstWaitMs: 1);
+        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, default);
+        var (first, second) = (Send(), Send());
+        long asked = Environment.TickCount64;
+        slow.SetResult(Later(3));
+        Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), reply => Assert.True(reply.Accepted));
+        Assert.Equal(4, attempts.Count);
+        Assert.All(attempts.Skip(2), time => Assert.InRange(time - asked, 2_900, long.MaxValue));
     }
 
     // The queue of the events stands still during this call.

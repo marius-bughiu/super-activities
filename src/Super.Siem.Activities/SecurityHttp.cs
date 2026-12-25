@@ -64,12 +64,16 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         {
             // Take the signal before the time, so that a hint in between ends the pause at once.
             var hint = Volatile.Read(ref _hint).Task;
-            // The server can ask another request for a longer wait in the meantime.
-            long start = Math.Max(Volatile.Read(ref _notBefore[endpoint]), Hurried ? Math.Min(next, latest + HurriedWaitMs) : next);
-            long pause = start - Environment.TickCount64;
-            if (pause <= 0) return;
+            long own = Hurried ? Math.Min(next, latest + HurriedWaitMs) : next, asked = Volatile.Read(ref _notBefore[endpoint]), now = Environment.TickCount64;
+            if (Math.Max(own, asked) <= now) return;
+            if (asked >= own)
+            {
+                // No hint shortens this wait. The server can ask another request for a longer one in the meantime.
+                await Task.Delay(TimeSpan.FromMilliseconds(asked - now), limit).ConfigureAwait(false);
+                continue;
+            }
             using var ended = CancellationTokenSource.CreateLinkedTokenSource(limit);
-            await Task.WhenAny(hint, Task.Delay(TimeSpan.FromMilliseconds(pause), ended.Token)).ConfigureAwait(false);
+            await Task.WhenAny(hint, Task.Delay(TimeSpan.FromMilliseconds(own - now), ended.Token)).ConfigureAwait(false);
             // After a hint the timer still runs.
             ended.Cancel();
             limit.ThrowIfCancellationRequested();
