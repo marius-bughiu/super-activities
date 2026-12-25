@@ -59,6 +59,13 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
         return Task.FromResult<IReadOnlySet<int>>(missing);
     }
 
+    public void Hurry(long until)
+    {
+        http.Hurry(until);
+        // The watcher can hold the lock for a while, and the queue must not wait for it.
+        if (until > 0) _askSoon = true;
+    }
+
     private static HashSet<int> Positions(IEnumerable<HecEvent> events) => events.Select(static item => item.Position).ToHashSet();
 
     /// <param name="events">What to send.</param>

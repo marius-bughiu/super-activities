@@ -1513,6 +1513,201 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.InRange(Received.Count(), 3, patient || OperatingSystem.IsWindows() ? 5 : 3);
     }
 
+    // After an outage the wait for the next attempt is longer than the end of a job.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACollectorThatJustCameBackGetsTheEventsBeforeTheJobEnds(bool acknowledge)
+    {
+        int posts = 0;
+        var pipeline = new SinkPipeline(Scripted((request, body, _) => Task.FromResult(
+            IsQuestion(request) ? Confirmed(body, _ => true) : Interlocked.Increment(ref posts) == 1 ? Reply("", 502) : Accepted(0)),
+            Quick, acknowledge, firstWaitMs: 60_000), SplunkSink.Options(TimeSpan.FromSeconds(10)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref posts) == 1);
+        await Task.Run(() => SinkShutdown.Drain([pipeline], ends: true)).WaitAsync(Limit);
+        Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(2, posts);
+        Assert.Empty(Reports);
+    }
+
+    [Fact]
+    public async Task TheEndOfTheJobIsNoReasonToIgnoreTheWaitThatSplunkAsksFor()
+    {
+        int posts = 0;
+        var pipeline = new SinkPipeline(Scripted((_, _, _) => Task.FromResult(Interlocked.Increment(ref posts) == 1 ? Busy() : Accepted(0)), Quick),
+            SplunkSink.Options(TimeSpan.FromSeconds(2)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref posts) == 1);
+        await Task.Run(pipeline.Dispose).WaitAsync(Limit);
+        await pipeline.Completion.WaitAsync(Limit);
+        Assert.Equal((0L, 1L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(1, posts);
+    }
+
+    /// <summary>A request whose first attempt fails. It waits at least 15 seconds by itself.</summary>
+    private (SecurityHttp Http, Task<SecurityHttp.Reply> Sending, ConcurrentQueue<long> Attempts) Waiting(Func<HttpResponseMessage> failure, CancellationToken limit = default)
+    {
+        var attempts = new ConcurrentQueue<long>();
+        var http = Client(new HttpClient(new Script((_, _, _) =>
+        {
+            attempts.Enqueue(Environment.TickCount64);
+            return Task.FromResult(attempts.Count == 1 ? failure() : Accepted(0));
+        })), firstWaitMs: 60_000);
+        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, limit);
+        // The first attempt has no reason to wait, so the pause has begun when the call returns.
+        Assert.Single(attempts);
+        Assert.False(sending.IsCompleted);
+        return (http, sending, attempts);
+    }
+
+    // What the server asked for still counts, here with two seconds.
+    [Theory]
+    [InlineData(0, SecurityHttp.HurriedWaitMs)]
+    [InlineData(2, 2_000)]
+    public async Task AHintEndsAPauseThatHasBegun(int asked, int shortest)
+    {
+        var (http, sending, attempts) = Waiting(() =>
+        {
+            var reply = Reply("", 502);
+            if (asked > 0) reply.Headers.RetryAfter = new(TimeSpan.FromSeconds(asked));
+            return reply;
+        });
+        http.Hurry(Environment.TickCount64 + (long)Limit.TotalMilliseconds);
+        Assert.True((await sending.WaitAsync(Limit)).Accepted);
+        Assert.InRange(attempts.Last() - attempts.First(), shortest - 100, 10_000);
+    }
+
+    // The caller of the hint can also be gone at once.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHintEndsNeitherThePauseThatTheServerAskedForNorOneThatNobodyWaitsFor(bool asked)
+    {
+        using var stop = new CancellationTokenSource();
+        var (http, sending, attempts) = Waiting(asked ? Busy : static () => Reply("", 502), stop.Token);
+        http.Hurry(Environment.TickCount64 + (long)Limit.TotalMilliseconds);
+        if (!asked) http.Hurry(0);
+        await Task.Delay(SecurityHttp.HurriedWaitMs + 500);
+        Assert.Single(attempts);
+        stop.Cancel();
+        Assert.Null((await sending.WaitAsync(Limit)).Status);
+    }
+
+    // The server can ask one request for a longer wait while another one already waits.
+    [Fact]
+    public async Task ALongerWaitHoldsBackARequestThatAlreadyWaits()
+    {
+        static HttpResponseMessage Later(int seconds)
+        {
+            var reply = Reply("", 503);
+            reply.Headers.RetryAfter = new(TimeSpan.FromSeconds(seconds));
+            return reply;
+        }
+        var slow = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = new ConcurrentQueue<long>();
+        var http = Client(new HttpClient(new Script((_, _, _) =>
+        {
+            attempts.Enqueue(Environment.TickCount64);
+            return attempts.Count switch { 1 => slow.Task, 2 => Task.FromResult(Later(1)), _ => Task.FromResult(Accepted(0)) };
+        })), firstWaitMs: 1);
+        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, default);
+        var (first, second) = (Send(), Send());
+        long asked = Environment.TickCount64;
+        slow.SetResult(Later(3));
+        Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), reply => Assert.True(reply.Accepted));
+        Assert.Equal(4, attempts.Count);
+        Assert.All(attempts.Skip(2), time => Assert.InRange(time - asked, 2_900, long.MaxValue));
+    }
+
+    // The queue of the events stands still during this call.
+    [Fact]
+    public async Task TheHintAboutAWaitingCallerDoesNotWaitForTheAcknowledgements()
+    {
+        using var sink = Scripted((_, _, _) => Task.FromResult(Accepted(0)), Quick);
+        var gate = typeof(SplunkSink).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
+        Task hint;
+        lock (gate)
+        {
+            hint = Task.Run(() => sink.Hurry(Environment.TickCount64 + 1_000));
+            Assert.True(hint.Wait(Limit));
+        }
+        await hint;
+    }
+
+    // The pauses between the questions grow, from 0.4 to 3.2 seconds here. The job can end during a long one, or the pauses
+    // can grow so long while the end already waits.
+    [Theory]
+    [InlineData(3, 0, 3)]
+    [InlineData(1, 3, 5)]
+    public async Task AConfirmationBeforeTheEndOfTheJobIsNotMissed(int before, int during, int flushSeconds)
+    {
+        int posts = 0, questions = 0;
+        bool indexed = false;
+        var pipeline = new SinkPipeline(Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(Interlocked.Increment(ref posts) - 1));
+            var answer = Confirmed(body, _ => Volatile.Read(ref indexed));
+            Interlocked.Increment(ref questions);
+            return Task.FromResult(answer);
+        }, Quick with { Acknowledge = Limit, FirstPoll = TimeSpan.FromMilliseconds(400), LastPoll = Limit }),
+            SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref questions) == before);
+        if (during == 0) Volatile.Write(ref indexed, true);
+        var end = Task.Run(pipeline.Dispose);
+        await Until(() => Volatile.Read(ref questions) >= before + during);
+        Volatile.Write(ref indexed, true);
+        await end.WaitAsync(Limit);
+        Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(1, posts);
+        Assert.Empty(Reports);
+    }
+
+    // A flush in the middle of a job must not leave the sink asking all the time.
+    [Fact]
+    public async Task ThePausesBetweenTheQuestionsGrowAgainAfterAFlush()
+    {
+        var times = new ConcurrentQueue<long>();
+        var pipeline = new SinkPipeline(Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(0));
+            times.Enqueue(Environment.TickCount64);
+            return Task.FromResult(Confirmed(body, _ => false));
+        }, Quick with { Acknowledge = 4 * Limit, FirstPoll = TimeSpan.FromMilliseconds(200), LastPoll = Limit }), SplunkSink.Options(TimeSpan.FromSeconds(1)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => times.Count >= 2);
+        // It lasts long enough for the sink to notice it.
+        Assert.False(pipeline.Flush());
+        int asked = times.Count;
+        // From 0.2 seconds on, each pause is twice as long as the one before. While somebody waits, none is longer than one second.
+        await Until(() => times.Skip(asked).Zip(times.Skip(asked + 1), static (first, next) => next - first).Any(static pause => pause >= 1.5 * SecurityHttp.HurriedWaitMs));
+        pipeline.Dispose();
+    }
+
+    // A short flush can end before the sink looks at the hint.
+    [Fact]
+    public async Task AHintWhoseCallerIsGoneChangesNothing()
+    {
+        var times = new ConcurrentQueue<long>();
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(0));
+            times.Enqueue(Environment.TickCount64);
+            return Task.FromResult(Confirmed(body, _ => false));
+        }, Quick with { Acknowledge = Limit, FirstPoll = TimeSpan.FromMilliseconds(500), LastPoll = Limit });
+        await Send(sink, [Item()], default);
+        await Until(() => times.Count == 2);
+        lock (typeof(SplunkSink).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!)
+        {
+            sink.Hurry(Environment.TickCount64 + 1_000);
+            sink.Hurry(0);
+        }
+        await Until(() => times.Count == 3);
+        // The pauses are 0.5, 1 and 2 seconds long.
+        Assert.InRange(times.ElementAt(2) - times.ElementAt(1), 1_500, long.MaxValue);
+    }
+
     // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
     [Fact]
     public async Task OnlyOneBatchIsRepeatedUntilAnythingIsConfirmed()

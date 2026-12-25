@@ -94,6 +94,8 @@ public sealed class SinkDiagnosticsTests
 
     private sealed class Partial(params int[] missing) : IConfirmingSink
     {
+        public void Hurry(long until) { }
+
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) =>
             new(Task.FromResult<IReadOnlySet<int>>(missing.ToHashSet()));

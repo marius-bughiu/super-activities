@@ -160,7 +160,9 @@ Splunk took the events but is close to its capacity limit, and the Robot log get
 can answer every request with HTTP 200.
 
 At the end of the run, **all** destinations share one limit, `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS`. The default is
-5 seconds. Events that are still waiting then are lost, and the run summary counts them.
+5 seconds. During this time Super repeats a failed request after one second at the latest, so the last events still
+arrive if Splunk came back shortly before. A wait that the server asks for counts here too. Events that are still
+waiting at the limit are lost, and the run summary counts them.
 
 **Events can be missing or arrive twice.** Super repeats a request only within the limits above, so events are lost if
 Splunk stays away for longer. A connection can also break after Splunk took the events, and Super then sends them again.
@@ -196,6 +198,7 @@ at once and asks for all missing acknowledgements together. It sends events at m
 Super stops asking after ten minutes, or earlier for the oldest events if more than 16 MB wait.
 
 **The end of a job has less time.** The flush limit is at most 60 seconds, and Super does not wait for the two minutes.
+It asks for missing acknowledgements about once a second during that time.
 Events that Splunk accepted are lost if it stops before it wrote them and
 
 - it is not back within the flush limit, or

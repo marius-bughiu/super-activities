@@ -84,6 +84,9 @@ public sealed class SinkPipeline : IDisposable
     private long _taken;
     // The results of the events that a caller waits for. Events are numbered from one in the order of admission.
     private readonly Dictionary<long, bool?> _receipts = new();
+    // Tick counts at which the callers stop waiting, and the latest one that the sink knows.
+    private readonly List<long> _waits = [];
+    private long _told;
     private bool _running, _closing;
     private int _reportedDeferredDrop;
 
@@ -326,17 +329,22 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             // A sink that did not respond must not hold up every save of a long job.
-            if (_taken < _stalledThrough) return;
-            while (_taken < through && !_closing)
+            if (_taken < _stalledThrough || _taken >= through || _closing) return;
+            Expect(until);
+            try
             {
-                long remaining = until - Environment.TickCount64;
-                if (remaining <= 0)
+                while (_taken < through && !_closing)
                 {
-                    _stalledThrough = Math.Max(_stalledThrough, through);
-                    return;
+                    long remaining = until - Environment.TickCount64;
+                    if (remaining <= 0)
+                    {
+                        _stalledThrough = Math.Max(_stalledThrough, through);
+                        return;
+                    }
+                    Monitor.Wait(_gate, (int)remaining);
                 }
-                Monitor.Wait(_gate, (int)remaining);
             }
+            finally { StopExpecting(until); }
         }
     }
 
@@ -423,8 +431,36 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             BeginClose();
-            return StartOfWait(start);
+            start = StartOfWait(start);
+            // The wait for another sink can come first. Nothing follows this one, so it never stops.
+            if (_processed < _accepted) Expect(Math.Min(start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds), _limit?.End ?? long.MaxValue));
+            return start;
         }
+    }
+
+    // Call these under the lock. Only the sink knows whether it waits for a better moment, and only the callers know how long
+    // they wait for the sink. The end of a short wait must not take the time of a longer one.
+    private void Expect(long until)
+    {
+        _waits.Add(until);
+        TellSink();
+    }
+
+    private void StopExpecting(long until)
+    {
+        _waits.Remove(until);
+        TellSink();
+    }
+
+    private void TellSink()
+    {
+        long until = _waits.DefaultIfEmpty().Max();
+        // An earlier sink can use up the time that all of them share.
+        if (until <= Environment.TickCount64) until = 0;
+        if (until == _told || _sink is not IConfirmingSink sink) return;
+        _told = until;
+        try { sink.Hurry(until); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
     }
 
     /// <returns>Ends when the Robot log has the warning about a sink that is out of time.</returns>
@@ -468,19 +504,24 @@ public sealed class SinkPipeline : IDisposable
         long end = start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds);
         if (half) end = _limit?.HalfOf(this, now, end) ?? now + (end - now) / 2;
         end = Math.Min(end, _limit?.End ?? long.MaxValue);
-        while (!done())
+        bool isDone = done();
+        if (!isDone && now < end)
         {
-            if (now >= end)
+            Expect(end);
+            try
             {
-                _timedOutThrough = Math.Max(_timedOutThrough, target);
-                _limit?.Add(this, now - began);
-                return false;
+                while (!isDone && now < end)
+                {
+                    Monitor.Wait(_gate, (int)(end - now));
+                    now = Environment.TickCount64;
+                    isDone = done();
+                }
             }
-            Monitor.Wait(_gate, (int)(end - now));
-            now = Environment.TickCount64;
+            finally { StopExpecting(end); }
         }
+        if (!isDone) _timedOutThrough = Math.Max(_timedOutThrough, target);
         _limit?.Add(this, now - began);
-        return true;
+        return isDone;
     }
 
     // CancellationTokenSource.Cancel can execute arbitrary callbacks synchronously.
