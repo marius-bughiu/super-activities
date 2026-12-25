@@ -74,7 +74,7 @@ internal sealed class SentinelSink(SentinelSettings settings, SecurityHttp http,
                 _ => "The managed identity endpoint of this machine sent no usable answer."
             };
             throw new SecurityHttp.CredentialException("gets no security events, because there is no token for it. " +
-                (transient ? reason.TrimEnd('.') : reason + " Events are lost. Check the Super.Siem.Sentinel settings for the sign-in."), transient);
+                (transient ? reason.TrimEnd('.') : reason + " Events are lost. Check the Super.Siem.Sentinel settings for the sign-in."), transient, AzureCredential.RetryAfter(ex));
         }
     }
 

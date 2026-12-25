@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +18,10 @@ internal sealed record AccessReport(UsageLog Log, long Unreadable, int PartialFi
     internal int ExitCode => !Complete ? 3 : Findings > 0 ? 1 : 0;
 
     internal int CoveredDays => Log.Window.Day(Log.Events.Last) - Log.Window.Day(Log.Events.First) + 1;
+
+    /// <summary>A name for people. The log keeps the full ones.</summary>
+    [return: NotNullIfNotNull(nameof(name))]
+    internal string? Show(string? name) => name == null ? null : Log.Text.Clean(name);
 
     internal static string Day(DateTime time) => time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -65,7 +70,7 @@ internal static class ReportWriter
         yield return ("integration-map.csv", Csv(["process", "account", "kind", "folder", "target", "count", "firstSeen", "lastSeen"],
             Map(report.Log).Select(row => new[]
             {
-                row.Key.Process, row.Key.Account, row.Key.Kind, row.Key.Folder, row.Key.Target,
+                report.Show(row.Key.Process), report.Show(row.Key.Account), row.Key.Kind, report.Show(row.Key.Folder), report.Show(row.Key.Target),
                 Number(row.Value.Count), Time(row.Value.First), Time(row.Value.Last)
             })));
         if (report.Review == null) yield break;
@@ -84,25 +89,28 @@ internal static class ReportWriter
             window = Period(report),
             processes = report.Log.Processes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(process => new
             {
-                name = process.Key.Length == 0 ? null : process.Key,
+                name = process.Key.Length == 0 ? null : report.Show(process.Key),
                 events = process.Value.Events.Count,
                 daysWithEvents = process.Value.Days.Count,
                 firstSeen = Time(process.Value.Events.First),
                 lastSeen = Time(process.Value.Events.Last),
-                targets = Merge(targets[process.Key].Where(pair => pair.Key.Target != null), key => key with { Account = null, FromStep = false })
+                // A withheld name is no name for a comparison. The events of such a target are in withoutTarget.
+                targets = Rows(targets[process.Key], key => key with { Account = null, Folder = key.Folder != null && IsSecret(key.Folder) ? null : key.Folder })
+                    .Where(pair => !IsSecret(pair.Key.Target!))
                     .Select(pair => new
                     {
                         kind = pair.Key.Kind,
-                        name = pair.Key.Target,
-                        folder = pair.Key.Kind == "folder" ? null : pair.Key.Folder,
+                        name = report.Show(pair.Key.Target),
+                        folder = pair.Key.Kind == "folder" ? null : report.Show(pair.Key.Folder),
                         count = pair.Value.Count,
                         firstSeen = Time(pair.Value.First),
                         lastSeen = Time(pair.Value.Last)
                     }),
-                withoutTarget = Merge(targets[process.Key].Where(pair => IsUnnamed(pair.Key)), key => key with { Account = null, Folder = null, FromStep = false })
-                    .Select(pair => new { @event = pair.Key.Kind, count = pair.Value.Count })
+                withoutTarget = process.Value.WithoutTarget.Select(pair => new { @event = pair.Key, count = pair.Value })
             })
         };
+
+        bool IsSecret(string name) => report.Log.Text.IsSecret(name);
     }
 
     private static object Details(AccessReport report) => new
@@ -123,18 +131,18 @@ internal static class ReportWriter
         },
         processes = report.Log.Processes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new
         {
-            name = pair.Key.Length == 0 ? null : pair.Key,
+            name = pair.Key.Length == 0 ? null : report.Show(pair.Key),
             events = pair.Value.Events.Count,
             daysWithEvents = pair.Value.Days.Count,
             daysWithoutEvents = report.Log.Window.Days - pair.Value.Days.Count
         }),
         integrations = Map(report.Log).Select(pair => new
         {
-            process = pair.Key.Process,
-            account = pair.Key.Account,
+            process = report.Show(pair.Key.Process),
+            account = report.Show(pair.Key.Account),
             kind = pair.Key.Kind,
-            folder = pair.Key.Folder,
-            target = pair.Key.Target,
+            folder = report.Show(pair.Key.Folder),
+            target = report.Show(pair.Key.Target),
             count = pair.Value.Count,
             firstSeen = Time(pair.Value.First),
             lastSeen = Time(pair.Value.Last)
@@ -143,10 +151,10 @@ internal static class ReportWriter
         {
             collected = report.Grants!.Collected,
             unread = report.Grants.Folders.Where(folder => folder.Unread.Count != 0).OrderBy(folder => folder.Path, StringComparer.Ordinal)
-                .Select(folder => new { folder = new SafeText().Clean(folder.Path), lists = folder.Unread.Select(list => Printable.Clean(list)) }),
+                .Select(folder => new { folder = report.Show(folder.Path), lists = folder.Unread.Select(list => Printable.Clean(list)) }),
             skippedAccounts = report.Review.SkippedAccounts,
-            unknownAccounts = report.Review.UnknownAccounts,
-            unknownFolders = report.Review.UnknownFolders,
+            unknownAccounts = report.Review.UnknownAccounts.Select(name => report.Show(name)),
+            unknownFolders = report.Review.UnknownFolders.Select(name => report.Show(name)),
             entitlements = report.Review.Entitlements.Select(item => new
             {
                 account = item.Account,
@@ -172,20 +180,21 @@ internal static class ReportWriter
         complete = report.Unreadable == 0 && report.PartialFiles == 0
     };
 
-    // A row of one event only says that a step named nothing. Folders without a name say the same.
-    private static bool IsUnnamed(UsageKey key) => key.Target == null && key.Kind != "folder";
+    private static IEnumerable<KeyValuePair<UsageKey, Usage>> Map(UsageLog log) => Rows(log.Targets, key => key);
 
-    private static IEnumerable<KeyValuePair<UsageKey, Usage>> Map(UsageLog log) =>
-        Merge(log.Targets.Where(pair => pair.Key.Target != null), key => key with { FromStep = false });
-
-    private static IEnumerable<KeyValuePair<UsageKey, Usage>> Merge(IEnumerable<KeyValuePair<UsageKey, Usage>> rows, Func<UsageKey, UsageKey> part)
+    /// <summary>One row for each target with a name. Two names that look the same stay two rows.</summary>
+    private static IEnumerable<KeyValuePair<UsageKey, Usage>> Rows(IEnumerable<KeyValuePair<UsageKey, Usage>> evidence, Func<UsageKey, UsageKey> part)
     {
         var merged = new Dictionary<UsageKey, Usage>();
-        foreach (var (key, usage) in rows)
-        {
-            if (!merged.TryGetValue(part(key), out var sum)) merged.Add(part(key), sum = new());
-            sum.Add(usage);
-        }
+        foreach (var (key, usage) in evidence)
+            // The folders of the job and of the step are two targets, unless they are the same.
+            foreach (string? name in key.Kind == "folder" && key.Folder != key.Target ? [key.Folder, key.Target] : new[] { key.Target })
+            {
+                if (name == null) continue;
+                var row = part(key with { Folder = key.Kind == "folder" ? name : key.Folder, Target = name, FromStep = false, AnyKind = false });
+                if (!merged.TryGetValue(row, out var sum)) merged.Add(row, sum = new());
+                sum.Add(usage);
+            }
         return Sorted(merged);
     }
 

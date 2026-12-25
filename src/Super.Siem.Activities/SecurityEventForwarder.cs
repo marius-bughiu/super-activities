@@ -90,8 +90,8 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     }
 
     // A destination that this machine cannot use has nothing to open.
-    bool ISecurityRecordSink.IsActive => _settings.Enabled &&
-        (_settings.RegisteredSinks || _settings.Destinations.Any(destination => destination.Open != null));
+    bool ISecurityRecordSink.IsActive(ExtensionDispatchTrackingParticipant owner) => _settings.Enabled &&
+        (_settings.RegisteredSinks && owner.HasRecordSink || _settings.Destinations.Any(destination => destination.Open != null));
 
     void IBindingCleanup.Release(RunContext binding)
     {

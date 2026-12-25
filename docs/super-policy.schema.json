@@ -536,6 +536,11 @@
                 "required": [
                   "url"
                 ],
+                "not": {
+                  "required": [
+                    "command"
+                  ]
+                },
                 "properties": {
                   "arguments": {
                     "maxItems": 0
@@ -548,7 +553,12 @@
               {
                 "required": [
                   "command"
-                ]
+                ],
+                "not": {
+                  "required": [
+                    "url"
+                  ]
+                }
               }
             ]
           }

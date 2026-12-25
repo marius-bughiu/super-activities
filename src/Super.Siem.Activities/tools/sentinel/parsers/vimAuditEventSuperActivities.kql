@@ -42,6 +42,7 @@ SuperSecurity_CL
     EventCount = int(1),
     EventStartTime = EventTime,
     EventEndTime = EventTime,
+    EventUid = _ItemId,
     EventOriginalUid = EventId,
     EventOriginalType = EventName,
     EventOriginalResultDetails = EventOutcome,
@@ -60,7 +61,7 @@ SuperSecurity_CL
     TargetAppType = iff(IsOrchestrator, "Service", ""),
     AdditionalFields = iff(pack, bag_pack("JobKey", JobKey, "WorkflowInstanceId", WorkflowInstanceId, "ActivityDisplayName", ActivityDisplayName,
         "OrchestratorService", OrchestratorService, "OrchestratorMessage", OrchestratorMessage), dynamic(null))
-| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventType, EventResult, EventOriginalUid, EventOriginalType,
+| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventType, EventResult, EventUid, EventOriginalUid, EventOriginalType,
     EventOriginalResultDetails, EventSeverity, EventProduct, EventVendor, EventSchema, EventSchemaVersion, EventSessionId = TraceId,
     Dvc, DvcHostname, ActorUsername, ActorUsernameType, ActingAppName, ActingAppType, SrcIpAddr = OrchestratorClientIp,
     TargetAppName, TargetAppType, TargetUrl = OrchestratorUrl, Operation, Object, ObjectId = OrchestratorEntityId, ObjectType,
