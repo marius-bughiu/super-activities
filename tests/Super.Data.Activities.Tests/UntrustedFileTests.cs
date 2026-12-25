@@ -191,6 +191,20 @@ public sealed class UntrustedFileTests : Folder
         Assert.Contains("more than 1000000 rows", Assert.Throws<InvalidOperationException>(() => Read(Avro("\"null\"", [], count: long.MaxValue))).Message);
     }
 
+    // JSON writes a control character with six characters. Nothing follows the last text of a value that could notice it.
+    [Theory]
+    [InlineData(1_000_000, true)]
+    [InlineData(12_000_000, false)]
+    public void EscapedTextCountsWithItsFullLength(int length, bool fits)
+    {
+        using var json = new JsonText();
+        json.StartList();
+        json.Value(new string('\u0001', length), ColumnKind.String);
+        json.EndList();
+        if (fits) Assert.Equal(6 * length + 4, json.Finish().Length);
+        else Assert.Contains("a nested value of 72000004 bytes", Assert.Throws<InvalidDataException>(json.Finish).Message);
+    }
+
     [Fact]
     public void CompressedBlocksCannotGrowWithoutLimit()
     {

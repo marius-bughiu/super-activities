@@ -129,10 +129,11 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
             using var json = JsonDocument.Parse(line);
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return true;
+            // A problem also counts if only a preview names it.
+            _partial |= HasProblem(root);
             // Splunk repeats the results of a running search. Only the final ones count.
             if (root.TryGetProperty("preview", out var preview)) _preview = preview.ValueKind == JsonValueKind.True;
             if (preview.ValueKind == JsonValueKind.True) return false;
-            _partial |= HasProblem(root);
             if (root.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object) root = result;
             // Anything else in the line could be an event in a format that this reader does not know.
             else if (root.EnumerateObject().Any() && root.EnumerateObject().All(field => field.Name is "preview" or "offset" or "lastrow" or "messages"))

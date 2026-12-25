@@ -75,7 +75,7 @@ def check_page(root, package, pages, algorithms):
     lock = json.loads((root / project / "packages.lock.json").read_text(encoding="utf-8"))
     locked = {(dependency, entry.get("resolved")) for group in lock["dependencies"].values()
               for dependency, entry in group.items()}
-    for dependency, version in re.findall(r"`([\w.]+)` (\d+(?:\.\d+)+)", page):
+    for dependency, version in re.findall(r"`([\w.]+)` (\d+(?:\.\d+)+(?:-\w+(?:[.-]\w+)*)?)", page):
         if (dependency, version) not in locked:
             yield (f"{name} describes {dependency} {version}, but {project} restores another version."
                    " Check what the new version sends, stores and calls. Then update the page.")

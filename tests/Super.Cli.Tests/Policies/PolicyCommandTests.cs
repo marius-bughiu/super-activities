@@ -145,7 +145,9 @@ public sealed class PolicyCommandTests : IDisposable
         string full = JsonSerializer.Serialize(new { patterns = Enumerable.Range(0, 8).Select(number => "p" + number) });
         policy = Save("patterns.json", Policy($$$"""{"{{{E}}}RedactionPolicy":{"patterns":["extra"]}}"""));
         Assert.Equal(1, Run("test", policy, Save("settings.json", $$"""{"{{E}}RedactionPolicy":{{full}}}""")));
-        Assert.Contains("More than eight patterns", _output.ToString());
+        Assert.Contains("more than eight patterns", _output.ToString());
+        Assert.Equal(1, Run("test", policy, Save("settings.json", $$"""{"{{E}}RedactionPolicy":{"mode":"allow"} }""")));
+        Assert.Contains("""stays {"mode":"allow"}. It is invalid""", _output.ToString());
         Assert.Equal(2, Run("test", policy, Save("settings.json", "[]")));
     }
 
@@ -163,6 +165,11 @@ public sealed class PolicyCommandTests : IDisposable
     [InlineData("""{"type":"A`1","level":"Off"}""", """{"type":"A`1[[B]]","level":"Span"}""", 3, "can override rule 1 ")]
     // The first rule that matches counts.
     [InlineData("""{"type":"A","level":"Span"},{"displayName":"*","level":"Off"}""", """{"type":"A","level":"Span"},{"type":"C","level":"Span"}""", 1, "overrides rule 2 ")]
+    // An earlier rule can keep some activities at their level, so the later one is not certain.
+    [InlineData("""{"type":"A","level":"Span"},{"displayName":"*","level":"Off"}""", """{"displayName":"*","level":"Span"}""", 3, "can override rule 1 ")]
+    [InlineData("""{"type":"A","level":"Errors"},{"displayName":"*","level":"Off"}""", """{"displayName":"*","level":"Span"}""", 1, "overrides rule 1 ")]
+    [InlineData("""{"type":"A","level":"Off"},{"displayName":"*","level":"Span"}""", """{"displayName":"*","level":"Span"}""", 3, "can override rule 1 ")]
+    [InlineData("""{"type":"A","level":"Span"},{"displayName":"*","level":"Span"}""", """{"displayName":"*","level":"Span"}""", 0, "overrides no rule")]
     public void TestComparesTheActivityRules(string cap, string own, int code, string expected)
     {
         string policy = Save("policy.json", Policy($$"""{"{{E}}ActivityRules":[{{cap}}]}"""));
@@ -300,7 +307,8 @@ public sealed class PolicyCommandTests : IDisposable
             """[{"type":"A","level":"Span","arguments":["x"]}]""", """[{"type":"A","level":"Span","arguments":[]}]""", """[{"type":"A","level":"Off","milestone":"m"}]""",
             """{"job":{}}""", """{"job":{},"process":{"calls":0}}""", """{"job":{"calls":-1}}""", """{"job":{"units":{}}}""", """{"job":{"units":{"A B":1}}}""", """{"day":{"calls":1}}""",
             """{"servers":[]}""", """{"servers":[{}]}""", """{"servers":[{"url":"shop"}]}""", """{"servers":[{"url":"https://a.example"}]}""", """{"servers":[{"command":""}]}""",
-            """{"servers":[{"url":"https://a.example","command":"npx"}]}""", """{"servers":[{"url":"https://a.example","variables":["A"]}]}""",
+            """{"servers":[{"url":"https://a.example","command":"npx"}]}""", """{"servers":[{"url":"https://a.example","command":"npx","arguments":["-y"]}]}""",
+            """{"servers":[{"url":"https://a.example","command":"npx","variables":["A"]}]}""", """{"servers":[{"url":"https://a.example","variables":["A"]}]}""",
             """{"servers":[{"url":"https://a.example","arguments":[]}]}""", """{"servers":[{"command":"npx","tools":"x"}]}""", """{"servers":[{"command":"npx","tools":[null]}]}""",
             """{"servers":[{"command":"npx","tool":["x"]}]}"""];
         foreach (var setting in PolicySetting.All)

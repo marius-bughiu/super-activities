@@ -51,6 +51,13 @@ public sealed class UsageReportTests : IDisposable
             .Select(item => $"{item.GetProperty("folder").GetString()} {item.GetProperty("name").GetString()} {item.GetProperty("status").GetString()}").ToArray();
         internal string[] Targets() => Json().GetProperty("integrations").EnumerateArray()
             .Select(item => $"{item.GetProperty("kind").GetString()} {item.GetProperty("target").GetString()} {item.GetProperty("count").GetInt64()}").ToArray();
+        // The targets and the events without one of the first process.
+        internal string[] Inventory()
+        {
+            var process = Json("observed-inventory.json").GetProperty("processes")[0];
+            return [.. process.GetProperty("targets").EnumerateArray().Select(item => $"{item.GetProperty("kind")} {item.GetProperty("folder")} {item.GetProperty("name")} {item.GetProperty("count")}"),
+                .. process.GetProperty("withoutTarget").EnumerateArray().Select(item => $"{item.GetProperty("event")} {item.GetProperty("count")}")];
+        }
         internal long Input(string name) => Json().GetProperty("input").GetProperty(name).GetInt64();
     }
 
@@ -268,6 +275,17 @@ public sealed class UsageReportTests : IDisposable
         var none = await Both(Line(true, provisional) + "\n" + end);
         Assert.Equal((1, 1, 0), (none.Code, none.Input("events"), none.Input("partialFiles")));
 
+        // The result does not repeat a problem of its preview.
+        const string problem = """{"preview":true,"offset":0,"messages":[{"type":"TYPE","text":"SECRET"}],"result":{}}""";
+        foreach (var (type, code) in new[] { ("INFO", 1), ("WARN", 3), ("ERROR", 3) })
+        {
+            var result = await Both(problem.Replace("TYPE", type) + "\n" + Line(false, provisional) + "\n" + end);
+            Assert.Equal((code == 3 ? 3 : 0, code == 3 ? 1 : 0), (result.Code, result.Input("partialFiles")));
+            var noEvent = await Both(problem.Replace("TYPE", type) + "\n" + end);
+            Assert.Equal((code, code == 3 ? 1 : 0), (noEvent.Code, noEvent.Input("partialFiles")));
+            Assert.DoesNotContain("SECRET", noEvent.Output + noEvent.Text("report.json"));
+        }
+
         var alone = await March(Document(true, used));
         Assert.Equal(2, alone.Code);
         Assert.Contains("1 files can lack results", alone.Error);
@@ -386,6 +404,7 @@ public sealed class UsageReportTests : IDisposable
         // Such a path starts at the folder of the job, so it can be any folder.
         var relative = await March(Event(asset: "Limit", folder: "Finance/Invoices", more: [(Prefix + "activity.argument.FolderPath", "../Other")]), grants);
         Assert.Contains("Other Limit possibly-used", relative.Statuses());
+        Assert.Contains("Finance/Invoices Automation User used", relative.Statuses());
         Assert.Contains("Shared Limit possibly-used", relative.Statuses());
     }
 
@@ -419,7 +438,7 @@ public sealed class UsageReportTests : IDisposable
     [Fact]
     public async Task ARuleCannotHideThatAStepReadsACredential()
     {
-        string grants = GrantsFile(Folder("Shared", """{"name":"Portal","type":"Credential"},{"name":"Rate"},{"name":"Key","type":"Secret"}"""));
+        string grants = GrantsFile(Folder("Shared", """{"name":"Portal","type":"Credential"},{"name":"Rate","type":"Text"},{"name":"Key","type":"Secret"}"""));
         Task<Result> Labeled(string kind, string type, string? asset = null) =>
             March(Event("mail.send") + "\n" + Event(kind, asset: asset, more: [(Prefix + "activity.clr_type", type)]), grants);
         var unnamed = await Labeled("http.request", "UiPath.Activities.System.GetUsernamePasswordX");
@@ -431,6 +450,118 @@ public sealed class UsageReportTests : IDisposable
         // Records about a step that were not made by its own action read nothing.
         foreach (string kind in new[] { "activity.fault", "business", "run.completed", "ai.call" })
             Assert.Contains("Shared Portal unused", (await Labeled(kind, "UiPath.Activities.System.GetUsernamePasswordX")).Statuses());
+    }
+
+    [Fact]
+    public async Task ANamedReadMeansOnlyAnAssetOfItsKind()
+    {
+        static string Portal(string type) => $$"""{"name":"Portal"{{(type.Length == 0 ? "" : $",\"type\":\"{type}\"")}}}""";
+        static string Two(string first, string second) => GrantsFile(Folder("Finance", Portal(first)), Folder("Orders", Portal(second)));
+        // The read does not say its folder, but the text in Orders cannot be a credential.
+        var credential = await March(Event("credential.read", asset: "Portal", folder: "Finance"), Two("Credential", "Text"));
+        Assert.Equal(["Finance Portal used", "Finance Automation User used", "Orders Portal unused", "Orders Automation User unused"], credential.Statuses());
+        var secret = await March(Event("secret.read", asset: "Portal", folder: "Finance"), Two("Secret", "secret"));
+        Assert.Contains("Orders Portal possibly-used", secret.Statuses());
+
+        // Nothing says what this event read.
+        foreach (string line in new[] { Event("http.request", asset: "Portal", folder: "Finance"), Event("business", folder: "Finance", more: [(Prefix + "property.AssetName", "Portal")]) })
+        {
+            var open = await March(line, Two("Credential", "Text"));
+            Assert.Contains("Finance Portal possibly-used", open.Statuses());
+            Assert.Contains("Orders Portal possibly-used", open.Statuses());
+            Assert.Contains("asset Finance Portal 1", open.Inventory());
+        }
+        // The grants do not say what this is.
+        foreach (string type in new[] { "", "WindowsCredential" })
+        {
+            foreach (string? name in new[] { "Portal", null })
+                Assert.Contains("Finance Portal possibly-used", (await March(Event("credential.read", asset: name, folder: "Finance"), Two(type, "Text"))).Statuses());
+            var asset = await March(Event(asset: "Portal", folder: "Finance"), Two(type, "Credential"));
+            Assert.Contains("Finance Portal used", asset.Statuses());
+            Assert.Contains("Orders Portal unused", asset.Statuses());
+            // One event stays one event.
+            var any = await March(Event("http.request", asset: "Portal", folder: "Finance"), Two(type, "Text"));
+            Assert.Equal(1, any.Json().GetProperty("grants").GetProperty("entitlements")[0].GetProperty("count").GetInt32());
+        }
+        // A second entry without a type does not hide behind the first one.
+        var twice = await March(Event("credential.read", asset: "Portal", folder: "Finance"), GrantsFile(Folder("Finance", Portal("Text") + "," + Portal(""))));
+        Assert.Contains("Finance Portal possibly-used", twice.Statuses());
+    }
+
+    [Fact]
+    public async Task NamesThatLookTheSameStayDifferent()
+    {
+        string common = new('a', SafeText.MaxLength + 50);
+        foreach (var (first, second) in new[] { (common + "1", common + "2"), ("Team \u200c", "Team \u200d") })
+        {
+            string grants = GrantsFile(Folder(first), Folder(second));
+            var result = await March(Event("http.request", folder: first + "/", more: [(Prefix + "activity.argument.RequestUrl", "https://api.example.com/")]), grants);
+            Assert.Equal(["used", "unused"], result.Statuses().Select(status => status.Split(' ')[^1]));
+            var both = await March(Event("http.request", folder: null, asset: first) + "\n" + Event("http.request", folder: null, asset: second));
+            var targets = both.Json("observed-inventory.json").GetProperty("processes")[0].GetProperty("targets").EnumerateArray().ToArray();
+            Assert.Equal([1, 1], targets.Select(target => target.GetProperty("count").GetInt32()));
+            // The text itself is short and printable.
+            Assert.Equal(targets[0].GetProperty("name").GetString(), targets[1].GetProperty("name").GetString());
+            Assert.DoesNotMatch("\\p{Cf}", both.Text("integration-map.csv"));
+            using var schema = Schema("access-schemas", "observed-inventory-1.0.0.schema.json");
+            Assert.True(schema.Evaluate(both.Text("observed-inventory.json")));
+        }
+        // The last part of a long path still says which folder a short name means.
+        var label = await March(Event("run.completed", folder: "Invoices"), GrantsFile(Folder(string.Join('/', Enumerable.Repeat(new string('b', 120), 9)) + "/Invoices")));
+        Assert.EndsWith("Automation User used", Assert.Single(label.Statuses()));
+        Assert.Equal(0, label.Code);
+    }
+
+    [Fact]
+    public async Task NamesOnTheScreenArePrintable()
+    {
+        var result = await March(Event(process: "Orders\u001b[31m", user: "robot\u202e"), GrantsFile(Folder("Shared")));
+        Assert.Contains("Orders?[31m: 1 events", result.Output);
+        Assert.DoesNotContain('\u001b', result.Output);
+        Assert.Equal("robot?", result.Json().GetProperty("grants").GetProperty("unknownAccounts")[0].GetString());
+    }
+
+    [Fact]
+    public async Task AWithheldNameIsAnUnknownTargetInTheInventory()
+    {
+        const string secret = "password=" + Password;
+        string grants = GrantsFile(Folder("Shared", $$"""{"name":"{{secret}}","type":"Credential"},{"name":"Portal","type":"Credential"}"""));
+        var read = await March(Event("credential.read", asset: secret, more: [(Prefix + "activity.argument.FolderPath", "Shared")]), grants);
+        Assert.Equal(["folder  Shared 1", "credential.read 1"], read.Inventory());
+        Assert.Contains("credential [withheld] 1", read.Targets());
+        // The full name says which of the two was read.
+        Assert.Equal(["Shared Portal unused", "Shared [withheld] used", "Shared Automation User used"], read.Statuses());
+        Assert.Equal(1, read.Input("withheldNames"));
+
+        // One event with two such names counts once, under its own name.
+        var queue = await March(Event("business", more: [(Prefix + "property.QueueName", secret), (Prefix + "property.StorageBucketName", secret + "2")]) + "\n"
+            + Event("business", more: [(Prefix + "property.QueueName", "Orders")]));
+        Assert.Equal(["queue Shared Orders 1", "folder  Shared 2", "business 1"], queue.Inventory().OrderBy(line => line[0] == 'b').ThenByDescending(line => line, StringComparer.Ordinal));
+        // The same for a folder. The host is still known.
+        var folder = await March(Event("http.request", folder: secret, more: [(Prefix + "activity.argument.RequestUrl", "https://api.example.com/")]) + "\n" + Event(folder: secret, asset: "Rate"));
+        Assert.Equal(["asset  Rate 1", "host  api.example.com 1", "asset.read 1", "http.request 1"], folder.Inventory());
+        // What this report wrote is no name for the next one.
+        var again = await March(Event("credential.read", asset: "[withheld]"), grants);
+        Assert.Equal(["Shared Portal possibly-used", "Shared [withheld] possibly-used", "Shared Automation User used"], again.Statuses());
+        Assert.Equal(["folder  Shared 1", "credential.read 1"], again.Inventory());
+        foreach (var result in new[] { read, queue, folder })
+            foreach (string file in Directory.GetFiles(result.Folder)) Assert.DoesNotContain(Password, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task AHiddenTargetOfABusinessEventStaysVisible()
+    {
+        var result = await March(Event("business", more: [(Prefix + "property.QueueName", "Orders"), (Prefix + "property.StorageBucketName", "[redacted]"), (Prefix + "property.Customer", "[redacted]")]));
+        Assert.Equal(["folder  Shared 1", "queue Shared Orders 1", "business 1"], result.Inventory());
+        var unrelated = await March(Event("business", more: [(Prefix + "property.QueueName", "Orders"), (Prefix + "property.Customer", "[redacted]")]));
+        Assert.Equal(["folder  Shared 1", "queue Shared Orders 1"], unrelated.Inventory());
+        // A folder that is hidden is a target too. One that is not recorded only shows as missing.
+        Assert.Equal(["run.completed 1"], (await March(Event("run.completed", folder: "[redacted]"))).Inventory());
+        Assert.Empty((await March(Event("run.completed", folder: null))).Inventory());
+        Assert.Equal(["ai.call 1", "folder  Shared 1", "model  demo 1"], (await March(Event("ai.call", more: [("gen_ai.request.model", "demo")]))).Inventory().Order(StringComparer.Ordinal));
+        // The class of the step says what it read, and the inventory says which event reported it.
+        Assert.Equal(["folder  Shared 1", "http.request 1"],
+            (await March(Event("http.request", more: [(Prefix + "activity.clr_type", "UiPath.Core.Activities.GetRobotCredential")]))).Inventory());
     }
 
     [Theory]
@@ -471,6 +602,25 @@ public sealed class UsageReportTests : IDisposable
         var step = await March(Event(asset: "Rate", folder: null, more: [(Prefix + "activity.argument.FolderPath", "Finance")]), grants);
         Assert.Contains("Finance Automation User used", step.Statuses());
         Assert.Contains("Shared/Finance Rate unused", step.Statuses());
+        // The job can have run in any folder.
+        Assert.Contains("Shared/Finance Automation User possibly-used", step.Statuses());
+
+        // The same text means one folder for the step and two for the job.
+        foreach (string path in new[] { "Finance", "finance" })
+        {
+            var both = await March(Event(folder: "Finance", asset: "Rate", more: [(Prefix + "activity.argument.FolderPath", path)]), grants);
+            Assert.Equal(["Finance Automation User used", "Shared/Finance Rate unused", "Shared/Finance Automation User possibly-used"], both.Statuses());
+            Assert.All(both.Json().GetProperty("grants").GetProperty("entitlements").EnumerateArray().Where(item => item.GetProperty("type").GetString() == "folder-role"),
+                item => Assert.Equal(1, item.GetProperty("count").GetInt32()));
+        }
+        // Two spellings of one folder are one event.
+        var root = await March(Event("http.request", folder: "/Finance", more: [(Prefix + "activity.argument.FolderPath", "Finance")]), grants);
+        Assert.Equal(["Finance Automation User used", "Shared/Finance Rate unused", "Shared/Finance Automation User unused"], root.Statuses());
+        Assert.Equal(1, root.Json().GetProperty("grants").GetProperty("entitlements")[0].GetProperty("count").GetInt32());
+        // The other folder is certain, whatever the job folder means.
+        var nested = await March(Event("http.request", folder: "Finance", more: [(Prefix + "activity.argument.FolderPath", "Shared/Finance")]), grants);
+        Assert.Contains("Shared/Finance Automation User used", nested.Statuses());
+        Assert.Contains("Finance Automation User possibly-used", nested.Statuses());
     }
 
     [Fact]

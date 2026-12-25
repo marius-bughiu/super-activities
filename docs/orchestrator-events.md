@@ -165,14 +165,19 @@ if you [ask for acknowledgements](splunk.md#ask-for-acknowledgements). If a dest
   An earlier one looks like the position of a normal run. Keep the folder closed to others.
 - **Equal records.** The older organization audit has no record ID. The activity uses the whole text and the time, so two
   records that are equal in everything count as one.
+- **Many entries with one time.** The older organization audit has no fixed order for entries with exactly the same time. If they fill more
+  than one page, the activity reads them up to ten times and compares the number of different entries with their places in the list. If one is still
+  missing, the step fails with the time in the message, and the checkpoint stays. This also happens if more than 100 of them are equal in
+  everything. To continue, set the checkpoint to `{}` and **Start** to the next second. Look up the entries of the
+  second before in Orchestrator. Events that were already sent after **Start** arrive again.
 - **History.** Orchestrator keeps the tenant audit for [at least six months](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-audit)
   before it archives it. **Start** sets where the first run begins. The default is one day ago.
 
 ## Paging, rate limits and costs
 
 Orchestrator pages by position. If a record arrives or disappears between two requests, all others move. Each page therefore starts
-with the last record of the page before. If it does not match, the window is read again, up to five times. A
-test inserts and removes records between two pages.
+with the last record of the page before, or for the older organization audit with the last two times. If it does not match, the window is
+read again, up to five times. A test inserts and removes records between two pages.
 
 A page has up to 100 records, the maximum of Orchestrator, or 200 for the new audit pages. A window with more than 5,000 records is
 sent in parts, and the checkpoint moves after each part. If a job is stopped during a long backlog, the next one continues after the
@@ -211,6 +216,7 @@ run continues from the checkpoint.
 | The step fails with HTTP 403 | A permission or scope is missing | Compare the [permissions](#permissions). |
 | `The checkpoint asset holds a text that is not a checkpoint` | Wrong asset, or somebody edited it | Correct the name or set the value to `{}`. |
 | `The checkpoint asset belongs to another source` | Two steps share an asset, or the address changed | Use one asset for each source and folder. |
+| `More than one page of the organization audit has the time` | Orchestrator did not show every entry of this time | Follow the [steps](#limits-of-the-checkpoint). |
 | `The records changed while they were read` | The list changed during all five attempts | Run it again, or read more often. |
 
 The step never fails because a destination is down. Check **Completed** and fail the job, as the
