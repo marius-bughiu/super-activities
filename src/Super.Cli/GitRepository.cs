@@ -108,13 +108,14 @@ internal static class GitRepository
 
         internal async Task<byte[]?> ReadAsync(string id, int limit, CancellationToken token)
         {
-            _git ??= Start();
-            using var stop = token.Register(() => Stop(_git));
+            // The field can be empty again before the registration ends.
+            var git = _git ??= Start();
+            using var stop = token.Register(() => Stop(git));
             try
             {
-                await _git.StandardInput.BaseStream.WriteAsync(Encoding.ASCII.GetBytes(id + "\n"), token);
-                await _git.StandardInput.BaseStream.FlushAsync(token);
-                var output = _git.StandardOutput.BaseStream;
+                await git.StandardInput.BaseStream.WriteAsync(Encoding.ASCII.GetBytes(id + "\n"), token);
+                await git.StandardInput.BaseStream.FlushAsync(token);
+                var output = git.StandardOutput.BaseStream;
                 var header = new StringBuilder();
                 var one = new byte[1];
                 while (true)

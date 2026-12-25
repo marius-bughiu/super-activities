@@ -163,5 +163,23 @@ public sealed class DigestTests : IDisposable
             """.ReplaceLineEndings("\n"), await DigestAsync(0, file));
     }
 
+    // The only activity of a workflow can be an expression as well.
+    [Theory]
+    [InlineData("""<Literal x:TypeArguments="x:String" Value="done" />""", "Literal(String) @3 Value=done")]
+    [InlineData("""<CSharpValue x:TypeArguments="x:Int32">10 / divisor</CSharpValue>""", "CSharpValue(Int32) @3 ExpressionText=[10 / divisor]")]
+    [InlineData("""<VisualBasicValue x:TypeArguments="x:Int32" DisplayName="Divide" ExpressionText="20 / divisor" />""", "VisualBasicValue(Int32) \"Divide\" @3 ExpressionText=[20 / divisor]")]
+    public async Task AWorkflowCanConsistOfOneExpression(string activity, string expected)
+    {
+        string With(string text) => $"""
+            <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <x:Members><x:Property Name="divisor" Type="InArgument(x:Int32)" /></x:Members>
+              {text}
+            </Activity>
+            """;
+        string digest = await DigestAsync(0, _folder.Write("Main.xaml", With(activity)));
+        Assert.Contains($"\n {expected}\n", digest);
+        Assert.Contains("1 activity", digest);
+    }
+
     public void Dispose() => _folder.Dispose();
 }

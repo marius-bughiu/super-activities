@@ -25,6 +25,7 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
 internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, Func<XamlObject, XamlObject, bool>? resembles = null)
 {
     private readonly Dictionary<WorkflowNode, string[]> _targets = [];
+    private readonly Dictionary<Place, string[]> _places = [];
     private readonly AssignmentTarget _target = new();
 
     /// <summary>The properties of an activity. Null for an activity that one version does not have.</summary>
@@ -65,19 +66,27 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     // A value can be a tree of activities, such as a Literal inside a conversion for the argument Password.
     private string[] Targets(WorkflowNode? node)
     {
-        const string argument = ".Expression";
         if (node == null) return [];
         if (!_targets.TryGetValue(node, out var names))
-            _targets[node] = names = Inside(Targets(node.Parent), node.Slot.EndsWith(argument, StringComparison.Ordinal) ? node.Slot[..^argument.Length] : node.Slot, node.Source);
+            _targets[node] = names = Inside([.. Targets(node.Parent).Union(Targets(node.Place))], "", node.Source);
         return names;
     }
+
+    // Password["first"].Value belongs to the password, although neither the key nor the inner property says so.
+    private string[] Targets(Place? place)
+    {
+        if (place == null) return [];
+        if (!_places.TryGetValue(place, out var names)) _places[place] = names = With(Targets(place.Outer), place.Name);
+        return names;
+    }
+
+    private static string[] With(string[] targets, string path) => SafeText.Credential(path) is { } name ? [.. targets.Union([name])] : targets;
 
     // Everything in an object belongs to the property that holds the object, and to the target if the object is an assignment.
     private string[] Inside(string[] targets, string path, XamlObject value)
     {
         string[] own = _target.Credentials(value);
-        if (SafeText.Credential(path) is { } name) own = [.. own, name];
-        return own.Length == 0 ? targets : [.. targets.Union(own)];
+        return With(own.Length == 0 ? targets : [.. targets.Union(own)], path);
     }
 
     private void Members(string path, IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, List<PropertyChange> result, string[] targets)
@@ -96,6 +105,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     {
         if (Keys(before) is { } old && Keys(after) is { } now && old.Count + now.Count > 0)
         {
+            targets = With(targets, path); // The path of an entry ends with its key.
             foreach (var (key, item) in now) Values(Named(path, key), old.GetValueOrDefault(key), item, result, targets);
             foreach (var (key, item) in old)
                 if (!now.ContainsKey(key)) Values(Named(path, key), item, null, result, targets);
@@ -111,7 +121,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         while (start < shorter && Same(before[start], after[start])) start++;
         while (end < shorter - start && Same(before[^(end + 1)], after[^(end + 1)])) end++;
         bool list = before.Count > 1 || after.Count > 1;
-        if (list && SafeText.Credential(path) is { } credential) targets = [.. targets.Union([credential])];
+        if (list) targets = With(targets, path);
         for (int i = start; i < Math.Max(before.Count, after.Count) - end; i++)
             Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, targets);
     }

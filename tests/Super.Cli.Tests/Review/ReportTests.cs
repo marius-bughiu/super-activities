@@ -253,6 +253,12 @@ public sealed class ReportTests : IDisposable
     [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password>{0}</ui:Login.Password></ui:Login>""")]
     [InlineData("""<ui:Invoke DisplayName="Set"><ui:Invoke.Arguments><InArgument x:TypeArguments="x:String" x:Key="in_Password">{0}</InArgument></ui:Invoke.Arguments></ui:Invoke>""")]
     [InlineData("""<ui:Invoke DisplayName="Set"><ui:Invoke.Options><ui:Options><ui:Options.Password>{0}</ui:Options.Password></ui:Options></ui:Invoke.Options></ui:Invoke>""")]
+    // Neither a key nor the name of an inner property says that the value is a password.
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><InArgument x:TypeArguments="x:String" x:Key="first">{0}</InArgument></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><ui:Entry x:Key="first"><ui:Entry.Content>{0}</ui:Entry.Content></ui:Entry></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><ui:Entry><ui:Entry.Content>{0}</ui:Entry.Content></ui:Entry><ui:Entry /></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><ui:Entry><ui:Entry.Items><ui:Item x:Key="1" /><ui:Item x:Key="2"><ui:Item.Content>{0}</ui:Item.Content></ui:Item></ui:Entry.Items></ui:Entry></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><l:List x:TypeArguments="x:Object" xmlns:l="clr-namespace:System.Collections.Generic;assembly=mscorlib"><l:List.Rest>{0}</l:List.Rest></l:List></ui:Login.Password></ui:Login>""")]
     public async Task ASecretStaysHiddenInsideTheValueOfAnArgument(string activity)
     {
         foreach (string value in new[] { "[prefix &amp; &quot;{0}&quot;]", """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Text Content="{0}" />""" })
@@ -282,6 +288,7 @@ public sealed class ReportTests : IDisposable
     [InlineData("""<InvokeMethod MethodName="Concat"><InvokeMethod.Result><OutArgument x:TypeArguments="x:String">[password]</OutArgument></InvokeMethod.Result><InArgument x:TypeArguments="x:String">Kx7</InArgument><InArgument x:TypeArguments="x:String">[&quot;{0}&quot; &amp; suffix]</InArgument></InvokeMethod>""")]
     [InlineData("""<ui:Login><ui:Login.Password><x:Array Type="x:String"><x:String>Kx7</x:String><x:String>{0}</x:String></x:Array></ui:Login.Password></ui:Login>""")]
     [InlineData("""<ui:Login><ui:Login.Password><x:String>Kx7</x:String><x:String>{0}</x:String></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login><ui:Login.Password><x:String x:Key="first">Kx7</x:String><x:String x:Key="second">{0}</x:String></ui:Login.Password></ui:Login>""")]
     [InlineData("""<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Object" Name="password"><Variable.Default><ui:Text First="Kx7" Second="{0}" /></Variable.Default></Variable></Sequence.Variables></Sequence>""")]
     public async Task ASecretInSeveralValuesIsHidden(string activity)
     {
