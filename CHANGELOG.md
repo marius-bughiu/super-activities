@@ -21,6 +21,11 @@ for affected and patched versions.
   needs **Activity hierarchy** under **Additional events** on every Super Initialize. Existing workflows log a
   `SUPER-D010` warning until you select them. Follow the
   [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
+- A signed [audit trail](docs/audit-trail.md) keeps the security records of each job as a hash chain.
+  **M.Super.Audit.Activities** signs checkpoints with Azure Key Vault, AWS KMS or a local certificate and stores
+  them in an Azure container or S3 bucket that refuses changes. `super audit verify` names the first record that was changed,
+  removed or reordered and each job without a chain. Start with the [sample settings](samples/audit-trail/README.md).
+  Live accounts are [not verified yet](docs/robot-compatibility.md#verify-the-audit-trail).
 - [AI audit records](docs/ai-audit-records.md) say which job and step called a model, a tool or an agent, how the
   call ended and who approved it. **Write AI Audit Record** in M.Super.Audit.Activities covers calls of other
   activities. Custom activities, extensions and coded workflows use `TryRecordAiCall`. A record contains a keyed

@@ -69,7 +69,9 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         static int Rank(string name) => name.StartsWith(ArgumentPrefix, StringComparison.Ordinal) ||
             name.StartsWith(PropertyPrefix, StringComparison.Ordinal) ? 0
             : name is ActivityId or ActivityInstanceId or OrganizationId ? 2 : 1;
-        var longest = fields.Select(field => (Name: field.Key, Length: field.Value!.ToJsonString().Length, Rank: Rank(field.Key)))
+        // The chain fields identify a record like its ID does. Without them the copy could not be found in the chain.
+        var longest = fields.Where(field => !field.Key.StartsWith(TelemetrySchema.Prefix + "audit.chain.", StringComparison.Ordinal))
+            .Select(field => (Name: field.Key, Length: field.Value!.ToJsonString().Length, Rank: Rank(field.Key)))
             .Where(field => field.Length > 40 || field.Rank == 0)
             .OrderBy(field => field.Rank).ThenByDescending(field => field.Length).ToArray();
         for (int omitted = 0; omitted < longest.Length && json.Length > limit;)

@@ -52,7 +52,8 @@ internal static class DependencyPin
             // Keep in sync with release.py. PackAsTool ships its referenced project outputs too.
             const string shared = ":(glob)src/Shared/*.cs", analyzer = ":(glob)src/Shared/Analyzer/*.cs",
                 redaction = ":(glob)src/Shared/Redaction/*.cs", secrets = ":(glob)src/Shared/Secrets/*.cs",
-                oauth = ":(glob)src/Shared/OAuth/*.cs", scopes = ":(glob)src/Shared/Scopes/*.cs",
+                oauth = ":(glob)src/Shared/OAuth/*.cs", oauthClient = ":(glob)src/Shared/OAuthClient/*.cs",
+                scopes = ":(glob)src/Shared/Scopes/*.cs", chain = ":(glob)src/Shared/Chain/*.cs",
                 formats = "src/Shared/Secrets/SecretFormats.cs";
             string[] inputs = id switch
             {
@@ -62,10 +63,11 @@ internal static class DependencyPin
                 "M.Super.Governance.Activities" => [path, shared, analyzer, secrets],
                 "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
                 "M.Super.Activities" or "M.Super.Json.Activities" => [path, ":(glob)src/Shared/Business/*.cs"],
-                "M.Super.Http.Activities" => [path, oauth],
+                "M.Super.Http.Activities" => [path, oauth, oauthClient],
+                "M.Super.Audit.Activities" => [path, oauth, oauthClient, chain, ":(glob)src/Shared/Cloud/*.cs"],
                 "M.Super.Coordination.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
-                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets],
+                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))

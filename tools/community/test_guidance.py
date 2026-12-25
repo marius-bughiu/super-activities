@@ -18,7 +18,10 @@ def read_yaml(path):
 class GuidanceTests(unittest.TestCase):
     def test_diagnostic_codes_have_one_documented_cause_and_action(self):
         codes = set()
-        for path in Path("src").glob("*/*.cs"):
+        for path in Path("src").rglob("*.cs"):
+            # Skip the output of a build.
+            if {"bin", "obj"} & set(path.parts):
+                continue
             codes.update(re.findall(r"\bSUPER-D[0-9]{3}\b", path.read_text(encoding="utf-8")))
         guide = Path("docs/diagnostics.md").read_text(encoding="utf-8")
         documented = re.findall(r"^\| `(SUPER-D[0-9]{3})` \| [^|\n]+ \| [^|\n]+ \|$", guide, re.MULTILINE)

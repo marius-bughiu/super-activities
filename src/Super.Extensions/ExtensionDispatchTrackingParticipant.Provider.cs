@@ -22,6 +22,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     private int _dropped;
     private bool _bound;
     private bool _unloaded;
+    internal bool Unloaded => _unloaded;
     private TimeSpan _hostTimeout;
     private RunConfiguration? _failedBinding;
 

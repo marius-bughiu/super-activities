@@ -177,6 +177,20 @@ public sealed partial class ValueRedaction : IRedactionPolicy
     internal string? Fingerprint(string text) =>
         Rules.Credential is { } key && Token(key, text) is var token && token != RedactedValue ? token : null;
 
+    /// <summary>
+    /// The keyed hash of a value as an activity received it, before any filter or length limit. Null for a value
+    /// without a text of its own, such as a list or a table, and for a text that repeats a credential of this run.
+    /// </summary>
+    internal string? FingerprintValue(object? value)
+    {
+        if (Rules.Credential == null || value == null) return null;
+        var type = value.GetType();
+        if (value is not string && !type.IsEnum && !IsPlainValue(type) || KindOf(type) == Kind.Sensitive) return null;
+        string text = value as string ?? Render(value, serializeObjects: false);
+        bool discloses = RuntimeScope.Settings is RunConfiguration settings && settings.Scrub(text, credentialsOnly: true) != text;
+        return text.Length > 0 && !discloses ? Fingerprint(text) : null;
+    }
+
     private static string Hash(string text, IReadOnlyList<RedactionMatch> matches, ConfigurationValue key) =>
         RedactedText.Replace(text, matches, match => Token(key, text.AsSpan(match.Index, match.Length)));
 

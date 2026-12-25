@@ -66,8 +66,10 @@ public sealed class EventLogContractTests
     {
         Assert.Equal((Log, Provider), (SecurityEventLogSink.Log, SecurityEventLogSink.Source));
         var names = JsonNode.Parse(Schema)!["properties"]![SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>());
-        // The CLI writes the commands of coding agents to its own files and never to this log.
-        Assert.Equal(names.Where(name => name != "agent.command").Order(), Published.Select(line => line.Kind).Distinct().Order());
+        // The CLI writes the commands of coding agents to its own files. The audit trail writes the others to its own
+        // chain. Neither uses this log.
+        string[] elsewhere = ["agent.command", "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"];
+        Assert.Equal(names.Except(elsewhere).Order(), Published.Select(line => line.Kind).Distinct().Order());
         Assert.Distinct(Ids);
         Assert.Equal(Published.Where(line => line.Id != 103).Select(line => (line.Id, line.Kind)),
             SecurityLogEntry.Ids.Select(pair => (pair.Value, pair.Key)).Order());
@@ -249,10 +251,22 @@ public sealed class EventLogContractTests
         record[SecurityRecord.Label] = new string('L', 64);
         // Each of these characters becomes six in JSON.
         foreach (var field in JsonNode.Parse(Schema)!["properties"]!.AsObject().Where(field => (string?)field.Value!["$ref"] == "#/$defs/text" &&
-            field.Value["description"]?.GetValue<string>().StartsWith("Reserved") != true)) record[field.Key] = new string(field.Key.EndsWith(".id") ? id : 'é', texts);
+            !field.Key.Contains(".audit."))) record[field.Key] = new string(field.Key.EndsWith(".id") ? id : 'é', texts);
         foreach (var prefix in new[] { TelemetryConventions.ArgumentPrefix, TelemetryConventions.PropertyPrefix })
             for (char first = 'A'; first < 'Q'; first++) record[prefix + first + new string('n', 63)] = new string('%', texts / 2);
         return record.ToJsonString();
+    }
+
+    [Theory]
+    [InlineData(2300)]
+    [InlineData(4095)]
+    public void AShortenedRecordOfAChainKeepsItsPlaceInTheChain(int limit)
+    {
+        var record = JsonNode.Parse(Largest("chain", texts: 256))!.AsObject();
+        var copy = JsonNode.Parse(SecurityLogEntry.Fit(record.ToJsonString(), limit))!.AsObject();
+        Assert.True(copy.ContainsKey(SecurityRecord.OmittedFields));
+        foreach (var name in new[] { "id", "sequence", "previous_sha256", "checkpoint" })
+            Assert.Equal(record[TelemetrySchema.Prefix + "audit.chain." + name]!.ToJsonString(), copy[TelemetrySchema.Prefix + "audit.chain." + name]?.ToJsonString());
     }
 
     [Theory]

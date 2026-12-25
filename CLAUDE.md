@@ -17,7 +17,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records and [Write AI Audit Record](docs/ai-audit-records.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
@@ -236,6 +236,9 @@ DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings 
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports
 provenance and AI records. Check Get Job Provenance and Write AI Audit Record with and without a registered sink.
+Run one job with the [audit trail](docs/audit-trail.md) in a local folder and check it with `super audit verify`. Every
+released [format](docs/audit-trail.md#formats) must stay readable. Before announcing the Azure and AWS storage, run the
+[live checks](docs/robot-compatibility.md#verify-the-audit-trail).
 
 Release **M.Super.Calendar.Activities** at any time. It depends on no other Super package. Run the
 [sample](samples/sla-deadline/README.md) with both holiday files and record the
@@ -299,7 +302,8 @@ source check. Preview Abstractions, Core, Extensions and App Insights together f
 [release.json](.github/release.json) lists each package and its direct NuGet dependencies on siblings.
 The CLI references Core at build time. Its tool archive includes Core and Abstractions under
 `tools/net10.0/any/`, so the CLI has no NuGet dependency pins. The archive also holds Microsoft's
-NuGet client libraries and `System.Security.Cryptography.Pkcs` for the [dependency audit](docs/dependency-audit.md).
+NuGet client libraries and `System.Security.Cryptography.Pkcs` for the [dependency audit](docs/dependency-audit.md)
+and the timestamps of an [audit trail](docs/audit-trail.md#verify-a-trail).
 [manifest.py](tools/release-checks/manifest.py) lists every library it may contain. Check that list and both Super
 libraries when reviewing a CLI release. Each Super DLL has its own symbols, XML documentation and SBOM hash.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
@@ -318,7 +322,8 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
-HTTP and MCP compile `src/Shared/OAuth/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
+HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
+Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination and MCP compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes

@@ -20,6 +20,10 @@ public sealed class AnalyzerSettingsTests
     [InlineData("Super.AppInsights.ClientSecret")]
     [InlineData("Super.OpenTelemetry.Headers")]
     [InlineData("Super.Siem.Splunk.Token")]
+    [InlineData("Super.Audit.Trail.Azure.ClientSecret")]
+    [InlineData("Super.Audit.Trail.Azure.CertificatePassword")]
+    [InlineData("Super.Audit.Trail.Aws.SecretAccessKey")]
+    [InlineData("Super.Audit.Trail.Aws.SessionToken")]
     [InlineData("Super.Extensions.ProxyPassword")]
     [InlineData("Super.Extensions.RedactionHmacKey")]
     [InlineData("Super.Orchestrator.ClientSecret")]
@@ -61,10 +65,12 @@ public sealed class AnalyzerSettingsTests
             [Connection] = "asset:LocalBinding"
         });
         Assert.False(AnalyzerSettings.HasStoredValue(settings));
-        Assert.Equal(8, settings.Reads.Count);
+        Assert.Equal(12, settings.Reads.Count);
         Assert.All(settings.Reads, key => Assert.Contains(key, new[]
         {
             Connection, "Super.AppInsights.ClientSecret", "Super.OpenTelemetry.Headers", "Super.Siem.Splunk.Token",
+            "Super.Audit.Trail.Azure.ClientSecret", "Super.Audit.Trail.Azure.CertificatePassword",
+            "Super.Audit.Trail.Aws.SecretAccessKey", "Super.Audit.Trail.Aws.SessionToken",
             SuperExtensionsSettingKeys.ProxyPassword, SuperExtensionsSettingKeys.RedactionHmacKey,
             "Super.Orchestrator.ClientSecret", "Super.Orchestrator.PersonalAccessToken"
         }));

@@ -10,6 +10,10 @@ for a review. They are no compliance claim. The
 [AI audit guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
 explains the setup.
 
+The operator of a machine can turn on a signed **audit trail** of each job. A
+workflow needs no activity for it except **Super Initialize**. See the
+[audit trail guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md).
+
 For Windows and cross-platform projects, install **M.Super.Audit.Activities**
 as a direct dependency and run **Super Initialize** first. A self-hosted
 workflow can register `JobProvenanceExtension` with `UseSuperExtensions`.

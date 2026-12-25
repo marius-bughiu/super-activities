@@ -17,7 +17,8 @@
 - `Super.Siem.FlushTimeoutSeconds` sets the time that all destinations have together at the end of a run. The
   default is five seconds.
 - Add **Send Security Event** for named business events and **Test Security Sink**
-  to check that every destination works.
+  to check that every destination works. The audit trail of M.Super.Audit.Activities
+  records business events too, also while the forwarder is off.
 - Write the [AI audit records](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
   of workflows and activities as `ai.call`, in the event log with the ID 172.
 - Add project settings for the activity map and the allowed business properties.

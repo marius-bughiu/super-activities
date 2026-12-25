@@ -8,6 +8,8 @@ namespace Super.Extensions;
 internal interface IProtectedRecordConsumer
 {
     bool ProtectRecords { get; }
+    /// <summary>Whether it also needs keyed hashes of the original inputs.</summary>
+    bool FingerprintInputs => false;
 }
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
@@ -19,6 +21,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private WorkflowEvents _forSpans;
     internal bool CapturingFailures { get; private set; }
     internal bool ProtectingRecords { get; private set; }
+    private bool _fingerprints;
 
     public override TrackingProfile TrackingProfile
     {
@@ -56,6 +59,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             extension is IFaultEvidenceConsumer { FaultDetails: not null });
         ProtectingRecords = CapturingFailures || registry.Any(extension =>
             extension is IProtectedRecordConsumer { ProtectRecords: true });
+        _fingerprints = registry.Any(extension => extension is IProtectedRecordConsumer { FingerprintInputs: true });
         SubscribeSpans(registry);
         SelectSummary(registry);
         // A newly discovered observer can precede a host listener. Rebuild in registry

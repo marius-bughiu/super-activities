@@ -8,6 +8,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private Dictionary<string, ActivityPosition>? _positions;
     private bool _started;
     private bool _completed;
+    /// <summary>Whether the workflow ended. Known without any subscription.</summary>
+    internal bool HasEnded => _completed;
     private bool _unhandled;
 
     private bool Has(WorkflowEvents kinds) => (_subscribed & kinds) != 0;

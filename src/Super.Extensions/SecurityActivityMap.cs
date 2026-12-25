@@ -6,6 +6,9 @@ namespace Super.Extensions;
 // run once per file, message or query. tools/siem checks each name against pinned UiPath archives.
 internal sealed class SecurityActivityMap
 {
+    // The project setting of the Siem package. The audit trail follows it too, so that both name a step alike.
+    internal const string SettingKey = "Super.Siem.ActivityMap";
+
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         ["UiPath.Core.Activities.GetRobotCredential"] = "credential.read",

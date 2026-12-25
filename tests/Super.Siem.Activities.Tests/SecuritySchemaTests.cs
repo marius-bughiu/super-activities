@@ -79,17 +79,15 @@ public sealed class SecuritySchemaTests
     }
 
     [Fact]
-    public void ReservedFieldsAreDocumentedAndTheExamplesUseEachOfThem()
+    public void TheAuditFieldsAreDocumentedAndTheExampleUsesEachChainField()
     {
-        var reserved = JsonNode.Parse(Schema)!["properties"]!.AsObject()
-            .Where(field => field.Value!["description"]?.GetValue<string>() is { } text && text.StartsWith("Reserved for issue "))
-            .ToLookup(field => field.Value!["description"]!.GetValue<string>().Split(' ', '.')[3], field => field.Key);
-        Assert.Equal(["59"], reserved.Select(issue => issue.Key));
+        var audit = JsonNode.Parse(Schema)!["properties"]!.AsObject().Select(field => field.Key).Where(name => name.Contains(".audit.")).ToArray();
         string guide = File.ReadAllText(Path.Combine(Root, SecurityRecord.Version + ".md"));
         var example = Example("chain");
-        Assert.All(reserved["59"], field =>
+        Assert.Equal(4, audit.Count(field => field.StartsWith(Chain)));
+        Assert.All(audit, field =>
         {
-            Assert.True(example.ContainsKey(field), field);
+            Assert.Equal(field.StartsWith(Chain), example.ContainsKey(field));
             Assert.Contains($"`{field.Replace(TelemetrySchema.Prefix, "")}`", guide);
         });
     }

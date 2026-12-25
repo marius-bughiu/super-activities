@@ -17,7 +17,9 @@ query results, difference pointers and [document limits](json-activities.md) for
 The [Audit activities](../src/Super.Audit.Activities) use `M.Super.Audit.Activities-v` tags
 and start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Check the provenance record schema and activity outputs for compatibility. The [AI records](ai-audit-records.md)
-use the [record schema](telemetry/security/1.2.0.md#compatibility) of the security events.
+use the [record schema](telemetry/security/1.2.0.md#compatibility) of the security events. Stored digests of the
+[audit trail](audit-trail.md#formats) depend on the canonical form and the signature line, so `super audit verify` must
+keep reading every released format.
 
 The [business calendar](business-calendar.md) uses `M.Super.Calendar.Activities-v` tags and
 starts at `1.0` without a validation baseline. It needs no other Super package. Treat a

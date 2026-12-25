@@ -206,9 +206,8 @@ which turns the address into a hash that you can join.
   and you use **Write AI Audit Record**, because the next step no longer runs. An activity that reports its own
   call does not have this gap.
 - **Accepted** means that a queue took the record. Read the [delivery counters](diagnostics.md) in the run summary.
-- The files are plain text. Whoever can write to them can change a record. Issue
-  [#59](https://github.com/marius-bughiu/super-activities/issues/59) will add a hash chain. The format already has
-  the fields for it.
+- The files are plain text. Whoever can write to them can change a record. The [audit trail](audit-trail.md)
+  keeps a signed copy of the same records in which a change shows.
 - Outcome, provider, model, tokens and cost are what the caller passed. Super does not ask the provider.
 
 ## Use the records as evidence

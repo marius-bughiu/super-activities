@@ -207,6 +207,9 @@ numbers, Booleans, dates, GUIDs and time spans up to 256 characters are recorded
 **Accepted** is true when a destination has queued the event. It does not confirm delivery.
 It is false if every destination takes only runs and tests.
 
+If the operator turned on the [audit trail](audit-trail.md), it records the event too, whether or not the forwarder
+is on. It counts as a destination for **Accepted**, and the same list of business properties applies.
+
 ## Choose the destinations
 
 Turn on one or more of these. They all get the same records and work independently, so a full disk, a
@@ -332,8 +335,8 @@ machine stops, records from the last moment can be lost and there is no `run.com
   [SUPER-007](governance.md) lists them. A step of the [coded workflow adapter](coded-workflows.md) becomes a security event only if a rule sets `securityEvent`. Coded workflows called from XAML have not been tested.
 - The Robot user and local administrators can change or delete the files. Only administrators can
   clear the [Windows event log](event-log.md#limits), but other users can add false events to it. By
-  default they can add so many that older events are replaced. Collect the records quickly. Tamper
-  evidence is planned in [#59](https://github.com/marius-bughiu/super-activities/issues/59).
+  default they can add so many that older events are replaced. Collect the records quickly. The
+  [audit trail](audit-trail.md) keeps a signed copy in which a change shows.
 
 The automated tests run in a workflow host with stand-ins for the Robot and the UiPath
 activities. The [live checks](robot-compatibility.md#verify-security-events-on-a-licensed-test-robot)
