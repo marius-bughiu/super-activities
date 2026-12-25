@@ -732,7 +732,8 @@ public sealed class MetricTests
         using var receiver = new Receiver { Answer = static _ => Receiver.Reply(400) };
         using var job = Job(receiver);
         using (new Variables(("OTEL_TRACES_EXPORTER", "none"), ("OTEL_METRIC_EXPORT_INTERVAL", "1")))
-            job.Run(Workflow(Count("orders"), new Delay { Duration = TimeSpan.FromMilliseconds(10) }, Count("orders")));
+            // The clock of Windows moves about every 16 ms.
+            job.Run(Workflow(Count("orders"), new Delay { Duration = TimeSpan.FromMilliseconds(50) }, Count("orders")));
         Assert.True(receiver.Requests.Length > 1);
         var warning = Assert.Single(job.Warnings, static text => text.Contains("The metrics address"));
         Assert.DoesNotContain(receiver.Address, warning);

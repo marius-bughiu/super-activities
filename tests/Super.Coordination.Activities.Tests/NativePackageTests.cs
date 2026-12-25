@@ -35,13 +35,23 @@ public sealed class NativePackageTests : IDisposable
     // The driver and its native library have different versions. The package of the driver names the one that NuGet restores.
     [Theory]
     [InlineData("""version="6.0.3" """, "6.0.3 6.0.10 7.0.0")]
-    [InlineData("""version="[6.0.3, 7.0.0)" """, "6.0.3 6.0.10 7.0.0")]
-    [InlineData("""version="[6.0.10]" """, "6.0.10 7.0.0")]
+    [InlineData("""version="[6.0.3, 7.0.0)" """, "6.0.3 6.0.10")]
+    [InlineData("""version="[6.0.3,7.0]" """, "6.0.3 6.0.10 7.0.0")]
+    [InlineData("""version="(6.0.3, 7.0.0)" """, "6.0.10")]
+    [InlineData("""version="[6.0.10]" """, "6.0.10")]
+    [InlineData("""version="[6.0.4, 6.0.9]" """, "")]
+    [InlineData("""version="[6.0.3, )" """, "6.0.3 6.0.10 7.0.0")]
+    [InlineData("""version="(, 7.0.0)" """, "5.2.0 6.0.2 6.0.3 6.0.10")]
     [InlineData("""version="6.0.3-preview1.25" """, "6.0.3 6.0.10 7.0.0")]
+    [InlineData("""version="(6.0.3-preview1.25, 7.0.0-0]" """, "6.0.3 6.0.10")]
     [InlineData("""version="5.2" """, "5.2.0 6.0.2 6.0.3 6.0.10 7.0.0")]
+    [InlineData("""version="7" """, "7.0.0")]
     // Without a useful answer it is the version of the driver itself.
     [InlineData("", "6.0.10 7.0.0")]
-    [InlineData("""version="(, 7.0.0)" """, "6.0.10 7.0.0")]
+    [InlineData("""version="[]" """, "6.0.10 7.0.0")]
+    [InlineData("""version="[6.0.3" """, "6.0.10 7.0.0")]
+    [InlineData("""version="[1.0, 2.0, 3.0]" """, "6.0.10 7.0.0")]
+    [InlineData("""version="next" """, "6.0.10 7.0.0")]
     [InlineData("""version=6""", "6.0.10 7.0.0")]
     [InlineData(null, "6.0.10 7.0.0")]
     public void TheLowestVersionThatTheDriverAcceptsComesFirst(string? dependency, string expected)
@@ -52,7 +62,18 @@ public sealed class NativePackageTests : IDisposable
         string driver = Write($"{Client}/6.1.8/runtimes/win/lib/net8.0/Microsoft.Data.SqlClient.dll");
 
         var files = Files(driver, new Version(6, 0, 10, 0));
-        Assert.Equal(expected.Split(' ').Select(version => Path.Combine(_folder.FullName, NetworkFolder, version, "runtimes", NativePackage.Rid, "native", Library)), files);
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(version => Path.Combine(_folder.FullName, NetworkFolder, version, "runtimes", NativePackage.Rid, "native", Library)), files);
+    }
+
+    [Fact]
+    public void EachTargetFrameworkOfTheDriverCanHaveItsOwnRange()
+    {
+        foreach (string version in new[] { "5.2.0", "5.3.0", "6.0.3", "7.0.0" })
+            Write($"{NetworkFolder}/{version}/runtimes/{NativePackage.Rid}/native/{Library}");
+        string group = Spec("""version="[5.2.0]" """), other = """<group targetFramework="net9.0"><dependency id="microsoft.data.sqlclient.sni.runtime" version="[6.0.3, 7.0.0)" /></group>""";
+        Write($"{Client}/6.1.8/{Client}.nuspec", group.Replace("</dependencies>", other + "</dependencies>"));
+        string driver = Write($"{Client}/6.1.8/lib/net9.0/Microsoft.Data.SqlClient.dll");
+        Assert.Equal(["5.2.0", "6.0.3"], Files(driver, new Version(6, 0, 0, 0)).Select(path => Path.GetRelativePath(Path.Combine(_folder.FullName, NetworkFolder), path).Split(Path.DirectorySeparatorChar)[0]));
     }
 
     [Theory]

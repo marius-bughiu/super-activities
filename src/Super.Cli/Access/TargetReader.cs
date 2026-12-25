@@ -18,6 +18,8 @@ internal static partial class TargetReader
     internal static IReadOnlyList<Target> Read(EventRecord record)
     {
         string kind = record.Event!;
+        // A rule can give a step another event, but its class still says what it reads. An AI record is no action of the step itself.
+        if (EventRecord.IsAction(kind) && kind != "ai.call") kind = ReadOf(record.ClrType) ?? kind;
         if (kind is "credential.read" or "asset.read" or "secret.read")
         {
             string? asset = record.Values.Find(value => Is(value.Name, "AssetName")).Value;
@@ -27,20 +29,61 @@ internal static partial class TargetReader
         }
 
         var targets = new List<Target>();
+        // An input that should name something, but does not.
+        bool unclear = false;
         if (kind == "ai.call")
         {
             string? provider = record.AiProvider is { } name && !SafeText.IsHidden(name) ? name : null;
-            if (record.AiServer is { } server) targets.Add(new("ai", SafeText.IsHidden(server) ? null : Host(server) ?? (Plain().IsMatch(server) && !HasArguments(server) ? server : null)));
+            if (record.AiServer is { } server) Add(new("ai", SafeText.IsHidden(server) ? null : Host(server) ?? (Plain().IsMatch(server) && !HasArguments(server) ? server : null)));
             else if (provider != null) targets.Add(new("ai", provider));
             if (record.AiModel is { } model && !SafeText.IsHidden(model)) targets.Add(new("model", provider != null ? $"{provider}/{model}" : model));
         }
-        foreach (var (input, value) in record.Values)
-            if (Read(kind, input, value.Trim()) is { } target) targets.Add(target);
-        targets.RemoveAll(target => string.IsNullOrWhiteSpace(target.Name) && target.Kind != "asset.read");
-        if (targets.Count != 0) return targets.Distinct().ToArray();
-        // A local path is no other system. Only an action has to name something.
-        return !EventRecord.IsAction(kind) || kind.StartsWith("file.", StringComparison.Ordinal) && record.Values.Count != 0 ? [] : [new(kind, null)];
+        bool file = kind.StartsWith("file.", StringComparison.Ordinal);
+        int places = 0;
+        foreach (var (input, text) in record.Values)
+        {
+            string value = text.Trim();
+            var target = Read(kind, input, value);
+            if (target != null) Add(target.Value);
+            if (!file) continue;
+            if (target?.Name != null || IsPath(input) && IsLocal(value)) places++;
+            else if (IsPath(input) || value.StartsWith(@"\\", StringComparison.Ordinal)) unclear = true;
+        }
+        // A local path is no other system, so a file operation needs no target if all its places are known.
+        unclear |= file ? places < (HasTwoPlaces(kind, record.ClrType) ? 2 : 1) : targets.Count == 0;
+        // Only an action has to name something.
+        if (unclear && EventRecord.IsAction(kind)) targets.Add(new(kind, null));
+        return targets.Distinct().ToArray();
+
+        void Add(Target target)
+        {
+            // Without the class of the step, a hidden name can be the one of any kind of asset.
+            if (target.Kind == "asset.read") targets.AddRange([target, new("credential.read", null), new("secret.read", null)]);
+            else if (string.IsNullOrWhiteSpace(target.Name)) unclear = true;
+            else targets.Add(target);
+        }
     }
+
+    // The default map of M.Super.Extensions has the same classes.
+    private static string? ReadOf(string? type) => type switch
+    {
+        "UiPath.Core.Activities.GetRobotCredential" or "UiPath.Activities.System.GetUsernamePasswordX" or
+            "UiPath.Credentials.Activities.GetCredential" or "UiPath.Credentials.Activities.GetSecureCredential" => "credential.read",
+        "UiPath.Core.Activities.GetRobotAsset" => "asset.read",
+        "UiPath.Core.Activities.GetSecret" => "secret.read",
+        _ => null
+    };
+
+    // The inputs of the file activities of UiPath.
+    private static bool IsPath(string name) => Is(name, "FileName") || Is(name, "FilePath") || Is(name, "Path") || Is(name, "Destination") ||
+        Is(name, "From") || Is(name, "To");
+
+    // A new name stays in the folder of the file.
+    private static bool HasTwoPlaces(string kind, string? type) =>
+        kind == "file.move" ? type != "UiPath.Core.Activities.RenameFileX" : type == "UiPath.Core.Activities.CopyFile";
+
+    // A marker behind a drive does not hide the place. In any other path it can stand for a server.
+    private static bool IsLocal(string path) => DrivePath().IsMatch(path) || LocalUrl().IsMatch(path) || LocalPath().IsMatch(path) && !SafeText.IsHidden(path);
 
     private static Target? Read(string kind, string name, string value)
     {
@@ -53,6 +96,8 @@ internal static partial class TargetReader
         if (Is(name, "BucketName") || Is(name, "StorageBucketName")) return new("bucket", value);
         if (Is(name, "AssetName")) return new("asset", value);
         if (Is(name, "Application")) return new("application", ApplicationName().IsMatch(value) && !HasArguments(value) ? value : Program(value));
+        // file:/// has no server. With a fourth slash it can have one.
+        if (LocalUrl().IsMatch(value)) return null;
         if (Scheme().IsMatch(value)) return new(kind.StartsWith("ai.", StringComparison.Ordinal) || kind == "mcp.invoke" ? "ai" : database ? "database" : "host", Host(value));
         if (kind == "process.start" && Is(name, "FileName")) return new("application", Program(value));
         if (Is(name, "Server") || Is(name, "Host")) return database ? new("database", Server(value)) : new("host", Host(value));
@@ -155,6 +200,13 @@ internal static partial class TargetReader
     private static partial Regex Arguments();
     [GeneratedRegex(@"(?:@SSL)?(?:@[0-9]{1,5})?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WebFolder();
+    [GeneratedRegex(@"\A(?:\\\\[?.]\\)?[A-Za-z]:(?!//)")]
+    private static partial Regex DrivePath();
+    // A relative path, or one from the root of the drive.
+    [GeneratedRegex(@"\A(?![\\/]{2})[^:*?""<>|\x00-\x1F]+\z")]
+    private static partial Regex LocalPath();
+    [GeneratedRegex(@"\Afile:///(?![\\/])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LocalUrl();
     [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9+.-]*://")]
     private static partial Regex Scheme();
     [GeneratedRegex(@"\A[\w .$-]{1,80}\z")]

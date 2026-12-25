@@ -52,8 +52,7 @@ internal sealed class KafkaSession : BrokerSession
     public override Task AcknowledgeAsync(BrokerDelivery delivery, CancellationToken token)
     {
         var item = (KafkaDelivery)delivery;
-        item.Consumer.Acknowledge(item, token);
-        return Task.CompletedTask;
+        return item.Consumer.AcknowledgeAsync(item, token);
     }
 
     /// <summary>
@@ -72,7 +71,7 @@ internal sealed class KafkaSession : BrokerSession
             await SendAsync(topic, KafkaMessages.DeadLetter(item.Original, reason, description), token).ConfigureAwait(false);
             item.Copied = true;
         }
-        item.Consumer.Acknowledge(item, token);
+        await item.Consumer.AcknowledgeAsync(item, token).ConfigureAwait(false);
     }
 
     private IProducer<byte[], byte[]> Producer()

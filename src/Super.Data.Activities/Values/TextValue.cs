@@ -39,16 +39,21 @@ internal static class TextValue
             if (type.Scale > 0) digits = digits.Insert(digits.Length - type.Scale, ".");
             return number.Sign < 0 ? "-" + digits : digits;
         }
-        if (!type.HasUnit) return Format(Cell.ToObject(bits, bytes, type));
-        long days = Math.DivRem(bits, type.UnitsPerDay, out long rest);
-        if (rest < 0) (days, rest) = (days - 1, rest + type.UnitsPerDay);
         // Some databases store infinity as the largest number. Keep it instead of inventing a date.
-        bool clock = type.Kind == ColumnKind.Time;
-        if (clock ? bits < 0 || bits >= type.UnitsPerDay : days is < -719162 or > 2932896) return bits.ToString(Invariant);
+        if (type.Kind == ColumnKind.Date && !Cell.IsDate(bits) || type.Kind == ColumnKind.Time && (bits < 0 || bits >= type.UnitsPerDay)) return bits.ToString(Invariant);
+        if (!type.HasUnit) return Format(Cell.ToObject(bits, bytes, type));
+        var (days, rest) = Cell.SplitDays(bits, type);
+        return FormatTime(days, rest, type);
+    }
+
+    /// <summary>Exact text of days since 1970 and the units of that day.</summary>
+    internal static string FormatTime(long days, long rest, ColumnType type)
+    {
+        if (!Cell.IsDate(days)) return (new BigInteger(days) * type.UnitsPerDay + rest).ToString(Invariant);
         long perSecond = type.UnitsPerDay / 86400;
         string fraction = (rest % perSecond).ToString(Invariant).PadLeft(perSecond.ToString(Invariant).Length - 1, '0').TrimEnd('0');
         string time = new TimeOnly(rest / perSecond * TimeSpan.TicksPerSecond).ToString("HH:mm:ss", Invariant) + (fraction.Length > 0 ? "." + fraction : "");
-        return clock ? time : DateOnly.FromDayNumber((int)days + 719162).ToString("yyyy-MM-dd", Invariant) + "T" + time + (type.Kind == ColumnKind.Timestamp ? "" : "Z");
+        return type.Kind == ColumnKind.Time ? time : DateOnly.FromDayNumber((int)days + 719162).ToString("yyyy-MM-dd", Invariant) + "T" + time + (type.Kind == ColumnKind.Timestamp ? "" : "Z");
     }
 
     /// <summary>

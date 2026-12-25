@@ -107,7 +107,8 @@ public sealed class CheckActivityRuns : CodeActivity, ISuppressArgumentCapture
             return (false, count, $"{found}, but the recording lost {recording.Dropped} transitions. Put Super Initialize first, " +
                 "or raise the limits of the flight recorder or the capture level.");
         if (!recording.IsComplete)
-            return (false, count, $"{found}, but the recording may not have the whole run. Turn on the test profile and put Super Initialize first.");
+            return (false, count, $"{found}, but the recording may not have the whole run. Turn on the test profile, " +
+                "put Super Initialize first and keep the names of all steps below 256 characters.");
         if (MatchBy == ActivityMatch.IdRef && recording.Runs.All(run => run.IdRef == null))
             return (false, count, "The recording has no designer IDs. Match by display name instead.");
         switch (Check)
