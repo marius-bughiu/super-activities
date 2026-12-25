@@ -73,20 +73,23 @@ internal sealed class FieldLimits
             if (length is { } characters) Shortened(name, characters);
         }
         if (_lengths != null)
-            foreach (var (key, length) in _lengths) result.TryAdd(ShortKey(key), length);
+            foreach (var (key, length) in _lengths) result.TryAdd(key, length);
         return result;
     }
 
     private void Shortened(string name, int length)
     {
         Count++;
+        // Azure accepts this key, but not with the suffix. The value keeps its key, and queries still find the suffix.
+        if (name.Length + LengthSuffix.Length > Key) name = ShortForm(name);
         (_lengths ??= []).Add((name + LengthSuffix, length));
     }
 
+    private static string ShortKey(string key) => key.Length <= Key ? key : ShortForm(key);
+
     // Two keys with the same beginning stay apart, and a key has the same short form in every job.
-    private static string ShortKey(string key)
+    private static string ShortForm(string key)
     {
-        if (key.Length <= Key) return key;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)), 0, 8).ToLowerInvariant();
         // Leaves room for the suffix, so the length of the value is always at the short key plus .length.
         int room = Key - LengthSuffix.Length - Unclosed.Length - hash.Length - 1;

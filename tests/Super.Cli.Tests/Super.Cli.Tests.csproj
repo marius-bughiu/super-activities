@@ -27,6 +27,7 @@
     <None Include="../../docs/agent-docs.md;../../docs/agent-docs-policy.md;../../tools/release-checks/agent-docs-policy.json;../../.github/workflows/ci.yml" LinkBase="agent-docs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/siem/packages.json" Link="siem-packages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/access/*.json" LinkBase="access-schemas" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/1.2.0.md;../../docs/telemetry/failure-snapshot/1.0.0.schema.json" LinkBase="telemetry" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/diff.schema.json;../../docs/scan.schema.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

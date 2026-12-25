@@ -163,8 +163,10 @@ Read the recording with **Get Flight Recorder** and check it with
 capture level hides and those that came before **Super Initialize** and did not fit into its buffer of 256 records.
 The recorder's own activities are in the recording too.
 
-`complete` is true only if the recorder has this profile, saw the start of the workflow, lost nothing and shortened no
-name. It is always false for an ordinary recorder. There, a `dropped` value of zero says nothing about hidden steps.
+`complete` is true only if the recorder has this profile, saw the start of the workflow, lost nothing and kept each display
+name and designer ID in full. It has room for 256 and 128 characters. In a transition that is too large for **MaxBytes**
+only 64 of each fit. It is false if a host tracks only a part of the workflow, and always false for an ordinary
+recorder. There, a `dropped` value of zero says nothing about hidden steps.
 
 Every run with the profile logs a warning with code `SUPER-D023`. Only Project Settings can turn it on. Turn it off
 [before you publish](testing-activities.md#turn-on-the-test-profile).

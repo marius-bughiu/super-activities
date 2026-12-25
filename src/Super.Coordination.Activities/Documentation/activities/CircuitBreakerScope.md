@@ -42,6 +42,7 @@ A test that is canceled or ends with an exception that does not count decides no
 ## Errors of the server
 
 If the server is not reachable before the body, the scope throws `CoordinationStoreException` and the body does not run.
+The same happens to a test if the server needs more than half of **Lease duration** to answer.
 Afterwards the result of the body stays as it is, and the scope writes a warning to the job log. The body's own exception reaches **Try Catch** unchanged.
 
 A job cannot be suspended inside this scope. Activities such as **Wait for Form Task and Resume** in the body are a

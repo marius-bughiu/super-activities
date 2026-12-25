@@ -36,8 +36,10 @@ public class BrokerDelivery
 /// <summary>
 /// One open broker connection. Provider packages derive from it and override the operations they
 /// declare. The scope checks <see cref="Capabilities"/> first and makes one call at a time outside
-/// the workflow thread. Throw <see cref="BrokerException"/> for errors that the workflow should see.
-/// Any other exception is replaced, because client errors can contain payloads or credentials.
+/// the workflow thread. A call must end soon after its token is canceled. If it is still running five
+/// seconds later, the scope makes no further calls and only closes the session.
+/// Throw <see cref="BrokerException"/> for errors that the workflow should see. Any other exception is
+/// replaced, because client errors can contain payloads or credentials.
 /// </summary>
 public abstract class BrokerSession : IAsyncDisposable
 {

@@ -71,7 +71,9 @@ internal sealed class Recording(RecorderSettings settings)
     internal void Observe(ExtensionExecutionContext context)
     {
         // A late attachment, a reload and a new binding all start an empty recording in the middle of a run.
-        if (context.IsRoot && context.State == ActivityStates.Executing) lock (_gate) _sawStart = true;
+        // The root of a host that tracks only a part of the workflow says nothing about the steps outside.
+        if (context.IsRoot && context.State == ActivityStates.Executing && RuntimeScope.Dispatcher?.SeesWholeWorkflow == true)
+            lock (_gate) _sawStart = true;
         if (!context.Settings.ShouldEmit(context.State))
         {
             if (settings.WholeRun) lock (_gate) if (!_failed) _ring.Skip();
@@ -121,13 +123,15 @@ internal sealed class Recording(RecorderSettings settings)
             // Even a very large argument or display name must leave a usable identity.
             buffer.Clear();
             Serialize(details: false);
-            _shortened |= activity.Name.Length > 64;
         }
         if (_ring.Append(buffer.WrittenSpan))
             _lastFault = state == ActivityStates.Faulted ? activity.InstanceId : null;
 
         void Serialize(bool details)
         {
+            int maxName = details ? 256 : 64, maxId = details ? 128 : 64;
+            // A test finds an activity by one of these two. A cut name can also be the whole name of another activity.
+            _shortened |= activity.Name.Length > maxName || idRef?.Length > maxId;
             using var writer = new Utf8JsonWriter(buffer);
             writer.WriteStartObject();
             writer.WriteNumber("recordNumber", number);
@@ -135,11 +139,11 @@ internal sealed class Recording(RecorderSettings settings)
             writer.WriteString("state", state);
             writer.WriteString("instanceId", activity.InstanceId);
             writer.WriteString("definitionId", activity.Id);
-            writer.WriteString("displayName", Safe(activity.Name, details ? 256 : 64));
-            writer.WriteString("activityType", Safe(typeName, details ? 256 : 64));
+            writer.WriteString("displayName", Safe(activity.Name, maxName));
+            writer.WriteString("activityType", Safe(typeName, maxName));
             string? file = run.WorkflowFileUnchanged ? FileName(run.WorkflowFilePath) : null;
-            writer.WriteString("workflowFile", Safe(file, details ? 256 : 64) == file ? file : null);
-            writer.WriteString("idRef", Safe(idRef, details ? 128 : 64) == idRef ? idRef : null);
+            writer.WriteString("workflowFile", Safe(file, maxName) == file ? file : null);
+            writer.WriteString("idRef", Safe(idRef, maxId) == idRef ? idRef : null);
             if (duration.HasValue) writer.WriteNumber("durationMs", duration.Value.TotalMilliseconds);
             else writer.WriteNull("durationMs");
             bool reduced = !details || activity.Name.Length > 256 || typeName.Length > 256 ||

@@ -128,6 +128,76 @@ public sealed class CircuitBreakerTests
     }
 
     [Theory]
+    [InlineData(RecordOperation.Read)]
+    [InlineData(RecordOperation.Swap)]
+    public async Task SlowAnswerDoesNotStartATestThatAnotherJobCouldTakeOver(object operation)
+    {
+        await OpenCircuit();
+        _clock.Sleep(60);
+        SlowOnce((RecordOperation)operation, 3);
+        var scope = Circuit(Works());
+        scope.LeaseDuration = TimeSpan.FromSeconds(5);
+        var error = await Start(scope).Fails<CoordinationStoreException>();
+        Assert.Contains("answered too slowly", error.Message);
+        Assert.Equal((0, ""), (_calls, Stored.Probe));
+        // The next job need not wait for the end of the lease.
+        await Start(Circuit(Works())).Succeeds();
+        Assert.Equal(1, _calls);
+    }
+
+    [Fact]
+    public async Task TestIsConfirmedAtOnceAfterASlowAnswer()
+    {
+        await OpenCircuit();
+        _clock.Sleep(60);
+        SlowOnce(RecordOperation.Swap, 2);
+        var entered = new TaskCompletionSource();
+        var scope = Circuit(Forever(entered.SetResult));
+        scope.LeaseDuration = TimeSpan.FromSeconds(5);
+        var job = Start(scope);
+        await entered.Task.WaitAsync(Job.Limit);
+        // The renewal ran without waiting for the clock, and the next one is due after a third of the lease.
+        await _clock.Parked();
+        _clock.Sleep(4);
+        Assert.Equal(TimeSpan.FromSeconds(1), (await Start(Circuit(Works())).Fails<CircuitOpenException>()).RetryAfter);
+        Assert.Equal(0, _calls);
+        job.App.Cancel(Job.Limit);
+        await job.IsCanceled();
+    }
+
+    // Lets the time pass during the next request of this kind.
+    private void SlowOnce(RecordOperation operation, double seconds) => _server.Asking = request =>
+    {
+        if (request.Operation != operation) return Task.CompletedTask;
+        _server.Asking = _ => Task.CompletedTask;
+        _clock.Sleep(seconds);
+        return Task.CompletedTask;
+    };
+
+    [Fact]
+    public async Task TestThatWasNotConfirmedDuringAWaitIsConfirmedAfterIt()
+    {
+        await OpenCircuit();
+        _clock.Sleep(60);
+        await Start(Limit(Step(() => { }), permits: 1)).Succeeds();
+        _clock.Sleep(5);
+        var entered = new TaskCompletionSource();
+        var job = Start(Circuit(Limit(Forever(entered.SetResult), permits: 1)));
+        // One timer is for the permit after 55 seconds and the other one for the renewals.
+        await _clock.Parked(2);
+        _server.Asking = _ => throw new CoordinationStoreException("Redis did not answer.");
+        await _clock.Advance(54, timers: 2);
+        await _clock.Parked(2);
+        _server.Asking = _ => Task.CompletedTask;
+        await _clock.Advance(1, timers: 2);
+        await entered.Task.WaitAsync(Job.Limit);
+        Assert.Equal(TimeSpan.FromSeconds(30), (await Start(Circuit(Works())).Fails<CircuitOpenException>()).RetryAfter);
+        Assert.Equal(0, _calls);
+        job.App.Cancel(Job.Limit);
+        await job.IsCanceled();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CanceledOrAbortedTestMakesRoomAtOnce(bool abort)
@@ -426,16 +496,40 @@ public sealed class CircuitBreakerTests
         _server.Asking = _ => Task.CompletedTask;
         await OpenCircuit();
         _clock.Sleep(60);
+        var started = _clock.Started;
         job = Start(Circuit(Step(Break)));
         if (hangs)
         {
-            await _clock.Parked();
-            await ManualClock.Eventually(() => _clock.Started >= 3);
+            // The first timer is for the renewal and the second one for the report.
+            await ManualClock.Eventually(() => _clock.Started == started + 2);
             await _clock.Advance(5);
         }
         await job.Succeeds();
         _server.Asking = _ => Task.CompletedTask;
         Assert.Equal(CircuitState.HalfOpen, Stored.GetState((long)_clock.Now.TotalMilliseconds));
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(2, 2)]
+    [InlineData(4, 1)]
+    public async Task CancellationShortensAReportThatHasStarted(int before, int after)
+    {
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Asking = request => request.Operation == RecordOperation.Swap ? answer.Task : Task.CompletedTask;
+        var job = Start(Circuit(Fails(), threshold: 1));
+        await _clock.Parked();
+        if (before > 0) await _clock.Advance(before);
+        job.App.Cancel(Job.Limit);
+        // The wait has two parts, and a cancellation skips the rest of the first one.
+        await ManualClock.Eventually(() => _clock.Started == 2);
+        Assert.False(job.Completed.IsCompleted);
+        await _clock.Advance(after);
+        await job.IsCanceled();
+        // The report continues in the background with the result that the body had.
+        Assert.Equal(CircuitState.Closed, Stored.GetState(0));
+        answer.SetResult();
+        await ManualClock.Eventually(() => Stored.OpenUntil > 0 && _server.AllClosed);
     }
 
     [Fact]
