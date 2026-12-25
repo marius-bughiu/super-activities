@@ -12,13 +12,13 @@ namespace Super.Cli.Scan;
 /// </summary>
 internal static partial class SuperSettingsReader
 {
-    internal const string Folder = ".settings/", Prefix = "Super.";
+    internal const string Folder = ".settings", Prefix = "Super.";
     private static readonly SecretScanner Scanner = new();
 
     internal static IEnumerable<SuperSetting> Read(string path, string text)
     {
         // .settings/Release/settings-<hash>.json
-        string configuration = path[Folder.Length..].Split('/') is [var name, _, ..] ? ScanText.Clean(name) : "";
+        string configuration = path[(Folder.Length + 1)..].Split('/') is [var name, _, ..] ? ScanText.Clean(name) : "";
         using var document = JsonDocument.Parse(text, ManifestEntries.Options);
         if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
         return document.RootElement.EnumerateObject().Where(setting => setting.Name.StartsWith(Prefix, StringComparison.Ordinal))

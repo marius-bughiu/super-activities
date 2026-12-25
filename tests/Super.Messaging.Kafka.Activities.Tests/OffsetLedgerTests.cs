@@ -49,8 +49,12 @@ public sealed class OffsetLedgerTests
         var second = Add(1);
         Assert.True(_ledger.HasWaitedFor(TimeSpan.FromMilliseconds(200)));
         _ledger.Settle(first);
+        // The commit has not succeeded, so the message can still need a retry.
+        Assert.True(_ledger.HasWaitedFor(TimeSpan.FromMilliseconds(200)));
+        _ledger.Committed();
         Assert.False(_ledger.HasWaitedFor(TimeSpan.FromMilliseconds(200)));
         _ledger.Settle(second);
+        _ledger.Committed();
         Assert.False(_ledger.HasWaitedFor(TimeSpan.Zero));
     }
 }

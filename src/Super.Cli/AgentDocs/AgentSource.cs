@@ -108,7 +108,8 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
         string path = (entry.Contains('%') ? Uri.UnescapeDataString(entry) : entry).Replace('\\', '/');
         if (path.EndsWith('/')) return null;
         var parts = path.Split('/').Where(part => part is not ("" or ".")).ToArray();
-        if (parts.Contains("..") || path.Length > 1024 || path.Contains(':') || path.Contains('\0')) throw new InvalidDataException();
+        // NuGet unpacks no package with an absolute path either.
+        if (path.StartsWith('/') || parts.Contains("..") || path.Length > 1024 || path.Contains(':') || path.Contains('\0')) throw new InvalidDataException();
         return parts.Length > 2 && Is(parts[0], "content") && Is(parts[1], "docs") ? string.Join('/', parts.Skip(2)) : null;
 
         static bool Is(string part, string name) => part.TrimEnd('.', ' ').Equals(name, StringComparison.OrdinalIgnoreCase);

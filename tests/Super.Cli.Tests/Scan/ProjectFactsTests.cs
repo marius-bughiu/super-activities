@@ -244,6 +244,54 @@ public sealed class ProjectFactsTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadsHostsWithoutADot()
+    {
+        _fixture.Project("P", content: """
+            <ui:SendMail Server="localhost" /><ui:SendMail Server="MAIL01:25" /><ui:SendMail Server="[&quot;relay&quot;]" Subject="files" />
+            <ui:FtpScope Host="ftp-01" /><ui:FtpScope Host="True" /><ui:FtpScope Host="21" /><ui:FtpScope Host="ask the team" />
+            """);
+        _fixture.Write("P/Data/settings.json", """{ "SmtpServer": "MAIL02", "UseServer": "false", "ProxyHost": "8080", "Folder": "archive" }""");
+        var scan = await _fixture.ScanAsync(0, _fixture.Estate);
+        Assert.Equal(["ftp-01 1", "localhost 1", "mail01:25 1", "relay 1"], scan.Hosts("estate/P", "workflows"));
+        Assert.Equal(["mail02 1"], scan.Hosts("estate/P", "configuration"));
+    }
+
+    // Only a project without saved settings has the defaults for sure.
+    [Fact]
+    public async Task SettingsThatCannotBeReadAreUnknown()
+    {
+        const string good = """{ "Super.Extensions.FailureThreshold": "5" }""";
+        foreach (string project in new[] { "Broken", "Closed", "None", "Partly" }) _fixture.Project(project);
+        _fixture.Write("Broken/.settings/Debug/a.json", "{");
+        _fixture.Write("Closed/.settings/Debug/a.json", good);
+        _fixture.Write("Partly/.settings/Debug/a.json", good);
+        _fixture.Write("Partly/.settings/Release/a.json", "[]");
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Equal(["unknown", "absent", "unknown"], new[] { "Broken", "None", "Partly" }.Select(name => scan.Fact("estate/" + name, "superSettings")));
+        Assert.Equal([".settings/Release/a.json: The file cannot be read."], Scan.Texts(scan.Process("estate/Partly")));
+        Assert.Single(scan.Items("estate/Closed", "superSettings"));
+
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+        Directory.CreateSymbolicLink(Path.Combine(_fixture.Estate, "None", ".settings"), Path.Combine(_fixture.Estate, "Closed", ".settings"));
+        Assert.Equal("unknown", (await _fixture.ScanAsync(3, _fixture.Estate)).Fact("estate/None", "superSettings"));
+        if (!_fixture.Restrict(Path.Combine(_fixture.Estate, "Closed", ".settings", "Debug"), UnixFileMode.None)) return;
+        scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Equal("unknown", scan.Fact("estate/Closed", "superSettings"));
+        Assert.Equal([".settings/Debug: The folder cannot be read."], Scan.Texts(scan.Process("estate/Closed")));
+    }
+
+    [Fact]
+    public async Task AnEntryPointInAClosedFolderIsNotMissing()
+    {
+        _fixture.Write("P/project.json", ScanFixture.Manifest(main: "Flows/Main.xaml"));
+        _fixture.Write("P/Flows/Main.xaml", ScanFixture.Workflow("", initialized: true));
+        if (!_fixture.Restrict(Path.Combine(_fixture.Estate, "P", "Flows"), UnixFileMode.None)) return;
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Equal("unknown: unreadable", scan.Fact("estate/P", "superInitializeFirst"));
+        Assert.Equal(["Flows/Main.xaml: The entry point cannot be read.", "Flows: The folder cannot be read."], Scan.Texts(scan.Process("estate/P")).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task ListsSuperSettingsAndHidesWhatCouldBePrivate()
     {
         _fixture.Project("P");

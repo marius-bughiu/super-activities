@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Super.Extensions;
 
 /// <summary>
@@ -76,12 +78,17 @@ internal sealed class Segment : IDisposable
 {
     private readonly FileStream _file;
     private readonly string _path;
+    // Behind the last line. A line of JSON never starts with this sign.
+    private string _marks = "";
 
     internal Segment(FileStream file, string path)
     {
         (_file, _path) = (file, path);
         // A process that died while writing leaves a part of its last line.
-        Length = file.Length == 0 ? 0 : Array.LastIndexOf(ReadTo(file.Length), (byte)'\n') + 1;
+        byte[] content = file.Length == 0 ? [] : ReadTo(file.Length);
+        int end = Array.LastIndexOf(content, (byte)'\n') + 1;
+        Length = end;
+        if (end < content.Length && content[end] == '#') _marks = Encoding.ASCII.GetString(content, end, content.Length - end);
     }
 
     /// <summary>Bytes in complete lines.</summary>
@@ -91,12 +98,27 @@ internal sealed class Segment : IDisposable
     internal void Append(ReadOnlySpan<byte> lines)
     {
         if (lines.Length == 0 || lines[^1] != '\n') throw new ArgumentException("Append complete lines.", nameof(lines));
-        _file.SetLength(Length);
-        _file.Position = Length;
-        _file.Write(lines);
-        _file.Flush(flushToDisk: true);
+        _marks = "";
+        Write(lines);
         Length += lines.Length;
     }
+
+    private void Write(ReadOnlySpan<byte> text)
+    {
+        _file.SetLength(Length);
+        _file.Position = Length;
+        _file.Write(text);
+        _file.Flush(flushToDisk: true);
+    }
+
+    /// <summary>Remember a word about these lines for whoever takes the file over. It is no part of the content, and other lines remove it.</summary>
+    internal void Mark(string word)
+    {
+        _marks += "#" + word;
+        Write(Encoding.ASCII.GetBytes(_marks));
+    }
+
+    internal bool HasMark(string word) => _marks.Split('#').Contains(word);
 
     internal byte[] Read() => ReadTo(Length);
 

@@ -10,6 +10,8 @@ internal static partial class HiddenText
     // 24 bytes of a picture or a hash practically never form readable text.
     private const int MinDecoded = 24;
     private const int MaxDecoded = 64 * 1024;
+    // Blanks and quotes in front of a line, and what can stand behind it.
+    private static readonly char[] Around = [' ', '\t', '\r', '>', '*'];
 
     /// <summary>The code of each hidden character of a line, once.</summary>
     internal static string[] Characters(string line) => Codes(Find(line).Select(character => character.Value));
@@ -74,8 +76,27 @@ internal static partial class HiddenText
             string block = text.Substring(match.Index, match.Length);
             string compact = string.Concat(block.Where(c => !char.IsWhiteSpace(c) && c is not ('>' or '*')));
             string? decoded = Decode(compact);
-            // The line above a block can look like a part of it.
-            if (decoded == null && compact.Length < block.Length) decoded = block.Split('\n').Select(line => Decode(line.Trim(' ', '\t', '\r', '>', '*'))).FirstOrDefault(line => line != null);
+            // The line above a block can look like a part of it. Then the lines that can be read count, and those in a row together.
+            if (decoded == null && compact.Length < block.Length)
+            {
+                int count = found.Count, start = match.Index, at = 0;
+                var parts = new List<string>();
+                foreach (string line in block.Split('\n').Append(""))
+                {
+                    if (Decode(line.Trim(Around)) is { } part)
+                    {
+                        if (parts.Count == 0) at = start + line.Length - line.TrimStart(Around).Length;
+                        parts.Add(part);
+                    }
+                    else if (parts.Count > 0)
+                    {
+                        found.Add((at, string.Concat(parts)));
+                        parts.Clear();
+                    }
+                    start += line.Length + 1;
+                }
+                if (found.Count > count) continue;
+            }
             // Hashes and signatures are shorter. Pictures are the usual reason for more.
             bool opaque = decoded == null && compact.Length >= 400 && compact.Any(char.IsAsciiLetterLower) && compact.Any(char.IsAsciiLetterUpper)
                 && compact.Any(char.IsAsciiDigit) && !text.AsSpan(Math.Max(0, match.Index - 40), Math.Min(40, match.Index)).Contains("data:image/", StringComparison.OrdinalIgnoreCase);

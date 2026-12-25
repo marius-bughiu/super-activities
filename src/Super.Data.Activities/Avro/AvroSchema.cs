@@ -41,7 +41,9 @@ internal sealed class AvroSchema
 
     private sealed class Parser
     {
-        private static readonly Regex Valid = new(@"\A[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\z");
+        private static readonly Regex Valid = new(@"\A[A-Za-z_][A-Za-z0-9_]*\z");
+        // Only the name of a type can contain its namespace.
+        private static readonly Regex ValidType = new(@"\A[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\z");
         private readonly Dictionary<string, AvroSchema> _named = new(StringComparer.Ordinal);
         private int _count;
 
@@ -85,7 +87,7 @@ internal sealed class AvroSchema
                         Kind = AvroKind.Enum,
                         Name = NameOf(json, space).Full,
                         Type = new(ColumnKind.String),
-                        Symbols = [.. symbols.EnumerateArray().Select(one => one.ValueKind == JsonValueKind.String ? one.GetString()! : throw Fail("has an invalid symbol"))]
+                        Symbols = [.. symbols.EnumerateArray().Select(one => one.ValueKind == JsonValueKind.String && Valid.IsMatch(one.GetString()!) ? one.GetString()! : throw Fail("has an invalid symbol"))]
                     });
                 case "fixed":
                     int size = Number(json, "size", -1);
@@ -148,7 +150,7 @@ internal sealed class AvroSchema
         private static (string Full, string Space) NameOf(JsonElement json, string space)
         {
             string name = Text(json, "name");
-            if (!Valid.IsMatch(name)) throw Fail("has a type without a valid name");
+            if (!ValidType.IsMatch(name)) throw Fail("has a type without a valid name");
             if (json.TryGetProperty("namespace", out var given) && !name.Contains('.')) space = given.ValueKind == JsonValueKind.String ? given.GetString()! : "";
             string full = Full(name, space);
             return (full, full.LastIndexOf('.') is > 0 and var dot ? full[..dot] : "");

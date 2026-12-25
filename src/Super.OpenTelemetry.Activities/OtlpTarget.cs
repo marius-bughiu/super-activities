@@ -132,7 +132,9 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             var value = Uri.UnescapeDataString(pair[^1].Trim());
             // Text of the job can repeat the decoded value, or the part after a scheme such as Bearer.
             run.Protect(value);
-            run.Protect(value[(value.IndexOf(' ') + 1)..]);
+            var credential = value[(value.IndexOf(' ') + 1)..];
+            run.Protect(credential);
+            if (value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) ProtectPair(run, Decode(credential).Trim());
             if (pair.Length < 2 || !Valid(name, value))
                 warn($"OpenTelemetry ignored header {i + 1}. Use name=value pairs and percent-encode commas.");
             else result.Add(new(name, value));
@@ -165,13 +167,12 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             // Backends show the pair also in its encoded form.
             var pair = key.Contains(':') ? key : Decode(key).Trim();
             int colon = pair.IndexOf(':');
-            if (colon < 0)
+            if (colon <= 0 || colon == pair.Length - 1)
             {
                 warn($"OpenTelemetry is dormant. The key of the preset {preset.Name} must be the instance ID, a colon and the token.");
                 return false;
             }
-            run.Protect(pair);
-            run.Protect(pair[(colon + 1)..]);
+            ProtectPair(run, pair);
             key = Convert.ToBase64String(Encoding.UTF8.GetBytes(pair));
             run.Protect(key);
         }
@@ -192,6 +193,13 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
         // The setting is always a secret, also without saying so here.
         try { return run.ResolveOptional(Keys.ApiKey); }
         catch (ConfigurationFailure) { return null; }
+    }
+
+    // A name, a colon and a secret. The secret alone is a credential too.
+    private static void ProtectPair(RunConfiguration run, string pair)
+    {
+        run.Protect(pair);
+        run.Protect(pair[(pair.IndexOf(':') + 1)..]);
     }
 
     private static string Decode(string base64)

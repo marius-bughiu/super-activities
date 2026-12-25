@@ -104,6 +104,18 @@ public sealed class SarifWriterTests : IDisposable
     }
 
     [Fact]
+    public void ABackslashInAFileNameIsNoFolder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        File.WriteAllText(Path.Combine(_project, @"Sub\Main.xaml"), Workflow);
+        AssertLocation(Single(Finding with { FilePath = @"Sub\Main.xaml" }), "Sub%5CMain.xaml", 1, "file");
+        // With both names, each finding stays at its own file.
+        File.WriteAllText(Path.Combine(_repository.CreateSubdirectory("Order #1/Sub").FullName, "Main.xaml"), Workflow);
+        AssertLocation(Single(Finding with { FilePath = Path.Combine(_project, @"Sub\Main.xaml") }), "Sub%5CMain.xaml", 1, "file");
+        AssertLocation(Single(Finding with { FilePath = "Sub/Main.xaml" }), "Sub/Main.xaml", 1, "file");
+    }
+
+    [Fact]
     public void ProjectDirectoryAndManifestIdentifyTheSameFile()
     {
         var expected = Single(Finding with { FilePath = "project.json" });
