@@ -512,6 +512,7 @@ Super.Extensions.OutboundHttp.RegisterSink(UiPath.Activities.Api.Base.IActivitie
 Super.Extensions.OutboundHttp.SharesTransportWith(Super.Extensions.OutboundHttp! other) -> bool
 Super.Extensions.OutboundHttp.StoragePartition.get -> string?
 Super.Extensions.SuperSinkStatus.Connectivity.get -> Super.Extensions.ConnectivityResult?
+Super.Extensions.SuperSinkStatus.Truncated.get -> long
 const Super.Extensions.SuperExtensionsSettingKeys.OutboundHttp = "Super.Extensions.OutboundHttp" -> string!
 const Super.Extensions.SuperExtensionsSettingKeys.ProxyPassword = "Super.Extensions.ProxyPassword" -> string!
 override Super.Extensions.ConnectivityResult.Equals(object? obj) -> bool

@@ -36,6 +36,26 @@ public sealed class RedactionPolicyTests
         }), provider: credential == null ? null : new Asset(credential)));
 
     [Fact]
+    public void ACutKeepsReplacementsWholeAndRemembersTheLength()
+    {
+        // The replacement starts inside the limit of 20 characters and ends after it.
+        var redaction = ValueRedaction.FromSettings(new RunConfiguration(inputs: new()
+        {
+            [Policy] = """{"patterns":["SECRET"]}""",
+            [SuperExtensionsSettingKeys.MaxValueLength] = "20",
+        }));
+        var cut = redaction.Format("0123456789 SECRET and more text");
+        Assert.Equal("0123456789 ...[truncated, 35 chars]", cut);
+        Assert.Equal("0123456789 [redacted] and more text".Length, ValueRedaction.OriginalLength(cut));
+        // The limit is right after the brackets of the array type.
+        Assert.Equal("abcd...[truncated, 26 chars]", new ValueRedaction([], [], 20).Format("abcd[redacted:Byte[]] more"));
+        Assert.Equal("abc[redacted:Byte[]]...[truncated, 25 chars]", new ValueRedaction([], [], 20).Format("abc[redacted:Byte[]] more"));
+        // Text that only looks like a cut value, or that is short enough, has no other length.
+        Assert.Null(ValueRedaction.OriginalLength("0123...[truncated, 99 chars]"));
+        Assert.Null(ValueRedaction.OriginalLength(redaction.Format("short")));
+    }
+
+    [Fact]
     public void DetectBeforeTruncationAndOnDecodedJsonInsideNamesAndValues()
     {
         var policy = new ValueRedaction(maxLength: 10);

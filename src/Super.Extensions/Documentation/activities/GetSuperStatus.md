@@ -15,7 +15,8 @@ unchanged and never retries a failed attachment.
   extensions disabled by the circuit breaker.
 - Check each entry in `Sinks` for accepted, exported, failed, dropped and
   pending events. Delivery can continue in the background. Read again for
-  updated counts.
+  updated counts. `Truncated` counts names and values that were too long for
+  the destination and arrived shortened.
 - To request a connection test, use [Check Super Connections](CheckSuperConnections.md).
   Then read each sink's `Connectivity` result. Get Super Status itself never
   sends a network request.

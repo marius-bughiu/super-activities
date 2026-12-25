@@ -166,20 +166,23 @@ internal sealed class TelemetryDelivery : IDisposable
             // previous HTTP result is known so every standalone caller sees its own rejection.
             owner._submitted += batch.Count;
             bool failed = false;
-            foreach (var item in batch)
+            for (int i = 0; i < batch.Count; i++)
             {
+                var item = batch[i];
+                int shortened = 0;
                 try
                 {
                     if (owner._spans.TryGetValue(item, out var span))
                     {
                         var origin = new TelemetryOrigin(CloudRole.Of(span.Run), new(span.TraceId, span.SpanId, span.Run.Trace.Flags, null), span.Run.ProcessName);
-                        owner._azure!.TrackSpan(SpanActivity.Convert(span, owner._settings), origin.Role);
-                        foreach (var (name, time, properties) in SpanActivity.Events(span)) owner._azure.TrackEvent(name, properties, time, origin);
+                        owner._azure!.TrackSpan(SpanActivity.Convert(span, owner._settings, origin.Role, out shortened), origin.Role);
+                        foreach (var (name, time, properties) in SpanActivity.Events(span)) shortened += owner._azure.TrackEvent(name, properties, time, origin);
                     }
                     else if (owner._azure != null)
-                        owner._azure.TrackEvent(item.Name, item.Properties, item.EventTime, owner._origins.TryGetValue(item, out var known) ? known : null);
+                        shortened = owner._azure.TrackEvent(item.Name, item.Properties, item.EventTime, owner._origins.TryGetValue(item, out var known) ? known : null);
                     else if (item.EventTime is { } time) owner._client.TrackEvent(item.Name, item.Properties, time);
                     else owner._client.TrackEvent(item.Name, item.Properties);
+                    if (shortened > 0) owner._pipeline.CountTruncated(i, shortened);
                 }
                 catch (Exception)
                 {

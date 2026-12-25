@@ -112,7 +112,7 @@ public sealed class SpanActivityTests
                 new(Names.MessagingDestinationName, "Orders"), new(Names.MessagingMessageId, "42"), new(Names.ActivityStarted, false),
             ],
             Fault = new("System.Exception", FaultKind.Business, start, Handled: null, Message: " "),
-        }, new AppInsightsSettings { CaptureExceptionMessages = true }), CloudRole.Of(run));
+        }, new AppInsightsSettings { CaptureExceptionMessages = true }, CloudRole.Of(run), out _), CloudRole.Of(run));
         sender.Flush();
 
         var item = Received.Parse(receiver.Single("RemoteDependencyData").GetRawText());
@@ -300,8 +300,8 @@ public sealed class SpanActivityTests
         using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
         var run = new RunContext(Guid.NewGuid(), new RunMetadata(), ValueRedaction.Default);
         var time = DateTime.UtcNow;
-        sender.TrackSpan(SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, "Main", time, time) { IsJob = true, Failed = true }, new()),
-            CloudRole.Of(run));
+        sender.TrackSpan(SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, "Main", time, time) { IsJob = true, Failed = true }, new(),
+            CloudRole.Of(run), out _), CloudRole.Of(run));
         sender.Flush();
         var request = Received.Parse(receiver.Single("RequestData").GetRawText());
         Assert.Equal((false, "Faulted"), (request.Success, Code(request)));
@@ -353,7 +353,7 @@ public sealed class SpanActivityTests
         var role = CloudRole.Of(run);
         var time = DateTime.UtcNow;
         System.Diagnostics.Activity Span(string name) =>
-            SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, name, time, time) { IsJob = true }, new());
+            SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, name, time, time) { IsJob = true }, new(), role, out _);
         if (exported)
         {
             sender.TrackSpan(Span("First"), role);
@@ -479,7 +479,7 @@ public sealed class SpanActivityTests
             var run = new RunContext(Guid.NewGuid(), new RunMetadata { Job = JobInformation.Read(robot) }, ValueRedaction.Default);
             sender.TrackEvent(process, new Dictionary<string, string>(), null, new(CloudRole.Of(run)));
             var time = DateTime.UtcNow;
-            sender.TrackSpan(SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, process, time, time) { IsJob = true }, new()), CloudRole.Of(run));
+            sender.TrackSpan(SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, process, time, time) { IsJob = true }, new(), CloudRole.Of(run), out _), CloudRole.Of(run));
         }
         sender.Flush();
         var items = Items(receiver).Where(item => item.Kind != "MetricData").ToArray();

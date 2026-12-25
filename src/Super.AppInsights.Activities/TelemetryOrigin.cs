@@ -54,10 +54,10 @@ internal sealed record CloudRole
     {
         var attributes = new Dictionary<string, object>
         {
-            [Names.ServiceName] = Name,
-            [Names.ServiceInstanceId] = Instance,
+            [Names.ServiceName] = FieldLimits.Cut(Name, FieldLimits.Role),
+            [Names.ServiceInstanceId] = FieldLimits.Cut(Instance, FieldLimits.Role),
         };
-        if (Version != null) attributes[Names.ServiceVersion] = Version;
+        if (Version != null) attributes[Names.ServiceVersion] = FieldLimits.Cut(Version, FieldLimits.Name);
         return ResourceBuilder.CreateEmpty().AddAttributes(attributes);
     }
 }

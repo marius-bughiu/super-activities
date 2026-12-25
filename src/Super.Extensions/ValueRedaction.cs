@@ -1885,13 +1885,48 @@ public sealed partial class ValueRedaction
             return text;
         }
 
-        int cut = MaxLength;
-        if (char.IsHighSurrogate(text[cut - 1]))
-        {
-            cut--; // don't split a surrogate pair
-        }
-        return text.Substring(0, cut) + $"...[truncated, {text.Length} chars]";
+        int cut = CutAt(text, MaxLength);
+        string limited = text.Substring(0, cut) + CutMarker(text.Length);
+        Shortened.Add(limited, text.Length);
+        return limited;
     }
+
+    /// <summary>The end of a value that was cut, with the number of characters before.</summary>
+    internal static string CutMarker(int length) => $"...[truncated, {length} chars]";
+
+    private static readonly string[] Replacements = ["[redacted", "[hmac:", "[unformattable:", TruncatedValue[..^1]];
+
+    /// <summary>
+    /// Where to cut a longer text, at <paramref name="end"/> or a little before. Half a surrogate pair is no
+    /// character, and half a replacement such as <c>[hmac:...]</c> would look like the value itself.
+    /// </summary>
+    internal static int CutAt(string text, int end)
+    {
+        if (end <= 0) return 0;
+        for (int i = end - 1; i >= Math.Max(0, end - 256); i--)
+        {
+            if (text[i] == '[' && Array.Exists(Replacements, name => string.CompareOrdinal(text, i, name, 0, name.Length) == 0) &&
+                !ClosesBefore(text, i, end)) return i;
+        }
+        return char.IsHighSurrogate(text[end - 1]) ? end - 1 : end;
+    }
+
+    // The name of an array type has brackets of its own, as in [redacted:Byte[]].
+    private static bool ClosesBefore(string text, int start, int end)
+    {
+        for (int i = start, open = 0; i < end; i++)
+        {
+            if (text[i] == '[') open++;
+            else if (text[i] == ']' && --open == 0) return true;
+        }
+        return false;
+    }
+
+    // By reference, because a caller's text can end like a marker.
+    private static readonly ConditionalWeakTable<string, object> Shortened = new();
+
+    /// <summary>The length before a policy cut this very string at <see cref="MaxLength"/>, otherwise null.</summary>
+    internal static int? OriginalLength(string text) => Shortened.TryGetValue(text, out var length) ? (int)length : null;
 
     private Kind KindOf(Type type) => _kinds.GetOrAdd(type, Classify);
 
