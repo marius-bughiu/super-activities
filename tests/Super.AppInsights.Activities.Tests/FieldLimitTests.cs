@@ -315,7 +315,7 @@ public sealed class FieldLimitTests
         Assert.Equal((1024, "1500"), (dependency.Name.Length, dependency[Prefix + "name.length"]));
         // The operation of every item has the name of the request.
         Assert.Equal((request.Name, "2000"), (dependency.OperationName, dependency[Prefix + "operation_Name.length"]));
-        Assert.Equal(request.Name, request.OperationName);
+        Assert.Equal((request.Name, "2000"), (request.OperationName, request[Prefix + "operation_Name.length"]));
         Assert.Equal(request.Name, Assert.Single(items, item => item.Kind == "EventData").OperationName);
         var code = dependency.Data.GetProperty("resultCode").GetString()!;
         Assert.Equal((1024, "1200"), (code.Length, dependency[Prefix + "resultCode.length"]));
