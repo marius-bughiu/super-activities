@@ -67,7 +67,7 @@ event are closer together than `--days`.
 | 0 | No finding. Without grants, the report was written. |
 | 1 | An access is `unused` or its account was not observed. |
 | 2 | Invalid input, a failure or a cancellation. There is no report. |
-| 3 | The report is incomplete: a line was not readable, a query result can be partial or a list of grants is missing. |
+| 3 | The report is incomplete: a line or row was not readable, a query result can be partial or only a preview, or a list of grants is missing. |
 
 Here 3 wins over 1, because a missing event can turn a finding into a false one.
 
@@ -79,11 +79,18 @@ The command recognizes the format from the content of a file.
 | --- | --- |
 | Files of the forwarder | Use the `super-security-*.jsonl` files as they are. |
 | Log Analytics and Microsoft Sentinel | CSV from the portal, the JSON of the [query API](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/response-format) or the output of `az monitor log-analytics query --output json` |
-| [Splunk](splunk.md) | CSV, or JSON from the [search export](https://help.splunk.com/en/splunk-enterprise/search/search-manual/10.4/export-search-results/export-data-using-the-splunk-rest-api). Preview results are skipped. |
+| [Splunk](splunk.md) | CSV, or JSON from the [search export](https://help.splunk.com/en/splunk-enterprise/search/search-manual/10.4/export-search-results/export-data-using-the-splunk-rest-api) or the results endpoint, with the output mode `json` |
 
 Every 1.x version of the [record format](telemetry/security/1.2.0.md) works, and unknown fields are ignored. Lines
 that hold no such record are counted. Their text is never shown. JSON Lines and CSV files can be larger than
 the memory. One JSON document can have up to 128 MiB and one line or CSV record up to 1 MiB.
+
+The results of a preview are skipped, because they are not final. If a file has only a preview, the report is incomplete.
+Leave out such a file if you also pass the final result.
+
+A field of a row can have only one value. Splunk returns a list if it found a field twice. If the values of the list differ, or
+if two columns stand for the same field and differ, the row is unreadable. The same applies to a cell of a CSV file with
+different lines. A `_raw` or `RawData` column with the original record avoids this too.
 
 Leave out the files of the [audit trail](audit-trail.md). They repeat the actions under other IDs, and their signature
 lines count as unreadable.
@@ -151,7 +158,8 @@ The value is a field of the record, or `record` for a column that holds the whol
 
 The fields are `security.time`, `security.event`, `security.version`, `service.name`, `user.name`, `robot.name`,
 `folder.name`, `activity.clr_type`, `ai.server`, `gen_ai.provider.name`, `gen_ai.request.model`, `record` and any
-`activity.argument.` or `property.` name.
+`activity.argument.` or `property.` name. Always export `activity.clr_type`. A rule can give a step that reads a credential
+another event, and then only this field shows it.
 
 An event has the user of the operating system and, if you set it, **Robot name** of Super Initialize. Neither has to match the
 account in Orchestrator. Add each difference to `accounts`. The case of a name does not matter. The robot
@@ -232,8 +240,15 @@ A target has one of these kinds:
 | `model` | Provider and model | `gen_ai.request.model` |
 
 The `folder` of an asset is the one that the step recorded, or else the folder of the job.
-An attempt counts, whether it succeeded or not. An event without a recognizable target is counted per process.
-Local files are not listed.
+An attempt counts, whether it succeeded or not. An event without a recognizable target is counted per process. So is one
+with a recognizable target and an input that hides another one, such as a URL without a readable host.
+
+The class of a step decides whether it reads an asset, a credential or a secret, even if an
+[activity rule](security-events.md#change-what-counts-as-an-event) gives it another event.
+
+Local files are not listed. A file is local if its path starts with a drive or is relative, or if it starts with one slash.
+The report reads it from `FileName`, `FilePath`, `Path`, `Destination`, `From` or `To`. If such an input is
+missing, hidden or not a clear path, the operation counts as one without a target. A move or a copy needs both paths.
 
 ### Status of an access
 
@@ -282,7 +297,7 @@ Use the JSON file if you need such a name unchanged.
 [observed-inventory-1.0.0.schema.json](access/observed-inventory-1.0.0.schema.json) describes `observed-inventory.json`, and the
 [sample](../samples/access-report/expected/observed-inventory.json) is an example. Processes are sorted by name and
 targets by kind, folder and name. The file does not name accounts. Later 1.x versions can add fields and
-kinds, so ignore those that you do not know. `withoutTarget` counts events that did not say what they reached. A comparison with a
+kinds, so ignore those that you do not know. `withoutTarget` counts events that did not say everything that they reached. A comparison with a
 declaration cannot be complete while this list has entries. An empty list does not prove that the inventory is complete. Steps
 that the event map does not cover, such as those for queues, leave no trace in it.
 
@@ -298,7 +313,7 @@ The report still shows how your robots work and which accounts exist. Store it l
 
 ## What the report cannot see
 
-- Jobs without Super Initialize, and steps that the [event map](security-events.md) does not cover.
+- Jobs without Super Initialize, and steps that the [event map](security-events.md) does not cover or that a project turns `off`.
 - Requests inside **Invoke Code**, coded workflows, libraries or programs that a job starts.
 - Inputs that are not recorded, because a rule is missing or the display name contains a word such as `password`.
 - A path on a mapped drive. It looks like a local file.

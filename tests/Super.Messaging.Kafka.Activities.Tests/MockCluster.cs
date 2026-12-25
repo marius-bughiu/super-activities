@@ -64,17 +64,35 @@ public sealed class MockCluster : IDisposable
     internal void Fail(short request, params ErrorCode[] errors) =>
         rd_kafka_mock_push_request_errors_array(_cluster, request, errors.Length, errors.Select(error => (int)error).ToArray());
 
+    /// <summary>Holds back every answer for this long, also those that are already on their way.</summary>
+    internal void Delay(TimeSpan delay) => Assert(rd_kafka_mock_broker_set_rtt(_cluster, -1, (int)delay.TotalMilliseconds));
+
     /// <summary>Counts the requests of one kind that arrive while an action runs.</summary>
     internal async Task<int> CountAsync(short request, Func<Task> action)
     {
         rd_kafka_mock_start_request_tracking(_cluster);
         await action();
+        var found = Count(request);
+        rd_kafka_mock_stop_request_tracking(_cluster);
+        return found;
+    }
+
+    private int Count(short request)
+    {
         var requests = rd_kafka_mock_get_requests(_cluster, out var count);
         var found = Enumerable.Range(0, (int)count).Count(i =>
             rd_kafka_mock_request_api_key(Marshal.ReadIntPtr(requests, i * IntPtr.Size)) == request);
         rd_kafka_mock_request_destroy_array(requests, count);
-        rd_kafka_mock_stop_request_tracking(_cluster);
         return found;
+    }
+
+    /// <summary>Waits until a request of one kind arrives.</summary>
+    internal async Task WaitForAsync(short request)
+    {
+        rd_kafka_mock_start_request_tracking(_cluster);
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); Count(request) == 0; await Task.Delay(20))
+            if (clock.Elapsed > TimeSpan.FromMinutes(1)) throw new TimeoutException($"No request {request} arrived.");
+        rd_kafka_mock_stop_request_tracking(_cluster);
     }
 
     internal void Send(string topic, string body, int partition = 0) =>
@@ -129,6 +147,7 @@ public sealed class MockCluster : IDisposable
         [MarshalAs(UnmanagedType.LPUTF8Str)] string topic, int error);
     [DllImport(Native)] private static extern int rd_kafka_mock_partition_delete_records(IntPtr cluster,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string topic, int partition, long offset);
+    [DllImport(Native)] private static extern int rd_kafka_mock_broker_set_rtt(IntPtr cluster, int broker, int milliseconds);
     [DllImport(Native)] private static extern void rd_kafka_mock_start_request_tracking(IntPtr cluster);
     [DllImport(Native)] private static extern void rd_kafka_mock_stop_request_tracking(IntPtr cluster);
     [DllImport(Native)] private static extern IntPtr rd_kafka_mock_get_requests(IntPtr cluster, out nint count);

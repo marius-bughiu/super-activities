@@ -162,6 +162,43 @@ public sealed class RecorderTests
         Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
     }
 
+    [Theory]
+    [InlineData(256, 128, 4 * 1024 * 1024, true)]
+    [InlineData(257, 1, 4 * 1024 * 1024, false)]
+    [InlineData(1, 129, 4 * 1024 * 1024, false)]
+    // The two texts need more than the smallest limit once they are JSON.
+    [InlineData(64, 64, 4096, true)]
+    [InlineData(65, 1, 4096, false)]
+    [InlineData(1, 65, 4096, false)]
+    public void ANameOrDesignerIdThatDoesNotFitMakesATestRecordingIncomplete(int name, int id, int bytes, bool complete)
+    {
+        string? json = null;
+        var recorder = FlightRecorderExtension.CreateTestProfile(text => json = text, maxBytes: bytes, captureArguments: true);
+        var root = new LongTexts { DisplayName = new string('a', name), First = new string('"', 512), Second = new string('"', 512) };
+        WorkflowViewState.SetIdRef(root, new string('b', id));
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+        Assert.Contains(document.RootElement.GetProperty("transitions"u8).EnumerateArray(),
+            step => step.GetProperty("reduced"u8).GetBoolean() == (bytes == 4096 || !complete) && step.GetProperty("displayName"u8).GetString()!.StartsWith('a'));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ARecordingOfAPartOfTheWorkflowIsIncomplete(bool part, bool complete)
+    {
+        string? json = null;
+        var tracked = new Sequence { DisplayName = "Tracked", Activities = { new Sequence { DisplayName = "Inside" } } };
+        var root = new Sequence { Activities = { new Sequence { DisplayName = "Outside" }, tracked } };
+        new WorkflowInvoker(root).UseSuperExtensions(part ? tracked : root, [FlightRecorderExtension.CreateTestProfile(text => json = text)]).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        // The host chose the part, so the steps outside it are not lost. A test must still not take them for steps that never ran.
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+        Assert.Contains("Inside", json);
+        Assert.Equal(!part, json!.Contains("Outside"));
+    }
+
     [Fact]
     public void FaultedCompletionWithoutSourcePublishesOnce()
     {
