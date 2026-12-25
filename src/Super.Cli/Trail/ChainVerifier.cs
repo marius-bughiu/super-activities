@@ -115,8 +115,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     {
         var id = chain.Id;
         long next = 0;
-        string? previous = null;
-        ChainLine? unsigned = null;
+        ChainLine? before = null, unsigned = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var segment in segments)
         {
@@ -130,12 +129,13 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             for (int i = 0; i < segment.Records.Count; i++)
             {
                 var line = segment.Records[i];
-                if (line.Problem != null || line.Id(AuditChain.Id) != id || line.Long(AuditChain.Sequence) != next || line.Text(AuditChain.Previous) != previous)
+                if (line.Problem != null || line.Id(AuditChain.Id) != id || line.Long(AuditChain.Sequence) != next || line.Text(AuditChain.Previous) != before?.Digest)
                 {
-                    Report(id, segment, i, next, previous);
+                    // At the start of a segment, a signature can already cover the record before it.
+                    Report(id, segment, i, next, before, signed: i == 0 && unsigned == null);
                     return false;
                 }
-                previous = line.Digest;
+                before = line;
                 next++;
                 chain.Records++;
                 Describe(chain, line);
@@ -163,13 +163,25 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     }
 
     // Say what is wrong with the first line that does not fit, and which record it is.
-    private void Report(Guid id, ChainSegment segment, int index, long next, string? previous)
+    private void Report(Guid id, ChainSegment segment, int index, long next, ChainLine? before, bool signed)
     {
         var line = segment.Records[index];
         long? sequence = line.Long(AuditChain.Sequence);
+        string unlinked = "it does not follow from the record before it";
+        // This line is in its place and only its digest of the one before is wrong. Either of the two was changed.
+        if (before != null && !signed && line.Problem == null && line.Id(AuditChain.Id) == id && sequence == next)
+        {
+            if (Covered(segment, index))
+            {
+                Add("changed", $"This record was changed. The signature covers record {next}, which has another digest for it.", id, before, next - 1);
+                return;
+            }
+            // If the signature covers the next line, that one has another digest for this line. Otherwise nothing tells which one was changed.
+            if (!Covered(segment, index + 1)) unlinked = $"it does not follow from record {next - 1} in {before.File}({before.Number}). At least one of the two was changed";
+        }
         // Nothing follows the last line of an open chain that could confirm it.
         bool sound = line.Id(AuditChain.Id) == id && sequence != null && (Confirmed(line) ||
-            segment.Signature == null && line == segment.Last && line.Text(AuditChain.Previous) != previous);
+            segment.Signature == null && line == segment.Last && line.Text(AuditChain.Previous) != before?.Digest);
         long position = next;
         if (sound) position = sequence!.Value;
         else
@@ -180,8 +192,19 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
         }
         string problem = position > next ? $"record {next}{(position - 1 > next ? $" to {position - 1}" : "")} is missing before it"
             : line.Problem ?? (line.Id(AuditChain.Id) != id ? "it belongs to another chain"
-            : sequence != next ? $"record {next} was expected here" : "it does not follow from the record before it");
+            : sequence != next ? $"record {next} was expected here" : unlinked);
         Add(position > next ? "missing" : "changed", $"The chain is broken at this record: {problem}.", id, line, position);
+    }
+
+    // Whether a trusted signature proves that this line is as the robot wrote it.
+    private bool Covered(ChainSegment segment, int index)
+    {
+        var lines = segment.Records;
+        if (index >= lines.Count || segment.Signature?.Signature is not { } signature || signature.CheckpointSha256 != segment.Last.Digest ||
+            !keys.Any(key => key.Verifies(signature))) return false;
+        for (int i = index + 1; i < lines.Count; i++)
+            if (lines[i].Text(AuditChain.Previous) != lines[i - 1].Digest) return false;
+        return true;
     }
 
     private void Describe(ChainSummary chain, ChainLine line)
@@ -202,7 +225,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
         long? sequence = last.Long(AuditChain.Sequence);
         if (signature.CheckpointSha256 != last.Digest)
         {
-            Add("signature", "The signature belongs to another checkpoint.", id, line, sequence);
+            Add("signature", $"The signature belongs to another checkpoint. This signature, record {sequence} or an earlier record since the last valid signature was changed.", id, line, sequence);
             return false;
         }
         if (!keys.Any(key => key.Verifies(signature)))

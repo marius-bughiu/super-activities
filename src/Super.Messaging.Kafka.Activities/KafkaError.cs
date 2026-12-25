@@ -20,6 +20,9 @@ internal static class KafkaError
         var code => new($"Kafka could not {action}.", code.ToString())
     };
 
+    internal static BrokerException TimedOut(string action, string? connectionError) =>
+        Wrap(action, new Error(ErrorCode.Local_TimedOut), connectionError);
+
     /// <summary>Remembers why the client cannot connect. It reports that on the side and keeps trying.</summary>
     internal static string Connection(string? current, Error error) => error.Code switch
     {

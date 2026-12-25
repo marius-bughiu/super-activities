@@ -13,6 +13,7 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
     private readonly SharedCircuit _circuit = new(state);
     private readonly string _job = Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
     // The branches of a body can ask at the same time.
     private readonly SemaphoreSlim _asking = new(1);
     private bool _newTest;
@@ -45,21 +46,32 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
         {
             // An aborted workflow has already reported its end. Nobody would end another test.
             _stop.Token.ThrowIfCancellationRequested();
-            var (circuit, test, now) = await _circuit.ChangeAsync((circuit, now) =>
+            var mine = false;
+            var (circuit, test, now, asked) = await _circuit.ChangeAsync((circuit, now) =>
             {
-                var mine = circuit.Probe == _job;
-                var test = mine ? null : circuit.Test(_job, lease, now);
+                mine = circuit.Probe == _job;
+                var test = !mine ? circuit.Test(_job, lease, now)
+                    // The renewals of a running test are late if less than this is left.
+                    : circuit.ProbeUntil - now < lease.TotalMilliseconds * 2 / 3 ? circuit.Renew(_job, lease, now) : null;
                 // Set before the request. The server can start the test although its answer gets lost.
                 IsTest = mine || test is not null;
                 return test;
             }, cancellation).ConfigureAwait(false);
-            if (test is not null)
+            if (IsTest)
             {
-                // A test that this job has lost can still be about to notice it.
-                _renewing = Task.WhenAll(_renewing, RenewAsync());
-                _newTest = true;
+                // The server started its count later, so the lease lasts at least until this time.
+                var end = asked + TimeSpan.FromMilliseconds((test ?? circuit).ProbeUntil - now);
+                // The next renewal can take as long as this answer. If it came too late, another job could test as well.
+                if (end - Clock.Now < lease / 2)
+                    throw new CoordinationStoreException($"The server answered too slowly to keep other jobs out of the test of {Target}. Raise Lease duration.");
+                if (!mine || _renewing.IsCompleted)
+                {
+                    // A test that this job has lost can still be about to notice it.
+                    _renewing = Task.WhenAll(_renewing, RenewAsync(end - lease * 2 / 3));
+                    _newTest = true;
+                }
             }
-            else if (!IsTest && circuit.GetState(now) is var found && found != CircuitState.Closed)
+            else if (circuit.GetState(now) is var found && found != CircuitState.Closed)
             {
                 var time = circuit.GetRetryAfter(now);
                 throw new CircuitOpenException($"'{scope}' did not run its body, because {Target} is open" +
@@ -79,15 +91,19 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
     }
 
     // A long body stays the only test. When its process ends, the next job can test after the lease.
-    private async Task RenewAsync()
+    private async Task RenewAsync(TimeSpan due)
     {
         while (true)
         {
-            await Clock.Delay(lease / 3, _stop.Token).ConfigureAwait(false);
+            // After a slow answer the next request follows at once.
+            var pause = due - Clock.Now;
+            await Clock.Delay(pause > TimeSpan.Zero ? pause : TimeSpan.Zero, _stop.Token).ConfigureAwait(false);
+            due = Clock.Now + lease / 3;
             try
             {
-                var (_, test, _) = await _circuit.ChangeAsync((circuit, now) => circuit.Renew(_job, lease, now), _stop.Token).ConfigureAwait(false);
+                var (_, test, _, asked) = await _circuit.ChangeAsync((circuit, now) => circuit.Renew(_job, lease, now), _stop.Token).ConfigureAwait(false);
                 if (test is null) return;
+                due = asked + lease / 3;
             }
             // The next request can still be in time. If none is, another job may test as well, which does less
             // harm than stopping this body in the middle of its work.
@@ -98,7 +114,10 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
     internal override async Task LeaveAsync()
     {
         var reporting = ReportAsync();
-        if (!await Clock.EndsWithin(reporting, Canceled ? CancelLimit : LeaveLimit, CancellationToken.None).ConfigureAwait(false))
+        // A cancellation after the end of the body leaves the result as it is and only shortens the wait.
+        if (!Canceled)
+            await Clock.EndsWithin(Task.WhenAny(reporting, _hurry.Task), LeaveLimit - CancelLimit, CancellationToken.None).ConfigureAwait(false);
+        if (!await Clock.EndsWithin(reporting, CancelLimit, CancellationToken.None).ConfigureAwait(false))
         {
             reporting.Forget();
             Problem = "The server did not answer in time.";
@@ -109,6 +128,8 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
         // The text of any other error could show the connection string.
         catch (Exception ex) { Problem = $"The request failed ({ex.GetType().Name})."; }
     }
+
+    internal override void Hurry() => _hurry.TrySetResult();
 
     private async Task ReportAsync()
     {
@@ -126,7 +147,7 @@ internal sealed class CircuitRun(SharedState state, CircuitRules rules, TimeSpan
         else if (!Canceled && Succeeded == true) change = (circuit, _) => circuit.Succeed(_job);
         else change = (circuit, _) => circuit.Release(_job);
 
-        var (before, after, time) = await _circuit.ChangeAsync(change, CancellationToken.None, rules.Window).ConfigureAwait(false);
+        var (before, after, time, _) = await _circuit.ChangeAsync(change, CancellationToken.None, rules.Window).ConfigureAwait(false);
         if (after?.GetState(time) is { } state && state != before.GetState(time)) NewState = state;
     }
 }
