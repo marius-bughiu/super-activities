@@ -181,12 +181,13 @@ model in **Invoke Code**. Use an [allow-list of packages](governance.md) and net
 Super keeps the total of a process in a small file for each day, in `SuperActivities/AiUsage` under the local application
 data folder of the Robot's account. The [file inventory](security/local-artifacts.md#ai-usage-of-a-process) lists its
 permissions and size. A file has numbers and no names. The name of the
-file is made from a digest of the process, folder and tenant. Files are deleted after seven days.
+file is made from a digest of the process name. Files are deleted after seven days.
 
 **This total is approximate:**
 
 - It covers one machine and one account. Jobs on other Robots have their own total. For a limit across Robots divide it, or
   use Orchestrator to run the process on one machine.
+- Processes with the same name in two folders or tenants share one total if they run on the same machine and account.
 - A new day starts at 00:00 UTC. A call counts on the day when Super writes it.
 - Several jobs can use the file at the same time without losing a call. A job adds its calls after each one, so two jobs can
   both make a last call.

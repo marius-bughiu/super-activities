@@ -12,8 +12,9 @@ optionally with a time such as `2026-12-31T14:30:00`. A type with `utc` needs `Z
 With a culture, a date needs a day, a month and a year of four digits, such as `31.12.2026` for `de-DE`. `31.12.26`, `1.5` and
 `10:30` are errors in a date column.
 
-Nothing between two delimiters is a missing value. `""` is an empty text. Fields in quotes can contain
-delimiters and line breaks. Empty lines are skipped, except in a file with one column.
+Nothing between two delimiters is a missing value. `""` is an empty value in a column of type `string` or `binary` and a
+missing value in every other column. Fields in quotes can contain delimiters and line breaks.
+Empty lines are skipped, except in a file with one column.
 
 A value that does not fit stops the activity. The error names the line and the column, but not the value. An old target
 stays as it was. Rows are written as they are read, so the size of the file does not matter. At most one row
