@@ -40,6 +40,19 @@ public sealed class CsvTests : Folder
     }
 
     [Fact]
+    public void AnEmptyFieldInQuotesIsAValueOnlyInATextOrBinaryColumn()
+    {
+        var types = new Dictionary<string, string> { ["Data"] = "binary", ["Count"] = "int32", ["Amount"] = "decimal(10,2)", ["Day"] = "date", ["On"] = "boolean" };
+        // Many programs put quotes around every field.
+        ToParquet("\"Name\",\"Data\",\"Count\",\"Amount\",\"Day\",\"On\"\n\"\",\"\",\"\",\"\",\"\",\"\"\n,,,,,\n", types);
+        var table = Parquet();
+        Assert.Equal(["", Array.Empty<byte>(), DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value], table.Rows[0].ItemArray);
+        Assert.All(table.Rows[1].ItemArray, value => Assert.Equal(DBNull.Value, value));
+        // A space is not empty.
+        Assert.Contains("is not a valid int32", Assert.Throws<FormatException>(() => ToParquet("A,B\n1,\" \"\n", Make.Types("B", "int32"))).Message);
+    }
+
+    [Fact]
     public void EveryTypeSurvivesBothDirections()
     {
         var table = Make.EveryType();
