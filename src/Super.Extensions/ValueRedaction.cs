@@ -1905,9 +1905,20 @@ public sealed partial class ValueRedaction
         for (int i = end - 1; i >= Math.Max(0, end - 256); i--)
         {
             if (text[i] == '[' && Array.Exists(Replacements, name => string.CompareOrdinal(text, i, name, 0, name.Length) == 0) &&
-                text.IndexOf(']', i) >= end) return i;
+                !ClosesBefore(text, i, end)) return i;
         }
         return char.IsHighSurrogate(text[end - 1]) ? end - 1 : end;
+    }
+
+    // The name of an array type has brackets of its own, as in [redacted:Byte[]].
+    private static bool ClosesBefore(string text, int start, int end)
+    {
+        for (int i = start, open = 0; i < end; i++)
+        {
+            if (text[i] == '[') open++;
+            else if (text[i] == ']' && --open == 0) return true;
+        }
+        return false;
     }
 
     // By reference, because a caller's text can end like a marker.

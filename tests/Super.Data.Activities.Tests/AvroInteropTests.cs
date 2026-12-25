@@ -1,4 +1,6 @@
 using System.Data;
+using System.Globalization;
+using System.Numerics;
 using Avro;
 using Avro.File;
 using Avro.Generic;
@@ -102,6 +104,128 @@ public sealed class AvroInteropTests : Folder
         Assert.Equal(((TimeOnly)table.Rows[0]["Clock"]).ToTimeSpan(), Value(0, "Clock"));
         Assert.Equal(((TimeSpan)table.Rows[0]["Span"]).Ticks, Value(0, "Span"));
         foreach (DataColumn column in table.Columns) Assert.Null(Value(2, column.ColumnName));
+    }
+
+    private static string One(string type, string more = "") => $$"""{"type":"record","name":"Row","fields":[{"name":"Value","type":{{type}}{{more}}}]}""";
+
+    private void Write(string type, IEnumerable<object> values, Action<IFileWriter<GenericRecord>>? change = null)
+    {
+        var schema = (RecordSchema)Avro.Schema.Parse(One(type));
+        using var writer = DataFileWriter<GenericRecord>.OpenWriter(new GenericDatumWriter<GenericRecord>(schema), At("a.avro"));
+        change?.Invoke(writer);
+        foreach (var value in values)
+        {
+            var row = new GenericRecord(schema);
+            row.Add("Value", value);
+            writer.Append(row);
+        }
+    }
+
+    private object?[] Read(params string[] text)
+    {
+        using var source = new AvroSource(At("a.avro"), null, text);
+        return [.. source.ReadAll(10_000, default).Rows.Cast<DataRow>().Select(row => row[0] is DBNull ? null : row[0])];
+    }
+
+    private object[] ReadWithTheApacheLibrary()
+    {
+        using var reader = DataFileReader<GenericRecord>.OpenReader(At("a.avro"));
+        return [.. reader.NextEntries.Select(row => row["Value"])];
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(28)]
+    [InlineData(29)]
+    [InlineData(38)]
+    public void RandomDecimalsAreExactOrAnError(int scale)
+    {
+        var numbers = Make.Decimals(new Random(100 + scale), scale);
+        AvroDecimal Stored(string text) => new(BigInteger.Parse(text.Replace(".", ""), CultureInfo.InvariantCulture), scale);
+        foreach (var type in new[] { "\"type\":\"bytes\"", "\"type\":\"fixed\",\"name\":\"Money\",\"size\":17" })
+        {
+            string schema = $$"""{{{type}},"logicalType":"decimal","precision":38,"scale":{{scale}}}""";
+            Write(schema, numbers.Select(text => (object)Stored(text)));
+            Assert.Equal(numbers, Read("Value"));
+            var exact = numbers.Where(text => Make.Exact(text) is not null).ToArray();
+            Write(schema, exact.Select(text => (object)Stored(text)));
+            Assert.Equal(exact.Select(text => (object?)Make.Exact(text)), Read());
+            foreach (var text in numbers.Where(text => Make.Exact(text) is null).Take(30))
+            {
+                Write(schema, [Stored(text)]);
+                Assert.Contains("outside the range of a .NET decimal", Assert.Throws<InvalidDataException>(() => Read()).Message);
+            }
+            TableWriter.ToAvro(At("a.avro"), Make.Column<string>("Value", numbers), One(schema), null, default, default);
+            Assert.Equal(numbers.Select(text => Stored(text).UnscaledValue), ReadWithTheApacheLibrary().Select(value => ((AvroDecimal)value).UnscaledValue));
+        }
+    }
+
+    [Theory]
+    [InlineData("timestamp-millis", 10_000)]
+    [InlineData("timestamp-micros", 10)]
+    public void RandomTimesAreExact(string logical, long step)
+    {
+        var times = Make.Times(new Random(7), step).Select(time => DateTime.SpecifyKind(time, DateTimeKind.Utc)).ToArray();
+        string schema = $$"""{"type":"long","logicalType":"{{logical}}"}""";
+        Write(schema, times.Cast<object>());
+        // The other library writes some milliseconds one too low, so compare with what it reads.
+        Assert.Equal(ReadWithTheApacheLibrary().Select(time => (object?)new DateTimeOffset((DateTime)time)), Read());
+        TableWriter.ToAvro(At("a.avro"), Make.Column<object>("Value", [.. times.Cast<object?>()]), One(schema), null, default, default);
+        Assert.Equal(times.Cast<object>(), ReadWithTheApacheLibrary());
+        Assert.Equal(times.Select(time => (object?)new DateTimeOffset(time)), Read());
+    }
+
+    [Theory]
+    [InlineData("bytes", "")]
+    [InlineData("fixed", ",\"name\":\"Id\",\"size\":9")]
+    [InlineData("fixed", ",\"name\":\"Id\",\"size\":16")]
+    public void UnsignedNumbersFitADecimalSchema(string type, string more)
+    {
+        ulong[] numbers = [0, 1, 127, 128, 255, 256, long.MaxValue, 1ul << 63, ulong.MaxValue];
+        string schema = $$"""{"type":"{{type}}"{{more}},"logicalType":"decimal","precision":20,"scale":0}""";
+        TableWriter.ToAvro(At("a.avro"), Make.Column<ulong>("Value", [.. numbers.Cast<object?>(), null]), One($"[\"null\",{schema}]"), null, default, default);
+        Assert.Equal([.. numbers.Cast<object?>(), null], Read());
+        Assert.Equal(numbers.Select(number => (BigInteger?)number).Append(null), ReadWithTheApacheLibrary().Select(value => ((AvroDecimal?)value)?.UnscaledValue));
+    }
+
+    [Fact]
+    public void AnUnsignedNumberCanBeTooLargeForAFixedSchema()
+    {
+        const string schema = """{"type":"fixed","name":"Id","size":8,"logicalType":"decimal","precision":20,"scale":0}""";
+        var error = Assert.Throws<ArgumentException>(() => TableWriter.ToAvro(At("a.avro"), Make.Column<ulong>("Value", 1ul << 63), One(schema), null, default, default));
+        Assert.Equal("Row 1, column 'Value': the value does not fit into the fixed size in the schema.", error.Message);
+        Assert.Empty(Names);
+    }
+
+    // The property names the .NET type, but another program can have changed the values.
+    [Theory]
+    [InlineData("uint32", 4_294_967_295, 4_294_967_296)]
+    [InlineData("uint32", 0, -1)]
+    public void ANamedTypeNeverCutsAValue(string type, long fits, long tooLarge)
+    {
+        void Change(IFileWriter<GenericRecord> writer) => writer.SetMeta(ParquetMetadata.TypesKey, $$"""{"Value":"{{type}}"}""");
+        Write("\"long\"", [fits], Change);
+        Assert.Equal((uint)fits, Read()[0]);
+        Write("\"long\"", [tooLarge], Change);
+        Assert.Equal("Row 1: the file has a value in column 'Value' that is outside the range of its type.", Assert.Throws<InvalidDataException>(() => Read()).Message);
+    }
+
+    [Theory]
+    [InlineData("\"int\"", "2147483647", "2147483648", "is outside the range of int32")]
+    [InlineData("\"long\"", "-9223372036854775808", "1.5", "has a fraction that int64 cannot keep")]
+    [InlineData("\"bytes\"", "\"\\u00FF\"", "\"\\u0100\"", "has a character that is not a byte")]
+    [InlineData("""{"type":"fixed","name":"F","size":2}""", "\"ab\"", "\"abc\"", "does not have the fixed size in the schema")]
+    [InlineData("""{"type":"fixed","name":"F","size":2,"logicalType":"decimal","precision":3}""", "\"\\u00FF\\u00FE\"", "\"\"", "does not have the fixed size in the schema")]
+    public void ADefaultMustFitItsType(string type, string fits, string wrong, string problem)
+    {
+        var table = Make.Column<int>("Id", 1);
+        void WriteDefault(string value) => TableWriter.ToAvro(At("a.avro"), table,
+            One(type, $",\"default\":{value}}},{{\"name\":\"Id\",\"type\":\"int\""), null, default, default);
+        WriteDefault(fits);
+        Assert.Equal(Read()[0] switch { decimal => "-2", byte[] bytes => fits.Contains("ab") ? "\"ab\"" : bytes is [255] ? "\"\\u00FF\"" : "", var number => number!.ToString() },
+            type.Contains("decimal") ? "-2" : fits);
+        Assert.Contains($"Row 1, column 'Value': the value {problem}", Assert.Throws<ArgumentException>(() => WriteDefault(wrong)).Message);
     }
 
     [Fact]

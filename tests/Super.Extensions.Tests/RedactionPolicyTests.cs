@@ -47,6 +47,9 @@ public sealed class RedactionPolicyTests
         var cut = redaction.Format("0123456789 SECRET and more text");
         Assert.Equal("0123456789 ...[truncated, 35 chars]", cut);
         Assert.Equal("0123456789 [redacted] and more text".Length, ValueRedaction.OriginalLength(cut));
+        // The limit is right after the brackets of the array type.
+        Assert.Equal("abcd...[truncated, 26 chars]", new ValueRedaction([], [], 20).Format("abcd[redacted:Byte[]] more"));
+        Assert.Equal("abc[redacted:Byte[]]...[truncated, 25 chars]", new ValueRedaction([], [], 20).Format("abc[redacted:Byte[]] more"));
         // Text that only looks like a cut value, or that is short enough, has no other length.
         Assert.Null(ValueRedaction.OriginalLength("0123...[truncated, 99 chars]"));
         Assert.Null(ValueRedaction.OriginalLength(redaction.Format("short")));

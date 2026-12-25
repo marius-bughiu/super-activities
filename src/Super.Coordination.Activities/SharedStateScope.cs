@@ -162,7 +162,9 @@ public abstract class SharedStateScope : NativeActivity
     protected override void Cancel(NativeActivityContext context)
     {
         // The default would refuse to schedule the report. A report that is already scheduled must still run.
-        if (!_run.Get(context)!.Closing) context.CancelChildren();
+        var run = _run.Get(context)!;
+        if (run.Closing) run.Hurry();
+        else context.CancelChildren();
     }
 
     /// <inheritdoc />
