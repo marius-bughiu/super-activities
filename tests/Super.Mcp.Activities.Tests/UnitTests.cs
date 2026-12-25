@@ -9,6 +9,17 @@ namespace Super.Mcp.Activities.Tests;
 
 public sealed class UnitTests
 {
+    [Theory]
+    [InlineData("5", "5"), InlineData("5.0", "5"), InlineData("-1e3", "-1000"), InlineData("9007199254740991", "9007199254740991")]
+    [InlineData("5.5", null), InlineData("9007199254740992", null), InlineData("1e99", null)]
+    public void AWholeNumberInAHeaderHasNoFraction(string json, string? expected)
+    {
+        var mirrored = new[] { new MirroredArgument("Count", ["count"]) };
+        var arguments = (JsonObject)JsonNode.Parse($$"""{"count":{{json}}}""")!;
+        if (expected == null) Assert.Throws<McpException>(() => HttpHeaders.Values(mirrored, arguments));
+        else Assert.Equal(KeyValuePair.Create("Count", expected), Assert.Single(HttpHeaders.Values(mirrored, arguments)));
+    }
+
     [Fact]
     public void ArgumentsBecomeJson()
     {
@@ -75,6 +86,11 @@ public sealed class UnitTests
     [InlineData("""{"type":"object","properties":{"a":{"type":"number","x-mcp-header":"A"}}}""", -1)]
     [InlineData("""{"type":"object","properties":{"a":{"type":"array","items":{"type":"string","x-mcp-header":"A"}}}}""", -1)]
     [InlineData("""{"type":"object","x-mcp-header":"A"}""", -1)]
+    [InlineData("""{"type":"object","properties":{"a":{"type":["string","null"],"x-mcp-header":"A"},"b":{"type":["null","integer"],"x-mcp-header":"B"}}}""", 2)]
+    [InlineData("""{"type":"object","properties":{"a":{"type":["string","number"],"x-mcp-header":"A"}}}""", -1)]
+    [InlineData("""{"type":"object","properties":{"a":{"type":["null"],"x-mcp-header":"A"}}}""", -1)]
+    [InlineData("""{"type":"object","properties":{"a":{"type":[],"x-mcp-header":"A"}}}""", -1)]
+    [InlineData("""{"type":"object","properties":{"a":{"x-mcp-header":"A"}}}""", -1)]
     public void HeaderRulesFollowTheSpecification(string schema, int count) =>
         Assert.Equal(count, HttpHeaders.Read(JsonDocument.Parse($"{{\"inputSchema\":{schema}}}").RootElement)?.Count ?? -1);
 

@@ -54,7 +54,7 @@ internal static class HttpHeaders
             {
                 case Keyword:
                     if (!reachable || path.Length == 0 || part.Value.ValueKind != JsonValueKind.String ||
-                        !IsToken(part.Value.GetString()) || schema.Text("type") is not ("string" or "integer" or "boolean")) return false;
+                        !IsToken(part.Value.GetString()) || !IsPrimitive(schema)) return false;
                     found.Add(new(part.Value.GetString()!, path));
                     break;
                 case "properties" when part.Value.ValueKind == JsonValueKind.Object:
@@ -68,6 +68,14 @@ internal static class HttpHeaders
             }
         }
         return true;
+    }
+
+    // Servers built with the C# SDK describe an optional parameter as ["string","null"].
+    private static bool IsPrimitive(JsonElement schema)
+    {
+        if (!schema.TryGetProperty("type", out var type)) return false;
+        var names = (type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().ToList() : [type]).Select(name => name.GetRawText()).Where(name => name != "\"null\"").ToList();
+        return names.Count > 0 && names.All(name => name is "\"string\"" or "\"integer\"" or "\"boolean\"");
     }
 
     /// <summary>The headers for a call. An argument that is missing or null has none.</summary>
@@ -85,8 +93,9 @@ internal static class HttpHeaders
                 JsonValueKind.String => element.GetString(),
                 JsonValueKind.True => "true",
                 JsonValueKind.False => "false",
-                JsonValueKind.Number when element.TryGetInt64(out long number) && number is >= -SafeInteger and <= SafeInteger =>
-                    number.ToString(CultureInfo.InvariantCulture),
+                // A Decimal of the workflow can be 5.0, which is a whole number in JSON Schema too.
+                JsonValueKind.Number when element.TryGetDecimal(out decimal number) && number is >= -SafeInteger and <= SafeInteger && number == Math.Truncate(number) =>
+                    ((long)number).ToString(CultureInfo.InvariantCulture),
                 _ => throw new McpException("An argument that the tool wants in a header is not a text, a whole number or a Boolean.")
             };
             result.Add(new(item.Name, text!));
