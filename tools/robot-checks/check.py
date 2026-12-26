@@ -352,6 +352,11 @@ def project(output, kind, target, platform, version):
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
         ET.SubElement(root, "audit:WriteAiAuditRecord", DisplayName="Record the AI call", Outcome="Completed",
                       Provider="example", Model="demo-model", Input="A synthetic question")
+        # Both do nothing here, because no operator turned the audit trail on.
+        seal = ET.SubElement(root, "audit:SealEvidence", DisplayName="Seal the result", Label="Totals match", ControlId="FIN-012")
+        rows = ET.SubElement(seal, "audit:SealEvidence.Outputs")
+        ET.SubElement(rows, "InArgument", {"x:TypeArguments": "x:String", "x:Key": "Result"}).text = "match"
+        ET.SubElement(root, "audit:AttachEvidenceFile", DisplayName="Keep the report", FilePath="report.txt", Label="Report")
     elif kind == "Config":
         ET.SubElement(root, "config:GetConfigValue", DisplayName="Read retry count",
                       Key="Probe.RetryCount", ValueType="Integer", DefaultValue="3")

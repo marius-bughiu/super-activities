@@ -16,8 +16,8 @@ operator's settings:
 | --- | --- | --- |
 | The key in Azure Key Vault or Managed HSM, such as `https://<name>.vault.azure.net` | The signer is `KeyVault` | A SHA-256 digest |
 | AWS KMS in the region of the key | The signer is `Kms` | A SHA-256 digest |
-| Your Azure blob container | `Azure.ContainerUrl` is set | The records |
-| Your S3 bucket | `Aws.Bucket` is set | The records |
+| Your Azure blob container | `Azure.ContainerUrl` is set | The records and the files of **Attach Evidence File** |
+| Your S3 bucket | `Aws.Bucket` is set | The same |
 | `https://login.microsoftonline.com`, or the host in `Azure.Authority` | The trail has a tenant and an application | Tenant ID, client ID and a client secret or a signed assertion. The scope for a container names `https://storage.azure.com`, which gets no request. |
 | `http://169.254.169.254`, the metadata address of the virtual machine, or for Azure the address in `IDENTITY_ENDPOINT` | There is no tenant for Azure, or no access key for AWS | A request for a token or for the keys of the role. App Service also expects the key in `IDENTITY_HEADER`. With the agent of Azure Arc, which sets `IMDS_ENDPOINT`, the address must be on the same computer, and Super reads a key file of the agent. |
 | The time-stamping authority in `TimestampUrl` | The setting has an address | A SHA-256 digest and a random number |
@@ -39,6 +39,8 @@ workflow. The records leave out the account name, project paths and the text of 
   the answer only if a redaction key is set, and the texts only if the project turns on **AI text previews**.
 - The audit trail has the [security records](../telemetry/security/1.2.0.md) of the job, with **machine name** and **user name** in each one.
   Inputs are left out. With `SUPER_AUDIT_TRAIL_CAPTURE_INPUTS=true` they are [fingerprints](../audit-trail.md#inputs-and-personal-data).
+- **Seal Evidence** adds keyed hashes of its values to the trail and never the values. **Attach Evidence File** stores an unchanged copy of
+  a file that the workflow names, with its name, size and SHA-256 in the trail. See [evidence](../audit-evidence.md).
 - Storage that nobody can change also keeps personal data that nobody can delete before the end of the retention. Decide about
   the retention first.
 
@@ -46,6 +48,9 @@ workflow. The records leave out the account name, project paths and the text of 
 
 The audit trail keeps `super-audit-*.jsonl` in a folder of the operator until every destination has the records. Without a container
 or bucket the signed files stay in `sealed` below it. See [audit trail](local-artifacts.md#audit-trail).
+
+**Attach Evidence File** keeps a copy of the file in `evidence` below the folder until every destination has it. See
+[evidence files](local-artifacts.md#evidence-files).
 
 Without the trail the package writes no file. It reads the DLLs of the job, the `project.json` of the extracted project and the `.nupkg` file next to it.
 
@@ -62,6 +67,7 @@ service. With the signer `Certificate` it is on the Robot, where code of the job
 ## Permissions
 
 - Read access to the project folder and the package folder, which the job needs anyway.
+- **Attach Evidence File** reads the file that the workflow names.
 - For the trail, the account that runs the job creates, appends to and deletes files in the folder.
 - In Azure, only [sign with the key and add blobs](../audit-trail.md#azure). In AWS, only
   [sign, put an object and set its retention](../audit-trail.md#aws). The Robot then cannot change or delete what it stored.
@@ -73,7 +79,7 @@ SHA-256 for the digests. A CMS parser reads who signed the package but **does no
 
 The audit trail links its records with SHA-256 and signs them with ECDSA or RSA, in the key service or with a certificate on the
 Robot. An SHA-1 thumbprint only finds a certificate in its store. PKCS#12 opens a certificate file for Azure. HMAC-SHA-256 signs
-requests to AWS and makes the fingerprints of inputs. A CMS parser checks the answer of the time-stamping authority, which gets
+requests to AWS and makes the fingerprints of inputs and of sealed values. Each attached file has an SHA-256. A CMS parser checks the answer of the time-stamping authority, which gets
 Random numbers as a nonce. See the [inventory](cryptography.md#inventory).
 
 ## When it fails
@@ -83,5 +89,6 @@ the collector is not active. A record can get lost on its way to a sink, so a mi
 
 The audit trail also fails open. If a setting is wrong, it is off for the run with the code `SUPER-D029`. If a service cannot be
 reached, the records wait on disk for the next job. If the disk is full, the chain has a record of the gap. The end of a workflow
-waits up to five seconds. **Code in the job can write false records and ask the key service to sign them.** Read
+waits up to five seconds. **Attach Evidence File** waits up to two minutes for the storage by default. If it cannot be reached, the
+file waits on disk. The step fails only if its file cannot be read or is too large, a text is not valid or **Require record** is on. **Code in the job can write false records and ask the key service to sign them.** Read
 [what the trail proves](../audit-trail.md#what-it-proves).

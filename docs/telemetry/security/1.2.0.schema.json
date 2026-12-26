@@ -36,7 +36,8 @@
         "orchestrator.audit", "orchestrator.organization_audit",
         "job.created", "job.started", "job.completed", "job.faulted", "job.stopped",
         "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint",
-        "policy.rejected", "policy.unavailable", "policy.gap"
+        "policy.rejected", "policy.unavailable", "policy.gap",
+        "evidence.sealed", "evidence.attached"
       ]
     },
     "io.github.marius_bughiu.super.security.category_uid": {
@@ -307,6 +308,60 @@
       "minLength": 2,
       "maxLength": 4096
     },
+    "io.github.marius_bughiu.super.audit.evidence.id": {
+      "description": "Identifies one piece of evidence. Since 1.2.0.",
+      "$ref": "#/$defs/uuid"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.label": {
+      "description": "What the evidence shows, as filtered text of the workflow. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.control_id": {
+      "description": "ID of the control in the list of its owner. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.inputs": {
+      "description": "JSON text with an object. It has the keyed hash of each input by its name, or null without one. Since 1.2.0.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "io.github.marius_bughiu.super.audit.evidence.outputs": {
+      "description": "The same for the results of the control. Since 1.2.0.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "io.github.marius_bughiu.super.audit.evidence.hash_state": {
+      "description": "Whether every value has a hash. Since 1.2.0.",
+      "enum": ["keyed", "partial", "no_key"]
+    },
+    "io.github.marius_bughiu.super.audit.evidence.redaction_id": {
+      "description": "ID of the redaction policy whose key made the hashes. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.file": {
+      "description": "Name of the attached file in the storage. Since 1.2.0.",
+      "type": "string",
+      "pattern": "^super-evidence-[0-9]{8}T[0-9]{13}Z-[0-9a-f]{32}\\.bin$"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.file_name": {
+      "description": "Name that the attached file had in the workflow, filtered. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.sha256": {
+      "description": "SHA-256 of the attached file. Since 1.2.0.",
+      "$ref": "#/$defs/sha256"
+    },
+    "io.github.marius_bughiu.super.audit.evidence.bytes": {
+      "description": "Size of the attached file. Since 1.2.0.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "io.github.marius_bughiu.super.audit.evidence.content_type": {
+      "description": "Media type that the workflow gave to the file. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
     "io.github.marius_bughiu.super.fault.handled": {
       "description": "Whether the workflow handled the fault. Since 1.2.0.",
       "type": "boolean"
@@ -490,7 +545,10 @@
     "io.github.marius_bughiu.super.audit.chain.id": ["io.github.marius_bughiu.super.audit.chain.sequence"],
     "io.github.marius_bughiu.super.audit.chain.sequence": ["io.github.marius_bughiu.super.audit.chain.id"],
     "io.github.marius_bughiu.super.audit.chain.previous_sha256": ["io.github.marius_bughiu.super.audit.chain.id"],
-    "io.github.marius_bughiu.super.audit.chain.checkpoint": ["io.github.marius_bughiu.super.audit.chain.id"]
+    "io.github.marius_bughiu.super.audit.chain.checkpoint": ["io.github.marius_bughiu.super.audit.chain.id"],
+    "io.github.marius_bughiu.super.audit.evidence.inputs": ["io.github.marius_bughiu.super.audit.evidence.hash_state"],
+    "io.github.marius_bughiu.super.audit.evidence.outputs": ["io.github.marius_bughiu.super.audit.evidence.hash_state"],
+    "io.github.marius_bughiu.super.audit.evidence.file": ["io.github.marius_bughiu.super.audit.evidence.sha256", "io.github.marius_bughiu.super.audit.evidence.bytes"]
   },
   "if": {
     "properties": { "io.github.marius_bughiu.super.security.event": { "pattern": "^run\\." } }
@@ -528,6 +586,22 @@
           },
           "then": {
             "required": ["io.github.marius_bughiu.super.security.policy_reason", "io.github.marius_bughiu.super.security.policy_applied", "io.github.marius_bughiu.super.security.policy_blocked"]
+          },
+          "else": {
+            "if": {
+              "properties": { "io.github.marius_bughiu.super.security.event": { "const": "evidence.sealed" } }
+            },
+            "then": {
+              "required": ["io.github.marius_bughiu.super.audit.evidence.id", "io.github.marius_bughiu.super.audit.evidence.hash_state"]
+            },
+            "else": {
+              "if": {
+                "properties": { "io.github.marius_bughiu.super.security.event": { "const": "evidence.attached" } }
+              },
+              "then": {
+                "required": ["io.github.marius_bughiu.super.audit.evidence.id", "io.github.marius_bughiu.super.audit.evidence.file"]
+              }
+            }
           }
         }
       }

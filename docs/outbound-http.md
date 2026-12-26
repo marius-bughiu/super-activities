@@ -20,7 +20,7 @@ It refuses plain HTTP to another computer unless an operator allows it.
 The [Splunk destination](splunk.md) for security events also uses it. It refuses plain HTTP to another computer.
 The [Microsoft Sentinel destination](sentinel.md) uses it for the events and the separate identity connection to sign in.
 The [audit trail](audit-trail.md) uses it for its key service, storage and timestamps, and the separate identity
-connection to sign in.
+connection to sign in. Uploads of [attached files](audit-evidence.md#settings) have a time limit of their own instead of `requestTimeoutMs`.
 [Azure Monitor has separate internal clients](security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` and

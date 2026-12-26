@@ -41,6 +41,7 @@ public sealed class SecuritySchemaTests
     [InlineData("agent", "agent.command")]
     [InlineData("orchestrator", "orchestrator.audit")]
     [InlineData("job", "job.faulted")]
+    [InlineData("evidence", "evidence.attached")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
     {
         var example = Example(name);

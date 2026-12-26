@@ -822,6 +822,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))
                     self.assertEqual(main.find(".//{*}WriteAiAuditRecord").get("Outcome"), "Completed")
+                    self.assertEqual(main.find(".//{*}SealEvidence.Outputs/{*}InArgument").text, "match")
+                    self.assertEqual(main.find(".//{*}AttachEvidenceFile").get("Label"), "Report")
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":

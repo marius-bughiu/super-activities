@@ -166,3 +166,5 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |
 | `SUPER-D037` | A part of the policy does not apply to this run, Super could not attach, or `SUPER_DISABLED` turned the policy off | Look up the [gap](signed-policy.md#gaps). Remove the switch when the emergency is over. |
 | `SUPER-D038` | The policy overrides a setting. An information, once for each key. | Remove the setting from the project if the policy is right. |
+| `SUPER-D058` | The audit trail is off or did not take [evidence](audit-evidence.md), or a value has no hash | Turn on the trail, check the free disk space and [set the key](audit-evidence.md#keyed-hashes) of the redaction policy. |
+| `SUPER-D059` | An attached file is not in every store yet | The copy waits for [the next run](audit-evidence.md#when-something-fails). Check the storage, the time limit and whether another program has the file open. |

@@ -230,7 +230,8 @@ outputs, save and reopen the output policy, and run once without network access.
 
 **Audit** references only `M.Super.Audit.Activities`. Restore checks the Audit archive
 and its Extensions, Core and Abstractions dependencies before the CLI analyzes and packs
-Super Initialize followed by Get Job Provenance and Write AI Audit Record. For licensed execution, check
+Super Initialize followed by Get Job Provenance, Write AI Audit Record and the two [evidence activities](audit-evidence.md),
+which do nothing without an audit trail. For licensed execution, check
 [cache location, package evidence and overhead](job-provenance.md) on both user and service accounts.
 
 **Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
@@ -1045,6 +1046,23 @@ account and synthetic data, with retention times of one day.
 | Run **Send Security Event** with the forwarder off and on | The chain has the event both times and **Accepted** is true |
 | Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
 | Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
+
+## Verify evidence
+
+**Every check below is unverified.** The automated tests of [evidence](audit-evidence.md) use replaced services and local
+folders. Use the test tenant and account of the [audit trail](#verify-the-audit-trail) and synthetic files.
+
+| Check | Expected result |
+| --- | --- |
+| Attach a file of 10 bytes, 100 MiB and 4 GiB with the custom storage role and a locked container | One block blob for each. `super audit verify` exits 0 after the download. The Robot process does not grow with the file. |
+| Repeat with a bucket with Object Lock and the sample policy | One locked object for each with the expected date |
+| Copy one file back to the local `evidence` folder after its upload and run another job | Both services refuse to replace it, and the folder is empty at the end |
+| Block the storage in the firewall for one job and allow it for the next one | The first job keeps its result and logs `SUPER-D059`. The next job sends the file. |
+| Attach a file whose upload takes longer than `EvidenceSeconds` and keep the next job running for longer than that | The step logs `SUPER-D059`, and the next job sends the file |
+| Attach a file on Windows with the virus scanner of the machine turned on | No `SUPER-D059`, and the folder is empty at the end |
+| Stop a job from Orchestrator during an upload | The copy waits, and the next job sends it |
+| Open both activities in Studio 2024.10, 2025.10 and 2026.10. Add two rows to **Inputs**, save and reopen. | Icons, labels, tooltips, rows and bindings survive. A name with a space shows an error. |
+| Seal a String, Int32, Decimal and Boolean value and compare each hash with **Hash for Join** | The hashes are equal |
 
 ## Verify the access report on live systems
 

@@ -55,9 +55,10 @@ internal sealed partial class EventRecord
         return true;
     }
 
-    /// <summary>Whether an event shows what an account did. Runs, policies, business events, faults and AI totals only show that it worked.</summary>
+    /// <summary>Whether an event shows what an account did. Runs, policies, business events, evidence, faults and AI totals only show that it worked.</summary>
     internal static bool IsAction(string kind) =>
         !kind.StartsWith("run.", StringComparison.Ordinal) && !kind.StartsWith("policy.", StringComparison.Ordinal) &&
+        !kind.StartsWith("evidence.", StringComparison.Ordinal) &&
         kind is not ("business" or "activity.fault" or "ai.budget" or "ai.usage");
 
     /// <summary>Whether no process of a robot reports its work with this event.</summary>

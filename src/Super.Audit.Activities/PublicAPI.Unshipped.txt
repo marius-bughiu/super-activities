@@ -1,4 +1,20 @@
 #nullable enable
+Super.Audit.Activities.AttachEvidenceFile
+Super.Audit.Activities.AttachEvidenceFile.AttachEvidenceFile() -> void
+Super.Audit.Activities.AttachEvidenceFile.Attached.get -> System.Activities.OutArgument<bool>?
+Super.Audit.Activities.AttachEvidenceFile.Attached.set -> void
+Super.Audit.Activities.AttachEvidenceFile.ContentType.get -> System.Activities.InArgument<string!>?
+Super.Audit.Activities.AttachEvidenceFile.ContentType.set -> void
+Super.Audit.Activities.AttachEvidenceFile.ControlId.get -> System.Activities.InArgument<string!>?
+Super.Audit.Activities.AttachEvidenceFile.ControlId.set -> void
+Super.Audit.Activities.AttachEvidenceFile.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Audit.Activities.AttachEvidenceFile.FilePath.set -> void
+Super.Audit.Activities.AttachEvidenceFile.Label.get -> System.Activities.InArgument<string!>!
+Super.Audit.Activities.AttachEvidenceFile.Label.set -> void
+Super.Audit.Activities.AttachEvidenceFile.RequireRecord.get -> bool
+Super.Audit.Activities.AttachEvidenceFile.RequireRecord.set -> void
+Super.Audit.Activities.AttachEvidenceFile.Sha256.get -> System.Activities.OutArgument<string!>?
+Super.Audit.Activities.AttachEvidenceFile.Sha256.set -> void
 Super.Audit.Activities.AuditTrailExtension
 Super.Audit.Activities.AuditTrailExtension.AppliesTo(System.Activities.Activity! activity) -> bool
 Super.Audit.Activities.AuditTrailExtension.AuditTrailExtension() -> void
@@ -20,12 +36,56 @@ Super.Audit.Activities.JobProvenanceExtension
 Super.Audit.Activities.JobProvenanceExtension.AppliesTo(System.Activities.Activity! activity) -> bool
 Super.Audit.Activities.JobProvenanceExtension.JobProvenanceExtension() -> void
 Super.Audit.Activities.JobProvenanceExtension.Name.get -> string!
+Super.Audit.Activities.SealEvidence
+Super.Audit.Activities.SealEvidence.ControlId.get -> System.Activities.InArgument<string!>?
+Super.Audit.Activities.SealEvidence.ControlId.set -> void
+Super.Audit.Activities.SealEvidence.Inputs.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.Audit.Activities.SealEvidence.Inputs.set -> void
+Super.Audit.Activities.SealEvidence.Label.get -> System.Activities.InArgument<string!>!
+Super.Audit.Activities.SealEvidence.Label.set -> void
+Super.Audit.Activities.SealEvidence.Outputs.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.Audit.Activities.SealEvidence.Outputs.set -> void
+Super.Audit.Activities.SealEvidence.RequireRecord.get -> bool
+Super.Audit.Activities.SealEvidence.RequireRecord.set -> void
+Super.Audit.Activities.SealEvidence.SealEvidence() -> void
+Super.Audit.Activities.SealEvidence.Sealed.get -> System.Activities.OutArgument<bool>?
+Super.Audit.Activities.SealEvidence.Sealed.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.AttachEvidenceFileViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Attached.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Attached.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.ContentType.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.ContentType.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.ControlId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.ControlId.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.FilePath.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Label.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Label.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.RequireRecord.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.RequireRecord.set -> void
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Sha256.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel.Sha256.set -> void
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.ExpectedSbom.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.ExpectedSbom.set -> void
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.GetJobProvenanceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.Record.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
 Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.Record.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.ControlId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.ControlId.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Inputs.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Inputs.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Label.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Label.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Outputs.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Outputs.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.RequireRecord.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.RequireRecord.set -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.SealEvidenceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Sealed.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Audit.Activities.ViewModels.SealEvidenceViewModel.Sealed.set -> void
 Super.Audit.Activities.ViewModels.WriteAiAuditRecordViewModel
 Super.Audit.Activities.ViewModels.WriteAiAuditRecordViewModel.Accepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
 Super.Audit.Activities.ViewModels.WriteAiAuditRecordViewModel.Accepted.set -> void

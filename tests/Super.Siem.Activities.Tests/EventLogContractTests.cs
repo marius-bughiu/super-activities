@@ -80,7 +80,7 @@ public sealed class EventLogContractTests
         var names = JsonNode.Parse(Schema)!["properties"]![SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>());
         // The CLI writes the commands of coding agents to its own files. The audit trail writes the others to its own
         // chain. Neither uses this log.
-        string[] elsewhere = ["agent.command", "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"];
+        string[] elsewhere = ["agent.command", "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint", "evidence.sealed", "evidence.attached"];
         Assert.Equal(names.Except(elsewhere).Order(), Published.Select(line => line.Kind).Distinct().Order());
         Assert.Distinct(Ids);
         Assert.Equal(Published.Where(line => line.Id != 103).Select(line => (line.Id, line.Kind)),
