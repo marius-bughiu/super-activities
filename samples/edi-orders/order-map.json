@@ -1,0 +1,14 @@
+{
+  "transaction": "850",
+  "name": "Orders",
+  "segments": [
+    { "id": "BEG", "required": true, "fixed": { "1": "00", "2": "NE" }, "fields": { "OrderNumber": 3, "OrderDate": 5 } },
+    {
+      "loop": "Lines",
+      "required": true,
+      "segments": [
+        { "id": "PO1", "fixed": { "3": "EA", "6": "VN" }, "fields": { "Line": 1, "Quantity": 2, "Price": 4, "Sku": 7 } }
+      ]
+    }
+  ]
+}

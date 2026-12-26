@@ -35,6 +35,7 @@ ask for it.
 | [M.Super.Data.Activities](M.Super.Data.Activities.md) | Nothing | The file of a step | The step fails |
 | [M.Super.DataProtection.Activities](M.Super.DataProtection.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Diagnostics.Activities](M.Super.Diagnostics.Activities.md) | Nothing | Recordings and reports, on request | The job continues |
+| [M.Super.Edi.Activities](M.Super.Edi.Activities.md) | Nothing | The files of a step | The step fails |
 | [M.Super.Http.Activities](M.Super.Http.Activities.md) | The token server and the key set address in the workflow | Encrypted tokens, on request | The step fails |
 | [M.Super.Mcp.Activities](M.Super.Mcp.Activities.md) | The MCP server in the step, or a local program that it starts | Nothing | The step fails |
 | [M.Super.Messaging.Activities](M.Super.Messaging.Activities.md) | Nothing without a broker package | Nothing | The step fails |

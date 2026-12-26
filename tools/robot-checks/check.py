@@ -303,6 +303,24 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "data:DetokenizeValue", Token="[text]", Key="[key]", Context="probe.value",
                       Value="[text]")
         ET.SubElement(steps, "data:HashForJoin", Value="[text]", Key="[key]", Hash="[text]")
+    elif kind == "Edi":
+        main.set("xmlns:edi", "clr-namespace:Super.Edi.Activities;assembly=Super.Edi.Activities")
+        main.set("xmlns:data", "clr-namespace:System.Data;assembly=System.Data.Common")
+        main.set("xmlns:s", "clr-namespace:System;assembly=System.Private.CoreLib")
+        steps = compile_only(main, root, text="x:String", tables="data:DataSet", issues="data:DataTable", parts="s:String[]",
+                             accepted="x:Boolean")
+        reference_assemblies(main, "Super.Edi.Activities", "System.Data.Common")
+        for activity, inputs in (
+                ("ParseX12", {"FilePath": "in.x12", "Map": "[text]", "FailOnIssues": "False", "Json": "[text]", "Tables": "[tables]",
+                              "Issues": "[issues]"}),
+                ("ParseEdifact", {"Text": "[text]", "Encoding": "iso-8859-1", "Json": "[text]"}),
+                ("BuildX12", {"Tables": "[tables]", "Map": "[text]", "Header": "[text]", "ControlNumber": "1", "Output": "[text]"}),
+                ("BuildEdifact", {"Json": "[text]", "OutputPath": "out.edi", "Output": "[text]"}),
+                ("SplitEdiInterchange", {"FilePath": "in.x12", "SplitBy": "Group", "OutputFolder": "parts", "Files": "[parts]"}),
+                ("CreateX12Acknowledgment", {"Text": "[text]", "Type": "Implementation999", "Version": "V1", "ControlNumber": "1",
+                                             "RejectedReferences": '[New String() {"1/0001"}]', "IsAccepted": "[accepted]"}),
+                ("CreateContrlAcknowledgment", {"Text": "[text]", "ControlNumber": "1", "Acknowledgment": "[text]"})):
+            ET.SubElement(steps, f"edi:{activity}", inputs)
     elif kind == "SecOps":
         main.set("xmlns:secops", "clr-namespace:Super.SecOps.Activities;assembly=Super.SecOps.Activities")
         steps = compile_only(main, root, found="secops:Indicator[]", text="x:String", bundle="x:String")

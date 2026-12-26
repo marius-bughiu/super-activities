@@ -1,0 +1,237 @@
+#nullable enable
+Super.Edi.Activities.BuildEdiActivity
+Super.Edi.Activities.BuildEdiActivity.ControlNumber.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.ControlNumber.set -> void
+Super.Edi.Activities.BuildEdiActivity.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.Encoding.set -> void
+Super.Edi.Activities.BuildEdiActivity.Header.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.Header.set -> void
+Super.Edi.Activities.BuildEdiActivity.Json.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.Json.set -> void
+Super.Edi.Activities.BuildEdiActivity.Map.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.Map.set -> void
+Super.Edi.Activities.BuildEdiActivity.Output.get -> System.Activities.OutArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.Output.set -> void
+Super.Edi.Activities.BuildEdiActivity.OutputPath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.BuildEdiActivity.OutputPath.set -> void
+Super.Edi.Activities.BuildEdiActivity.Tables.get -> System.Activities.InArgument<System.Data.DataSet!>!
+Super.Edi.Activities.BuildEdiActivity.Tables.set -> void
+Super.Edi.Activities.BuildEdiActivity.Timestamp.get -> System.Activities.InArgument<System.DateTime>!
+Super.Edi.Activities.BuildEdiActivity.Timestamp.set -> void
+Super.Edi.Activities.BuildEdifact
+Super.Edi.Activities.BuildEdifact.BuildEdifact() -> void
+Super.Edi.Activities.BuildX12
+Super.Edi.Activities.BuildX12.BuildX12() -> void
+Super.Edi.Activities.CreateContrlAcknowledgment
+Super.Edi.Activities.CreateContrlAcknowledgment.Acknowledgment.get -> System.Activities.OutArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Acknowledgment.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.ControlNumber.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.ControlNumber.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.CreateContrlAcknowledgment() -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Encoding.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.FilePath.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.IsAccepted.get -> System.Activities.OutArgument<bool>!
+Super.Edi.Activities.CreateContrlAcknowledgment.IsAccepted.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.Issues.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Issues.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.OutputPath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.OutputPath.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.RejectedReferences.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.RejectedReferences.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.Text.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Text.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.Timestamp.get -> System.Activities.InArgument<System.DateTime>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Timestamp.set -> void
+Super.Edi.Activities.CreateContrlAcknowledgment.Version.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateContrlAcknowledgment.Version.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment
+Super.Edi.Activities.CreateX12Acknowledgment.Acknowledgment.get -> System.Activities.OutArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.Acknowledgment.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.ControlNumber.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.ControlNumber.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.CreateX12Acknowledgment() -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.Encoding.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.FilePath.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.IsAccepted.get -> System.Activities.OutArgument<bool>!
+Super.Edi.Activities.CreateX12Acknowledgment.IsAccepted.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Issues.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.CreateX12Acknowledgment.Issues.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.OutputPath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.OutputPath.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.RejectedReferences.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Edi.Activities.CreateX12Acknowledgment.RejectedReferences.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Text.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.Text.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Timestamp.get -> System.Activities.InArgument<System.DateTime>!
+Super.Edi.Activities.CreateX12Acknowledgment.Timestamp.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Type.get -> Super.Edi.Activities.X12AcknowledgmentType
+Super.Edi.Activities.CreateX12Acknowledgment.Type.set -> void
+Super.Edi.Activities.CreateX12Acknowledgment.Version.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.CreateX12Acknowledgment.Version.set -> void
+Super.Edi.Activities.EdiActivity
+Super.Edi.Activities.EdiSplitLevel
+Super.Edi.Activities.EdiSplitLevel.Group = 1 -> Super.Edi.Activities.EdiSplitLevel
+Super.Edi.Activities.EdiSplitLevel.Interchange = 2 -> Super.Edi.Activities.EdiSplitLevel
+Super.Edi.Activities.EdiSplitLevel.Transaction = 0 -> Super.Edi.Activities.EdiSplitLevel
+Super.Edi.Activities.ParseEdiActivity
+Super.Edi.Activities.ParseEdiActivity.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.ParseEdiActivity.Encoding.set -> void
+Super.Edi.Activities.ParseEdiActivity.FailOnIssues.get -> System.Activities.InArgument<bool>!
+Super.Edi.Activities.ParseEdiActivity.FailOnIssues.set -> void
+Super.Edi.Activities.ParseEdiActivity.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.ParseEdiActivity.FilePath.set -> void
+Super.Edi.Activities.ParseEdiActivity.Issues.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.ParseEdiActivity.Issues.set -> void
+Super.Edi.Activities.ParseEdiActivity.Json.get -> System.Activities.OutArgument<string!>!
+Super.Edi.Activities.ParseEdiActivity.Json.set -> void
+Super.Edi.Activities.ParseEdiActivity.Map.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.ParseEdiActivity.Map.set -> void
+Super.Edi.Activities.ParseEdiActivity.Tables.get -> System.Activities.OutArgument<System.Data.DataSet!>!
+Super.Edi.Activities.ParseEdiActivity.Tables.set -> void
+Super.Edi.Activities.ParseEdiActivity.Text.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.ParseEdiActivity.Text.set -> void
+Super.Edi.Activities.ParseEdifact
+Super.Edi.Activities.ParseEdifact.ParseEdifact() -> void
+Super.Edi.Activities.ParseX12
+Super.Edi.Activities.ParseX12.ParseX12() -> void
+Super.Edi.Activities.SplitEdiInterchange
+Super.Edi.Activities.SplitEdiInterchange.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.SplitEdiInterchange.Encoding.set -> void
+Super.Edi.Activities.SplitEdiInterchange.FailOnIssues.get -> System.Activities.InArgument<bool>!
+Super.Edi.Activities.SplitEdiInterchange.FailOnIssues.set -> void
+Super.Edi.Activities.SplitEdiInterchange.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.SplitEdiInterchange.FilePath.set -> void
+Super.Edi.Activities.SplitEdiInterchange.Files.get -> System.Activities.OutArgument<string![]!>!
+Super.Edi.Activities.SplitEdiInterchange.Files.set -> void
+Super.Edi.Activities.SplitEdiInterchange.Interchanges.get -> System.Activities.OutArgument<string![]!>!
+Super.Edi.Activities.SplitEdiInterchange.Interchanges.set -> void
+Super.Edi.Activities.SplitEdiInterchange.Issues.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.SplitEdiInterchange.Issues.set -> void
+Super.Edi.Activities.SplitEdiInterchange.OutputFolder.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.SplitEdiInterchange.OutputFolder.set -> void
+Super.Edi.Activities.SplitEdiInterchange.SplitBy.get -> Super.Edi.Activities.EdiSplitLevel
+Super.Edi.Activities.SplitEdiInterchange.SplitBy.set -> void
+Super.Edi.Activities.SplitEdiInterchange.SplitEdiInterchange() -> void
+Super.Edi.Activities.SplitEdiInterchange.Text.get -> System.Activities.InArgument<string!>!
+Super.Edi.Activities.SplitEdiInterchange.Text.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.ControlNumber.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.ControlNumber.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Encoding.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Header.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Header.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Json.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Json.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Map.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Map.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Output.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Output.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.OutputPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.OutputPath.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Tables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataSet!>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Tables.set -> void
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Timestamp.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Edi.Activities.ViewModels.BuildEdiViewModel.Timestamp.set -> void
+Super.Edi.Activities.ViewModels.BuildEdifactViewModel
+Super.Edi.Activities.ViewModels.BuildEdifactViewModel.BuildEdifactViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.BuildX12ViewModel
+Super.Edi.Activities.ViewModels.BuildX12ViewModel.BuildX12ViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Acknowledgment.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Acknowledgment.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.ControlNumber.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.ControlNumber.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.CreateContrlAcknowledgmentViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Encoding.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.FilePath.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.IsAccepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.IsAccepted.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Issues.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Issues.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.OutputPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.OutputPath.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.RejectedReferences.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.RejectedReferences.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Text.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Timestamp.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Timestamp.set -> void
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Version.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel.Version.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Acknowledgment.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Acknowledgment.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.ControlNumber.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.ControlNumber.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.CreateX12AcknowledgmentViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Encoding.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.FilePath.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.IsAccepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.IsAccepted.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Issues.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Issues.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.OutputPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.OutputPath.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.RejectedReferences.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.RejectedReferences.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Text.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Timestamp.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Timestamp.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Type.get -> System.Activities.DesignViewModels.DesignProperty<Super.Edi.Activities.X12AcknowledgmentType>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Type.set -> void
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Version.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel.Version.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Encoding.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.FailOnIssues.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.FailOnIssues.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.FilePath.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Issues.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Issues.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Json.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Json.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Map.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Map.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Tables.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataSet!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Tables.set -> void
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.ParseEdiViewModel.Text.set -> void
+Super.Edi.Activities.ViewModels.ParseEdifactViewModel
+Super.Edi.Activities.ViewModels.ParseEdifactViewModel.ParseEdifactViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.ParseX12ViewModel
+Super.Edi.Activities.ViewModels.ParseX12ViewModel.ParseX12ViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Encoding.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.FailOnIssues.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.FailOnIssues.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.FilePath.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Files.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Files.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Interchanges.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Interchanges.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Issues.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Issues.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.OutputFolder.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.OutputFolder.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.SplitBy.get -> System.Activities.DesignViewModels.DesignProperty<Super.Edi.Activities.EdiSplitLevel>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.SplitBy.set -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.SplitEdiInterchangeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel.Text.set -> void
+Super.Edi.Activities.X12AcknowledgmentType
+Super.Edi.Activities.X12AcknowledgmentType.Functional997 = 0 -> Super.Edi.Activities.X12AcknowledgmentType
+Super.Edi.Activities.X12AcknowledgmentType.Implementation999 = 1 -> Super.Edi.Activities.X12AcknowledgmentType

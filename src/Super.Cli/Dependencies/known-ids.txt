@@ -261,6 +261,7 @@ M.Super.Coordination.Activities
 M.Super.Data.Activities
 M.Super.DataProtection.Activities
 M.Super.Diagnostics.Activities
+M.Super.Edi.Activities
 M.Super.Extensions
 M.Super.Extensions.Abstractions
 M.Super.Extensions.Core

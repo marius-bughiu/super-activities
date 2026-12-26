@@ -96,7 +96,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Banking**, **Building Blocks**, **Calendar**, **Configuration**,
-**Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
+**Coordination**, **Data Protection**, **Diagnostics**, **EDI**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
 **OpenTelemetry**, **Security** and **Security Operations** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
@@ -195,6 +195,9 @@ custom tag. State the [unsupported formats](data-files.md#files-of-other-program
 For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
 detectors miss, and that the package is not FIPS validated.
+
+For `M.Super.Edi.Activities`, run the [sample](../samples/edi-orders/README.md) with its files. Check the seven designers and the two
+lists. State that the package has no dictionaries of X12 or EDIFACT and that acknowledgments do not list single errors.
 
 For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.md) with the network
 disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its

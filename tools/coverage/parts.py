@@ -32,6 +32,7 @@ SECONDS = {
     "Super.Data.Activities.Tests": (33, 70),
     "Super.DataProtection.Activities.Tests": (16, 24),
     "Super.Diagnostics.Activities.Tests": (24, 35),
+    "Super.Edi.Activities.Tests": (9, 9),
     "Super.Extensions.Core.Tests": (11, 18),
     "Super.Extensions.Tests": (80, 168),
     "Super.Governance.Activities.Tests": (42, 58),

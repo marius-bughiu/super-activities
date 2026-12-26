@@ -206,6 +206,10 @@ The [open checks](#check-the-data-file-activities) need Studio and a Robot.
 [data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
 restore check fails if the package starts to need anything from Super except Abstractions.
 
+**Edi** references only `M.Super.Edi.Activities`. It compiles all seven
+[EDI activities](edi.md) with expressions that use their types, in a branch that never runs.
+The [open checks](#check-the-edi-activities) need Studio, a Robot and the software of a partner.
+
 **SecOps** references only `M.Super.SecOps.Activities`. It compiles all eight
 [IOC activities](ioc-toolkit.md) with expressions that use their types, in a branch that never runs.
 The [open checks](#check-the-ioc-activities) need Studio and a Robot.
@@ -594,6 +598,21 @@ library. None of the following checks has been done. Attach the Studio and Robot
    Export one table with each compression from there and read it back.
 6. **Network share.** Write a file to an SMB share while another robot has the old file open. The activity must
    fail and leave the old file unchanged.
+
+## Check the EDI activities
+
+The [tests](../tests/Super.Edi.Activities.Tests) run every activity and the
+[sample](../samples/edi-orders/README.md) in a test host. None of the following checks has been done.
+Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of all seven activities and the lists **Split by** and **Type**.
+   Create a variable for **Tables** from the property and use `Tables("Orders")` in **For Each Row**. Save, close and reopen the workflow.
+2. **Robot.** Run the sample as an unattended job on Windows and Linux and compare the summary with the README.
+3. **Large file.** Split a file of at least 1 GB by group into a folder. Record the working set of the executor every minute. It
+   must stay level. Stop the job in the middle and check that no parts are left.
+4. **Partner software.** Read files from **Build X12** and **Build EDIFACT** and a 997, 999 and CONTRL with the EDI software of a partner or
+   with a validator. Include one rejected transaction and one group with a wrong count. Read files of that software with the parse activities.
 
 ## Check the IOC activities
 

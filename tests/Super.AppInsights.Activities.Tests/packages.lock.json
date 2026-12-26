@@ -563,6 +563,12 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.Edi.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Extensions": {
         "type": "Project",
         "dependencies": {
@@ -1450,6 +1456,12 @@
           "M.Super.Extensions": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "System.Text.Json": "[10.0.16, )"
+        }
+      },
+      "M.Super.Edi.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.Extensions": {
