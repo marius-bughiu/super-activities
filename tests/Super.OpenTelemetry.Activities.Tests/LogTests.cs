@@ -153,6 +153,22 @@ public sealed class LogTests
         Assert.Empty(job.Warnings);
     }
 
+    [Theory]
+    [InlineData("""{"successPercent":100,"perJob":3}""")]
+    [InlineData("""{"successPercent":100,"perMinute":3}""")]
+    public void AStartSpanThatAMessageNamesFollowsOutsideTheLimits(string policy)
+    {
+        using var receiver = new Receiver();
+        using var job = Job(receiver, policy);
+        // The first steps use up the room for activities. Messages have their own.
+        job.Run(Workflow([.. Enumerable.Range(0, 5).Select(static i => Work("Step " + i)),
+            .. Enumerable.Range(0, 3).Select(static i => new StartSpan { Name = "Invoice " + i, Activities = { Log("Line " + i) } }),
+            new StartSpan { Name = "Without a message", Activities = { Work("Last") } }]));
+        var spans = receiver.Spans.ToDictionary(static span => span.Id, static span => span.Name);
+        Assert.Equal(["Invoice 0", "Invoice 1", "Invoice 2"], receiver.Logs.Select(log => spans.GetValueOrDefault(log.SpanId!)));
+        Assert.DoesNotContain("Without a message", spans.Values);
+    }
+
     [Fact]
     public void MessagesOfParallelBranchesAndLoopsNameTheirOwnSpans()
     {
@@ -212,11 +228,16 @@ public sealed class LogTests
         Assert.Equal(["Recovered", "42"], receiver.Logs.Select(static log => log.Text));
     }
 
-    [Fact]
-    public void AMessageCanBeAnyObject()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AMessageCanBeAnyObject(bool arguments, bool exceptions)
     {
         using var receiver = new Receiver();
         using var job = Job(receiver);
+        // Both have their own rules for an exception. They do not change what the workflow logs.
+        (job.Settings[Keys.CaptureArguments], job.Settings[Keys.CaptureExceptionMessages]) = (arguments, exceptions);
         var table = new System.Data.DataTable { Columns = { "Customer" }, Rows = { { "private" } } };
         job.Run(Workflow(Log(12.5), Log(table), Log(new InvalidOperationException("private"))));
         // The workflow logs the exception on purpose, as it could log only its message.
@@ -236,17 +257,36 @@ public sealed class LogTests
     }
 
     [Fact]
-    public void MessagesPassTheRedactionRules()
+    public void ASignedPolicyKeepsMessagesOff()
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object> { ["Super.OpenTelemetry.Logs"] = false });
+        policy.UseMachine();
+        using var receiver = new Receiver();
+        using var job = Job(receiver);
+        using (new Variables(("SUPER_OPENTELEMETRY_LOGS", "true"))) job.Run(Workflow(Log("private")));
+        Assert.DoesNotContain(receiver.Requests, Receiver.IsLogs);
+        Assert.NotEmpty(receiver.Spans);
+        Assert.Empty(job.Warnings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MessagesPassTheRedactionRules(bool capture)
     {
         const string card = "4111 1111 1111 1111", known = "synthetic-credential";
         using var receiver = new Receiver();
         using var job = Job(receiver);
+        job.Settings[Keys.CaptureExceptionMessages] = capture;
+        job.Settings[SuperExtensionsSettingKeys.SensitiveTypes] = typeof(TimeoutException).FullName!;
         using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "x-key=" + known)))
             job.Run(Workflow(Log("Paid with " + card), Log("Sent " + known), Log("""{"password":"hunter2","order":7}"""),
-                Log(new NetworkText(known)), Log("Order " + new string('x', 5000))));
+                Log(new NetworkText(known)), Log("Order " + new string('x', 5000)),
+                Log(new InvalidOperationException("Sent " + known)), Log(new TimeoutException("hunter2"))));
 
         var logs = receiver.Logs.Select(static log => log.Text).ToArray();
-        Assert.Equal(5, logs.Length);
+        Assert.Equal(7, logs.Length);
         Assert.StartsWith("Paid with ", logs[0]);
         Assert.Contains("\"order\":7", logs[2]);
         Assert.InRange(logs[4].Length, 1000, 1100);
@@ -316,8 +356,9 @@ public sealed class LogTests
         using var receiver = new Receiver();
         using var job = Job(receiver, policy);
         job.Settings[Keys.MinimumLogLevel] = "Warn";
-        // Messages that would not leave anyway do not count.
+        // Messages that would not leave anyway do not count. Neither do empty ones.
         job.Run(Workflow([.. Enumerable.Range(0, 20).Select(static i => Log("Quiet " + i)),
+            .. Enumerable.Range(0, 20).Select(static _ => Log("  ", LogLevel.Warn)),
             .. Enumerable.Range(0, 20).Select(static i => Log("Line " + i, LogLevel.Warn))]));
         Assert.Equal(["Line 0", "Line 1", "Line 2", "Line 3", "Line 4"], receiver.Logs.Select(static log => log.Text));
         Assert.Contains("volume policy", Assert.Single(job.Warnings, static text => text.Contains("SUPER-D057")));

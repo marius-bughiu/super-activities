@@ -127,7 +127,7 @@ submitted for selection count. A producer can suppress an event before submissio
 In [Get Super Status](diagnostics.md), compare `Volume` with `Sinks` to distinguish
 selection from delivery. A sampled-out activity never counts as a sink drop.
 The job span of a trace, and an open activity that an earlier span already names as its
-parent, are sent outside sampling and limits.
+parent, are sent outside sampling and limits. So is a Start Span that a [log message](logs.md#which-span-a-message-names) names.
 Check each pipeline's `DroppedCount` and `FailedCount` separately. A full, closed or
 failing queue can still lose selected events. The default queue holds one 4,096-event
 tail when empty. Size custom queues for larger bursts. Process exit drains admitted

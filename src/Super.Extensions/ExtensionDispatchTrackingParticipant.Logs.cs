@@ -36,12 +36,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var severity = SeverityOf(arguments.TryGetValue("Level", out var level) ? level : null);
         var rank = severity == LogSeverity.Unspecified ? LogSeverity.Info : severity;
         var sinks = Array.FindAll(_logSinks, sink => !Skip(sink) && rank >= sink.MinimumSeverity);
-        if (sinks.Length == 0 || !arguments.TryGetValue("Message", out var message) || message == null || LimitsLog(volume)) return;
+        if (sinks.Length == 0 || !arguments.TryGetValue("Message", out var message) || message == null ||
+            _logsLimited && !HasLogRoom(volume)) return;
 
         string? text;
-        // As in RequestSpan, only a whole text shows a credential.
-        using (new RuntimeScope(_runtime, _settings, dispatcher: this, protects: true)) text = redaction.TryWrite(message);
-        if (string.IsNullOrWhiteSpace(text)) return;
+        // As in RequestSpan, only a whole text shows a credential. The workflow logs an exception on purpose.
+        using (new RuntimeScope(_runtime, _settings, dispatcher: this, protects: true, showsExceptions: true)) text = redaction.TryWrite(message);
+        if (string.IsNullOrWhiteSpace(text) || LimitsLog(volume)) return;
 
         var run = ContextFor(record.InstanceId);
         var trace = run.Trace.Current(Recorded);
@@ -53,7 +54,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         };
         if (run.WorkflowFileName is { } file) attributes.Add(new(Names.WorkflowFile, file));
         var item = new WorkflowLog(run, _spans?.Describe(run) ?? (_logOrigin ??= run),
-            SpanTree.Certain(node, Shown)?.SpanId ?? (Recorded || run.Trace.Parent != null ? trace.SpanId : null),
+            _spans?.CommitTo(node, Shown) ?? (Recorded || run.Trace.Parent != null ? trace.SpanId : null),
             time, severity, text, attributes);
         foreach (var sink in sinks)
         {
@@ -77,13 +78,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     };
 
     // The numbers of the volume policy, counted apart from the activities. A loop that logs must not use up their room.
-    private bool LimitsLog(VolumePolicy volume)
+    private bool HasLogRoom(VolumePolicy volume)
     {
         long now = Environment.TickCount64;
         if (_logs == 0) _logStart = now;
         long window = (now - _logStart) / 60_000;
         if (window != _logWindow) (_logWindow, _logsInWindow) = (window, 0);
-        if (_logs < volume.PerJob && _logsInWindow < volume.PerMinute)
+        return _logs < volume.PerJob && _logsInWindow < volume.PerMinute;
+    }
+
+    private bool LimitsLog(VolumePolicy volume)
+    {
+        if (HasLogRoom(volume))
         {
             _logs++;
             _logsInWindow++;

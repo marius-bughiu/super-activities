@@ -328,13 +328,16 @@ internal sealed class SpanTree
     }
 
     /// <summary>
-    /// The innermost span around <paramref name="node"/>, or its own, that is in the trace whatever the volume policy
-    /// decides later. Null for the job.
+    /// ID of the innermost span around <paramref name="node"/>, or its own, that sampling cannot leave out. Null for the
+    /// job. As in <see cref="ParentId"/>, a record that leaves with this ID commits to sending the span outside the limits.
     /// </summary>
-    internal static Node? Certain(Node? node, Func<Definition, bool> shown)
+    internal string? CommitTo(Node? node, Func<Definition, bool> shown)
     {
-        while (node is { Kept: false } && !(node is { IsExplicit: true, Definition: { } definition } && shown(definition))) node = node.Parent;
-        return node;
+        while (node is { Kept: false } && !(node is { IsExplicit: true, Closed: false, Definition: { } definition } && shown(definition))) node = node.Parent;
+        if (node == null) return null;
+        node.Named = true;
+        Keep(node);
+        return node.SpanId;
     }
 
     /// <summary>The run as the trace describes it from now on.</summary>

@@ -45,6 +45,7 @@ A message names a span that is in the trace:
   or a rule leaves that activity out, it is the nearest activity around it that has a span.
 - With the default policy Super decides at the end of the job which activities get a span. A message leaves before that. It names the nearest
   [Start Span](custom-spans.md) around it, or else the job span. The attributes still name the activity.
+- A Start Span that a message names is sent even if the job has already used up `perJob` or `perMinute` for its activities.
 - If the job sends no traces, for example with `OTEL_TRACES_EXPORTER=none`, a message has a trace ID but no span ID. If a caller started
   the job with a [trace context](trace-context.md), the message names the span of the caller.
 
@@ -59,7 +60,7 @@ not recorded.
 - **At or above the minimum level.** The default is Info. The logging level of the Robot does not matter.
 - **No sampling.** A short successful job sends all its messages, although it sends only some of its spans. The type and depth filters of the
   volume policy apply. So do its numbers `perJob` and `perMinute`, 10,000 and 5,000 by default. Super counts messages apart from
-  activities and writes one warning with `SUPER-D057` when it starts to leave messages out.
+  activities and writes one warning with `SUPER-D057` when it starts to leave messages out. Empty messages do not count.
 
 A Log Message that fails, for example because its expression throws an exception, sends no message. Neither does one with an empty text.
 
@@ -83,8 +84,8 @@ Whatever hides the arguments of an activity also hides its message:
 
 - `Message` in the list of sensitive names.
 
-A workflow that logs an exception sends its message, also without **Capture exception messages** and also if the exception comes from a private
-activity. A table gives only its number of rows and the names of its columns.
+A workflow that logs an exception sends its type and message, also without **Capture exception messages** and also if the exception comes from a private
+activity. A sensitive type keeps its marker. A table gives only its number of rows and the names of its columns.
 
 **Capture arguments** is not necessary. Turn it on only if you also want other values on the spans.
 
@@ -96,7 +97,8 @@ activity. A table gives only its number of rows and the names of its columns.
 | Minimum log level | `SUPER_OPENTELEMETRY_MINIMUM_LOG_LEVEL` | Info |
 
 `OTEL_LOGS_EXPORTER=otlp` alone does not turn messages on, because a variable for the whole computer says nothing about the data in one
-process. If **Minimum log level** has an unknown value, no messages leave and `SUPER-D021` says so. A typing error then never sends more than
+process. A [signed policy](signed-policy.md) with `"Super.OpenTelemetry.Logs": false` keeps messages off whatever a project or a variable says.
+If **Minimum log level** has an unknown value, no messages leave and `SUPER-D021` says so. A typing error then never sends more than
 you intended.
 
 The [other settings](opentelemetry.md#settings) apply to all signals. For messages, the variables with `LOGS` in the place of `TRACES` win, such as

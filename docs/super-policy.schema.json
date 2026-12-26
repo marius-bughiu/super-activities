@@ -168,6 +168,10 @@
           "const": false,
           "description": "OpenTelemetry gets no exception messages."
         },
+        "Super.OpenTelemetry.Logs": {
+          "const": false,
+          "description": "OpenTelemetry gets no log messages."
+        },
         "Super.Siem.Enabled": {
           "const": true,
           "description": "Security events stay on. A run without the package or a destination is reported."

@@ -44,6 +44,7 @@ the names of queues.
 **Log messages are free text and can hold personal data.** They are off by default, and `OTEL_LOGS_EXPORTER=otlp` alone does not turn them on.
 Each one has its level, the ID and display name of its activity and all fields of the trace above, with the job key. Whatever hides the
 arguments of an activity hides its message. If the workflow logs an exception, its message leaves too. `Super.OpenTelemetry.MinimumLogLevel` sets the lowest level.
+A [signed policy](../signed-policy.md) can keep messages off with `"Super.OpenTelemetry.Logs": false`.
 
 It never sends a stack trace. All other text passes the [redaction rules](../telemetry-capture.md), which can miss personal data.
 
