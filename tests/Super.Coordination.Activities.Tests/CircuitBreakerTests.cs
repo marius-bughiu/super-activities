@@ -80,6 +80,8 @@ public sealed class CircuitBreakerTests
             await _clock.Advance(0.05);
             await Task.Delay(1);
         }
+        // The step of the robot that got in can start after the others have given up.
+        await ManualClock.Eventually(() => Volatile.Read(ref _calls) > 3);
         Assert.Equal(4, _calls);
         release.SetResult();
         var ends = await Task.WhenAll(testing.Select(job => job.Completed));

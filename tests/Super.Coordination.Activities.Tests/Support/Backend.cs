@@ -118,6 +118,9 @@ internal sealed class Holder : IDisposable
     /// <summary>Waits until the body runs. Fails with the error of the process when that ends first.</summary>
     internal async Task Enters() => await await Task.WhenAny(_entered.Task, Finishes());
 
+    /// <summary>Start times of the calls that tested the dependency behind an open circuit.</summary>
+    internal HashSet<long> Tests { get; } = [];
+
     internal void Kill() => _process.Kill();
 
     internal async Task<IReadOnlyList<(bool Enter, long Time)>> Finishes()
@@ -129,6 +132,11 @@ internal sealed class Holder : IDisposable
     private void Read(string? line)
     {
         if (line?.Split(' ') is not [var what, var time]) return;
+        if (what == "test")
+        {
+            Tests.Add(long.Parse(time));
+            return;
+        }
         lock (_events) _events.Add((what == "enter", long.Parse(time)));
         _entered.TrySetResult();
     }

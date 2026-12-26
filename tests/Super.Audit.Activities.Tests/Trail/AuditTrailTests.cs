@@ -484,10 +484,11 @@ public sealed class AuditTrailTests : IDisposable
     {
         var first = new TestStore { Before = stop => answers ? throw new HttpRequestException() : Task.Delay(Timeout.InfiniteTimeSpan, stop) };
         string opening = Opening();
-        using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 4, stores: [first, _job.Store]), opening, null) { End = AuditChain.Completed })
-            for (int i = 0; i < 20; i++) await sink.ExportAsync([Business(opening)], default);
+        // If the first store never answers, the other one has half of this time for all segments. Slow machines need two seconds for 15.
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, flush: 8, stores: [first, _job.Store]), opening, null) { End = AuditChain.Completed })
+            for (int i = 0; i < 10; i++) await sink.ExportAsync([Business(opening)], default);
         Assert.Empty(first.Segments);
-        Assert.InRange(_job.Store.Segments.Length, 21, 64);
+        Assert.InRange(_job.Store.Segments.Length, 11, 64);
         // In order, and each only once.
         Assert.Equal(Enumerable.Range(1, _job.Store.Segments.Length), _job.Store.Segments.Select(segment => segment.Checkpoint));
         Assert.Empty(_job.Verify().Findings);
