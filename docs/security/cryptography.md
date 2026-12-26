@@ -52,6 +52,12 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Hashes of the files in a comparison of two package versions | None | None | Platform | CLI | [AgentDocsDiff.cs](../../src/Super.Cli/AgentDocs/AgentDocsDiff.cs) | #115 |
 | SHA-256 | Fingerprint that follows a finding across reports, and the replacement of a hidden name | None | None | Platform | CLI | [AgentDocsWriter.cs](../../src/Super.Cli/AgentDocs/AgentDocsWriter.cs) | #115 |
 | SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
+| ECDSA | Reads the size of an elliptic curve key. Verifies nothing by itself | Set by the certificate | Public key in a certificate | Platform | Robot | [CertificateReader.cs](../../src/Super.SecOps.Activities/Certificates/CertificateReader.cs) | #166 |
+| RSA | Reads the size of an RSA key. Verifies nothing by itself | Set by the certificate | Public key in a certificate | Platform | Robot | [CertificateReader.cs](../../src/Super.SecOps.Activities/Certificates/CertificateReader.cs) | #166 |
+| SHA-1 thumbprint | Names a certificate in a result, as Windows does | None | None | Platform | Robot | [CertificateReader.cs](../../src/Super.SecOps.Activities/Certificates/CertificateReader.cs) | #166 |
+| SHA-256 | Names a certificate in a result | None | None | Platform | Robot | [CertificateReader.cs](../../src/Super.SecOps.Activities/Certificates/CertificateReader.cs) | #166 |
+| X.509 | Checks the chain of a certificate that a workflow asks about, without a revocation check and without downloads | Set by the certificates, with no minimum in Super | System store | Platform | Robot | [CertificateReader.cs](../../src/Super.SecOps.Activities/Certificates/CertificateReader.cs) | #166 |
+| TLS | Reads the certificate of a server. Accepts every certificate, sends no data and [reports every problem](../certificates.md) | Negotiated | TLS handshake | Platform | Robot | [ServerProbe.cs](../../src/Super.SecOps.Activities/Certificates/ServerProbe.cs) | #166 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md), [step](../run-once.md), [rate limit or circuit](../resilience.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70, #74 |
 | HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) in telemetry, from [Hash for Join](../data-protection.md), of the prompts and answers in [AI records](../ai-audit-records.md) and of inputs and [sealed values](../audit-evidence.md#keyed-hashes) in the [audit trail](../audit-trail.md#inputs-and-personal-data) | 256 bits | Orchestrator credential asset | Platform | Robot | [Pseudonym.cs](../../src/Shared/Redaction/Pseudonym.cs) | #108, #57, #44, #59 |
@@ -130,7 +136,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 <!-- /CRYPTO -->
 
 A **SHA-1 thumbprint** is the name that Windows and .NET give a certificate in a store. Super
-uses it only to find the certificate you chose. No signature or trust decision depends on it.
+uses it only to find the certificate you chose or to name one in a result. No signature or trust decision depends on it.
 
 ### Check the table
 
@@ -223,7 +229,7 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#144](https://github.com/marius-bughiu/super-activities/issues/144) | A signed package with evidence | Not decided | Not decided | Robot, CLI checks |
 | [#148](https://github.com/marius-bughiu/super-activities/issues/148) | CMS signatures in PDF files, with optional RFC 3161 timestamps | PFX file, Windows certificate store or asset | Not decided. It depends on the PDF library | Robot |
 | [#156](https://github.com/marius-bughiu/super-activities/issues/156) | XML signatures, Negotiate sign-in and the digest form of UsernameToken. That digest [is SHA-1](https://docs.oasis-open.org/wss-m/wss/v1.1.1/os/wss-UsernameTokenProfile-v1.1.1-os.html), which the rules forbid, so it needs a decision first | PFX file or Windows certificate store | `System.Security.Cryptography.Xml` | Robot |
-| [#166](https://github.com/marius-bughiu/super-activities/issues/166) | TLS handshakes, certificate chain and revocation checks, and PFX files | Public certificates. A password for PFX files | Platform | Robot |
+| [#166](https://github.com/marius-bughiu/super-activities/issues/166) | Revocation checks and PFX files for the certificate activities | A password for PFX files | Platform | Robot |
 
 The list leaves out feasibility studies (#58, #135 and #159) and issues that only reuse the hashes,
 TLS settings or OAuth code above.

@@ -40,6 +40,9 @@ The [coordination activities](coordination.md) and the [messaging activities](me
 do not depend on Super Extensions and do not read this profile. Azure Blob uses the system
 proxy and trust store.
 
+**Get Server Certificate** of the [certificate activities](certificates.md) does not read it either. It connects
+directly and never uses a proxy.
+
 ## Route through a proxy
 
 For an explicit authenticated HTTP proxy, configure the following JSON. The

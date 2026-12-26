@@ -4,6 +4,7 @@ using System.Activities.ViewModels;
 using System.ComponentModel;
 using System.Data;
 using System.Reflection;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Super.SecOps.Activities.ViewModels;
 using Xunit;
@@ -53,6 +54,23 @@ public sealed class DesignerTests
     [Fact]
     public async Task ParseStixBundle() => await Verify<ParseStixBundleViewModel>(new ParseStixBundle { Bundle = "{}" }, "Parse STIX Bundle",
         ["Bundle", "Indicators", "Patterns", "Relationships", "Tlp", "SkippedIds"], required: ["Bundle"], principal: ["Bundle", "Indicators"]);
+
+    [Fact]
+    public async Task GetServerCertificate() => await Verify<GetServerCertificateViewModel>(new GetServerCertificate { Host = "shop.example" }, "Get Server Certificate",
+        ["Host", "Port", "ServerName", "Timeout", "Certificate", "IsValid", "Problems"], required: ["Host"], principal: ["Host", "Certificate", "IsValid"]);
+
+    [Fact]
+    public async Task GetCertificatesFromStoreOffersBothLocations()
+    {
+        var model = await Verify<GetCertificatesFromStoreViewModel>(new GetCertificatesFromStore { Location = StoreLocation.CurrentUser }, "Get Certificates From Store",
+            ["Location", "Store", "Certificates"], required: [], principal: ["Location", "Store", "Certificates"]);
+        Assert.Equal(ViewModelWidgetType.Dropdown, model.Location.Widget.Type);
+        Assert.Equal(["Local machine", "Current user"], model.Location.DataSource.Items.Select(item => item.Label));
+    }
+
+    [Fact]
+    public async Task CheckCertificateExpiry() => await Verify<CheckCertificateExpiryViewModel>(new CheckCertificateExpiry { Table = Output<DataTable>() }, "Check Certificate Expiry",
+        ["Certificates", "WarningDays", "Expiring", "Table"], required: ["Certificates"], principal: ["Certificates", "WarningDays", "Expiring"]);
 
     private static OutArgument<T> Output<T>() => new(new Variable<T>("output"));
 

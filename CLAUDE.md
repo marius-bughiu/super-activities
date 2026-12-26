@@ -35,7 +35,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Messaging.RabbitMQ.Activities` | `src/Super.Messaging.RabbitMQ.Activities` | RabbitMQ connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. [Log messages](docs/logs.md) are optional. **Depends on `M.Super.Extensions`.** |
-| `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
+| `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) and [certificate checks](docs/certificates.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. The [guardrail kit](samples/agent-guardrails/README.md) shows it with hooks and pipelines. |
@@ -347,7 +347,7 @@ number of series stays the same. The names in the [conventions](docs/telemetry/1
 
 Release **M.Super.SecOps.Activities** independently. It depends on no other Super package.
 First [refresh the Public Suffix List](tools/secops/README.md) and check that the archive has its
-MPL-2.0 notice and no network library.
+MPL-2.0 notice and no network library. Read the certificate of one public server with **Get Server Certificate**.
 
 Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
 Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm

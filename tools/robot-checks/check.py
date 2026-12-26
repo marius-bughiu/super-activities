@@ -323,7 +323,8 @@ def project(output, kind, target, platform, version):
             ET.SubElement(steps, f"edi:{activity}", inputs)
     elif kind == "SecOps":
         main.set("xmlns:secops", "clr-namespace:Super.SecOps.Activities;assembly=Super.SecOps.Activities")
-        steps = compile_only(main, root, found="secops:Indicator[]", text="x:String", bundle="x:String")
+        steps = compile_only(main, root, found="secops:Indicator[]", text="x:String", bundle="x:String",
+                             server="secops:CertificateInfo", store="secops:CertificateInfo[]")
         reference_assemblies(main, "Super.SecOps.Activities")
         for activity, inputs in (
                 ("ExtractIocs", {"Text": "hxxps://login[.]example and 203.0.113.5", "Indicators": "[found]"}),
@@ -333,7 +334,10 @@ def project(output, kind, target, platform, version):
                 ("NormalizeUrl", {"Url": "https://login.example/a/../b"}),
                 ("ClassifyIndicator", {"Value": "[found(0).Normalized]"}),
                 ("BuildStixBundle", {"Indicators": "[found]", "Tlp": "Amber", "Bundle": "[bundle]"}),
-                ("ParseStixBundle", {"Bundle": "[bundle]"})):
+                ("ParseStixBundle", {"Bundle": "[bundle]"}),
+                ("GetServerCertificate", {"Host": "login.example", "Certificate": "[server]"}),
+                ("GetCertificatesFromStore", {"Location": "CurrentUser", "Certificates": "[store]"}),
+                ("CheckCertificateExpiry", {"Certificates": "[server]", "Expiring": "[store]"})):
             ET.SubElement(steps, f"secops:{activity}", inputs)
     elif kind == "Testing":
         main.set("xmlns:testing", "clr-namespace:Super.Testing.Activities;assembly=Super.Testing.Activities")

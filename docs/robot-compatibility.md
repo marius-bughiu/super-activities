@@ -211,8 +211,8 @@ restore check fails if the package starts to need anything from Super except Abs
 The [open checks](#check-the-edi-activities) need Studio, a Robot and the software of a partner.
 
 **SecOps** references only `M.Super.SecOps.Activities`. It compiles all eight
-[IOC activities](ioc-toolkit.md) with expressions that use their types, in a branch that never runs.
-The [open checks](#check-the-ioc-activities) need Studio and a Robot.
+[IOC activities](ioc-toolkit.md) and the three [certificate activities](certificates.md) with expressions that use their types, in a branch that never runs.
+The open checks for [indicators](#check-the-ioc-activities) and [certificates](#check-the-certificate-activities) need Studio and a Robot.
 
 **Testing** references only `M.Super.Testing.Activities`. It compiles all four
 [testing activities](testing-activities.md) in a branch that never runs. The restore check covers Extensions and the JSON
@@ -635,7 +635,7 @@ The [tests](../tests/Super.SecOps.Activities.Tests) run every activity and the
 Attach the Studio and Robot versions with the result to
 [#101](https://github.com/marius-bughiu/super-activities/issues/101).
 
-1. **Studio.** Check the icons, tooltips and required fields of all eight activities and the **TLP label** list.
+1. **Studio.** Check the icons, tooltips and required fields of the eight IOC activities and the **TLP label** list.
    Create a variable for **Indicators** from the property. It must have the type
    `Super.SecOps.Activities.Indicator[]`. Use it in **For Each** and read `item.Normalized`. Save, close
    and reopen the workflow.
@@ -646,6 +646,27 @@ Attach the Studio and Robot versions with the result to
 4. **Threat platform.** Import a bundle from **Build STIX Bundle** into test instances of MISP, OpenCTI and Microsoft
    Sentinel. Check the values, the validity and the TLP 2.0 label. Import it twice and note which objects are
    duplicated. Export a bundle from each and read it with **Parse STIX Bundle**.
+
+## Check the certificate activities
+
+The [tests](../tests/Super.SecOps.Activities.Tests/Certificates) use TLS servers on the same machine and certificates that they
+create. None of the following checks has been done. Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of the three activities and the **Location** list. Create a
+   variable for **Certificate** from the property. Add it to a `List(Of Super.SecOps.Activities.CertificateInfo)` in a
+   loop and give the list to **Check Certificate Expiry**. Save, close and reopen the workflow.
+2. **Servers.** On a Windows and on a Linux Robot, check a public server, a server with an internal root, and test servers with
+   an expired certificate, a wrong name, a self-signed certificate and a missing intermediate. Compare **Problems** on both
+   systems.
+3. **Other TLS software.** Check IIS, nginx, a load balancer and an LDAPS port. Check a server that requires a client
+   certificate and one that offers only TLS 1.0. Record the result or the error message.
+4. **Windows stores.** List `My` of the machine and of the user as an ordinary Robot account and compare the list with
+   `certlm.msc` and `certmgr.msc`. Repeat with a store that this account cannot read.
+5. **.NET 6.** On a Robot with .NET 6, check a test server without its intermediate certificate and record whether the
+   Robot opens the issuer address of the certificate. Renew the certificate and check whether the next run returns the new one.
+6. **New Windows machine.** Check a public server whose root is not in the store `Root` of the machine yet and record **Problems**.
+   Install the root and check again.
 
 ## Check the testing activities
 

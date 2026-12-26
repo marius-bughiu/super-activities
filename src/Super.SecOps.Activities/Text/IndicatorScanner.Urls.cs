@@ -204,7 +204,8 @@ internal sealed partial class IndicatorScanner
         return true;
     }
 
-    private static bool EndsInNumber(string name)
+    /// <summary>Whether browsers read a host as an IPv4 address. See https://url.spec.whatwg.org/#ends-in-a-number-checker.</summary>
+    internal static bool EndsInNumber(string name)
     {
         name = name.TrimEnd('.');
         var last = name.AsSpan(name.LastIndexOf('.') + 1);

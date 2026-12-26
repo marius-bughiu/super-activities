@@ -124,22 +124,25 @@ public sealed class ActivityTests
         Assert.Throws<FileNotFoundException>(() => Make.Run(new ExtractIocs { Text = "x", SuffixListPath = Path.Combine(Path.GetTempPath(), "missing.dat") }));
 
     /// <summary>
-    /// No activity can open a connection, look up a name or start a program, because the assembly refers to no
-    /// type that does.
+    /// The assembly starts no program, reads no XML and loads no native library. Its only network classes are those for the TLS
+    /// handshake of Get Server Certificate. ServerCertificateTests checks that no other class calls them.
     /// </summary>
     [Fact]
-    public void TheAssemblyHasNoNetworkCode()
+    public void TheAssemblyHasNoOtherWayOut()
     {
         using var reader = new PEReader(File.OpenRead(typeof(ExtractIocs).Assembly.Location));
         var metadata = reader.GetMetadataReader();
         var types = metadata.TypeReferences.Select(metadata.GetTypeReference)
             .Select(one => $"{metadata.GetString(one.Namespace)}.{metadata.GetString(one.Name)}").ToList();
         Assert.Contains("System.IO.StreamReader", types);
-        // IPAddress only reads and writes text here.
-        Assert.DoesNotContain(types, one => (one.StartsWith("System.Net.", StringComparison.Ordinal) && one is not ("System.Net.IPAddress" or "System.Net.Sockets.AddressFamily"))
-            || one is "System.Diagnostics.Process" or "System.Uri" or "System.Runtime.InteropServices.DllImportAttribute" || one.StartsWith("System.Xml.", StringComparison.Ordinal));
+        Assert.Equal(["System.Net.IPAddress", "System.Net.Security.RemoteCertificateValidationCallback", "System.Net.Security.SslClientAuthenticationOptions",
+            "System.Net.Security.SslPolicyErrors", "System.Net.Security.SslStream", "System.Net.Security.TlsCipherSuite", "System.Net.Sockets.AddressFamily",
+            "System.Net.Sockets.NetworkStream", "System.Net.Sockets.SocketException", "System.Net.Sockets.TcpClient"],
+            types.Where(one => one.StartsWith("System.Net.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(types, one => one is "System.Diagnostics.Process" or "System.Uri" or "System.Runtime.InteropServices.DllImportAttribute"
+            || one.StartsWith("System.Xml.", StringComparison.Ordinal));
         Assert.DoesNotContain(metadata.AssemblyReferences.Select(one => metadata.GetString(metadata.GetAssemblyReference(one).Name)),
-            one => (one.StartsWith("System.Net", StringComparison.Ordinal) && one != "System.Net.Primitives") || one.StartsWith("Super.", StringComparison.Ordinal));
+            one => one.StartsWith("Super.", StringComparison.Ordinal));
         Assert.All(metadata.MethodDefinitions, one => Assert.False(metadata.GetMethodDefinition(one).Attributes.HasFlag(MethodAttributes.PinvokeImpl)));
     }
 }
