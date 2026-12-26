@@ -7,7 +7,7 @@ namespace Super.Config.Activities;
 #pragma warning disable SUPEREXP001
 internal sealed class ConfigurationRequest
 {
-    internal ConfigurationCatalog Catalog { get; } = new();
+    internal ConfigurationCatalog Catalog { get; init; } = new();
     internal List<string> Errors { get; } = new();
     internal RunConfiguration Reader { get; set; } = null!;
     internal RunConfiguration Original { get; init; } = null!;

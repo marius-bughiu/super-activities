@@ -13,6 +13,10 @@ no monitoring binding can run the loader again and use its new handle.
 Keep values out of logs. Use **Provenance** to diagnose which source supplied
 each setting.
 
+**Get Feature Flag** and **If Feature Enabled** work without a loaded configuration. They read
+[feature flags](https://github.com/marius-bughiu/super-activities/blob/main/docs/feature-flags.md) from a file, an asset, a
+variable or a project setting.
+
 Check the designer and Robot permissions on the target versions before deployment.
 The [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md)
 covers source precedence, file limits and migration from REFramework.

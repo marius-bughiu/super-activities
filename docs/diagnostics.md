@@ -112,6 +112,8 @@ Counters continue after warnings stop. The final summary has its own line.
   logger to three coded reports.
 - Two events are logged each time without this limit. They are an exception from Inject Fault (`SUPER-D025`) and a golden file
   that Verify Snapshot wrote (`SUPER-D024`).
+- The [feature flag activities](feature-flags.md#read-the-result) write each different result once (`SUPER-D060` to `SUPER-D062`)
+  and stop after 200 results in a workflow.
 - The dispatcher uses **Extension failure threshold** (default 10) for two separate
   limits. It logs callback failures (`SUPER-D005`) per extension and internal
   dispatcher errors (`SUPER-D007`) per dispatcher. With the default threshold,
@@ -161,6 +163,9 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D030` | The audit trail lost records, has no timestamp or could not sign or send every checkpoint yet | See [Behavior when something fails](audit-trail.md#behavior-when-something-fails) and check the key, the storage and the free disk space. |
 | `SUPER-D031` | Names or values were too long for Application Insights and arrived shortened, in a workflow without Super Initialize | Look for the [`.length` dimensions](app-insights-transactions.md#long-names-and-values). Send shorter values or raise the limit on values. |
 | `SUPER-D032` | A budget for AI calls is used up | Read which [budget](ai-usage.md#when-a-budget-is-used-up) it is. Change it, or handle `AiBudgetExceededException` in the workflow. |
+| `SUPER-D060` | The source of the [feature flags](feature-flags.md#where-the-flags-come-from) is missing or broken, so the activities use their default values | Check `Super.Config.FeatureFlags` or the input **Flags**. The message names the reason. |
+| `SUPER-D061` | A [feature flag](feature-flags.md#read-the-result) is missing or cannot be used, so the activity uses its default value | Compare the flag with the [supported format](feature-flags.md#format-of-the-definitions) and with **Value type**. |
+| `SUPER-D062` | The variant, the reason and the source of a [feature flag](feature-flags.md#read-the-result) | None. This is information. |
 | `SUPER-D033` | An AI budget or a list of AI activities cannot be read | Compare the [settings](ai-usage.md#settings) with their schema. Until then the budget counts as used up. |
 | `SUPER-D034` | The AI total of a process may be too low, or cannot be read and counts as used up | Check the [folder](ai-usage.md#budgets-of-a-process) of the totals and delete a damaged file. The budget of the job still works. |
 | `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |

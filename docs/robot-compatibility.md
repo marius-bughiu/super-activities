@@ -222,6 +222,9 @@ resolved Newtonsoft.Json version. In Studio, bind the protected and typed
 outputs, save, reopen and run the [migration sample](../samples/reframework-config/README.md)
 against two folders. Compare workflow and sink values and verify the source
 names. Check failure reports and Robot logs with synthetic credentials only.
+For [feature flags](feature-flags.md), drop **If Feature Enabled** into Main in each Studio version, put a step into **Then** and one into
+**Else**, save and reopen. Check the list for **Value type** and the group **Super Feature Flags** in Project Settings. On a Robot, change a flag
+in an asset and confirm that the next job of the same process takes the other branch. These checks are open.
 
 **Governance** references only `M.Super.Governance.Activities`. Restore checks this package and its
 Extensions, Core and Abstractions dependencies. The CLI then analyzes and packs Super Initialize followed by

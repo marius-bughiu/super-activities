@@ -5,6 +5,8 @@ It uses the [same resolver](configuration.md) as Super extensions. Start with
 the [REFramework migration sample](../samples/reframework-config/README.md)
 to run one workflow in two environments.
 
+The package also has [feature flags](feature-flags.md).
+
 ## Load before work starts
 
 1. Place **Load Configuration** at the start of the entry Sequence. When using

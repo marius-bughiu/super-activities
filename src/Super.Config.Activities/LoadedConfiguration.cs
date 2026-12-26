@@ -22,6 +22,8 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
 {
     internal Dictionary<string, SettingRule> Rules { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, string> Provenance { get; } = new(StringComparer.Ordinal);
+    /// <summary>The environment name of the loader. The rules of a feature flag can use it.</summary>
+    internal string? EnvironmentName { get; init; }
     internal HashSet<string> VerifiedQueues { get; } = new(StringComparer.Ordinal);
 
     internal static (RunConfiguration Reader, ConfigurationCatalog Catalog) Current(

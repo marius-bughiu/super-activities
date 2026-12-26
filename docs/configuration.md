@@ -41,6 +41,8 @@ depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 **Clear Token Cache** continues to work.
 [Validate JWT](signing.md#keys) fails only if it needs to download a key set.
 
+[Feature flags](feature-flags.md) from the setting are off under the global switch. The activities return their default values.
+
 [MCP Client Scope](mcp.md) fails under the global switch because it cannot read its
 allow-list and the network settings. No server starts and no request is sent.
 
@@ -148,6 +150,7 @@ case-insensitive hosts.
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
 | [`Super.Siem.Sentinel.ClientSecret`](sentinel.md#the-identity) | `SUPER_SIEM_SENTINEL_CLIENT_SECRET` |
 | [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |
+| [`Super.Config.FeatureFlags`](feature-flags.md#where-the-flags-come-from) | `SUPER_CONFIG_FEATURE_FLAGS` |
 
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the
 [trace context of the job's caller](trace-context.md#continue-the-callers-trace).

@@ -30,7 +30,7 @@ ask for it.
 | [M.Super.Banking.Activities](M.Super.Banking.Activities.md) | Nothing | The payment file of a step | The step fails |
 | [M.Super.Calendar.Activities](M.Super.Calendar.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Guardrails.Activities](M.Super.Guardrails.Activities.md) | Nothing | Nothing | The text is rejected or flagged |
-| [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails |
+| [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails. A feature flag gives its default value. |
 | [M.Super.Coordination.Activities](M.Super.Coordination.Activities.md) | The database, Redis or blob container in the step | Nothing | The step fails |
 | [M.Super.Data.Activities](M.Super.Data.Activities.md) | Nothing | The file of a step | The step fails |
 | [M.Super.DataProtection.Activities](M.Super.DataProtection.Activities.md) | Nothing | Nothing | The step fails |
