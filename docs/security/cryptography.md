@@ -34,6 +34,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | Algorithm | Use | Key size | Key source | Implementation | Runs in | Source | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SHA-256 | Names the offline telemetry folder of a sender | None | None | Platform | Robot | [AzureMonitorEventSink.cs](../../src/Super.AppInsights.Activities/AzureMonitorEventSink.cs) | #103 |
+| SHA-256 | Keeps [dimension keys that are too long](../app-insights-transactions.md#long-names-and-values) apart. Sends 64 bits of the hash after the start of the key | None | None | Platform | Robot | [FieldLimits.cs](../../src/Super.AppInsights.Activities/FieldLimits.cs) | #104 |
 | CMS | Reads the signer of a NuGet package without checking the signature | Set by the signer | Public certificate in the package | `System.Security.Cryptography.Pkcs` parser | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Digests of the process package, its `project.json` and the signer's certificate | None | None | Platform | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Fingerprint that follows a finding across reports | None | None | Platform | CLI | [SarifWriter.cs](../../src/Super.Cli/Sarif/SarifWriter.cs) | #66 |

@@ -169,22 +169,26 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime)
         => TrackEvent(name, properties, eventTime, null);
 
-    internal void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime? eventTime, TelemetryOrigin? origin)
+    /// <returns>Number of fields that were too long.</returns>
+    internal int TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime? eventTime, TelemetryOrigin? origin)
     {
+        var role = origin?.Role ?? _channel?.Role ?? CloudRole.Unknown;
+        var fields = new FieldLimits();
+        name = fields.Column("name", name, FieldLimits.EventName);
+        var operation = origin?.Operation is { } process ? fields.Column("operation_Name", process, FieldLimits.Name) : null;
+        fields.Add(role);
         var attributes = new EventAttributes(properties.Count + 2, eventTime, origin?.Trace);
-        foreach (var (key, value) in properties)
-        {
-            // The exporter interprets these log attributes as routing, identity or event metadata.
-            // User properties must not select the destination, event kind or name.
-            attributes.Add(new(Dimension(key), value));
-        }
+        // The exporter interprets some log attributes as routing, identity or event metadata.
+        // User properties must not select the destination, event kind or name.
+        attributes.AddRange(fields.Dimensions(properties.Select(static pair => new KeyValuePair<string, object?>(Dimension(pair.Key), pair.Value))));
         attributes.Add(new(EventName, name));
-        if (origin?.Operation is { } operation) attributes.Add(new(SpanActivity.OperationName, operation));
-        var channel = ChannelFor(origin?.Role ?? _channel?.Role ?? CloudRole.Unknown);
+        if (operation != null) attributes.Add(new(SpanActivity.OperationName, operation));
+        var channel = ChannelFor(role);
         // One span can have many events, so a batch of spans can need more room than the processor has.
         if (_records == QueueSize) Drain();
         _records++;
         channel.Logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
+        return fields.Count;
     }
 
     /// <summary>Keep a converted span for the next <see cref="Flush"/>.</summary>

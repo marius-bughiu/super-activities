@@ -137,6 +137,11 @@ At run completion the default flush wait is five seconds. Check `AppInsights` in
 The [diagnostics guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md)
 explains the codes. Verify ingestion in Application Insights Logs.
 
+A value over 8,192 characters or a key over 150 arrives shortened with a marker. A
+`.length` dimension has the original number of characters. Prompts and answers under seven
+standard `gen_ai.*` names can have 262,144 characters. See
+[long names and values](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#long-names-and-values).
+
 An executor that preloads DiagnosticSource 6 or 8 may fail to load the Azure Monitor
 exporter. Live Robot and Azure ingestion checks are pending. Windows-Legacy is unsupported.
 Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)

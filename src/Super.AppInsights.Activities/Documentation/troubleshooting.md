@@ -74,6 +74,9 @@ selection have yet to enter the queue. Check `Super run summary` after the run.
 - `failed` counts events in failed batches. For `SUPER-D009`, check the send
   warnings and the destination.
 - `pending` counts queued or in-flight events. They can finish after the summary.
+- `truncated` appears if names, keys or values were too long and arrived shortened. A
+  workflow without Super Initialize logs `SUPER-D031` instead. Look for dimensions whose key
+  ends with `.length`.
 
 For extra detail, set `SUPER_DIAGNOSTICS=1` in the job environment and enable
 Verbose logging on a test run.

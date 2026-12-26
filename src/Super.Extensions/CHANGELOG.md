@@ -33,6 +33,8 @@
   selects one level for all activities of a run. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL`, an asset
   or the new project setting. The machine file can cap the level or require a value.
   `context.Settings.Level` is the effective level.
+- `SuperSinkStatus.Truncated` counts names and values that a destination received shortened. Application Insights fills it.
+  The run summary shows it if it is not zero. A value that Super cuts never ends inside a replacement such as `[redacted]`.
 - [Coded workflows](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md)
   and other C# code report runs, scopes, steps and events with `SuperCode`. A source adapter
   connects it to `IBeforeAfterRun`. A run continues the trace of its caller, and

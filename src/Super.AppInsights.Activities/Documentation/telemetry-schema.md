@@ -23,6 +23,12 @@ Dimensions start with `io.github.marius_bughiu.super.`, for example `job.key`,
 [transaction guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)
 lists them all.
 
+A field that is too long for Azure Monitor ends with `...[truncated, 10000 chars]`. A dimension
+with the suffix `.length` has the original number of characters. Values are limited to 8,192
+characters, keys to 150 and event names to 512. Seven `gen_ai.*` names for prompts, answers and tool
+calls allow 262,144. A longer key ends with a hash. See
+[long names and values](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#long-names-and-values).
+
 Recent jobs:
 
 ```kusto

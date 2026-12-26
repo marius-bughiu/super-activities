@@ -190,6 +190,7 @@ internal sealed class RunHealth
 
     internal void Finish(RunConfiguration? settings, bool fromDispatcher = false)
     {
+        if (_attach == null) FinishStandalone(settings);
         if (_attach == null || _attach.State == SuperAttachState.Disabled ||
             (!fromDispatcher && Dispatcher != null) || Interlocked.Exchange(ref _finished, 1) != 0) return;
 
@@ -199,15 +200,28 @@ internal sealed class RunHealth
             $"limited={volume.Limited} overflowDropped={volume.OverflowDropped} discarded={volume.Discarded} " +
             $"extensionErrors={status.ExtensionErrors} dispatcherErrors={status.DispatcherErrors} unmapped={status.UnmappedActivities}";
         var sinks = Names(status.Sinks.Select(s => $"{settings?.Scrub(s.Name) ?? s.Name}(accepted={s.Accepted} exported={s.Exported} " +
-            $"dropped={s.Dropped} failed={s.Failed} pending={s.Pending})"));
+            $"dropped={s.Dropped} failed={s.Failed} pending={s.Pending}" +
+            (s.Truncated > 0 ? $" truncated={s.Truncated})" : ")")));
         long errors = status.Sinks.Sum(s => s.Failed);
         long drops = status.Sinks.Sum(s => s.Dropped);
+        long truncated = status.Sinks.Sum(s => s.Truncated);
         string code = errors > 0 ? "SUPER-D009" : drops > 0 ? "SUPER-D008" : "SUPER-D016";
         string text = $"Super run summary status={_attach.State} sinks={sinks} disabled={Names(status.DisabledExtensions)} " +
             $"configurationFailed={status.ConfigurationFailed} {counts}";
         DiagnosticLog.WriteHealth(settings?.Runtime, code, text,
             errors > 0 ? TraceEventType.Warning : TraceEventType.Information,
-            $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops} " +
-            $"disabled={status.DisabledExtensions.Count} {counts}");
+            $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops}" +
+            (truncated > 0 ? $" truncated={truncated}" : "") +
+            $" disabled={status.DisabledExtensions.Count} {counts}");
+    }
+
+    // A workflow whose activities send without Super Initialize has no summary line.
+    private void FinishStandalone(RunConfiguration? settings)
+    {
+        var shortened = Sinks.Snapshot().Where(static sink => sink.Truncated > 0).ToArray();
+        if (shortened.Length == 0 || Interlocked.Exchange(ref _finished, 1) != 0) return;
+        DiagnosticLog.WriteHealth(settings?.Runtime, "SUPER-D031", "Some names or values were too long and arrived shortened. " +
+            Names(shortened.Select(sink => $"{settings?.Scrub(sink.Name) ?? sink.Name}(truncated={sink.Truncated})")),
+            TraceEventType.Information, $"Some names or values arrived shortened. truncated={shortened.Sum(static sink => sink.Truncated)}");
     }
 }
