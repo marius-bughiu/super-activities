@@ -68,6 +68,16 @@ internal sealed record JobsCommand(OrchestratorDeployment Deployment, Orchestrat
         }
     }
 
+    /// <summary>For another command that takes the options of this one.</summary>
+    internal static Task<JobList> ListAsync(string[] args, CancellationToken token)
+    {
+        try { return ListAsync(Parse(args), token); }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            throw new InvalidDataException("Check the options for Orchestrator. super jobs --help lists them.");
+        }
+    }
+
     private static async Task<JobList> ListAsync(JobsCommand command, CancellationToken token)
     {
         using var client = command.Bind(new JobsEnvironment(Environment.GetEnvironmentVariable));

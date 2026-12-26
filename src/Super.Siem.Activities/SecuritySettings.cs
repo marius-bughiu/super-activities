@@ -43,17 +43,6 @@ internal sealed class SecuritySettings
             var settings = reader as RunConfiguration ?? new RunConfiguration(reader);
             if (settings.Disabled || settings.Failed) return Off;
             string? Operator(string name) => settings.ResolveOperator(Prefix + name);
-            // A mistake in the project must not turn off what the operator enabled.
-            T Project<T>(string key, Func<string?, T> parse, string fallback)
-            {
-                try { return parse(settings.ResolveOptional(key)); }
-                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-                {
-                    RunHealth.Warn("SUPER-D014", $"{key} is invalid or unavailable. This run uses {fallback}.");
-                    return parse(null);
-                }
-            }
-
             if (!Flag(Operator("Enabled"))) return Off;
             // The end of a run waits once for all destinations, so they need the same limit.
             var flush = TimeSpan.FromSeconds(Limit(Operator("FlushTimeoutSeconds"), 5, 60));
@@ -89,8 +78,8 @@ internal sealed class SecuritySettings
                 Destinations = destinations,
                 RegisteredSinks = sinks,
                 CaptureInputs = Flag(Operator("CaptureInputs")),
-                Map = Project(SiemSettingKeys.ActivityMap, SecurityActivityMap.Parse, "the default activity map"),
-                Properties = Project(SiemSettingKeys.Properties, Names, "no business properties")
+                Map = Project(settings, SiemSettingKeys.ActivityMap, SecurityActivityMap.Parse, "the default activity map"),
+                Properties = BusinessProperties(settings)
             };
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -100,6 +89,21 @@ internal sealed class SecuritySettings
             return Off;
         }
     }
+
+    // A mistake in the project must not turn off what the operator enabled.
+    private static T Project<T>(RunConfiguration settings, string key, Func<string?, T> parse, string fallback)
+    {
+        try { return parse(settings.ResolveOptional(key)); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            RunHealth.Warn("SUPER-D014", $"{key} is invalid or unavailable. This run uses {fallback}.");
+            return parse(null);
+        }
+    }
+
+    /// <summary>The business properties that may be recorded. The audit trail needs them while the forwarder is off.</summary>
+    internal static IReadOnlySet<string> BusinessProperties(RunConfiguration? settings) =>
+        Project(settings ?? new RunConfiguration(), SiemSettingKeys.Properties, Names, "no business properties");
 
     private static HashSet<string> Names(string? list)
     {

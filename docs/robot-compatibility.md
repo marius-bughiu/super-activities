@@ -763,6 +763,32 @@ the Robot and a simulated model. Use synthetic prompts and record the Robot buil
 | Call a test address that answers with status 500 with **HTTP Request**, with **Continue on error** on and off | Note whether it throws an exception and what `StatusCode` holds. The [recipe](ai-audit-records.md#find-failures-that-the-activity-hides) writes `failed` in both cases. |
 | Rename the steps without `Private:` and turn on **AI text previews** in Project Settings | The records have previews of at most 256 characters without the test email address |
 
+## Verify the audit trail
+
+**Every check below is unverified.** The automated tests of the [audit trail](audit-trail.md) use local servers that
+check each request, a test time-stamping authority and a stand-in for the Robot. No request has reached a live Azure tenant or AWS
+account. Azurite is no replacement here: it has no retention policies, and the trail signs in only with Microsoft Entra.
+Issue [#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks live checks. Use a test tenant, a test
+account and synthetic data, with retention times of one day.
+
+| Check | Expected result |
+| --- | --- |
+| Run a job with Key Vault and an unlocked container, with an application certificate, a secret and a managed identity of an Azure VM | One blob for each chain. `super audit verify` exits 0 with the downloaded public key. |
+| Assign only the two [custom roles](../samples/audit-trail/README.md). As the Robot identity try to back up, update and delete the key and to read, overwrite and delete a blob. | Signing and adding work. Each other call answers with status 403. |
+| Repeat with a key in Managed HSM and with a private endpoint | Record the result |
+| Lock the policy of a test container. As owner try to delete a blob, shorten the policy and turn off the append setting. | All three fail. The next job still adds its blocks. |
+| Run a job with AWS KMS and a bucket with Object Lock, with an access key and with the role of an EC2 instance | One object for each checkpoint in compliance mode with the expected date. Verification exits 0. |
+| Use the sample policies. As the Robot role call `GetPublicKey`, `ScheduleKeyDeletion`, `GetObject` and `DeleteObjectVersion`. As root try to delete a locked version. | All fail |
+| Set `TimestampUrl` to a public authority | Verification with `--timestamp-ca` exits 0 |
+| Change, remove and reorder a line in a downloaded copy | Exit code 1 and the first bad record |
+| Block the key service in the firewall for one job and allow it for the next one on the same Robot | The first job ends within `FlushSeconds`, keeps its result and logs `SUPER-D030`. The next job delivers both chains. |
+| Kill a job from Orchestrator and run another one | A chain with the end `abandoned` |
+| Suspend and resume a long-running process, on the same and on another machine | One chain for each part and no finding |
+| Run an isolated child with and without Super Initialize, and parallel branches | The chains that the [table](audit-trail.md#which-chain-a-record-belongs-to) names. Record whether `audit.child_executor` is there. |
+| Run **Send Security Event** with the forwarder off and on | The chain has the event both times and **Accepted** is true |
+| Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
+| Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
+
 ## Verify the event log on a licensed test Robot
 
 The Windows jobs of CI register the [event log](event-log.md) with the script on Windows Server 2025, write

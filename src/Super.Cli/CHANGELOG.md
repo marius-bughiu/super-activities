@@ -12,6 +12,8 @@
   Layout changes are left out, and moved activities are recognized. The report is text, Markdown or JSON with a schema.
   `.github/actions/super-diff` keeps one comment on a pull request up to date.
 - Print a compact outline of a workflow or a project with `super digest`. It has a size limit and names what it left out.
+- Check the hash chains, signatures and timestamps of an audit trail with `super audit verify`. It names
+  the first bad record and with a job list each job without a chain.
 - Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0 with `super sarif`.
 - Generate a CycloneDX or SPDX inventory of a UiPath project or process package with `super sbom`.
   Only SPDX reports use SHA-1, because the format requires it. If the operating system refuses

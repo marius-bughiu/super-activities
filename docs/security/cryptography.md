@@ -47,7 +47,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md) or [step](../run-once.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70 |
-| HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) in telemetry, from [Hash for Join](../data-protection.md) and of the prompts and answers in [AI records](../ai-audit-records.md) | 256 bits | Orchestrator credential asset | Platform | Robot | [Pseudonym.cs](../../src/Shared/Redaction/Pseudonym.cs) | #108, #57, #44 |
+| HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) in telemetry, from [Hash for Join](../data-protection.md), of the prompts and answers in [AI records](../ai-audit-records.md) and of inputs in the [audit trail](../audit-trail.md#inputs-and-personal-data) | 256 bits | Orchestrator credential asset | Platform | Robot | [Pseudonym.cs](../../src/Shared/Redaction/Pseudonym.cs) | #108, #57, #44, #59 |
 | AES | Encrypts [reversible tokens](../token-format.md) in CBC mode | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | HKDF | Derives both keys of a token | 256 bits | Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | HMAC-SHA-256 | Authenticates a token and gives its IV | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
@@ -66,13 +66,31 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | TLS | The same settings for a sink that opens its own connection | Negotiated | TLS handshake | Platform | Robot | [OutboundHttp.cs](../../src/Super.Extensions/OutboundHttp.cs) | #91 |
 | SHA-256 | Digest of the screened text in a decision record | None | None | Platform | Robot | [GuardrailRecord.cs](../../src/Super.Guardrails.Activities/GuardrailRecord.cs) | #28 |
 | Random numbers | Marker around untrusted text in a prompt | 128 bits | Operating system | Platform | Robot | [TextPreparation.cs](../../src/Super.Guardrails.Activities/TextPreparation.cs) | #28 |
-| ECDSA | Accepts an elliptic curve key for mutual TLS | At least 256 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
-| PKCS#12 | Opens a PFX file | Set by the file | Password input of the activity | Platform | Robot | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
-| RSA | Signs client assertions with PS256 or RS256, or serves as the mutual TLS key | At least 2048 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
-| SHA-1 thumbprint | Finds the client certificate in its store | None | None | Platform | Robot on Windows | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
-| SHA-256 | Hash that RSA signs, and the `x5t#S256` header | None | None | Platform | Robot | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
+| ECDSA | Accepts an elliptic curve key for mutual TLS | At least 256 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
+| PKCS#12 | Opens a PFX file | Set by the file | Password input of the activity | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
+| RSA | Signs client assertions with PS256 or RS256, or serves as the mutual TLS key | At least 2048 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
+| SHA-1 thumbprint | Finds the client certificate in its store | None | None | Platform | Robot on Windows | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
+| SHA-256 | Hash that RSA signs, and the `x5t#S256` header | None | None | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
 | DPAPI | Encrypts the optional [token cache](../oauth.md) on disk | Chosen by Windows | Windows profile of the Robot account | Windows DPAPI | Robot on Windows | [OAuthDisk.cs](../../src/Super.Http.Activities/OAuthDisk.cs) | #54 |
-| SHA-256 | Key of a cached token, and the fingerprint of the client certificate in it | None | None | Platform | Robot | [OAuthRequest.cs](../../src/Super.Http.Activities/OAuthRequest.cs) | #54 |
+| SHA-256 | Key of a cached token, and the fingerprint of the client certificate in it | None | None | Platform | Robot | [OAuthRequest.cs](../../src/Shared/OAuthClient/OAuthRequest.cs) | #54 |
+| SHA-256 | Links the records of the [audit trail](../audit-trail.md), and the digest that a checkpoint signature covers | None | None | Platform | Robot and CLI | [AuditChain.cs](../../src/Shared/Chain/AuditChain.cs) | #59 |
+| ECDSA | Signs a checkpoint with P-256 | 256 bits | Azure Key Vault or AWS KMS, or as a weaker mode the Windows or user certificate store | The key service signs. Platform for a certificate | Key service, or Robot for a certificate | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
+| RSA | Signs a checkpoint with PSS and a 32-byte salt | At least 2048 bits for a certificate. The key service decides otherwise | The same | The key service signs. Platform for a certificate | Key service, or Robot for a certificate | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
+| SHA-256 | Hash that RSA signs, and the fingerprint of the certificate | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
+| SHA-1 thumbprint | Finds the signing certificate in its store | None | None | Platform | Robot | [DigestSigners.cs](../../src/Shared/Cloud/DigestSigners.cs) | #59 |
+| SHA-256 | Key of a cached token of a managed identity | None | None | Platform | Robot | [AzureCredential.cs](../../src/Shared/Cloud/AzureCredential.cs) | #59 |
+| HMAC-SHA-256 | Signs a request to AWS | Set by AWS | Secret access key from the environment, the asset provider of a custom host or the role of the EC2 instance | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
+| SHA-256 | Digest of a request to AWS | None | None | Platform | Robot | [AwsSignature.cs](../../src/Shared/Cloud/AwsSignature.cs) | #59 |
+| SHA-256 | Checksum of an object that S3 locks | None | None | Platform | Robot | [AuditStores.cs](../../src/Super.Audit.Activities/Trail/AuditStores.cs) | #59 |
+| CMS | Checks that a timestamp token answers the request | Set by the authority | Public certificate in the token | `System.Security.Cryptography.Pkcs` | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
+| Random numbers | Nonce of a timestamp request | 128 bits | Operating system | Platform | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
+| SHA-256 | Digest algorithm of a timestamp request | None | None | Platform | Robot | [TimestampClient.cs](../../src/Super.Audit.Activities/Trail/TimestampClient.cs) | #59 |
+| ECDSA | Reads the curve of a public key, because ES256 needs P-256 | 256 bits | Certificate of the signer or public key file of the verifier | Platform | Robot, CLI | [AuditChain.cs](../../src/Shared/Chain/AuditChain.cs) | #59 |
+| ECDSA | `super audit verify` checks ES256 signatures | 256 bits | Public key file that you pass | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
+| RSA | `super audit verify` checks PS256 signatures | At least 2048 bits | Public key file that you pass | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
+| SHA-256 | Hash that those signatures and timestamps cover | None | None | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
+| CMS | `super audit verify` checks timestamp tokens | Set by the authority | Public certificate in the token | `System.Security.Cryptography.Pkcs` | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
+| X.509 | Checks the authority of a timestamp against a CA file | Set by the certificates, with no minimum in Super | Public certificates in a PEM file | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
 <!-- /CRYPTO -->
 
 A **SHA-1 thumbprint** is the name that Windows and .NET give a certificate in a store. Super
@@ -106,7 +124,8 @@ The check only reads names in source text. Review these yourself:
     `Azure.Core` 1.63.0 (RSA, certificates), `Azure.Monitor.OpenTelemetry.Exporter` 1.10.0 and
     `System.ClientModel` 1.16.0 (SHA-256).
   - Audit: `System.Security.Cryptography.Pkcs` 10.0.16 and its dependency
-    `Microsoft.Bcl.Cryptography` 10.0.16. Super only decodes a signature with them.
+    `Microsoft.Bcl.Cryptography` 10.0.16. Super decodes the signature of a package and requests and checks
+    timestamps with them.
   - App Insights and Audit: `System.Security.Cryptography.Cng` 5.0.0 (AES, DSA, ECDH, ECDSA, RSA). The
     identity client and `Pkcs` bring it in. Super does not call it.
   - HTTP: `System.Security.Cryptography.ProtectedData` 10.0.16 (DPAPI).
@@ -157,7 +176,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#51](https://github.com/marius-bughiu/super-activities/issues/51) | Negotiate sign-in, which is Kerberos or NTLM | Not decided | Operating system | Robot |
 | [#52](https://github.com/marius-bughiu/super-activities/issues/52) | TLS for HL7 messages, which do not use HTTP. FHIR sign-in reuses the OAuth code of #54 | Not decided | Not decided | Robot |
 | [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM for fields, with data keys wrapped by the customer's key | Data key made on the Robot. Wrapping key in the customer's KMS | `AesGcm`. The KMS wraps the data key | Robot and KMS |
-| [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps | Checkpoints: a KMS, so that the key never reaches the Robot, or a local certificate store as a weaker mode. HMAC: not decided | Platform. The KMS signs checkpoints | Robot and KMS, CLI checks |
 | [#90](https://github.com/marius-bughiu/super-activities/issues/90) | TLS for the syslog sink | Super's [network settings](../outbound-http.md) | Platform | Robot |
 | [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |
 | [#128](https://github.com/marius-bughiu/super-activities/issues/128), [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker. Kafka's [bundles OpenSSL](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md), so it needs a decision record | Robot |

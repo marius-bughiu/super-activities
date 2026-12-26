@@ -18,6 +18,8 @@ The [OpenTelemetry exporter](opentelemetry.md#choose-the-address) uses it for tr
 two rules of its own. It connects to a loopback address without any proxy, whatever the mode.
 It refuses plain HTTP to another computer unless an operator allows it.
 The [Splunk destination](splunk.md) for security events also uses it. It refuses plain HTTP to another computer.
+The [audit trail](audit-trail.md) uses it for its key service, storage and timestamps, and the separate identity
+connection to sign in.
 [Azure Monitor has separate internal clients](app-insights-connection.md).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before starting the process.

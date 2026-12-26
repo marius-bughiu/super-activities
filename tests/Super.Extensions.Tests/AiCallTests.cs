@@ -453,6 +453,7 @@ public sealed class AiCallTests
     /// <summary>Takes records like the security event forwarder, but some offers throw.</summary>
     private sealed class Forwarder(int[] failing) : IActivityExtension, ISecurityRecordSink
     {
+        public bool Enabled => true;
         internal int Offers { get; private set; }
         public string Name => nameof(Forwarder);
         public bool AppliesTo(Activity activity) => false;

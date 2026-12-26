@@ -83,7 +83,7 @@ internal sealed partial class SecurityRecord
         "credential.read" or "asset.read" or "secret.read" => 3,
         "http.request" or "mail.send" => 4,
         "run.started" or "run.completed" or "run.faulted" or
-            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind => 6,
+            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind or ActivityFault => 6,
         _ => 0
     };
 
@@ -105,15 +105,18 @@ internal sealed partial class SecurityRecord
 
     // Output capture may be on for another extension, so check the direction of each argument again.
     // A secret read may say which asset it used and nothing else. Any other step needs a rule that lists the name.
-    internal void Inputs(ExtensionExecutionContext context, bool secretRead)
+    // The audit trail keeps a keyed fingerprint of the other inputs, so that two records can be compared.
+    internal void Inputs(ExtensionExecutionContext context, bool secretRead, bool fingerprints = false)
     {
         int count = 0;
         foreach (var (name, value) in context.Arguments)
         {
             bool selected = secretRead ? name is "AssetName" or "FolderPath" or "OrchestratorFolderPath"
                 : context.Settings.AllowsArgument(name, requireList: true) && ValidName(name);
-            if (count == MaxValues || !selected || !context.IsInput(_owner.Policy, name) || Policy.ExcludeName(name) ||
-                value is not string { Length: > 0 and <= MaxValueLength } text || Discloses(text)) continue;
+            if (count == MaxValues || !context.IsInput(_owner.Policy, name) || Policy.ExcludeName(name) ||
+                value is not string { Length: > 0 } plain || Discloses(plain)) continue;
+            string? text = selected ? plain : fingerprints && !secretRead && ValidName(name) ? (context.Arguments as FingerprintedArguments)?.Hash(name) : null;
+            if (text is not { Length: <= MaxValueLength }) continue;
             _fields[ArgumentPrefix + name] = text;
             count++;
         }

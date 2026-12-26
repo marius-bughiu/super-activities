@@ -236,6 +236,12 @@ on Windows and Linux. It also checks line mappings, designer IDs, repeat runs,
 test cases, skipped libraries and restored package hashes. These checks do
 not run jobs on a Robot.
 
+## Check an audit trail
+
+`super audit verify <folder> --key <PEM file>` checks the hash chains and signatures of the
+[audit trail](audit-trail.md#verify-a-trail) and names the first bad record. With `--jobs` or `--orchestrator` it also
+reports jobs without a chain. It exits 0 for complete chains, 1 for a problem and 2 if the check could not run.
+
 ## List Orchestrator jobs
 
 Run `super jobs --help` for the available selectors. Supply a trusted deployment,
