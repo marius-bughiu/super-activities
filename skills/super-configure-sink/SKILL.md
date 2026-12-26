@@ -62,4 +62,5 @@ If the name is missing, compare the direct dependency, the variable and **Allowe
 Some activities stop with an error while Super is off. Read
 [the two switches](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md#start-with-the-two-operations-switches) first.
 
-After the restore, Studio copies the documentation to `.local/docs/packages/<PackageId>/`. The file `settings.md` there lists all settings of your version.
+After the restore, Studio copies the documentation to `.local/docs/packages/<PackageId>/` in the project folder.
+The file `settings.md` there lists all settings of your version.

@@ -104,10 +104,18 @@ public sealed class SkillsTests
     [InlineData("```\nuip or jobs start x\n```")]
     [InlineData("```console\n$ uip or jobs start x\n```")]
     [InlineData("```text\nuip or jobs start x\n```")]
+    [InlineData("```text\n`uip or jobs start x`\n```")]
+    [InlineData("```text\nThen run uip or jobs start x\n```")]
     [InlineData("```bash\ncurl https://example.com\n```")]
+    [InlineData("> ```bash\n> curl https://example.com\n> ```")]
     [InlineData("~~~sh\nsuper verify ./Orders\n~~~")]
     [InlineData("Run\n\n    super publish ./Orders")]
+    [InlineData("Run super publish ./Orders now.")]
     [InlineData("Run `super publish\n./Orders` now.")]
+    [InlineData("Run `super\npublish ./Orders` now.")]
+    [InlineData("Run ` super publish ./Orders` now.")]
+    [InlineData("Run `$ super publish ./Orders` now.")]
+    [InlineData("Run ```super publish ./Orders``` now.")]
     public void ACommandThatNoTestReadsIsFound(string block)
     {
         const string good = "Run `super verify` or\n\n```sh\nsuper verify ./Orders\n```\n\n   ```text\n   SUPER_DISABLED=true\n   ```\n";
@@ -142,10 +150,8 @@ public sealed class SkillsTests
         foreach (string name in Names)
         {
             string text = Read(name);
-            int at = text.IndexOf("rpa debug", StringComparison.Ordinal);
-            if (at < 0) continue;
-            string section = text[text.LastIndexOf("\n## ", at, StringComparison.Ordinal)..at];
-            Assert.Contains("so the user decides about it and starts it", section);
+            foreach (Match use in Regex.Matches(text, "rpa debug"))
+                Assert.Contains("so the user decides about it and starts it", text[text.LastIndexOf("\n## ", use.Index, StringComparison.Ordinal)..use.Index]);
         }
     }
 
@@ -175,7 +181,7 @@ public sealed class SkillsTests
     public async Task TheCommandsFindTheCauseOfASampleJob()
     {
         using var fixture = new ReviewFixture();
-        string repository = Path.Combine(fixture.Root, "repository");
+        string repository = Path.Combine(fixture.Root, "repository"), skill = Read("super-diagnose-job");
         void Copy(string from, string to)
         {
             foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) fixture.Write(Path.Combine(repository, to, Path.GetRelativePath(from, file)), File.ReadAllText(file));
@@ -190,19 +196,30 @@ public sealed class SkillsTests
         File.WriteAllText(post, work);
         Copy(TraceData.Snapshots, "snapshots");
 
-        string worktree = Assert.Single(Blocks(Read("super-diagnose-job")), line => line.StartsWith("git ", StringComparison.Ordinal));
-        ReviewFixture.GitIn(repository, worktree.Replace("<tag or commit>", "v1").Split(' ')[1..]);
+        // The folder with the version of the job is there for every command, also for the one that the user starts.
+        string[] lines = [.. Blocks(skill)];
+        Assert.StartsWith("git worktree add ", lines[0]);
+        Assert.StartsWith("git worktree remove ", lines[^1]);
+        ReviewFixture.GitIn(repository, lines[0].Replace("<tag or commit>", "v1").Split(' ')[1..]);
         Assert.Equal(("main", work), (ReviewFixture.GitIn(repository, "branch", "--show-current"), File.ReadAllText(post)));
 
         string output = await RunAsync(repository, "super-diagnose-job", 1, 1, 1, 0);
-        // The skill names these lines.
+        // The skill names this line and, for the debugger, the one with the breakpoint.
         Assert.Matches(@"\n  Basis +confirmed\b", output);
-        Assert.Contains("\n  Breakpoint workflowFile=Workflows/Post.xaml,activityIdRef=Throw_1", output);
         // Exit code 1 is about a workflow run, and the skill must say so as the command does.
         Assert.Contains("A snapshot describes one workflow run.", output);
-        Assert.Matches(@"With `snapshots`, 1 only means that one workflow run of the job failed\.[\s\S]*Ask the user for the state of the job in Orchestrator", Read("super-diagnose-job"));
+        Assert.Matches(@"With `snapshots`, 1 only means that one workflow run of the job failed\.[\s\S]*Ask the user for the state of the job in Orchestrator", skill);
 
-        ReviewFixture.GitIn(repository, Assert.Single(Commands(Read("super-diagnose-job")), line => line.StartsWith("git worktree remove", StringComparison.Ordinal)).Split(' ')[1..]);
+        // The debugger gets the breakpoint of the output and the same version. Its two files are relative to the project folder.
+        var debug = Regex.Match(Assert.Single(lines, line => line.StartsWith("uip ", StringComparison.Ordinal)),
+            "^uip rpa debug start --project-dir (.+) --file-path (.+) --breakpoints '(workflowFile=(.+),activityIdRef=(.+))'$");
+        Assert.True(debug.Success);
+        Assert.Contains($"\n  Breakpoint {debug.Groups[3].Value}\n", output);
+        string project = Path.Combine(repository, debug.Groups[1].Value);
+        Assert.True(File.Exists(Path.Combine(project, debug.Groups[2].Value)));
+        Assert.Contains($"IdRef=\"{debug.Groups[5].Value}\"", File.ReadAllText(Path.Combine(project, debug.Groups[4].Value)));
+
+        ReviewFixture.GitIn(repository, lines[^1].Split(' ')[1..]);
         Assert.Equal(["repository"], Directory.GetDirectories(fixture.Root).Select(Path.GetFileName));
     }
 
@@ -292,7 +309,9 @@ public sealed class SkillsTests
 
     // Every line of a code block with commands, and code in the text that starts like one.
     private static string[] Commands(string text) =>
-        [.. Blocks(text), .. Regex.Matches(Regex.Replace(text, "```.*?```", "", RegexOptions.Singleline), "`((?:super|uip|git) [^`\n]+)`").Select(match => match.Groups[1].Value)];
+        [.. Blocks(text), .. Inline.Matches(Fence("sh|powershell|text").Replace(text, "")).Select(match => match.Groups[1].Value)];
+
+    private static readonly Regex Inline = new("`((?:super|uip|git) [^`\n]+)`");
 
     private static IEnumerable<string> Blocks(string text) => Fence("sh|powershell").Matches(text)
         .SelectMany(block => block.Groups[2].Value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
@@ -302,10 +321,12 @@ public sealed class SkillsTests
     /// <summary>A code block or a command that <see cref="Commands"/> does not return, or null.</summary>
     private static string? Unchecked(string text)
     {
-        string rest = Fence("sh|powershell").Replace(text, "");
-        var block = Regex.Match(Fence("text").Replace(rest, ""), "^ *(?:```|~~~).*", RegexOptions.Multiline);
+        string prose = Fence("sh|powershell|text").Replace(text, "");
+        var block = Regex.Match(prose, "(?:```|~~~).*");
         if (block.Success) return block.Value;
-        var command = Regex.Match(Regex.Replace(rest, "`[^`\n]+`", ""), @"(?:^[\s$>]*|`)(?:super|uip|git) .*", RegexOptions.Multiline);
+        // Leaves out only what Commands returns, and that is nothing in a text block. "The super command" in a sentence is no command.
+        string rest = string.Concat(Fence("text").Matches(text)) + Inline.Replace(prose, "");
+        var command = Regex.Match(rest, @"\b(?:super|uip|git)(?!\s+command\b)\s.*");
         return command.Success ? command.Value : null;
     }
 

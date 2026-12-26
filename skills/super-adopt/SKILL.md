@@ -64,4 +64,5 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
   A destination needs its own package and an address. Offer the skill `super-configure-sink`.
 - Say that no job has run. The first run in a test environment shows `status=Attached` in the startup line of the Robot log.
 
-After the restore, Studio copies the documentation of the package to `.local/docs/packages/M.Super.Extensions/`. Read `overview.md` there for details of your version.
+After the restore, Studio copies the documentation of the package to `.local/docs/packages/M.Super.Extensions/` in the project folder.
+Read `overview.md` there for details of your version.

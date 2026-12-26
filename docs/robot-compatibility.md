@@ -530,6 +530,7 @@ and the `super` version with each result.
 | GitHub code scanning accepts an uploaded report and shows a finding in a skill at its file and line | Unverified |
 | Claude Code and Codex list the three [Super skills](agent-skills.md) after the copy. With `super-adopt`, each of them changes a sample project until `super verify` ends with 0, asks before the change and leaves the commit to the user | Unverified |
 | `uip skills install --repo` with a checkout of this repository installs the Super skills for Claude Code and Codex. Record whether it needs the root or the folder `skills` | Unverified |
+| The debugger command of `super-diagnose-job` runs the version in the Git worktree, also after the UiPath CLI has opened the project of the current branch. Both copies have the same project ID, and UiPath [saw its headless Studio mix the files of two such projects](https://github.com/UiPath/skills/blob/cd01d875673912f1dbb777f7de4d1209096d5f6f/skills/uipath-activity-migrator/references/runtime-verification-guide.md) | Unverified |
 
 ## Verify execution on a licensed test Robot
 

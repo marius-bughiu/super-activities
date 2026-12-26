@@ -42,7 +42,7 @@ This works for jobs that ran with Super Initialize. Do not change the user's bra
    and 3 that nothing, only a part or no known end was found. With 3, say what is missing and do not name a cause yet.
    With `snapshots`, 1 only means that one workflow run of the job failed. The workflow that started it can have handled the failure.
    Ask the user for the state of the job in Orchestrator before you say that the job failed.
-3. Look at **Basis** before you trust the file and the IdRef.
+3. Look at **Basis** before you trust the file and the IdRef. The file is relative to the folder after `--project`.
 
    | Basis | What to do |
    | --- | --- |
@@ -61,7 +61,7 @@ This works for jobs that ran with Super Initialize. Do not change the user's bra
 
 5. Explain the cause. Name the exception, the file, the IdRef and the basis, and separate what the record shows from what you suppose.
 6. Propose a fix in `./Orders` on the user's current branch, not in the folder from step 1. Check first that the mistake is still there.
-   A person reviews the change. `super diff HEAD ./Orders` shows it without layout. `git worktree remove ../orders-of-job` removes the folder.
+   A person reviews the change. `super diff HEAD ./Orders` shows it without layout.
 
 ## If there is no trace
 
@@ -75,7 +75,19 @@ A debug session runs the workflow for real, so the user decides about it and sta
 **Breakpoint**, give them this command with the value from that line. It needs Windows and the UiPath CLI.
 
 ```powershell
-uip rpa debug start --file-path Main.xaml --breakpoints 'workflowFile=Main.xaml,activityIdRef=Throw_1'
+uip rpa debug start --project-dir ../orders-of-job/Orders --file-path Main.xaml --breakpoints 'workflowFile=Workflows/Post.xaml,activityIdRef=Throw_1'
 ```
 
+`--project-dir` is the project in the version of the job. Write its full path, so that the command works in any folder.
+`--file-path` is the workflow to start and `workflowFile` is the one with the activity, both relative to the project folder.
+
 Do not start or restart a job in Orchestrator.
+
+## Finish
+
+Ask the user if they still need the folder from step 1, for example for the debugger. If not, remove it.
+Git refuses this if files in the folder are new or changed. Then show them to the user and do not force it.
+
+```sh
+git worktree remove ../orders-of-job
+```
