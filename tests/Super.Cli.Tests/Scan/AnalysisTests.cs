@@ -83,6 +83,43 @@ public sealed class AnalysisTests : IDisposable
         Assert.EndsWith(",\"0\",\"0\",\"0\",\"2\",\"\"\r\n", scan.Csv, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/home/runner/work/Orders/config/settings.json", "config/settings.json")]
+    [InlineData("C:\\work\\Orders\\config\\settings.json", "config/settings.json")]
+    [InlineData("C:\\work\\Orders\\config/settings.json", "config/settings.json")]
+    [InlineData("settings.json", "settings.json")]
+    [InlineData("C:\\work\\Orders", "")]
+    public async Task FindsTheFileOfAFindingFromAnySystem(string path, string file)
+    {
+        _fixture.Project("Orders");
+        _fixture.Write("Orders/config/settings.json", "{}");
+        _fixture.Write("Orders/settings.json", "{}");
+        Assert.Equal(file, await FileOfAsync(path));
+    }
+
+    [Fact]
+    public async Task ABackslashInAFileNameIsNoFolder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        _fixture.Project("Orders");
+        _fixture.Write("Orders/config\\settings.json", "{}");
+        const string path = "/home/runner/work/Orders/config\\settings.json";
+        Assert.Equal("config\\settings.json", await FileOfAsync(path));
+        // With both names, each finding stays at its own file.
+        _fixture.Write("Orders/config/settings.json", "{}");
+        Assert.Equal("config\\settings.json", await FileOfAsync(path));
+        Assert.Equal("config/settings.json", await FileOfAsync("/home/runner/work/Orders/config/settings.json"));
+    }
+
+    // Moves the recorded finding with a file to another path.
+    private async Task<string> FileOfAsync(string path)
+    {
+        string report = Regex.Replace(File.ReadAllText(Recorded), "\"FilePath\": \"[^\"]*Main.xaml\"", _ => "\"FilePath\": " + JsonSerializer.Serialize(path));
+        var scan = await _fixture.ScanAsync(1, _fixture.Estate, "--analysis", Analysis("estate/Orders.json", report));
+        return scan.Process("estate/Orders").GetProperty("analysis").GetProperty("value").GetProperty("findings").EnumerateArray()
+            .Single(finding => finding.GetProperty("rule").GetString() == "SUPER-001").GetProperty("file").GetString()!;
+    }
+
     [Fact]
     public async Task AReportWithoutPermissionIsNoMissingOne()
     {

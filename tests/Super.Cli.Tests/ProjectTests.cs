@@ -344,6 +344,17 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(Header, File.ReadAllText(Manifest));
     }
 
+    // UiPath keeps projects in Documents, and OneDrive often keeps this folder in the cloud.
+    [Fact]
+    public void AFileInTheCloudIsNoLink()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        CloudFile.Mark(Main);
+        string error = Run(2, "verify", Folder).Error;
+        Assert.DoesNotContain("Symbolic", error);
+        Assert.NotEmpty(error);
+    }
+
     [Fact]
     public void AProjectCannotWriteACommandIntoTheLogOfAPipeline()
     {

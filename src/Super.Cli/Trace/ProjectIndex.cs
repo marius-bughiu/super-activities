@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml;
 using Super.Cli.Xaml;
+using Super.Shared;
 
 namespace Super.Cli.Trace;
 
@@ -52,7 +53,7 @@ internal sealed class ProjectIndex
         foreach (string file in Files(root))
         {
             if (++files > MaxFiles) throw new InvalidDataException($"The project has more than {MaxFiles} workflows.");
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = DiskPaths.Relative(root, file);
             try
             {
                 entries.AddRange(XamlWorkflow.SourceLocations(relative, SourceFile.Read(file).Text)
@@ -70,7 +71,7 @@ internal sealed class ProjectIndex
         {
             foreach (string file in Directory.EnumerateFiles(folder, "*.xaml")) yield return file;
             foreach (string child in Directory.EnumerateDirectories(folder))
-                if (!Path.GetFileName(child).StartsWith('.') && (File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0) folders.Push(child);
+                if (!Path.GetFileName(child).StartsWith('.') && !DiskPaths.IsLink(child)) folders.Push(child);
         }
     }
 

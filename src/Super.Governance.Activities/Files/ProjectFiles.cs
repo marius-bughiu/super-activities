@@ -57,12 +57,12 @@ internal static class ProjectFiles
     // is the first one or the first folder past a limit.
     internal static IEnumerable<(FileInfo? File, string Path)> Configuration(string folder)
     {
-        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true };
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new(folder));
         int folders = 0, files = 0, entries = 0;
         long bytes = 0;
-        string Relative(FileSystemInfo item) => Path.GetRelativePath(folder, item.FullName).Replace('\\', '/');
+        string Relative(FileSystemInfo item) => DiskPaths.Relative(folder, item.FullName);
         while (pending.TryPop(out var current))
         {
             if (++folders > MaxFolders)
@@ -74,7 +74,7 @@ internal static class ProjectFiles
             var configuration = new List<FileInfo>();
             var children = new List<DirectoryInfo>();
             FileSystemInfo? rest = null;
-            foreach (var entry in current.EnumerateFileSystemInfos("*", options))
+            foreach (var entry in current.EnumerateFileSystemInfos("*", options).Where(entry => !DiskPaths.IsLink(entry)))
                 if (++entries > MaxEntries)
                 {
                     rest = entry;
