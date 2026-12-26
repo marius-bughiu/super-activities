@@ -1,0 +1,23 @@
+// Telemetry conventions 1.2.0.
+// One row for each exception, at the activity where it started. They need Activity faults on Super Initialize, or
+// Link Trace From Item or a custom span in the workflow.
+// Handled is "true", "false" or empty. It is empty for Record Exception and if the workflow ended before the decision.
+// WorkflowFile is the file of the run and not an invoked file that contains the activity.
+AppExceptions
+| where isempty(component) or _ResourceId endswith strcat("/", component)
+| where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])
+| extend JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"])
+| project TimeGenerated,
+    Process = AppRoleName,
+    Version = AppVersion,
+    Computer = AppRoleInstance,
+    Job = iff(isempty(JobKey), OperationId, JobKey),
+    ExceptionType,
+    FaultKind = tostring(Properties["io.github.marius_bughiu.super.fault.kind"]),
+    Handled = tostring(Properties["io.github.marius_bughiu.super.fault.handled"]),
+    Activity = coalesce(tostring(Properties["io.github.marius_bughiu.super.activity.display_name"]), tostring(Properties["io.github.marius_bughiu.super.queue.name"])),
+    ActivityType = tostring(Properties["io.github.marius_bughiu.super.activity.type"]),
+    WorkflowFile = tostring(Properties["io.github.marius_bughiu.super.workflow.file"]),
+    Message = OuterMessage,
+    OperationId,
+    ParentId

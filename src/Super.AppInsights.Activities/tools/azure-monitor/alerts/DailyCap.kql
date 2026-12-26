@@ -1,0 +1,5 @@
+// Azure Monitor stopped the collection of data in this workspace until the next reset.
+_LogOperation
+| where TimeGenerated > ago(1h)
+| where Category =~ "Ingestion" and Detail contains "OverQuota"
+| summarize Items = count()

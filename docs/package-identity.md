@@ -95,8 +95,8 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 ## Studio and Marketplace
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
-Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
-**Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
+Use **Extensions**, **App Insights**, **Audit**, **Banking**, **Building Blocks**, **Calendar**, **Configuration**,
+**Coordination**, **Data Protection**, **Diagnostics**, **EDI**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
 **OpenTelemetry**, **Security** and **Security Operations** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
@@ -114,9 +114,9 @@ precludes a standalone Extensions listing under its current name unless UiPath g
 | Check | M.Super.Extensions | M.Super.AppInsights.Activities | M.Super.Activities |
 | --- | --- | --- | --- |
 | ID, owner and listing | Document the runtime dependency and individual publisher ID exception. | ID ends in `.Activities`. Verify authority to use third-party names in listing text. | ID fits. Defer listing until the first real activity ships. |
-| Version, author, tags, description and icon | Verify publisher, links, summary and PNG. | Verify publisher, links, summary and PNG. | Verify the descriptions of Retry With Backoff, Poll Until, Validate Arguments and Validate Data Table, author and tags. |
+| Version, author, tags, description and icon | Verify publisher, links, summary and PNG. | Verify publisher, links, summary and PNG. | Verify the descriptions of Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table and the template activities, author and tags. |
 | Activity and property help | Check distinct icons, optional identity inputs and the Status output. | Shared icon and two property tooltips present. Test expression and dictionary editing. | Supply descriptions, tooltips and icons for every new activity and argument. |
-| At least one output per activity | [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md) and Check Super Connections have a Status output. The [trace activities](trace-context.md) have text or Boolean outputs. Super Initialize has none. | None today. Assess an optional local submission result without promising delivery. | Check Attempts and Last Exception after recovery. Check Result, Attempts, Elapsed and Timed Out after a wait. Check Is Valid, Errors, Valid Rows and Error Rows after a validation. |
+| At least one output per activity | [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md) and Check Super Connections have a Status output. The [trace activities](trace-context.md) have text or Boolean outputs. Super Initialize has none. | None today. Assess an optional local submission result without promising delivery. | Check Attempts and Last Exception after recovery. Check Result, Attempts, Elapsed and Timed Out after a wait. Check Is Valid, Errors, Valid Rows and Error Rows after a validation. Check Result after a template. |
 | License and acceptance | MIT expression present. Acceptance off. Review ViewModels terms. | MIT expression present. Acceptance off. Review SDK and ViewModels terms. | MIT expression present. Acceptance off. Review new dependencies. |
 | Exact dependencies | Verify the Core and Abstractions pins and restore ViewModels from Official. | Verify Extensions, its transitive dependencies and the external packages together. | Verify ViewModels and the absence of other Super packages. |
 | Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
@@ -131,6 +131,9 @@ and record Windows and cross-platform results before proposing a listing.
 For `M.Super.Audit.Activities`, verify the [Get Job Provenance](../src/Super.Audit.Activities)
 designer and output with and without a registered sink. Document which package and job
 identifiers the sink receives.
+
+For `M.Super.Banking.Activities`, run the [sample](../samples/bank-statement/README.md) with both statements in a Windows and in a
+cross-platform project. State the [formats that are not supported](bank-files.md#what-is-not-supported).
 
 For `M.Super.Calendar.Activities`, run the [sample](../samples/sla-deadline/README.md) without
 Super Initialize in Windows and cross-platform projects. Compare the results of both holiday
@@ -192,6 +195,9 @@ custom tag. State the [unsupported formats](data-files.md#files-of-other-program
 For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
 detectors miss, and that the package is not FIPS validated.
+
+For `M.Super.Edi.Activities`, run the [sample](../samples/edi-orders/README.md) with its files. Check the seven designers and the two
+lists. State that the package has no dictionaries of X12 or EDIFACT and that acknowledgments do not list single errors.
 
 For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.md) with the network
 disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its

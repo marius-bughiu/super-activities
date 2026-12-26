@@ -40,6 +40,12 @@ for affected and patched versions.
   OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
   values. A run on a Robot is
   [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
+- [Log messages](docs/logs.md) can go to any OTLP backend with the trace and the span that they belong to. M.Super.OpenTelemetry.Activities
+  sends the messages of Log Message activities after redaction. This is off by default. A run on a Robot is
+  [not verified yet](docs/robot-compatibility.md#verify-log-messages).
+- [Detection rules](detections/README.md) for the security events of robots and the audit of Orchestrator, in Sigma, for Microsoft
+  Sentinel and for Splunk. They also find jobs and robots that send no events. The Sigma rules are tested with sample events. The
+  queries in KQL and SPL are [not verified yet](docs/robot-compatibility.md#verify-the-detection-rules).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).
@@ -55,11 +61,16 @@ for affected and patched versions.
   needs **Activity hierarchy** under **Additional events** on every Super Initialize. Existing workflows log a
   `SUPER-D010` warning until you select them. Follow the
   [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
+- An [Azure template](docs/app-insights-workbook.md) in M.Super.AppInsights.Activities adds a workbook, query functions and alert rules
+  for failed jobs, silent processes and the daily cap. The rules are off until you turn them on. The template and the queries are
+  [not verified in Azure yet](docs/robot-compatibility.md#verify-the-application-insights-workbook).
 - A signed [audit trail](docs/audit-trail.md) keeps the security records of each job as a hash chain.
   **M.Super.Audit.Activities** signs checkpoints with Azure Key Vault, AWS KMS or a local certificate and stores
   them in an Azure container or S3 bucket that refuses changes. `super audit verify` names the first record that was changed,
   removed or reordered and each job without a chain. Start with the [sample settings](samples/audit-trail/README.md).
   Live accounts are [not verified yet](docs/robot-compatibility.md#verify-the-audit-trail).
+- [Evidence of a control](docs/audit-evidence.md) in that trail. **Seal Evidence** records keyed hashes of inputs and outputs and never a
+  value. **Attach Evidence File** stores a copy of a report or a screenshot. `super audit verify` finds a file that was changed or removed.
 - [AI audit records](docs/ai-audit-records.md) say which job and step called a model, a tool or an agent, how the
   call ended and who approved it. **Write AI Audit Record** in M.Super.Audit.Activities covers calls of other
   activities. Custom activities, extensions and coded workflows use `TryRecordAiCall`. A record contains a keyed
@@ -104,11 +115,18 @@ for affected and patched versions.
   Data Batch** processes large files with bounded memory, and CSV files convert to and from
   Parquet. Try the [sample](samples/data-files/README.md). The page about
   [target frameworks](docs/target-frameworks.md) explains why packages stay on .NET 6.
+- [M.Super.Banking.Activities](docs/bank-files.md) reads bank statements in camt.052, camt.053, camt.054, MT940
+  and BAI2 into the same tables and checks their balances and totals. **Create Payment File** writes
+  SEPA credit transfers (pain.001) and refuses the whole file if one payment is wrong. **Read Payment
+  Status Report** reads the answer of the bank. Try the [sample](samples/bank-statement/README.md).
 - [M.Super.SecOps.Activities](docs/ioc-toolkit.md) works with indicators of compromise
   without a network connection. **Extract IOCs** finds addresses, domains, URLs, email
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more
   activities defang, refang, normalize, classify and match them, and write and read
   STIX 2.1 bundles. Try the [sample report](samples/ioc-report/README.md).
+- [M.Super.Edi.Activities](docs/edi.md) reads, writes, splits and acknowledges X12 and EDIFACT files.
+  Your own JSON map turns segments into named fields and tables, and the same map writes new files. The activities check
+  counts and control numbers and write 997, 999 and CONTRL. Try the [sample](samples/edi-orders/README.md).
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
@@ -153,6 +171,10 @@ for affected and patched versions.
   share a rate limit and the state of a failing system between all robots. Try the
   [sample](samples/coordination/README.md).
 
+- [M.Super.Http.Activities](docs/signing.md) adds **Create JWT**, **Validate JWT**,
+  **Sign AWS Request** and **Verify Webhook Signature** with presets for Standard Webhooks,
+  GitHub, Stripe, Slack and Shopify.
+
 - [M.Super.Http.Activities](docs/oauth.md) adds **Get OAuth Token** to acquire
   and reuse OAuth 2.0 tokens for custom APIs and **Clear Token Cache** to
   remove cached tokens.
@@ -168,6 +190,9 @@ for affected and patched versions.
 - [M.Super.Config.Activities](docs/configuration-activities.md) loads typed
   settings before work starts, reports the winning source and checks assets
   and queues. Try the [REFramework migration](samples/reframework-config/README.md).
+
+- [Feature flags](docs/feature-flags.md) turn steps of a process on or off without a new version, for all jobs or for a
+  share of the Robots. If the flags cannot be read, the job continues with a default value.
 
 - [M.Super.Guardrails.Activities](docs/guardrails.md) screens prompts, marks
   untrusted text, checks reply policies and produces plain text previews offline.
@@ -229,6 +254,10 @@ for affected and patched versions.
   [Validate Arguments](src/Super.Activities/Documentation/activities/ValidateArguments.md)
   and [Validate Data Table](src/Super.Activities/Documentation/activities/ValidateDataTable.md)
   collect every problem in the input and raise one business exception or return the list.
+  [Render Template](src/Super.Activities/Documentation/activities/RenderTemplate.md),
+  [Render Template File](src/Super.Activities/Documentation/activities/RenderTemplateFile.md) and
+  [Validate Template](src/Super.Activities/Documentation/activities/ValidateTemplate.md)
+  build text and HTML from a template and the data of a workflow.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.

@@ -1,4 +1,4 @@
-# Send traces and metrics to a hosted backend
+# Send traces, metrics and logs to a hosted backend
 
 A preset knows how a backend takes [OTLP](opentelemetry.md): the path of each signal, the header for the key and the signals that
 it accepts. You enter the address and the key.
@@ -12,8 +12,8 @@ it accepts. You enter the address and the key.
    [supply it to the job](#supply-the-key).
 5. Run the process and look for `OpenTelemetry` in `sinks` on the Robot's startup line.
 
-Super sends traces and [metrics](metrics.md). The guide also lists logs, which are
-[planned](https://github.com/marius-bughiu/super-activities/issues/138). If a backend does not accept a signal, Super does not send it.
+Super sends traces and [metrics](metrics.md), and [log messages](logs.md) if you turn them on. If a backend does not accept a signal,
+Super does not send it.
 
 **Prefer a Collector or the agent of the vendor for production.** Direct export suits development and a few Robots. Super
 stores nothing on disk, so an outage of the backend loses data.
@@ -291,7 +291,7 @@ Sources: [1](https://docs.sentry.io/concepts/otlp/), [2](https://docs.sentry.io/
 | Metrics | `v1/metrics`, cumulative temporality |
 | Logs | Not accepted |
 
-Prometheus takes metrics only, so Super sends no traces with this preset. The [metrics guide](metrics.md#prometheus) explains
+Prometheus takes metrics only, so Super sends no traces and no log messages with this preset. The [metrics guide](metrics.md#prometheus) explains
 which setups work and shows queries.
 
 Start Prometheus with `--web.enable-otlp-receiver`. The receiver is off by default because Prometheus works without a

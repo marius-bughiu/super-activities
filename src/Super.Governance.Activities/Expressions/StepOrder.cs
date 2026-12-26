@@ -8,6 +8,11 @@ internal sealed class StepOrder
 {
     private const string Sequence = "System.Activities.Statements.Sequence";
     private static readonly string[] Hidden = ["System.Activities.Statements.Flowchart", "System.Activities.Statements.StateMachine"];
+    // These run one of their branches.
+    private static readonly string[] Choices =
+    [
+        "System.Activities.Statements.If", "System.Activities.Statements.Switch`1", "UiPath.Core.Activities.IfElseIf", "UiPath.Core.Activities.IfElseIfV2",
+    ];
 
     private readonly Dictionary<IActivityModel, (IActivityModel? Parent, int Position, int Depth)> _places = new(ReferenceEqualityComparer.Instance);
 
@@ -28,7 +33,7 @@ internal sealed class StepOrder
     // The steps that can store the value which the use reads. A step does not count if a later one always stores a new value before the use.
     internal IEnumerable<T> Reaching<T>(IEnumerable<T> writes, Func<T, IActivityModel> step, IActivityModel use)
     {
-        var possible = writes.Where(write => step(write) != use && !Precedes(use, step(write))).ToArray();
+        var possible = writes.Where(write => step(write) != use && !Precedes(use, step(write)) && !InOtherBranch(step(write), use)).ToArray();
         IActivityModel? last = null;
         foreach (var write in possible)
             if (AlwaysPrecedes(step(write), use) && (last is null || Precedes(last, step(write))))
@@ -47,6 +52,10 @@ internal sealed class StepOrder
         return (meeting.Common == first || AnalyzerModels.TypeName(meeting.Common) == Sequence && meeting.First < meeting.Second)
             && !Between(meeting.Common, first).Concat(Between(meeting.Common, second)).Any(step => Hidden.Contains(AnalyzerModels.TypeName(step)));
     }
+
+    // A value of the other branch could only arrive in a later round of a loop.
+    private bool InOtherBranch(IActivityModel step, IActivityModel use) =>
+        Meet(step, use) is { First: >= 0, Second: >= 0 } meeting && Choices.Contains(AnalyzerModels.TypeName(meeting.Common));
 
     private IEnumerable<IActivityModel> Between(IActivityModel outer, IActivityModel step)
     {

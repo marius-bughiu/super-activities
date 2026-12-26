@@ -27,6 +27,24 @@
       "CategoryKey": "Configuration",
       "IconKey": "ValidateConfiguration.svg",
       "ViewModelType": "Super.Config.Activities.ViewModels.ValidateConfigurationViewModel"
+    },
+    {
+      "FullName": "Super.Config.Activities.GetFeatureFlag",
+      "ShortName": "GetFeatureFlag",
+      "DisplayNameKey": "Get Feature Flag",
+      "DescriptionKey": "Reads the value of a feature flag, or a default value if the flag or its source cannot be used.",
+      "CategoryKey": "Configuration",
+      "IconKey": "GetFeatureFlag.svg",
+      "ViewModelType": "Super.Config.Activities.ViewModels.GetFeatureFlagViewModel"
+    },
+    {
+      "FullName": "Super.Config.Activities.IfFeatureEnabled",
+      "ShortName": "IfFeatureEnabled",
+      "DisplayNameKey": "If Feature Enabled",
+      "DescriptionKey": "Runs one of two groups of steps, depending on a Boolean feature flag.",
+      "CategoryKey": "Configuration",
+      "IconKey": "IfFeatureEnabled.svg",
+      "ViewModelType": "Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel"
     }
   ]
 }

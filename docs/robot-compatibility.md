@@ -136,7 +136,7 @@ dependencies. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
 target. The check requires the selected .NET framework and a matching target for each
 runtime identifier in the restored project. A Windows project must resolve Windows assets.
-Control restores no Super packages. Retry, Poll and Validate restore only `M.Super.Activities`.
+Control restores no Super packages. Retry, Poll, Validate and Template restore only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 
@@ -160,6 +160,7 @@ The fixture itself enables no target.
 **Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
 The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](oauth.md)
 with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
+It also compiles the four [signature activities](signing.md) in the same branch, which never runs.
 CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
 
@@ -192,6 +193,10 @@ restore check compares the version and SHA-512 hash of `StackExchange.Redis` wit
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
 Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
 
+**Banking** references only `M.Super.Banking.Activities`. It compiles all three
+[bank file activities](bank-files.md) in a branch that never runs, so it writes no payment file.
+The [open checks](#check-the-bank-file-activities) need Studio, a Robot and a bank.
+
 **Data** references only `M.Super.Data.Activities`. It compiles all eleven
 [data file activities](data-files.md) in a branch that never runs. The restore check compares the versions and
 SHA-512 hashes of its four libraries with the [package lock](../src/Super.Data.Activities/packages.lock.json).
@@ -200,6 +205,10 @@ The [open checks](#check-the-data-file-activities) need Studio and a Robot.
 **DataProtection** references only `M.Super.DataProtection.Activities`. It compiles all five
 [data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
 restore check fails if the package starts to need anything from Super except Abstractions.
+
+**Edi** references only `M.Super.Edi.Activities`. It compiles all seven
+[EDI activities](edi.md) with expressions that use their types, in a branch that never runs.
+The [open checks](#check-the-edi-activities) need Studio, a Robot and the software of a partner.
 
 **SecOps** references only `M.Super.SecOps.Activities`. It compiles all eight
 [IOC activities](ioc-toolkit.md) with expressions that use their types, in a branch that never runs.
@@ -217,6 +226,9 @@ resolved Newtonsoft.Json version. In Studio, bind the protected and typed
 outputs, save, reopen and run the [migration sample](../samples/reframework-config/README.md)
 against two folders. Compare workflow and sink values and verify the source
 names. Check failure reports and Robot logs with synthetic credentials only.
+For [feature flags](feature-flags.md), drop **If Feature Enabled** into Main in each Studio version, put a step into **Then** and one into
+**Else**, save and reopen. Check the list for **Value type** and the group **Super Feature Flags** in Project Settings. On a Robot, change a flag
+in an asset and confirm that the next job of the same process takes the other branch. These checks are open.
 
 **Governance** references only `M.Super.Governance.Activities`. Restore checks this package and its
 Extensions, Core and Abstractions dependencies. The CLI then analyzes and packs Super Initialize followed by
@@ -230,7 +242,8 @@ outputs, save and reopen the output policy, and run once without network access.
 
 **Audit** references only `M.Super.Audit.Activities`. Restore checks the Audit archive
 and its Extensions, Core and Abstractions dependencies before the CLI analyzes and packs
-Super Initialize followed by Get Job Provenance and Write AI Audit Record. For licensed execution, check
+Super Initialize followed by Get Job Provenance, Write AI Audit Record and the two [evidence activities](audit-evidence.md),
+which do nothing without an audit trail. For licensed execution, check
 [cache location, package evidence and overhead](job-provenance.md) on both user and service accounts.
 
 **Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
@@ -324,6 +337,17 @@ leaves Validate out.
 | Rules table in Studio 2024.10, 2025.10 and 2026.10 | Unverified |
 | Validation workflow on a Robot, with and without `UiPath.System.Activities` | Unverified |
 | Invalid queue item in a REFramework process is a business exception and is not retried | Unverified |
+
+**Template** depends only on M.Super.Activities. The [Robot procedure](../tools/robot-checks/template/README.md)
+renders a data table, checks an incomplete template and refuses a file outside of the project. The
+[workflow tests](../tests/Super.Activities.Tests/TemplateWorkflowTests.cs) run the same XAML file and the
+[HTML report](../samples/html-report/README.md) in process. The nightly Robot check leaves Template out.
+
+| Needs a live check | Result |
+| --- | --- |
+| Template text with several lines in Studio 2024.10, 2025.10 and 2026.10 | Unverified |
+| Template checks on a Windows and a cross-platform Robot with the same output | Unverified |
+| HTML report of a published process that reads its template files | Unverified |
 
 ## Nightly Robot check
 
@@ -549,6 +573,23 @@ all callbacks fired.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
 
+## Check the bank file activities
+
+The [tests](../tests/Super.Banking.Activities.Tests) run every activity, the [sample](../samples/bank-statement/README.md)
+and the examples of the reference with invented files. None of the following checks has been done. Attach the
+Studio and Robot versions with the result to [#101](https://github.com/marius-bughiu/super-activities/issues/101), but never
+a file or a number of a real account.
+
+1. **Official schemas.** Download pain.001.001.03.xsd and pain.001.001.09.xsd from [ISO 20022](https://www.iso20022.org/iso-20022-message-definitions)
+   and accept its terms yourself. Put them into one folder, set `SUPER_BANKING_SCHEMAS` to it and run the test
+   `MatchesTheOfficialSchemas`. Without the variable that test is skipped.
+2. **A bank.** Upload a payment file of each version to the test portal of a bank. Read its pain.002 answer.
+3. **Real statements.** Read statements of at least two banks in each format on a machine that may hold them.
+   Record the bank, the format and each error text, which has no value of the file.
+4. **Studio.** Check the icons, tooltips and required fields of the three activities and the list **Message version**.
+   Leave **Expected count** and **Expected total** empty once and set them once. Save, close and reopen the workflow.
+5. **Windows and Linux Robot.** Run the sample with both statements as an unattended job on both systems.
+
 ## Check the data file activities
 
 The [tests](../tests/Super.Data.Activities.Tests) run every activity, the [sample](../samples/data-files/README.md) and the
@@ -573,6 +614,21 @@ library. None of the following checks has been done. Attach the Studio and Robot
    Export one table with each compression from there and read it back.
 6. **Network share.** Write a file to an SMB share while another robot has the old file open. The activity must
    fail and leave the old file unchanged.
+
+## Check the EDI activities
+
+The [tests](../tests/Super.Edi.Activities.Tests) run every activity and the
+[sample](../samples/edi-orders/README.md) in a test host. None of the following checks has been done.
+Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of all seven activities and the lists **Split by** and **Type**.
+   Create a variable for **Tables** from the property and use `Tables("Orders")` in **For Each Row**. Save, close and reopen the workflow.
+2. **Robot.** Run the sample as an unattended job on Windows and Linux and compare the summary with the README.
+3. **Large file.** Split a file of at least 1 GB by group into a folder. Record the working set of the executor every minute. It
+   must stay level. Stop the job in the middle and check that no parts are left.
+4. **Partner software.** Read files from **Build X12** and **Build EDIFACT** and a 997, 999 and CONTRL with the EDI software of a partner or
+   with a validator. Include one rejected transaction and one group with a wrong count. Read files of that software with the parse activities.
 
 ## Check the IOC activities
 
@@ -699,6 +755,26 @@ Robot, Studio and server versions with a sanitized result to
    the Robot log at level Information.
 6. **Studio.** In 2024.10, 2025.10 and 2026.10 check icons, tooltips, both dictionary editors and the list for
    **Arguments** of all six activities. Save and reopen. Check the project setting and its error for invalid JSON.
+
+## Check the signature activities
+
+The [tests](../tests/Super.Http.Activities.Tests) run in a normal .NET process with published examples, a local HTTPS server
+and synthetic keys. None of the following checks has been done. Attach the Robot, Studio and package versions with a
+sanitized result to [#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **AWS.** Give a test identity one read permission. Sign a request with **Sign AWS Request**, pass **Signed headers** to
+   HTTP Request and expect status 200. Repeat with a `POST` body, a session token, a path with a space and an object in S3.
+   Write a slash of the object key as `/` and as `%2F`.
+   If you use OpenSearch Serverless or VPC Lattice, repeat with a `POST` body there too.
+   Note whether HTTP Request changes a signed header, the address or the body.
+2. **Key set.** Validate a token of a test tenant with its `jwks_uri` through the company proxy. Expect one download for
+   several tokens. Change the audience and expect an error.
+3. **Token.** Send a token of **Create JWT** to a test API that knows the public key. Use a PFX file and a certificate from
+   the Windows store.
+4. **Webhooks.** Store a real delivery of each sender that you use, with its headers and the exact body, and verify it. Repeat with
+   the wrong secret. For Integration Service, check whether the trigger keeps the original body.
+5. **Studio.** In 2024.10, 2025.10 and 2026.10 check the icons, tooltips, lists and dictionary editors of the four activities.
+   Save, reopen and check the bindings.
 
 ## Check the data protection activities
 
@@ -848,6 +924,31 @@ Nobody has run the queries. Use a test subscription and synthetic data. Issue
 | Use Azure Government and Azure operated by 21Vianet | The sign-in and the endpoint of each cloud work |
 | Run an unattended job with Robot 24.10 and 2026.10. Supply the secret through **Credentials**. | **Delivered** is true and the secret is neither in the Robot log at Verbose level nor in the job details |
 
+## Verify the detection rules
+
+**Every check below is unverified.** The tests run the [Sigma rules](../detections/README.md) with an evaluator of this repository. They
+read the KQL and SPL queries but do not run them.
+
+| Check | Expected result |
+| --- | --- |
+| Convert all rules with the Sigma command line tool and the two pipelines | No error, except for the three `mr_` files with the Kusto plugin. The query for `policy_not_enforced.yml` contains `PolicyBlocked == false`. |
+| Load the [samples](../detections/samples) into Sentinel and Splunk with the steps below, and run the rule or query of each file | The part `no_match` gives no result, and the part `match` gives the ones in `expected`. In a file without `expected`, a rule with `mr_` gives one result, and any other rule finds each record of `match`. |
+| Deploy `detections/sentinel/rules.bicep` twice, then with `enabled=true` | Eight rules, first off and then on. No rule is there twice. |
+| Install the Splunk add-on and search for events from the HTTP Event Collector and from a file | The same short names on both routes |
+| Change a role, a user, a credential store and a webhook, delete ten assets and start a job from Studio in a test tenant | The names of component, action and source are the ones in the rules. Record how many entries a deletion of several objects writes. |
+| Turn the forwarder off on a robot that sent events before, and run a job there. One day later, run three more jobs there. | The query for jobs without security events lists each job in the hour that begins ten minutes after the event of its end arrived. After the three jobs, the query for quiet robots lists the machine. |
+
+Most queries look at the time at which a record arrives, so the samples give wrong results if you load everything at once.
+Use a test workspace and a test index.
+
+1. Load each part of a file alone into an empty table or index. The parts use the same names of jobs, machines and users.
+2. Move all times of a part by the same number of whole hours, so that its last record is less than one hour old. The counting
+   rules use fixed periods, and another shift can split a group.
+3. In the files that start with `new_`, load the older days first and the last day more than one hour later. The queries take
+   everything that arrived within the last hour as new.
+4. Run the rule or query for the last 14 days and within one hour after the last record arrived. For
+   `jobs_without_security_events`, wait ten minutes first. The query gives the events of a job this time to arrive.
+
 ## Verify OpenTelemetry traces
 
 **Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was
@@ -904,6 +1005,21 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
 3. **Application Insights.** Run the sample with the App Insights package and compare the tables and the queries
    with the [guide](custom-spans.md#application-insights).
 4. **Pause.** Put a **Wait for** activity of a long-running workflow into Start Span. Expect one span with the same name in each part.
+
+### Verify log messages
+
+**Every check below is unverified.** Turn on **Send log messages** and use a test collector and synthetic texts.
+
+1. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Send log messages** and the list of **Minimum log level** in Project Settings. Values must
+   survive save and reopen for Debug and Run.
+2. **Robot.** On Robot 24.10 and 2026.10 run one Log Message for each level, one without a level and one with a number as its message.
+   Compare the text, the level and the span with the Robot log. The Robot log must not change. Repeat with the logging level of the
+   Robot set to **Error**. The messages must still arrive.
+3. **Private.** Set **Private** on a Log Message and on a container around another one. Neither text may leave.
+4. **Invoke Workflow File.** Log in a file that is invoked without **Isolated** and in an isolated one. Record which messages arrive and which
+   span they name.
+5. **Backends.** With a test account send messages to each [backend that takes logs](opentelemetry-backends.md). Open a message from its
+   span and the span from its message.
 
 ### Verify metrics
 
@@ -973,6 +1089,31 @@ package versions.
 12. **Daily cap.** On a test resource set the cap to its lowest value and run jobs until it is reached. Record what the
     job logs, what **Get Super Status** counts and whether the alert query finds the stop.
 
+## Verify the Application Insights workbook
+
+**Every check below is unverified.** Nobody has deployed the [template](app-insights-workbook.md) or run its queries. CI compiles the template and
+compares the names in the queries with the telemetry conventions. There is no engine for KQL in the tests. Use a test
+subscription and synthetic data. Issue [#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks the other checks with Azure.
+
+| Check | Expected result |
+| --- | --- |
+| Deploy the packed template with `createResources=true` into an empty resource group. Deploy it a second time with the same parameters. | Both succeed. The resource refuses telemetry with the connection string alone, and the workspace has the cap and the retention. |
+| Deploy it into the group of a workspace that exists | `what-if` lists the functions, the workbook and three alert rules that are off. The settings of the workspace stay. |
+| Call each function without data and then with a finished, a failed, a suspended and a canceled job, and with a job that calls an isolated workflow | No error. `SuperJobs` has one row for each job with the state that Orchestrator shows. The columns and their types match the guide. |
+| Call `SuperFailedJobs` with and without **Activity faults** | The activity of the exception is there with the setting and empty without it. `WorkflowFile` is the file of the run in both cases, also if an invoked file contains the activity. |
+| Let a long job call an isolated workflow that fails, and handle the failure. Call `SuperJobs` while the job still runs and after its end, with and without the trace context of the caller | With the context the job is `Unfinished` and then `Closed`, and no alert names it. Without it the job can show the failure while it runs, and is `Closed` at the end. |
+| Repeat this with a job that pauses after the call and resumes | The run time and the number of parts leave out the isolated workflow |
+| Handle the failure of an isolated workflow and end the job with **Terminate Workflow** | `SuperFailedJobs` has `Terminated` as `ExceptionType` and no activity |
+| Pause a job during a queue item | `SuperQueueItems` has the state `Executing`, and the workbook does not count the item |
+| Call `SuperJobTimeline` with a key in upper and in lower case, with Track Event in the job, while the job runs and after its end | The rows and their order match the transaction in the portal. The event is there before the request. |
+| Start a job with Track Event through a [caller that does not record its trace](trace-context.md#when-the-caller-does-not-record-its-trace), with and without **Use versioned dimensions** | `SuperJobTimeline` shows the event with the setting, and without it only if a record of another Super package names the job. `SuperJobs` and the workbook do not have the job. |
+| Call `SuperLegacyActivities` with **Legacy events** on and off, with and without **Use versioned dimensions** | Rows only while the setting is on, with the same columns in both forms |
+| Open the workbook from the workspace. Change each parameter, choose one process, several and all. | Every section loads. The numbers match the functions. |
+| Turn the rules on with an action group. Let three jobs fail, and one job that ran for more than two hours with `failedJobs=1`. | One alert for each process, which resolves itself after the hour |
+| Name a process in `expectedProcesses` and stop its schedule. Name another that never ran. | An alert for the first after `silenceInHours` and for the second at the next evaluation. Both end after the next job. |
+| Set the cap to its lowest value and reach it | `super-daily-cap` raises an alert |
+| Compare the invoice for the rules after a month | It matches the [cost](app-insights-workbook.md#cost) in the guide |
+
 ## Verify the signed policy
 
 **Every check below is unverified.** The automated tests use a simulated Orchestrator, a simulated Robot and local files. Follow
@@ -1035,6 +1176,23 @@ account and synthetic data, with retention times of one day.
 | Run **Send Security Event** with the forwarder off and on | The chain has the event both times and **Accepted** is true |
 | Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
 | Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
+
+## Verify evidence
+
+**Every check below is unverified.** The automated tests of [evidence](audit-evidence.md) use replaced services and local
+folders. Use the test tenant and account of the [audit trail](#verify-the-audit-trail) and synthetic files.
+
+| Check | Expected result |
+| --- | --- |
+| Attach a file of 10 bytes, 100 MiB and 4 GiB with the custom storage role and a locked container | One block blob for each. `super audit verify` exits 0 after the download. The Robot process does not grow with the file. |
+| Repeat with a bucket with Object Lock and the sample policy | One locked object for each with the expected date |
+| Copy one file back to the local `evidence` folder after its upload and run another job | Both services refuse to replace it, and the folder is empty at the end |
+| Block the storage in the firewall for one job and allow it for the next one | The first job keeps its result and logs `SUPER-D059`. The next job sends the file. |
+| Attach a file whose upload takes longer than `EvidenceSeconds` and keep the next job running for longer than that | The step logs `SUPER-D059`, and the next job sends the file |
+| Attach a file on Windows with the virus scanner of the machine turned on | No `SUPER-D059`, and the folder is empty at the end |
+| Stop a job from Orchestrator during an upload | The copy waits, and the next job sends it |
+| Open both activities in Studio 2024.10, 2025.10 and 2026.10. Add two rows to **Inputs**, save and reopen. | Icons, labels, tooltips, rows and bindings survive. A name with a space shows an error. |
+| Seal a String, Int32, Decimal and Boolean value and compare each hash with **Hash for Join** | The hashes are equal |
 
 ## Verify the access report on live systems
 

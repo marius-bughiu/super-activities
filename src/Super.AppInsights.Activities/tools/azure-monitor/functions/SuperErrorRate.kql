@@ -1,0 +1,8 @@
+// Telemetry conventions 1.2.0.
+// Share of failed jobs by process and robot. Jobs that have not ended do not count. Robot is empty unless you enter it on Super
+// Initialize, so the computer is here too.
+SuperJobs(component)
+| where State != "Unfinished"
+| summarize Jobs = count(), FailedJobs = countif(Failed) by Process, Computer, Robot
+| project Process, Computer, Robot, Jobs, FailedJobs, ErrorRatePercent = round(100.0 * FailedJobs / Jobs, 1)
+| order by ErrorRatePercent desc, Jobs desc

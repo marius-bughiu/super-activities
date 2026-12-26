@@ -1,0 +1,14 @@
+# pySigma pipeline for Splunk. The fields keep their names. Change the index if yours has another name.
+name: Super security events in Splunk
+priority: 10
+allowed_backends:
+  - splunk
+transformations:
+  - id: super_index
+    type: add_condition
+    conditions:
+      index: rpa_security
+      sourcetype: 'super:security'
+    rule_conditions:
+      - type: logsource
+        product: super_activities

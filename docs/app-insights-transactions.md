@@ -154,6 +154,8 @@ exceptions of one type apart.
 
 ## Useful queries
 
+A [template](app-insights-workbook.md) adds these and more as functions to your workspace, with a workbook and alert rules.
+
 Slowest finished activities, without the containers that only add up their children:
 
 ```kusto
@@ -318,7 +320,7 @@ These limits belong to the resource. Super cannot see them before an item is ref
   jobs with the default policy and 460,000 with the last one, and 32.3 MB is about 1,400 jobs.
 - **It is a safety net, not a budget.** Some data above the cap is still collected and billed, and the failure
   that you look for can be in the part that is missing. Reduce the volume with the policy first. Set the cap above the
-  normal day and add an alert on this query:
+  normal day and add an alert on this query. The [template](app-insights-workbook.md#alert-rules) has a rule for it:
 
 ```kusto
 _LogOperation

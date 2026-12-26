@@ -16,15 +16,15 @@ internal readonly ref struct RuntimeScope
     private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings,
         ActivityContext? Activation, Func<Type, object?>? Reload,
         ExtensionDispatchTrackingParticipant? Dispatcher = null, ExtensionExecutionContext? Terminal = null,
-        OutboundHttp.Registration? Registration = null, bool Protects = false, bool Active = true);
+        OutboundHttp.Registration? Registration = null, bool Protects = false, bool ShowsExceptions = false, bool Active = true);
 
     internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
         ActivityContext? activation = null, Func<Type, object?>? reload = null,
         OutboundHttp.Registration? registration = null, ExtensionDispatchTrackingParticipant? dispatcher = null,
-        bool protects = false)
+        bool protects = false, bool showsExceptions = false)
     {
         _previous = _current;
-        _current = new(host, settings, activation, reload, Dispatcher: dispatcher, Registration: registration, Protects: protects);
+        _current = new(host, settings, activation, reload, Dispatcher: dispatcher, Registration: registration, Protects: protects, ShowsExceptions: showsExceptions);
     }
 
     internal RuntimeScope(ExtensionDispatchTrackingParticipant dispatcher, ExtensionExecutionContext context)
@@ -41,6 +41,8 @@ internal readonly ref struct RuntimeScope
     internal static ExtensionDispatchTrackingParticipant? Dispatcher => _current.Dispatcher;
     /// <summary>Whether filtered text must not contain a credential that the run knows.</summary>
     internal static bool Protects => _current.Protects || _current.Dispatcher?.ProtectingRecords == true;
+    /// <summary>Whether an exception in a value loses its message. Protected records have their own rule for the messages.</summary>
+    internal static bool HidesExceptions => _current.Dispatcher?.ProtectingRecords == true && !_current.ShowsExceptions;
     internal static ExtensionExecutionContext? Terminal => _current.Terminal;
     internal static OutboundHttp.Registration? Registration => _current.Registration;
 

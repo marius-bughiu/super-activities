@@ -19,6 +19,7 @@ public sealed partial class LoadConfiguration
         var request = new ConfigurationRequest
         {
             Original = reader,
+            Catalog = new() { EnvironmentName = EnvironmentName?.Get(context) },
             Scope = Scope?.Get(context),
             ProjectDirectory = JobInformation.Read(reader.Runtime).ProjectDirectory ?? Environment.CurrentDirectory,
             File = File?.Get(context),

@@ -54,7 +54,7 @@ TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
-BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
+BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate", "Template")}
 # Two jobs share these projects on Windows, where they take longer.
 PARTS = {"core": ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Evidence"),
          "features": tuple(FEATURES)}
@@ -187,11 +187,23 @@ def project(output, kind, target, platform, version):
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
     elif kind == "Http":
         main.set("xmlns:http", "clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities")
-        steps = compile_only(main, root, clientSecret="sec:SecureString")
+        main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")
+        steps = compile_only(main, root, clientSecret="sec:SecureString", valid="x:Boolean",
+                             headers="scg:Dictionary(x:String, x:String)")
+        reference_assemblies(main, "Super.Http.Activities")
         ET.SubElement(steps, "http:GetOAuthToken", DisplayName="Private: Check token binding",
                       TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
                       ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
+        ET.SubElement(steps, "http:CreateJwt", Algorithm="ES256", Issuer="probe", Audience="probe",
+                      PrivateKey="[clientSecret]", Token="[clientSecret]")
+        ET.SubElement(steps, "http:ValidateJwt", Token="a.b.c", AllowedAlgorithms="RS256, ES256", Issuer="probe",
+                      Audience="probe", JwksUrl="https://example.invalid/keys", IsValid="[valid]")
+        ET.SubElement(steps, "http:SignAwsRequest", Url="https://example.invalid/", Region="eu-central-1",
+                      Service="execute-api", AccessKeyId="probe", SecretAccessKey="[clientSecret]",
+                      SignedHeaders="[headers]")
+        ET.SubElement(steps, "http:VerifyWebhookSignature", Preset="GitHub", Headers="[headers]", BodyText="probe",
+                      Secret="[clientSecret]", IsValid="[valid]")
     elif kind == "Mcp":
         main.set("xmlns:mcp", "clr-namespace:Super.Mcp.Activities;assembly=Super.Mcp.Activities")
         steps = compile_only(main, root, secret="sec:SecureString", tools="mcp:McpTool[]", text="x:String")
@@ -241,6 +253,20 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "coord:GetCircuitState", Resource="probe", State="[state]", Provider="PostgreSql",
                       ConnectionString="[server]")
         ET.SubElement(steps, "coord:ResetCircuit", Resource="probe", Provider="Redis", ConnectionString="[server]")
+    elif kind == "Banking":
+        main.set("xmlns:banking", "clr-namespace:Super.Banking.Activities;assembly=Super.Banking.Activities")
+        main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")
+        steps = compile_only(main, root, table="sd:DataTable", text="x:String", total="x:Decimal", rejected="x:Boolean")
+        reference_assemblies(main, "Super.Banking.Activities", "System.Data.Common", "System.ComponentModel.TypeConverter",
+                             "System.Private.Xml")
+        for activity, inputs in (
+                ("ReadBankStatement", {"FilePath": "probe.xml", "Transactions": "[table]", "Format": "[text]"}),
+                ("CreatePaymentFile", {"FilePath": "probe.xml", "Payments": "[table]", "MessageId": "PROBE",
+                                       "DebtorName": "Probe", "DebtorIban": "[text]", "ExecutionDate": "[Date.Today]",
+                                       "ExpectedTotal": "[total]", "Version": "V03", "Total": "[total]"}),
+                ("ReadPaymentStatusReport", {"FilePath": "probe.xml", "Statuses": "[table]",
+                                             "HasRejections": "[rejected]"})):
+            ET.SubElement(steps, f"banking:{activity}", inputs)
     elif kind == "Data":
         main.set("xmlns:files", "clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities")
         main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")
@@ -277,6 +303,24 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "data:DetokenizeValue", Token="[text]", Key="[key]", Context="probe.value",
                       Value="[text]")
         ET.SubElement(steps, "data:HashForJoin", Value="[text]", Key="[key]", Hash="[text]")
+    elif kind == "Edi":
+        main.set("xmlns:edi", "clr-namespace:Super.Edi.Activities;assembly=Super.Edi.Activities")
+        main.set("xmlns:data", "clr-namespace:System.Data;assembly=System.Data.Common")
+        main.set("xmlns:s", "clr-namespace:System;assembly=System.Private.CoreLib")
+        steps = compile_only(main, root, text="x:String", tables="data:DataSet", issues="data:DataTable", parts="s:String[]",
+                             accepted="x:Boolean")
+        reference_assemblies(main, "Super.Edi.Activities", "System.Data.Common")
+        for activity, inputs in (
+                ("ParseX12", {"FilePath": "in.x12", "Map": "[text]", "FailOnIssues": "False", "Json": "[text]", "Tables": "[tables]",
+                              "Issues": "[issues]"}),
+                ("ParseEdifact", {"Text": "[text]", "Encoding": "iso-8859-1", "Json": "[text]"}),
+                ("BuildX12", {"Tables": "[tables]", "Map": "[text]", "Header": "[text]", "ControlNumber": "1", "Output": "[text]"}),
+                ("BuildEdifact", {"Json": "[text]", "OutputPath": "out.edi", "Output": "[text]"}),
+                ("SplitEdiInterchange", {"FilePath": "in.x12", "SplitBy": "Group", "OutputFolder": "parts", "Files": "[parts]"}),
+                ("CreateX12Acknowledgment", {"Text": "[text]", "Type": "Implementation999", "Version": "V1", "ControlNumber": "1",
+                                             "RejectedReferences": '[New String() {"1/0001"}]', "IsAccepted": "[accepted]"}),
+                ("CreateContrlAcknowledgment", {"Text": "[text]", "ControlNumber": "1", "Acknowledgment": "[text]"})):
+            ET.SubElement(steps, f"edi:{activity}", inputs)
     elif kind == "SecOps":
         main.set("xmlns:secops", "clr-namespace:Super.SecOps.Activities;assembly=Super.SecOps.Activities")
         steps = compile_only(main, root, found="secops:Indicator[]", text="x:String", bundle="x:String")
@@ -352,6 +396,11 @@ def project(output, kind, target, platform, version):
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
         ET.SubElement(root, "audit:WriteAiAuditRecord", DisplayName="Record the AI call", Outcome="Completed",
                       Provider="example", Model="demo-model", Input="A synthetic question")
+        # Both do nothing here, because no operator turned the audit trail on.
+        seal = ET.SubElement(root, "audit:SealEvidence", DisplayName="Seal the result", Label="Totals match", ControlId="FIN-012")
+        rows = ET.SubElement(seal, "audit:SealEvidence.Outputs")
+        ET.SubElement(rows, "InArgument", {"x:TypeArguments": "x:String", "x:Key": "Result"}).text = "match"
+        ET.SubElement(root, "audit:AttachEvidenceFile", DisplayName="Keep the report", FilePath="report.txt", Label="Report")
     elif kind == "Config":
         ET.SubElement(root, "config:GetConfigValue", DisplayName="Read retry count",
                       Key="Probe.RetryCount", ValueType="Integer", DefaultValue="3")

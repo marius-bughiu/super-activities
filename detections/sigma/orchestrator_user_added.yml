@@ -1,0 +1,40 @@
+title: UiPath Orchestrator user added
+id: 2daaefda-0889-4a02-8d72-38b4733ba489
+status: experimental
+description: |
+    Somebody created or imported a user in the tenant. A new account can keep access after the first one is
+    blocked.
+
+    What to do: Check the account against an approved request. Remove an unknown account and look for its other
+    audit entries.
+references:
+    - 'https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-audit'
+    - 'https://attack.mitre.org/techniques/T1136/003/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.persistence
+    - attack.t1136.003
+falsepositives:
+    - 'New employees and new robot accounts'
+    - 'An import from a directory'
+level: low
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of Forward Orchestrator Events with the source TenantAudit. See docs/orchestrator-events.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: orchestrator.audit
+        io.github.marius_bughiu.super.orchestrator.component: Users
+        io.github.marius_bughiu.super.orchestrator.action:
+            - Create
+            - Import
+    condition: selection
+fields:
+    - user.name
+    - io.github.marius_bughiu.super.orchestrator.action
+    - io.github.marius_bughiu.super.orchestrator.component
+    - io.github.marius_bughiu.super.orchestrator.entity_name
+    - io.github.marius_bughiu.super.orchestrator.message
+    - io.github.marius_bughiu.super.orchestrator.url

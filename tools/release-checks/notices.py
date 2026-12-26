@@ -27,6 +27,9 @@ LICENSE_TEXTS = {"Apache-2.0": "END OF TERMS AND CONDITIONS",
 SIEM_TOOLS = ("tools/Register-SuperEventLog.ps1", "tools/sentinel/main.bicep", "tools/sentinel/columns.json",
               "tools/sentinel/parsers/SuperSecurity.kql", "tools/sentinel/parsers/vimAuditEventSuperActivities.kql",
               "tools/sentinel/parsers/vimAgentEventSuperActivities.kql")
+# The workbook, queries and alert rules in M.Super.AppInsights.Activities.
+APPINSIGHTS = Path(__file__).resolve().parents[2] / "src/Super.AppInsights.Activities"
+APPINSIGHTS_TOOLS = tuple(sorted(path.relative_to(APPINSIGHTS).as_posix() for path in APPINSIGHTS.glob("tools/**/*") if path.is_file()))
 # The lock file controls our restore, but only the nuspec constrains consumers.
 CORVUS_VERSION = "5.8.15"
 # Native libraries inside a package that its own license file omits.
@@ -173,10 +176,9 @@ def verify_archive(path, projects):
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
-        if name == "m.super.siem.activities":
-            for tool in SIEM_TOOLS:
-                if tool not in archive.namelist():
-                    raise ValueError(f"{path.name} must contain {tool}")
+        for tool in {"m.super.siem.activities": SIEM_TOOLS, "m.super.appinsights.activities": APPINSIGHTS_TOOLS}.get(name, ()):
+            if tool not in archive.namelist():
+                raise ValueError(f"{path.name} must contain {tool}")
         common = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
         provider = {"m.super.messaging.activities", "system.activities.viewmodels"}
         approved = {"m.super.guardrails.activities": common | {"markdig", "anglesharp"},
@@ -188,10 +190,14 @@ def verify_archive(path, projects):
                     "m.super.diagnostics.activities": common,
                     # The recording is text, so the recorder package stays a choice of the project.
                     "m.super.testing.activities": common | {"m.super.json.activities"},
+                    # Bank data stays in the job, so no library with a network belongs here.
+                    "m.super.banking.activities": {"system.activities.viewmodels"},
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     # Managed code only. See docs/target-frameworks.md.
                     "m.super.data.activities": {"system.activities.viewmodels", "newtonsoft.json", "snappier",
                                                 "yamldotnet", "zstdsharp.port"},
+                    # JSON is text, so the package needs no JSON library.
+                    "m.super.edi.activities": {"system.activities.viewmodels"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},

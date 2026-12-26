@@ -20,7 +20,7 @@ It refuses plain HTTP to another computer unless an operator allows it.
 The [Splunk destination](splunk.md) for security events also uses it. It refuses plain HTTP to another computer.
 The [Microsoft Sentinel destination](sentinel.md) uses it for the events and the separate identity connection to sign in.
 The [audit trail](audit-trail.md) uses it for its key service, storage and timestamps, and the separate identity
-connection to sign in.
+connection to sign in. Uploads of [attached files](audit-evidence.md#settings) have a time limit of their own instead of `requestTimeoutMs`.
 [Azure Monitor has separate internal clients](security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` and
@@ -30,6 +30,7 @@ For deployments that prohibit independent SDK traffic, set
 connection for token and device requests. Its own **Mutual TLS** option opens
 a new connection for each request with the certificate from that activity.
 The API call that uses the token follows the settings of UiPath's HTTP Request.
+[Validate JWT](signing.md#keys) uses the same identity connection to download a key set.
 
 [MCP Client Scope](mcp.md#connect-to-a-remote-server) uses this profile for remote servers and the separate
 identity connection for its access tokens. It connects to a loopback address without any proxy. Its own

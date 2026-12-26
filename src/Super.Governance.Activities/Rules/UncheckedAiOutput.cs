@@ -38,7 +38,7 @@ internal static class UncheckedAiOutput
                 continue;
             foreach (var argument in WorkflowScan.Members(activity))
                 if (argument.Model is IArgumentModel { Direction: ArgumentDirection.In or ArgumentDirection.InOut }
-                    && ProcessCode.Find(code, argument.Name) is { } call && Flow().Find(activity, scan.Read(activity, argument.Model)) is { } found)
+                    && Flow().Find(activity, scan.Read(activity, argument.Model)) is { } found && ProcessCode.Find(code, argument.Name) is { } call)
                     yield return Report(activity, argument, $"{call} in the code", found);
         }
 

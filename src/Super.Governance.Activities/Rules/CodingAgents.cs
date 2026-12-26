@@ -21,13 +21,23 @@ internal static class CodingAgents
         Agent("Cursor CLI", "cursor-agent", null, "--force|-f|--yolo"),
     ];
 
-    // A script starts a few agents. More of them would only cost time.
-    private const int MaxAgents = 50;
+    // The option in front of the command that a shell runs.
+    private static readonly (string[] Programs, Regex Option)[] Shells =
+    [
+        (["cmd"], Pattern(@"\A/[ck]\z", RegexOptions.IgnoreCase)),
+        (["powershell", "pwsh"], Pattern(@"\A[-/]c(?:ommand)?\z", RegexOptions.IgnoreCase)),
+        (["bash", "sh", "zsh"], Pattern(@"\A-[a-z]*c\z")),
+    ];
+    // A shell can start another one.
+    private const int MaxDepth = 5;
 
-    // A prompt can name an option without setting it.
-    private static readonly Regex Prompt = Pattern("""
-        "[^"\n]*[ \t][^"\n]*"|'[^'\n]*[ \t][^'\n]*'
-        """.Trim());
+    // The end of a command, or one word. The shells agree on most signs. Quotes hold a word together, and so do @" and "@ around
+    // a PowerShell text with several lines. Comments and the sign that continues a line belong to no word.
+    private static readonly Regex Part = Pattern(
+        @"<#.*?(?:#>|\z)|#[^\n]*|[`\\^]\r?\n|(?<end>[\n;|&(){}]|\+?=(?=\s))|(?>" +
+        """@(?<quote>["'])[^\S\n]*\n(?<text>.*?)(?:\n\k<quote>@|\z)|"(?<text>(?:[^"`\\]+|""|[`\\]"?)*)"?|'(?<text>[^']*)'?|(?<text>[^\s;|&(){}"'@]+|@))+""",
+        RegexOptions.Singleline);
+    private static readonly Regex EscapedQuote = Pattern("[`\\\\\"]\"");
 
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
@@ -36,48 +46,82 @@ internal static class CodingAgents
             if (!string.IsNullOrWhiteSpace(activity.AnnotationText))
                 continue;
             string type = AnalyzerModels.TypeName(activity);
-            var inputs = DynamicCommands.Inputs.Where(input => input.Type == type).Select(input => WorkflowScan.Member(activity, input.Names)).OfType<ActivityMember>().ToArray();
-            // A program and its arguments make one command line.
-            var lines = new List<string> { "" };
-            foreach (var input in inputs)
+            // The code of a Python script is no command line.
+            var inputs = DynamicCommands.Inputs.Where(input => input.Type == type && !input.Names.Contains("Code"))
+                .Select(input => WorkflowScan.Member(activity, input.Names)).ToArray();
+            var starts = inputs switch
             {
-                var texts = scan.TraceBefore(activity, input.Model).SelectMany(value => value.Literals)
-                    .Where(literal => literal.IsValue).Select(literal => literal.Text).Distinct().Take(10).ToArray();
-                if (texts.Length > 0)
-                    lines = lines.SelectMany(line => texts.Select(text => $"{line} {text}")).ToList();
-            }
-            var member = inputs.Length > 0 ? inputs[^1] : default;
-            if (scan.ReadCode(activity) is { } code)
-            {
-                lines = ProcessCode.CommandLines(code).ToList();
-                member = WorkflowScan.Member(activity, "Code") ?? default;
-            }
-            foreach (var (name, option) in lines.SelectMany(Find).DistinctBy(found => found.Name))
-                yield return new($"starts {name} with {option}, so it acts without asking. No annotation gives the reason.", activity, member.Model);
+                [{ } script] => [(null, Values(script), true)],
+                [{ } program, { } arguments] => [(Values(program), Values(arguments), false)],
+                _ => scan.ReadCode(activity) is { } code ? ProcessCode.Starts(code) : [],
+            };
+            var member = inputs.LastOrDefault() ?? WorkflowScan.Member(activity, "Code");
+            foreach (var (name, option) in starts.SelectMany(start => Find(start.Program, start.Text, start.Script)).DistinctBy(found => found.Name))
+                yield return new($"starts {name} with {option}, so it acts without asking. No annotation gives the reason.", activity, member?.Model);
+
+            IEnumerable<Expression> Values(ActivityMember input) => scan.TraceBefore(activity, input.Model);
         }
     }
 
-    // Reads the agents from left to right. The prompt of the first one can name another agent with its options.
-    private static IEnumerable<(string Name, string Option)> Find(string line)
+    // A program and its arguments make one command line. Without a separate program, the text starts with one.
+    private static IEnumerable<(string Name, string Option)> Find(IEnumerable<Expression>? program, IEnumerable<Expression> text, bool script)
     {
-        for (int count = 0; count < MaxAgents; count++)
+        var lines = program is null ? Texts(text) : Texts(program).SelectMany(name => Texts(text).Select(arguments => $"\"{name.Trim('"')}\" {arguments}"));
+        foreach (string line in lines)
         {
-            var (agent, start) = Agents.Select(agent => (Agent: agent, Start: agent.Program.Match(line))).Where(found => found.Start.Success)
-                .OrderBy(found => found.Start.Index).FirstOrDefault();
-            if (start is null)
-                yield break;
-            // A quoted path ends behind the program.
-            line = line[(start.Index + start.Length)..];
-            line = Prompt.Replace(line[0] is '"' or '\'' ? line[1..] : line, " ");
-            // Another command can follow in the same script.
-            if (agent.Option.Match(line.Split('\n', '|', ';', '&')[0]) is { Success: true } found)
-                yield return (agent.Name, found.Groups["option"].Value);
+            var commands = Commands(line).ToList();
+            // A shell runs what follows a sign such as &. Any other program gets all words as its arguments.
+            if (!script && commands.Count > 0 && AfterShell(commands[0]) == 0)
+                commands = [commands.SelectMany(words => words).ToList()];
+            foreach (var found in commands.SelectMany(words => Find(words, 0)))
+                yield return found;
         }
     }
+
+    private static string[] Texts(IEnumerable<Expression> values) => values.SelectMany(value => value.Literals)
+        .Where(literal => literal.IsValue).Select(literal => literal.Text).Distinct().Take(10).ToArray();
+
+    // The words of each command in a script.
+    private static IEnumerable<List<string>> Commands(string script)
+    {
+        var words = new List<string>();
+        for (var part = Part.Match(script); part.Success; part = part.NextMatch())
+            if (part.Groups["text"].Success)
+                words.Add(EscapedQuote.Replace(string.Concat<Capture>(part.Groups["text"].Captures), "\""));
+            else if (part.Groups["end"].Success && words.Count > 0)
+            {
+                yield return words;
+                words = [];
+            }
+        if (words.Count > 0)
+            yield return words;
+    }
+
+    // The agent that a command starts without questions, also through a shell or a package launcher.
+    private static IEnumerable<(string Name, string Option)> Find(List<string> words, int depth)
+    {
+        if (AfterShell(words) is > 0 and var start)
+        {
+            // A single word is a script in quotes.
+            words = words.Skip(start).ToList();
+            return words.Count == 0 || depth == MaxDepth ? [] : (words.Count == 1 ? Commands(words[0]) : [words]).SelectMany(command => Find(command, depth + 1));
+        }
+        // The first word behind the options of npx names the package.
+        if (PackageLauncher.AfterNpm(PackageLauncher.NameOf(words[0]).ToLowerInvariant(), words.Skip(1).ToList()) is { } position)
+            words = words.Skip(1 + position).SkipWhile(word => word.StartsWith('-')).ToList();
+        var agent = Agents.FirstOrDefault(agent => words.Count > 0 && agent.Program.IsMatch(words[0]));
+        // A prompt in quotes can name an option without setting it.
+        string options = string.Join(' ', words.Skip(1).Select(word => word.Any(char.IsWhiteSpace) ? "" : word));
+        return agent.Option?.Match(options) is { Success: true } found ? [(agent.Name, found.Value)] : [];
+    }
+
+    // The position behind the option that makes a shell run a command, or 0.
+    private static int AfterShell(List<string> words) => Shells.FirstOrDefault(shell =>
+        shell.Programs.Contains(PackageLauncher.NameOf(words[0]), StringComparer.OrdinalIgnoreCase)).Option is { } option ? words.FindIndex(1, option.IsMatch) + 1 : 0;
 
     private static (string, Regex, Regex) Agent(string name, string program, string? package, string options) => (name,
-        Pattern($"""(?<![\w.@-])(?:{Regex.Escape(program)}(?:\.exe|\.cmd|\.ps1)?{(package is null ? "" : $"|{Regex.Escape(package)}(?:@[\\w.-]+)?")})(?=["'\s])""", RegexOptions.IgnoreCase),
-        Pattern($"""(?<=[\s"'])(?<option>{options})(?=[\s"'\0]|\z)"""));
+        Pattern($"""\A(?:(?:.*[\\/])?{Regex.Escape(program)}(?:\.(?:exe|cmd|bat|ps1))?{(package is null ? "" : $"|{Regex.Escape(package)}(?:@.*)?")})\z""", RegexOptions.IgnoreCase),
+        Pattern($"""(?<=\A|\s)(?:{options})(?=[\s\0]|\z)"""));
 
     private static Regex Pattern(string pattern, RegexOptions options = RegexOptions.None) => new(pattern, options | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 }

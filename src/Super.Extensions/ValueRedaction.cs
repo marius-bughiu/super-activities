@@ -406,7 +406,7 @@ public sealed partial class ValueRedaction
             case Kind.Exception:
                 // Structured arguments can hide an exception several levels
                 // deep. Snapshot causes have their own message policy.
-                if (RuntimeScope.Dispatcher?.ProtectingRecords == true) return RedactedValue;
+                if (RuntimeScope.HidesExceptions) return RedactedValue;
                 // Its message as any text, checked before the type goes in front: it can hold a response body.
                 string message = RenderText(((Exception)value).Message ?? string.Empty);
                 if (!AlreadyPrepared(message)) return $"{type.FullName}: {message}";

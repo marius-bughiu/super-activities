@@ -41,7 +41,8 @@ across releases and languages. Run both checks after editing the fixture.
 ## Check the Azure template
 
 [bicep.py](bicep.py) compiles and lints the [template for Microsoft Sentinel](../../src/Super.Siem.Activities/tools/sentinel/main.bicep)
-and compares the result with the columns and queries beside it. A warning fails the check, because Bicep reports a
+and the one of the [detection rules](../../detections/sentinel/rules.bicep)
+and compares the results with the columns and queries beside them. A warning fails the check, because Bicep reports a
 wrong property name only as a warning. The script needs the [Bicep CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/install)
 on the path. CI uses the one in GitHub's Ubuntu image and deploys nothing.
 
@@ -52,3 +53,14 @@ python3 -B tools/siem/bicep.py
 To add a field to the security record, change the [schema](../../docs/telemetry/security), then add a row to
 [columns.json](../../src/Super.Siem.Activities/tools/sentinel/columns.json) and to the table in the [guide](../../docs/sentinel.md#columns).
 [SentinelTemplateTests](../../tests/Super.Siem.Activities.Tests/SentinelTemplateTests.cs) fails until all of them match.
+
+## Check the detection rules
+
+[test_detections.py](test_detections.py) checks the [detection rules](../../detections/README.md). [sigma.py](sigma.py) runs each Sigma rule against
+its samples. It knows only the part of Sigma that the rules use and fails on anything else. The KQL and SPL queries are read
+and not run. Their events, columns and field names must exist, and a counting query must have the groups and the limit of its Sigma rule. For five
+queries the tests repeat the logic in Python to check their samples.
+
+```sh
+python3 -B -m unittest discover tools/siem
+```

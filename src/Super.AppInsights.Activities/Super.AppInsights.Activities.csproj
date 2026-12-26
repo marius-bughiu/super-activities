@@ -39,6 +39,8 @@
     <None Remove="Resources\ActivitiesMetadata.json" />
     <EmbeddedResource Include="Resources\ActivitiesMetadata.json" />
     <EmbeddedResource Include="Resources\Icons\*.svg" />
+    <!-- An administrator deploys the workbook, the queries and the alert rules. -->
+    <None Update="tools/azure-monitor/**" Pack="true" PackagePath="%(Identity)" />
   </ItemGroup>
 
   <ItemGroup>

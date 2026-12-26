@@ -1,0 +1,17 @@
+// A process started on a machine where it did not run in the last 14 days, although it ran at least five times elsewhere.
+// Needs the job events of Forward Orchestrator Events.
+let Frequency = 1h;
+let MinimumJobs = 5;
+let Starts = materialize(SuperSecurity_CL
+    | where EventName == "job.started" and isnotempty(HostName) and isnotempty(ServiceName)
+    | extend IsNew = ingestion_time() > ago(Frequency));
+let Known = Starts | where not(IsNew);
+let Frequent = Known
+    | summarize Jobs = dcount(JobKey) by ServiceName, FolderName
+    | where Jobs >= MinimumJobs;
+Starts
+| where IsNew
+| join kind=leftanti (Known) on ServiceName, FolderName, HostName
+| join kind=leftsemi (Frequent) on ServiceName, FolderName
+| summarize TimeGenerated = max(TimeGenerated), Jobs = make_set(JobKey, 20), Sources = make_set(OrchestratorJobSource, 20)
+    by ServiceName, FolderName, HostName

@@ -36,7 +36,7 @@ public sealed class SentinelTemplateTests
                 "number" => "real",
                 "boolean" or "True" => "boolean",
                 // A date and time in the pattern of the schema.
-                _ => text.Contains("T\\\\d") || text.Contains("T[0-9]") || text.Contains("date-time") ? "datetime" : "string"
+                _ => text.Contains("T\\\\d") || text.Contains("date-time") ? "datetime" : "string"
             }, column.Type);
         });
         Assert.Equal([TelemetryConventions.ArgumentPrefix + "*", TelemetryConventions.PropertyPrefix + "*", "*"],
@@ -226,7 +226,7 @@ public sealed class SentinelTemplateTests
         var listed = Regex.Matches(section, "^\\| (`[a-z._]+`(?:, `[a-z._]+`)*) \\|", RegexOptions.Multiline)
             .SelectMany(match => match.Groups[1].Value.Split(", ").Select(name => name.Trim('`'))).ToArray();
         // Only super guard and the audit trail write these, to their own files.
-        string[] files = ["agent.command", "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint"];
+        string[] files = ["agent.command", "activity.fault", "job.provenance", "audit.started", "audit.gap", "audit.checkpoint", "evidence.sealed", "evidence.attached"];
         var events = JsonNode.Parse(Schema)!["properties"]![SecurityRecord.Name]!["examples"]!.AsArray().Select(name => (string)name!).ToArray();
         Assert.Empty(files.Except(events));
         Assert.Equal(events.Except(files).Order(), listed.Order());

@@ -13,9 +13,11 @@ public sealed class NegotiationTests
     private sealed record Late(int After, string? Result = null, int Error = 0, bool Broken = false);
 
     /// <summary>A server that reads nothing until it has started.</summary>
-    private sealed class Script(int start, Late discover, Late ping, Late initialize) : McpTransport
+    /// <param name="start">Milliseconds until it starts. Without a number it starts when the client has sent the handshake.</param>
+    private sealed class Script(int? start, Late discover, Late ping, Late initialize) : McpTransport
     {
-        private readonly Task _started = Task.Delay(start);
+        private readonly Task? _started = start is { } time ? Task.Delay(time) : null;
+        private readonly TaskCompletionSource _handshake = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal List<string> Sent { get; } = [];
         internal override bool AnnouncesCancellation => true;
 
@@ -23,7 +25,8 @@ public sealed class NegotiationTests
         {
             lock (Sent) Sent.Add(request.Method);
             var answer = request.Method switch { "initialize" => initialize, "ping" => ping, _ => discover };
-            await _started.WaitAsync(cancellation);
+            if (request.Method == "initialize") _handshake.TrySetResult();
+            await (_started ?? _handshake.Task).WaitAsync(cancellation);
             await Task.Delay(answer.Result == null && answer.Error == 0 && !answer.Broken ? Timeout.Infinite : answer.After, cancellation);
             if (answer.Broken) throw new McpConnectionException("Broken");
             return answer.Result != null ? new(JsonDocument.Parse(answer.Result).RootElement) : new(Error: new(answer.Error, null, null));
@@ -74,7 +77,7 @@ public sealed class NegotiationTests
     public async Task AServerThatRefusesTheHandshakeKeepsTheNewProtocol()
     {
         // It starts when everything is already sent. -32022 is a code of the new protocol, so the other answer must come.
-        var server = new Script(4700, new(600, Discovered), Unknown, new(0, Error: McpCode.UnsupportedVersion));
+        var server = new Script(null, new(600, Discovered), Unknown, new(0, Error: McpCode.UnsupportedVersion));
         Assert.Equal(Server.Modern, await Connect(server));
         Assert.Equal(["server/discover", "ping", "initialize"], server.Sent);
     }
@@ -82,7 +85,7 @@ public sealed class NegotiationTests
     [Fact]
     public async Task AnAcceptedHandshakeDecidesAlsoWhenTheQuestionHasAnAnswer()
     {
-        var server = new Script(4700, new(0, Discovered), Empty, new(100, Started));
+        var server = new Script(null, new(0, Discovered), Empty, new(100, Started));
         Assert.Equal(Server.Legacy, await Connect(server));
         Assert.Equal("initialized", server.Sent[^1]);
     }
@@ -93,7 +96,7 @@ public sealed class NegotiationTests
 
     [Fact]
     public async Task AQuestionThatFailsLateDoesNotEndTheHandshake() =>
-        Assert.Equal(Server.Legacy, await Connect(new Script(4700, new(0, Broken: true), Empty, new(200, Started))));
+        Assert.Equal(Server.Legacy, await Connect(new Script(null, new(0, Broken: true), Empty, new(200, Started))));
 
     [Fact]
     public async Task AFailedQuestionIsNoReasonForAHandshake()

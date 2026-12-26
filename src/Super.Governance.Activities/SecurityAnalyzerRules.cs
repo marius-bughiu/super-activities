@@ -44,7 +44,7 @@ public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
             PrereleasePackages.Inspect, RuleSettings.ProductionParameter);
         service.AddWorkflowRule("SUPER-AI-003", "AI output used as a command or query", TraceLevel.Warning,
             "Let the AI step choose from a fixed list and compare its answer with that list before you use it. " +
-            "Pass values to a query or script through Parameters.",
+            "Pass values to a query or script through Parameters. In Invoke Code the rule follows a value only if the code sets it once.",
             UncheckedAiOutput.Inspect);
         service.AddWorkflowRule("SUPER-AI-004", "Untrusted text sent to an AI step", TraceLevel.Warning,
             "Check the text with Screen Prompt Injection, or pass it through Wrap Untrusted Text, before you add it to a prompt.",
@@ -54,7 +54,8 @@ public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
             McpServers.Inspect, RuleSettings.McpServers);
         service.AddWorkflowRule("SUPER-AI-006", "Coding agent without permission checks", TraceLevel.Warning,
             "Remove the option and allow only the tools that the task needs. If the agent runs in an isolated environment, " +
-            "write that reason in the annotation of the activity.",
+            "write that reason in the annotation of the activity. The rule does not read Python code and script files. " +
+            "In Invoke Code it follows a value only if the code sets it once.",
             CodingAgents.Inspect);
         service.AddWorkflowRule("SUPER-AI-007", "AI step in a loop without a limit", TraceLevel.Warning,
             "Set the maximum number of iterations, put the loop into a Timeout Scope or " +

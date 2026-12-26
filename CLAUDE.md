@@ -11,28 +11,30 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
-| `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table and future [standalone activities](docs/activities-charter.md). |
+| `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table, Render Template and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Json.Activities` | `src/Super.Json.Activities` | [JSON queries, edits, comparison, JSON Lines](docs/json-activities.md) and Validate JSON Schema without a dependency on another Super package. |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
-| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md), Track Event and an [Azure workbook with alert rules](docs/app-insights-workbook.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md) with [evidence of controls](docs/audit-evidence.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Banking.Activities` | `src/Super.Banking.Activities` | [Bank statements and SEPA payment files](docs/bank-files.md) without a dependency on another Super package. |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
-| `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
+| `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md), validation and [feature flags](docs/feature-flags.md). **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
 | `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Edi.Activities` | `src/Super.Edi.Activities` | [X12 and EDIFACT files](docs/edi.md) with maps of the user, without dictionaries of the standards or a dependency on another Super package. |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security and AI rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md), [JWT, AWS and webhook signatures](docs/signing.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Messaging.Activities` | `src/Super.Messaging.Activities` | [Messaging activities](docs/messaging.md) and the contract for brokers, without a dependency on another Super package. |
 | `M.Super.Messaging.Kafka.Activities` | `src/Super.Messaging.Kafka.Activities` | Kafka connection with a [native client](docs/kafka-client.md). **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.RabbitMQ.Activities` | `src/Super.Messaging.RabbitMQ.Activities` | RabbitMQ connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
-| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. **Depends on `M.Super.Extensions`.** |
+| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. [Log messages](docs/logs.md) are optional. **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
@@ -79,6 +81,7 @@ Keep [Write Message and its designer](tests/Super.TestFixtures) in tests. Run th
 [Retry With Backoff](tools/robot-checks/retry/README.md),
 [Poll Until](tools/robot-checks/poll/README.md) and
 [validation](tools/robot-checks/validate/README.md) checks before releasing 2.0.0.
+Run the [template](tools/robot-checks/template/README.md) check too.
 Compare the IBAN lengths with the [current registry](docs/activities-charter.md#validate-arguments-and-validate-data-table).
 The release tool reads the packed assembly without loading it. CI rejects the sample, a fixture
 DLL and references to other Super packages. For every publication, the additional `--publish` check
@@ -108,6 +111,10 @@ an isolated project with `dotnet list package --deprecated`.
   [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
   The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
   image. A warning fails it.
+  A second step does the same for the [Application Insights template](docs/app-insights-workbook.md#what-is-checked) and compares the names in its queries
+  with the telemetry conventions. No query runs.
+  The job also runs the [detection rules](detections/README.md) against their samples and compiles their template. When you add an event
+  or a field to the security record, check whether a rule should use it.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build. Its two parts together run every suite. The `suites` jobs set `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
@@ -261,12 +268,18 @@ on the intended executors and test resource. The legacy query, [transaction](doc
 authentication and runtime checks are still pending on live systems. The query needs **Legacy events**, which the
 3.0 release removes. The binding probe reproduces conflicts when an older
 DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
+Before announcing the workbook and the alert rules, deploy the packed `tools/azure-monitor/main.bicep` and run the
+[checks with a real workspace](docs/robot-compatibility.md#verify-the-application-insights-workbook).
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports
 provenance and AI records. Check Get Job Provenance and Write AI Audit Record with and without a registered sink.
-Run one job with the [audit trail](docs/audit-trail.md) in a local folder and check it with `super audit verify`. Every
+Run one job with the [audit trail](docs/audit-trail.md) in a local folder, seal a value and attach a file, and check it with `super audit verify`. Every
 released [format](docs/audit-trail.md#formats) must stay readable. Before announcing the Azure and AWS storage, run the
 [live checks](docs/robot-compatibility.md#verify-the-audit-trail).
+
+Release **M.Super.Banking.Activities** independently. It depends on no other Super package.
+First compare its [country and currency lists](docs/bank-files.md#lists-that-change) with their sources and check a payment file
+of both versions against the official schemas.
 
 Release **M.Super.Calendar.Activities** at any time. It depends on no other Super package. Run the
 [sample](samples/sla-deadline/README.md) with both holiday files and record the
@@ -274,7 +287,8 @@ Release **M.Super.Calendar.Activities** at any time. It depends on no other Supe
 
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)
-with the restored YAML parser and JSON Schema evaluator.
+with the restored YAML parser and JSON Schema evaluator. Check one [feature flag](docs/feature-flags.md) from a file and
+one with a broken source.
 
 Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
 Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](docs/run-once.md),
@@ -296,6 +310,10 @@ Check for one [run summary](docs/run-summary.md) record at the end of a run, als
 Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
 and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 
+Release **M.Super.Edi.Activities** independently. It depends on no other Super package. Before the first release, have the
+[segments and codes of the acknowledgments](docs/edi.md#no-dictionaries) reviewed against the terms of X12. Run the
+[sample](samples/edi-orders/README.md) and check that no change added a dictionary, a code list or a copied example.
+
 Release **M.Super.Governance.Activities** after its **M.Super.Extensions** dependency.
 Check that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
 Run the [budget sample](samples/ai-budget/README.md) with and without a budget and confirm the
@@ -308,6 +326,7 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+Before announcing the [signature activities](docs/signing.md), run their [live checks](docs/robot-compatibility.md#check-the-signature-activities).
 
 Release **M.Super.Mcp.Activities** after its **M.Super.Extensions** dependency.
 Check that the archive depends only on Extensions and the designer library. Call one tool of a
@@ -375,10 +394,10 @@ includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/P
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM also compile `src/Shared/OAuthClient/*.cs`.
 Audit and SIEM compile `src/Shared/Azure/*.cs`.
-Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
+Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`, and HTTP only `AwsSignature.cs` in it. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 Governance also compiles `src/Shared/Processes/PackageLauncher.cs` and `src/Shared/Policy/McpServerList.cs`.
-JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
+Banking, JSON, Data and EDI include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.
 The CLI includes both bundled project directories.
 The error identifies public API file changes

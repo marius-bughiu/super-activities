@@ -26,15 +26,17 @@ ask for it.
 | [M.Super.Extensions.Core](M.Super.Extensions.Core.md) | Orchestrator, on request | Nothing | The caller gets the error |
 | [M.Super.Extensions](M.Super.Extensions.md) | Orchestrator or your telemetry destination, on request | A copy of the operator's signed policy, on request | The job continues without extensions |
 | [M.Super.AppInsights.Activities](M.Super.AppInsights.Activities.md) | **Application Insights**, its sign-in service, and Microsoft's usage statistics | Unsent events, on request | The job continues |
-| [M.Super.Audit.Activities](M.Super.Audit.Activities.md) | Your key service, storage and time-stamping authority, on request | Signed records, on request | The job continues |
+| [M.Super.Audit.Activities](M.Super.Audit.Activities.md) | Your key service, storage and time-stamping authority, on request | Signed records and copies of attached files, on request | The job continues |
+| [M.Super.Banking.Activities](M.Super.Banking.Activities.md) | Nothing | The payment file of a step | The step fails |
 | [M.Super.Calendar.Activities](M.Super.Calendar.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Guardrails.Activities](M.Super.Guardrails.Activities.md) | Nothing | Nothing | The text is rejected or flagged |
-| [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails |
+| [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails. A feature flag gives its default value. |
 | [M.Super.Coordination.Activities](M.Super.Coordination.Activities.md) | The database, Redis or blob container in the step | Nothing | The step fails |
 | [M.Super.Data.Activities](M.Super.Data.Activities.md) | Nothing | The file of a step | The step fails |
 | [M.Super.DataProtection.Activities](M.Super.DataProtection.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Diagnostics.Activities](M.Super.Diagnostics.Activities.md) | Nothing | Recordings and reports, on request | The job continues |
-| [M.Super.Http.Activities](M.Super.Http.Activities.md) | The token server in the workflow | Encrypted tokens, on request | The step fails |
+| [M.Super.Edi.Activities](M.Super.Edi.Activities.md) | Nothing | The files of a step | The step fails |
+| [M.Super.Http.Activities](M.Super.Http.Activities.md) | The token server and the key set address in the workflow | Encrypted tokens, on request | The step fails |
 | [M.Super.Mcp.Activities](M.Super.Mcp.Activities.md) | The MCP server in the step, or a local program that it starts | Nothing | The step fails |
 | [M.Super.Messaging.Activities](M.Super.Messaging.Activities.md) | Nothing without a broker package | Nothing | The step fails |
 | [M.Super.Messaging.Kafka.Activities](M.Super.Messaging.Kafka.Activities.md) | Your Kafka brokers | Nothing | The step fails |
@@ -113,16 +115,16 @@ flowchart TB
 | --- | --- | --- |
 | 1, 2 | Packages from a feed to the package folder, and from there into the job | [SUPER-H004 to H009](host-hardening.md#super-h004) |
 | 3 | Settings and secrets of the operator | [Order of the sources](../configuration.md#choose-a-source) |
-| 4 | Activity names, states and times. Argument values only if someone turns capture on. | [What can leave a workflow](../telemetry-capture.md) |
+| 4 | Activity names, states and times. Argument values and log messages only if someone turns them on. | [What can leave a workflow](../telemetry-capture.md) |
 | 5 | A request for the job, its activities and its faults, over HTTPS | [Data](M.Super.AppInsights.Activities.md#data) |
 | 6 | A client ID with a secret or a federated token, or a request to the Azure host, in exchange for a token | [Destinations](M.Super.AppInsights.Activities.md#destinations) |
 | 7 | Usage statistics of the SDK. **On by default** until you set two variables. | [How to stop them](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) |
 | 8 | Read requests for jobs, assets, queues and bucket files of one folder, such as the operator's [signed policy](../signed-policy.md). The forwarder of [Orchestrator events](../orchestrator-events.md) also reads the audit and changes one asset. The Robot also sends its own log there. | [Orchestrator](M.Super.Extensions.Core.md#destinations) |
-| 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
+| 9 | Credentials in exchange for a token, or a request for the public keys of an issuer | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
 | 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
-| 13 | Spans, metrics or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
-| 14 | A digest to sign, and signed records | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
+| 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
+| 14 | A digest to sign, signed records, and the files of **Attach Evidence File** | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
 | 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
 
 By default the requests in flows 5 to 9 and 12 to 14 go through the [proxy of the machine](M.Super.Extensions.Core.md#proxy). For flow 15 the

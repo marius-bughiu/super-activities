@@ -63,8 +63,8 @@ The rule is silent if the workflow checks the variable, or a copy of it, in any 
 An expression can also check the value that it passes on, as in `If(allowed.Contains(answer), answer, "report")`. This counts for the place that
 receives the result. For **Validate Arguments**, the name in **Rules** counts, not the text of the rule.
 
-Code that starts a program itself does not count for other activities. A condition on the variable in that code silences the finding for the code.
-If the code replaces the value in every case before the start, the rule gives no finding.
+Code that starts a program itself does not count for other activities. The rule gives no finding for that code if it checks or changes the value,
+and it follows the value only [in simple cases](#limits).
 
 The rule does not judge how good a check is. It also stays silent for a length, a number, a comparison, the key of a lookup and text that is
 encoded for a URL.
@@ -105,10 +105,13 @@ The parameter does not change what runs. Use the MCP setting or a [signed policy
 
 ## SUPER-AI-006
 
-The rule reports a coding agent that starts with an option that removes its questions. It reads **Invoke PowerShell**, **Start Process**, **Open
-Application** and the Python script activities. In **Invoke Code** it reads the text that starts a program: the arguments of `Process.Start`,
-`Shell` and `AddScript`, and the program and arguments of a `ProcessStartInfo`. It also knows agents that start through their npm package.
-A prompt in quotes that names an agent or an option gives no finding.
+The rule reports a coding agent that starts with an option that removes its questions. It reads **Invoke PowerShell**, **Start Process** and
+**Open Application**. In **Invoke Code** it reads `Process.Start`, `Shell` and `AddScript` [in simple cases](#limits).
+
+Only a program that starts counts. A text, a comment or an argument that names an agent gives no finding, and neither does a prompt in quotes
+that names an option. The rule also reads the command behind `/c` or `/k` of `cmd`, `-Command` or `-c` of PowerShell and `-c` of `bash`, `sh` and
+`zsh`, and the package that `npx`, `npm exec` or a similar launcher starts. It does not see an agent that another program such as `Start-Process`
+starts, or one in Python code or in a script file.
 
 | Agent | Options |
 | --- | --- |
@@ -381,14 +384,18 @@ count or list what you suppress, so record the reason with the change. To turn a
 - SUPER-AI-003 and SUPER-AI-004 follow a value only from an earlier step to a later step of the same sequence, or from an activity to the steps inside it.
   They follow nothing between the steps of a flowchart or a state machine, because the model hides the conditions there. So they miss findings and
   a clean result is no proof.
-- SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value that a later step stores,
-  or that another step always replaces before, does not count.
+- SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value does not count if a later
+  step or another branch of **If**, **Else If** or **Switch** stores it, or if another step always replaces it before.
+- SUPER-AI-003 and SUPER-AI-006 do not know the order of the statements in **Invoke Code**. They read the call that starts the program. They follow
+  a variable only if it gets its value in its declaration and is used once. They follow a `ProcessStartInfo` only if the code has no other one.
+  Then a program or arguments count if the code sets them once and starts the program after that, without an `Else`, a `Case` or a statement
+  such as `Return` in between. All other cases give no finding, and the rules do not read `ArgumentList`.
 - The model does not show the conditions of flow decisions, switches and transitions.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a
   credential or a query in a row.
-- The rules follow values within one workflow. They do not follow them through invoked workflows or
-  the arguments of Invoke Code.
+- The rules follow values within one workflow. They do not follow them through invoked workflows. Only SUPER-AI-003 follows a
+  value into **Invoke Code** through its arguments.
 - Coded workflows and coded test cases are not read. [`super scan`](scan.md) looks for secrets in `.cs` files.
 - A rule reads the first 250,000 characters of a value. An unexpected error or a timeout becomes a finding
   that says the rule could not finish.

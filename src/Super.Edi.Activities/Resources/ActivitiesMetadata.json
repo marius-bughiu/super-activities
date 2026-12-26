@@ -1,0 +1,68 @@
+{
+  "AssemblyRelativePath": "Super.Edi.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Edi.Activities.ParseX12",
+      "ShortName": "ParseX12",
+      "DisplayNameKey": "Parse X12",
+      "DescriptionKey": "Reads X12 interchanges as JSON or tables and checks delimiters, counts and control numbers.",
+      "CategoryKey": "EDI",
+      "IconKey": "ParseX12.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.ParseX12ViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.ParseEdifact",
+      "ShortName": "ParseEdifact",
+      "DisplayNameKey": "Parse EDIFACT",
+      "DescriptionKey": "Reads EDIFACT interchanges as JSON or tables and checks delimiters, counts and control numbers.",
+      "CategoryKey": "EDI",
+      "IconKey": "ParseEdifact.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.ParseEdifactViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.BuildX12",
+      "ShortName": "BuildX12",
+      "DisplayNameKey": "Build X12",
+      "DescriptionKey": "Writes X12 interchanges from JSON or tables with correct counts and control numbers.",
+      "CategoryKey": "EDI",
+      "IconKey": "BuildX12.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.BuildX12ViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.BuildEdifact",
+      "ShortName": "BuildEdifact",
+      "DisplayNameKey": "Build EDIFACT",
+      "DescriptionKey": "Writes EDIFACT interchanges from JSON or tables with correct counts and control numbers.",
+      "CategoryKey": "EDI",
+      "IconKey": "BuildEdifact.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.BuildEdifactViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.SplitEdiInterchange",
+      "ShortName": "SplitEdiInterchange",
+      "DisplayNameKey": "Split EDI Interchange",
+      "DescriptionKey": "Splits an X12 or EDIFACT file into complete interchanges with one transaction, group or interchange each.",
+      "CategoryKey": "EDI",
+      "IconKey": "SplitEdiInterchange.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.SplitEdiInterchangeViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.CreateX12Acknowledgment",
+      "ShortName": "CreateX12Acknowledgment",
+      "DisplayNameKey": "Create X12 Acknowledgment",
+      "DescriptionKey": "Writes a 997 or 999 for a received X12 file. It accepts or rejects every transaction by its envelope and your own checks.",
+      "CategoryKey": "EDI",
+      "IconKey": "CreateX12Acknowledgment.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.CreateX12AcknowledgmentViewModel"
+    },
+    {
+      "FullName": "Super.Edi.Activities.CreateContrlAcknowledgment",
+      "ShortName": "CreateContrlAcknowledgment",
+      "DisplayNameKey": "Create CONTRL Acknowledgment",
+      "DescriptionKey": "Writes a CONTRL for a received EDIFACT file. It accepts or rejects every message by its envelope and your own checks.",
+      "CategoryKey": "EDI",
+      "IconKey": "CreateContrlAcknowledgment.svg",
+      "ViewModelType": "Super.Edi.Activities.ViewModels.CreateContrlAcknowledgmentViewModel"
+    }
+  ]
+}

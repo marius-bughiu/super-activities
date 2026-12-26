@@ -27,6 +27,14 @@ class BicepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bicep.check(broken, bicep.FOLDER)
 
+    def test_the_compiled_rules_must_contain_each_query(self):
+        queries = [path.read_text(encoding="utf-8") for path in bicep.DETECTIONS.glob("*.kql")]
+        template = {"variables": {"rules": queries}, "resources": [{"type": "Microsoft.SecurityInsights/alertRules"}]}
+        bicep.check_rules(template, bicep.DETECTIONS)
+        for broken in ({**template, "variables": {"rules": queries[1:]}}, {**template, "resources": []}):
+            with self.assertRaises(ValueError):
+                bicep.check_rules(broken, bicep.DETECTIONS)
+
 
 if __name__ == "__main__":
     unittest.main()

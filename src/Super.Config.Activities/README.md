@@ -24,6 +24,22 @@ M.Super.Json.Activities.
    to an `Int32` variable. **Provenance** on **Load Configuration** tells you
    whether the setting came from the base file, the overlay or another source.
 
+## Turn a step on or off with a feature flag
+
+1. Add `flags.json` to the project.
+
+```json
+{"flags":{"new-tax-check":{"state":"ENABLED","variants":{"on":true,"off":false},"defaultVariant":"off"}}}
+```
+
+2. Set **Project Settings > Super Feature Flags > Feature flags** to `flags.json`.
+3. Set **Key** on **If Feature Enabled** to `new-tax-check` and put the new steps into **Then**.
+
+The variable `SUPER_CONFIG_FEATURE_FLAGS` replaces the setting for a job or Robot. **Get Feature Flag** returns text, numbers and
+JSON too. If the flags cannot be read, both activities use their default value and log a warning. The
+[guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/feature-flags.md) explains rules, rollouts to a share of
+the Robots and how to stop a running queue job.
+
 ## Migrate an existing workflow
 
 Start with **Workbook** set to the path of your REFramework `Config.xlsx`.

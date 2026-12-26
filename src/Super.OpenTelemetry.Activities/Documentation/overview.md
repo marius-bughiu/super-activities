@@ -24,6 +24,12 @@ transactions by queue and retries. **Record Metric** and **Increment Counter** a
 Use attributes with few different values. Beyond a limit Super combines them under
 `otel.metric.overflow` and writes `SUPER-D046`. Set **Send metrics** to **False** to turn metrics off.
 
+## Add log messages
+
+Set **Send log messages** to **True** to send the messages of **Log Message** activities with the trace and span they belong to. This is off
+by default, because messages can hold personal data. **Minimum log level** is **Info** unless you change it. If the project has activity
+rules, a rule must list the argument `Message`. Messages above the limits of the volume policy stay out with `SUPER-D057`.
+
 ## Configure a job
 
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and the other standard
@@ -41,7 +47,7 @@ only metrics.
 ## Protect trace data
 
 Activity names, types, times, exception types, the job key and the host name leave the Robot.
-Argument values and exception messages are off by default. Keep display names free of sensitive data.
+Argument values, exception messages and log messages are off by default. Keep display names free of sensitive data.
 
 ## If no trace arrives
 

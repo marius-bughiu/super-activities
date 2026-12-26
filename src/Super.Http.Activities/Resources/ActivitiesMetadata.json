@@ -18,6 +18,42 @@
       "CategoryKey": "HTTP",
       "IconKey": "ClearTokenCache.svg",
       "ViewModelType": "Super.Http.Activities.ViewModels.ClearTokenCacheViewModel"
+    },
+    {
+      "FullName": "Super.Http.Activities.CreateJwt",
+      "ShortName": "CreateJwt",
+      "DisplayNameKey": "Create JWT",
+      "DescriptionKey": "Creates a signed JSON Web Token for an API that trusts your key.",
+      "CategoryKey": "HTTP",
+      "IconKey": "CreateJwt.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.CreateJwtViewModel"
+    },
+    {
+      "FullName": "Super.Http.Activities.ValidateJwt",
+      "ShortName": "ValidateJwt",
+      "DisplayNameKey": "Validate JWT",
+      "DescriptionKey": "Checks the signature, issuer, audience and lifetime of a JSON Web Token.",
+      "CategoryKey": "HTTP",
+      "IconKey": "ValidateJwt.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.ValidateJwtViewModel"
+    },
+    {
+      "FullName": "Super.Http.Activities.SignAwsRequest",
+      "ShortName": "SignAwsRequest",
+      "DisplayNameKey": "Sign AWS Request",
+      "DescriptionKey": "Creates the headers that sign an HTTP request to AWS with Signature Version 4.",
+      "CategoryKey": "HTTP",
+      "IconKey": "SignAwsRequest.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.SignAwsRequestViewModel"
+    },
+    {
+      "FullName": "Super.Http.Activities.VerifyWebhookSignature",
+      "ShortName": "VerifyWebhookSignature",
+      "DisplayNameKey": "Verify Webhook Signature",
+      "DescriptionKey": "Checks that a webhook comes from the sender who has the shared secret.",
+      "CategoryKey": "HTTP",
+      "IconKey": "VerifyWebhookSignature.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel"
     }
   ]
 }

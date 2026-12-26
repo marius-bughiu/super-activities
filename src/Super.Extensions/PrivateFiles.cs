@@ -12,6 +12,7 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Failure = new("super-failure-", ".json", "Failure bundle");
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
     internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
+    internal static readonly PrivateFiles Evidence = new("super-evidence-", ".bin", "Evidence");
     internal static readonly PrivateFiles AiUsage = new("super-ai-usage-", ".jsonl", "AI usage");
     internal static readonly PrivateFiles Policy = new("super-policy-", ".jws", "Policy cache");
 
@@ -22,7 +23,7 @@ internal sealed class PrivateFiles
 
     internal string Pattern => _prefix + "*" + _suffix;
 
-    private string Name(DateTime stamp, Guid id) =>
+    internal string Name(DateTime stamp, Guid id) =>
         _prefix + stamp.ToString(Timestamp, CultureInfo.InvariantCulture) + $"-{id:N}" + _suffix;
 
     internal const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
@@ -67,6 +68,58 @@ internal sealed class PrivateFiles
         var folder = Local(directory);
         Prepare(folder);
         return OpenNew(Path.Combine(folder.FullName, Name(utcNow, Guid.NewGuid())));
+    }
+
+    // Write a file of any size and return it open. Its name exists only once the content is complete, and it never replaces
+    // another file. Until the caller closes it, nobody else can open it. Null if the name is taken.
+    internal async Task<FileStream?> CreateAsync(string directory, string name, Func<Stream, Task> write)
+    {
+        var folder = Local(directory);
+        Prepare(folder);
+        string path = Path.Combine(folder.FullName, name);
+        if (File.Exists(path)) return null;
+        string? temporary = null;
+        FileStream? stream = null;
+        try
+        {
+            stream = CreateTemporary(folder.FullName, _prefix, out temporary);
+            await write(stream).ConfigureAwait(false);
+            stream.Flush(flushToDisk: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                // Only opening by name takes the lock that other processes check.
+                stream.Dispose();
+                stream = Claim(temporary);
+            }
+            try { MoveToNew(temporary, path); }
+            catch (IOException) when (File.Exists(path)) { return null; }
+            var created = stream;
+            stream = null;
+            return created;
+        }
+        finally
+        {
+            stream?.Dispose();
+            if (temporary != null) File.Delete(temporary);
+        }
+    }
+
+    // Open a file for reading so that nobody else can open it. Its owner can still delete it before closing it.
+    internal static FileStream Claim(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None);
+
+    // Remove what a process left that ended during CreateAsync. With a number of days, also apply that retention. It counts
+    // from the arrival of a file in this folder, because the name can be from a much earlier time.
+    internal void Clean(string directory, int? days, DateTime utcNow)
+    {
+        var folder = Local(directory);
+        if (!folder.Exists) return;
+        lock (Gate)
+        {
+            if (days is { } age) Prune(folder, "", maxFiles: 10000, TimeSpan.FromDays(age), utcNow, DeleteUnlessOpen, byArrival: true);
+            foreach (var file in folder.EnumerateFiles("." + _prefix + "*"))
+                if (utcNow - file.LastWriteTimeUtc > TimeSpan.FromDays(1)) DeleteUnlessOpen(file);
+        }
     }
 
     private (FileStream, string) OpenNew(string path)
@@ -167,8 +220,15 @@ internal sealed class PrivateFiles
         }
     }
 
-    // Two executors can create the file at the same time. The second one uses the file of the first. File.Move cannot
-    // do that on Unix: it checks for the target first and can then replace a file that already has a total.
+    // File.Move checks for the target first on Unix and can then replace a file that somebody created in the meantime.
+    // The caller deletes the temporary name.
+    private static void MoveToNew(string temporary, string path)
+    {
+        if (OperatingSystem.IsWindows()) File.Move(temporary, path, overwrite: false);
+        else if (Link(temporary, path) != 0) throw new IOException("Cannot publish a private file.");
+    }
+
+    // Two executors can create the file at the same time. The second one uses the file of the first.
     private bool CreateShared(DirectoryInfo folder, string path)
     {
         string? temporary = null;
@@ -176,8 +236,7 @@ internal sealed class PrivateFiles
         {
             // A file without any content is therefore one that lost it.
             using (var stream = CreateTemporary(folder.FullName, _prefix, out temporary)) stream.WriteByte((byte)'\n');
-            if (OperatingSystem.IsWindows()) File.Move(temporary, path, overwrite: false);
-            else if (Link(temporary, path) != 0) throw new IOException("Cannot publish a private file.");
+            MoveToNew(temporary, path);
             return true;
         }
         catch (IOException) when (File.Exists(path)) { return false; }
@@ -266,7 +325,8 @@ internal sealed class PrivateFiles
         if (OperatingSystem.IsWindows())
         {
             string path = Path.Combine(directory, $".{prefix}{Guid.NewGuid():N}.tmp");
-            var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            // CreateAsync renames the file while it is open and then reads it.
+            var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete);
             created = path;
             return file;
         }
@@ -297,7 +357,7 @@ internal sealed class PrivateFiles
     private static extern int MakeTemporary([In, Out] byte[] template);
 
     private bool Prune(DirectoryInfo folder, string current, int maxFiles, TimeSpan age, DateTime now,
-        Action<FileInfo> delete)
+        Action<FileInfo> delete, bool byArrival = false)
     {
         bool ok = true;
         void Remove(FileInfo file)
@@ -308,9 +368,10 @@ internal sealed class PrivateFiles
         // Reserve a slot for this write even when clocks tie or move backwards.
         // The heap holds at most maxFiles entries regardless of the directory size.
         var keep = new PriorityQueue<FileInfo, DateTime>();
-        foreach (var (file, stamp) in List(folder))
+        foreach (var (file, named) in List(folder))
         {
             if (file.Name == current) continue;
+            var stamp = byArrival ? file.LastWriteTimeUtc : named;
             if (now - stamp > age) Remove(file);
             else
             {

@@ -121,6 +121,8 @@ Write activities take a DataTable that is already in memory. To create a large P
 by step and use **Convert CSV to Parquet**. It keeps one row group of the target in memory. A row group ends at
 **Row group size** or after 256 MiB of compressed data, also if a few rows have that size.
 
+To join or sort files that are too large for a DataTable, use a database. The [DuckDB decision](duckdb.md#what-to-use) compares the options.
+
 ### Why a scope and not a collection
 
 UiPath's **For Each** does not close a file after an error in its body. We checked this for

@@ -25,6 +25,10 @@ internal sealed class AwsCredential
         AwsSignature.Sign(request, body, await KeysAsync(cancellation).ConfigureAwait(false), region, service, UtcNow());
     }
 
+    /// <summary>Sign a request without reading its body, whose SHA-256 the caller has in hexadecimal digits.</summary>
+    internal async Task SignAsync(HttpRequestMessage request, string payload, string region, string service, CancellationToken cancellation) =>
+        AwsSignature.Sign(request, payload, await KeysAsync(cancellation).ConfigureAwait(false), region, service, UtcNow());
+
     private async Task<AwsKeys> KeysAsync(CancellationToken cancellation)
     {
         await _gate.WaitAsync(cancellation).ConfigureAwait(false);

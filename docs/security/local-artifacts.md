@@ -10,6 +10,7 @@ This page lists every kind.
 | [Security events](#security-events) `super-security-*.jsonl` | `SUPER_SIEM_ENABLED=true` with the file as a destination | Folder of the operator | 7 days, 1,000 files | Turn it off, collect the files, then delete them |
 | [Windows event log](#windows-event-log) `SuperActivities.evtx` | An administrator registers it and `SUPER_SIEM_EVENT_LOG_ENABLED=true` | Log folder of Windows | Until 64 MB are full | The script with `-Uninstall` |
 | [Audit trail](#audit-trail) `super-audit-*.jsonl` | `SUPER_AUDIT_TRAIL_ENABLED=true` | Folder of the operator | Until each destination has it. `sealed` 30 days. | Let the last records leave, then turn it off |
+| [Evidence files](#evidence-files) `super-evidence-*.bin` | **Attach Evidence File** while the audit trail is on | `evidence` in the folder of the audit trail | Until each destination has it. `sealed` 30 days. | Let the last files leave, then turn the trail off |
 | [AI usage](#ai-usage-of-a-process) `super-ai-usage-*.jsonl` | An AI budget for a process | Local data folder of the Robot account, or folder of the operator | 7 days | Remove the budget, then delete the files |
 | [Signed policy](#signed-policy) `super-policy-*.jws` | The operator names a policy | Local data folder of the Robot account, or folder of the operator | 4 copies for each source | Delete the folder at any time |
 | [Output of a workflow](#output-of-a-workflow) | A step that writes a file | Path in the step | Forever | Delete it |
@@ -150,6 +151,19 @@ use the same path checks and permissions as the flight recorder.
 To retire a directory, let a job run until no `super-audit-` file is left. Then turn the trail off. Files that you delete
 before they were sent appear as a missing part of their chain.
 
+## Evidence files
+
+[Attach Evidence File](../audit-evidence.md#files) copies a file of the workflow to a private folder before it sends it.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | `evidence` in the directory of the audit trail. Without a container or bucket, the stored file is in `sealed` there. |
+| Identity and protection | As for the [audit trail](#audit-trail). The files are not encrypted. |
+| Contents | An unchanged copy of the file, which can be a report or a screenshot with personal data. Treat it as sensitive. |
+| Names | `super-evidence-<UTC timestamp>-<32 lowercase hexadecimal digits>.bin`. A temporary file starting with `.super-evidence-` exists during a copy. After a crash, a later run deletes it when it is a day old. |
+| Size | Up to 4 GiB for each file, and `EvidenceMegabytes` for all waiting ones, 1 GiB by default. There are at most 10,000. |
+| Retention | A copy is deleted when every destination has it, and never to make room. `sealed` keeps files for `LocalRetentionDays` after they arrived there and at most 10,000 of them. |
+
 ## Agent audit files
 
 [`super guard`](../agent-guard.md#audit-records) adds one record for each decision about a `uip` command of a coding agent.
@@ -272,11 +286,14 @@ No step deletes it later.
 | Step | File | Temporary file |
 | --- | --- | --- |
 | **Write JSON Lines** | The path in the step | `.super-json-<GUID>.tmp` |
+| **Create Payment File**, which never replaces a file | The path in the step | `.super-banking-<GUID>.tmp` |
 | **Write Parquet**, **Write Avro**, **Write YAML** and the converters | The path in the step | `.super-data-<GUID>.tmp` |
+| **Build X12**, **Build EDIFACT**, **Create X12 Acknowledgment** and **Create CONTRL Acknowledgment**, only with **Output path** | The path in the step | `.super-edi-<GUID>.tmp` |
+| **Split EDI Interchange**, only with **Output folder**. It never replaces a file. | Files such as `orders-000001.x12` in that folder | None. It writes the parts directly and deletes them if it fails. |
 | **Verify Snapshot** | Below `Snapshots` in the project, only with **Update snapshots** in Studio or in a test host without a Robot | `<file>.<GUID>.tmp` |
 
 The temporary file is in the same folder and gets the final name at the end, so a failed step keeps the previous file. A job that is
-stopped by force can leave it behind.
+stopped by force can leave it or the parts of a split behind.
 
 ## Command line tool
 

@@ -1,0 +1,31 @@
+// Telemetry conventions 1.2.0.
+// One row for each request of M.Super.AppInsights.Activities. A job that pauses has one for each part, and a workflow that
+// runs isolated has its own. TimeGenerated is the start. State is Unfinished for a part before a pause, and Success is then true.
+// WorkflowInstance is the same for all parts of a job that paused, and different for an isolated workflow.
+// A request leaves at the end of a job or part. A job whose caller does not record its trace never sends one.
+AppRequests
+| where isempty(component) or _ResourceId endswith strcat("/", component)
+| where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])
+| extend JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"])
+| project TimeGenerated,
+    EndTime = TimeGenerated + DurationMs * 1ms,
+    Process = AppRoleName,
+    Version = AppVersion,
+    Computer = AppRoleInstance,
+    Robot = tostring(Properties["io.github.marius_bughiu.super.robot.name"]),
+    Folder = tostring(Properties["io.github.marius_bughiu.super.folder.name"]),
+    Job = iff(isempty(JobKey), OperationId, JobKey),
+    State = ResultCode,
+    Success,
+    DurationMs,
+    ErrorType = tostring(Properties["error.type"]),
+    WorkflowFile = tostring(Properties["io.github.marius_bughiu.super.workflow.file"]),
+    WorkflowInstance = tostring(Properties["io.github.marius_bughiu.super.workflow.instance.id"]),
+    Segment = tolong(Properties["io.github.marius_bughiu.super.run.segment"]),
+    TransactionsSuccessful = tolong(Properties["io.github.marius_bughiu.super.run.transactions.successful"]),
+    TransactionsFailedBusiness = tolong(Properties["io.github.marius_bughiu.super.run.transactions.failed_business"]),
+    TransactionsFailedApplication = tolong(Properties["io.github.marius_bughiu.super.run.transactions.failed_application"]),
+    TransactionsUnknown = tolong(Properties["io.github.marius_bughiu.super.run.transactions.unknown"]),
+    OperationId,
+    SpanId = Id,
+    ParentId

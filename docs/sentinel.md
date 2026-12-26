@@ -219,6 +219,18 @@ Super and the template read [the same list](../src/Super.Siem.Activities/tools/s
 | `AuditPreviousChainId` | `string` | `~.audit.previous_chain_id` |
 | `AuditLostRecords` | `long` | `~.audit.lost_records` |
 | `AuditCheckpointEnd` | `string` | `~.audit.checkpoint.end` |
+| `AuditEvidenceId` | `string` | `~.audit.evidence.id` |
+| `AuditEvidenceLabel` | `string` | `~.audit.evidence.label` |
+| `AuditEvidenceControlId` | `string` | `~.audit.evidence.control_id` |
+| `AuditEvidenceInputs` | `string` | `~.audit.evidence.inputs` |
+| `AuditEvidenceOutputs` | `string` | `~.audit.evidence.outputs` |
+| `AuditEvidenceHashState` | `string` | `~.audit.evidence.hash_state` |
+| `AuditEvidenceRedactionId` | `string` | `~.audit.evidence.redaction_id` |
+| `AuditEvidenceFile` | `string` | `~.audit.evidence.file` |
+| `AuditEvidenceFileName` | `string` | `~.audit.evidence.file_name` |
+| `AuditEvidenceSha256` | `string` | `~.audit.evidence.sha256` |
+| `AuditEvidenceBytes` | `long` | `~.audit.evidence.bytes` |
+| `AuditEvidenceContentType` | `string` | `~.audit.evidence.content_type` |
 | `AuditProvenanceKind` | `string` | `~.audit.provenance_kind` |
 | `AuditProvenance` | `string` | `~.audit.provenance` |
 | `FaultHandled` | `boolean` | `~.fault.handled` |
@@ -353,7 +365,7 @@ vimAuditEventSuperActivities(starttime=starttime, endtime=endtime, srcipaddr_has
 vimAgentEventSuperActivities(starttime=starttime, endtime=endtime, agentid_has_any=agentid_has_any, agentname_has_any=agentname_has_any, username_has_any=username_has_any, disabled=false, pack=pack)
 ```
 
-Detection rules are planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22).
+The [detection rules](../detections/README.md) contain queries for this table and a template that installs them.
 
 ## Delivery
 

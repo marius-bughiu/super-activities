@@ -83,6 +83,11 @@ internal static class PackageLauncher
         return Regex.Replace(name, @"\.(?:exe|cmd|bat|com)\z", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
+    /// <summary>The position behind the words that make the program start an npm package, such as <c>exec</c> for npm, or null if it starts none.</summary>
+    internal static int? AfterNpm(string program, IReadOnlyList<string> arguments) => Launchers
+        .Where(launcher => launcher.Family == Npm && launcher.Program == program)
+        .Select(launcher => After(launcher.Words, arguments)).FirstOrDefault(position => position != null);
+
     /// <summary>Why the command could run whatever version is the newest, or null if it does not.</summary>
     internal static PackageProblem? Check(string command, IReadOnlyList<string> arguments)
     {

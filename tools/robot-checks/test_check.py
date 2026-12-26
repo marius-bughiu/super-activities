@@ -488,6 +488,14 @@ class RobotCheckTests(unittest.TestCase):
         self.assertEqual([check.installed_packages(kind) for kind in ("Control", "Poll", "Policy", "Probe")],
                          [(), (check.ACTIVITIES,), (check.EXTENSIONS,), (check.SINK,)])
 
+    def test_no_workflow_uses_an_array_of_the_xaml_namespace(self):
+        # That namespace has no arrays. A workflow with x:String[] instead of s:String[] does not load.
+        for kind in check.FEATURES:
+            folder = check.project(self.root, kind, "net8.0", "Windows", "2.0.0-probe.5")
+            for path in folder.rglob("*.xaml"):
+                with self.subTest(kind=kind, file=path.name):
+                    self.assertNotRegex(path.read_text(encoding="utf-8"), r"\bx:\w+\[")
+
     def test_a_package_needs_a_workflow_with_its_activities(self):
         with patch.dict(check.FEATURES, {"New": "M.Super.New.Activities"}), \
                 self.assertRaisesRegex(ValueError, "no workflow with the activities of M.Super.New.Activities"):
@@ -571,6 +579,20 @@ class RobotCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "DataProtection", hashes)
 
+    def test_banking_is_an_independent_package_that_compiles_every_activity(self):
+        package, version = check.FEATURES["Banking"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Banking", "net8.0", "Portable", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        catalog = json.loads((check.ROOT / "src/Super.Banking.Activities/Resources/ActivitiesMetadata.json").read_text())
+        used = {step.tag.partition("}")[2] for step in main.iter() if "Super.Banking.Activities" in step.tag}
+        self.assertEqual(used, {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Banking", hashes)
+
     def test_data_compiles_every_activity_with_the_reviewed_libraries(self):
         package, version = check.FEATURES["Data"], "2.0.0-probe.5"
         folder = check.project(self.root, "Data", "net8.0", "Portable", version)
@@ -594,6 +616,26 @@ class RobotCheckTests(unittest.TestCase):
                 path.write_text(json.dumps(assets))
                 with self.assertRaisesRegex(ValueError, library):
                     check.check_restore(folder, "Data", hashes)
+
+    def test_edi_is_an_independent_package_that_compiles_every_activity(self):
+        package, version = check.FEATURES["Edi"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Edi", "net8.0", "Windows", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        self.assertIn("Super.Edi.Activities", [item.text for item in main.findall(".//{*}AssemblyReference")])
+        catalog = json.loads((check.ROOT / "src/Super.Edi.Activities/Resources/ActivitiesMetadata.json").read_text())
+        self.assertEqual({step.tag.partition("}")[2] for step in main.iter() if "Super.Edi" in step.tag},
+                         {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Edi", hashes)
+        assets = json.loads(path.read_text())
+        assets["targets"]["net8.0"][f"{package}/{version}"]["dependencies"][check.EXTENSIONS] = version
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+            check.check_restore(folder, "Edi", hashes)
 
     def test_secops_is_an_independent_package_that_compiles_every_activity(self):
         package, version = check.FEATURES["SecOps"], "2.0.0-probe.5"
@@ -766,6 +808,18 @@ class RobotCheckTests(unittest.TestCase):
                 raised, separated = main.findall(".//{*}ValidateDataTable")
                 self.assertEqual((raised.get("ThrowOnInvalid"), separated.get("ThrowOnInvalid")), (None, "False"))
 
+    def test_template_uses_only_the_standalone_activities_package(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                project = check.project(self.root, "Template", "net8.0", platform, "2.0.0-probe.1")
+                manifest = json.loads((project / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
+                path = project / manifest["main"]
+                self.assertEqual(path.read_bytes(), check.BUILDING_BLOCKS["Template"].read_bytes())
+                main = ET.parse(path)
+                self.assertEqual([len(main.findall(f".//{{*}}{name}"))
+                                  for name in ("RenderTemplate", "RenderTemplateFile", "ValidateTemplate")], [3, 1, 1])
+
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, *check.FEATURES.values(), *check.PROVIDERS):
@@ -804,6 +858,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
+                    for name in ("CreateJwt", "ValidateJwt", "SignAwsRequest", "VerifyWebhookSignature"):
+                        self.assertIsNotNone(main.find(f".//{{*}}{name}"))
                 if folder.name.startswith("SuperOpenTelemetry"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                     span = main.find(".//{*}StartSpan")
@@ -822,6 +878,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))
                     self.assertEqual(main.find(".//{*}WriteAiAuditRecord").get("Outcome"), "Completed")
+                    self.assertEqual(main.find(".//{*}SealEvidence.Outputs/{*}InArgument").text, "match")
+                    self.assertEqual(main.find(".//{*}AttachEvidenceFile").get("Label"), "Report")
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":

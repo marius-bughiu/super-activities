@@ -37,7 +37,8 @@ true and activities whose display names match a project exclusion. It reads
 fault messages for its nested steps and expressions in the same workflow.
 This does not change the capture settings of later siblings or separately
 invoked workflows. Excluded activities can still emit identity and state.
-[MCP Client Scope](mcp.md#know-what-telemetry-sees) excludes only its own inputs, not the steps in its body.
+[MCP Client Scope](mcp.md#know-what-telemetry-sees) and [If Feature Enabled](feature-flags.md#read-the-result) exclude
+only their own inputs, not the steps inside them.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
 With [failure snapshots](failure-snapshot.md),
 [security event inputs](security-events.md#record-selected-inputs) or
@@ -62,6 +63,10 @@ all explicit properties. [Workflow fault observers](workflow-events.md#faults) c
 messages even with capture off. The [App Insights](app-insights-transactions.md#private-data) and
 [OpenTelemetry](opentelemetry.md#private-data) exporters send the type of an exception. They send
 argument values and filtered messages only after a separate opt-in for each, and never a stack trace.
+
+**Log messages** leave the Robot only if [Send log messages](logs.md#private-data) of the OpenTelemetry package is on,
+in the project or through the variable `SUPER_OPENTELEMETRY_LOGS`. The same policy and rules filter them, but they need
+no argument capture. A logged exception then leaves with its type and message, also without the opt-in for exception messages.
 
 **Install only trusted extensions.** They execute in the workflow process and can access
 activity definitions and [run metadata](run-context.md). For new properties, call

@@ -785,7 +785,8 @@ public sealed class SinkPipelineTests
         {
             long number = pipeline.TryEnqueueForReceipt(new("test"))!.Value, start = Environment.TickCount64;
             pipeline.BeginFlush(start);
-            Assert.False(pipeline.AwaitReceipt(number, start));
+            // Neither delivered nor lost.
+            Assert.Null(pipeline.AwaitResult(number, start));
             if (together) SinkShutdown.Drain([pipeline]);
             else pipeline.Dispose();
         }).WaitAsync(Guard);

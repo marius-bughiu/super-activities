@@ -1,0 +1,34 @@
+title: UiPath job ran PowerShell
+id: 0e9b0868-d948-43ca-be0c-51668ca61648
+status: experimental
+description: |
+    A step of a job ran PowerShell with the rights of the robot. The record names the step and not the script.
+
+    What to do: Check that the process needs PowerShell. Find the script in the project, and find its programs
+    with the process ID of the executor in your endpoint protection.
+references:
+    - 'https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md#find-the-programs-that-a-job-started'
+    - 'https://attack.mitre.org/techniques/T1059/001/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.execution
+    - attack.t1059.001
+falsepositives:
+    - 'Processes that use Invoke PowerShell on purpose. Add a filter with their names.'
+level: low
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of the Security Event Forwarder. See docs/security-events.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: powershell.invoke
+    condition: selection
+fields:
+    - service.name
+    - io.github.marius_bughiu.super.activity.display_name
+    - host.name
+    - user.name
+    - io.github.marius_bughiu.super.executor.pid
+    - io.github.marius_bughiu.super.executor.creation_time

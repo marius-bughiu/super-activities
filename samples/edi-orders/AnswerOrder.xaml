@@ -1,0 +1,44 @@
+<Activity x:Class="AnswerOrder"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:data="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.Edi.Activities;assembly=Super.Edi.Activities">
+  <x:Members>
+    <x:Property Name="in_OrderFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_OrderMap" Type="InArgument(x:String)" />
+    <x:Property Name="in_AnswerMap" Type="InArgument(x:String)" />
+    <x:Property Name="in_ControlNumber" Type="InArgument(x:Int32)" />
+    <x:Property Name="out_Answer" Type="OutArgument(x:String)" />
+    <x:Property Name="out_Acknowledgment" Type="OutArgument(x:String)" />
+    <x:Property Name="out_Summary" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Edi.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Answer an order">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="data:DataSet" Name="orders" />
+    </Sequence.Variables>
+    <super:ParseX12 DisplayName="Read the orders" FilePath="[in_OrderFile]" Map="[in_OrderMap]" Tables="[orders]" />
+    <super:CreateX12Acknowledgment DisplayName="Acknowledge the file" FilePath="[in_OrderFile]"
+        ControlNumber="[in_ControlNumber.ToString()]" Acknowledgment="[out_Acknowledgment]" />
+    <super:BuildX12 DisplayName="Write the answer" Tables="[orders]" Map="[in_AnswerMap]"
+        Header="ISA*00**00**ZZ*TESTCO*ZZ*NORTHWIND***^*00501**0*T*:~GS*PR*TESTCO*NORTHWIND****X*005010~"
+        ControlNumber="[(in_ControlNumber + 1).ToString()]" Output="[out_Answer]" />
+    <Assign DisplayName="Write the summary">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[out_Summary]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">["The file has " &amp; orders.Tables("Orders").Rows.Count &amp; " orders with " &amp; orders.Tables("Lines").Rows.Count &amp; " lines."]</InArgument>
+      </Assign.Value>
+    </Assign>
+  </Sequence>
+</Activity>

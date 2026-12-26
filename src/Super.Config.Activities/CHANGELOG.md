@@ -13,6 +13,9 @@
   Schema checks through M.Super.Json.Activities. See the
   [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md)
   for setup and migration.
+- Add **Get Feature Flag** and **If Feature Enabled**. They read [feature flags](https://github.com/marius-bughiu/super-activities/blob/main/docs/feature-flags.md)
+  in the JSON format of flagd from a file, an asset, a variable or a project setting. If a flag cannot be read, the job continues
+  with a default value.
 - Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Config.Activities.md)
   that lists the connections, data, local files, secrets and permissions of this package.
 

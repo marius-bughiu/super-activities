@@ -21,6 +21,10 @@ use the [record schema](telemetry/security/1.2.0.md#compatibility) of the securi
 [audit trail](audit-trail.md#formats) depend on the canonical form and the signature line, so `super audit verify` must
 keep reading every released format.
 
+The standalone [bank file activities](bank-files.md) use `M.Super.Banking.Activities-v` tags and start at `1.0` without a
+validation baseline. They need no other Super package. Treat a renamed column, another sign and a changed meaning of a
+column as a breaking change. A check that refuses more files belongs in the changelog.
+
 The [business calendar](business-calendar.md) uses `M.Super.Calendar.Activities-v` tags and
 starts at `1.0` without a validation baseline. It needs no other Super package. Treat a
 different result for the same calendar and input as a breaking change. This includes the
@@ -66,7 +70,7 @@ check the CI job **Integration tests (Kafka and RabbitMQ)** and load the Kafka l
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
 it supplies the span tree. Check setting names, their variables, the span fields, the
-[metric names](telemetry/1.2.0.md#metrics) and the [activities](custom-spans.md) for compatibility.
+[metric names](telemetry/1.2.0.md#metrics), the [log records](telemetry/1.2.0.md#log-messages) and the [activities](custom-spans.md) for compatibility.
 Check that the archive depends on Extensions and the designer library only, without an OpenTelemetry, protobuf or
 DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) to a test collector.
 
@@ -95,6 +99,10 @@ start at `1.0` without a validation baseline. Release the matching Abstractions 
 Stored [tokens](token-format.md) and hashes depend on the code, so an existing test vector must
 never change. A new token format gets a new prefix, and the old one stays readable. A detector
 that finds more or less text changes the result of Redact Text and belongs in the changelog.
+
+The standalone [EDI activities](edi.md) use `M.Super.Edi.Activities-v` tags and start at `1.0` without a validation baseline. They
+need no other Super package. Users store maps and JSON texts, so every version must read those of older versions and
+write the same EDI text from them. A new check that adds an issue can stop a workflow. Name it in the changelog.
 
 The standalone [IOC activities](ioc-toolkit.md) use `M.Super.SecOps.Activities-v` tags and start at
 `1.0` without a validation baseline. They need no other Super package. Workflows store normalized
@@ -169,8 +177,9 @@ changes for 2.0. The compatibility exceptions below predate the deprecation wind
 The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions,
 Core, Extensions and App Insights in that order. Test the four together. Verify the
 standalone [Retry With Backoff](../tools/robot-checks/retry/README.md),
-[Poll Until](../tools/robot-checks/poll/README.md) and
-[validation](../tools/robot-checks/validate/README.md) activities separately before release.
+[Poll Until](../tools/robot-checks/poll/README.md),
+[validation](../tools/robot-checks/validate/README.md) and
+[template](../tools/robot-checks/template/README.md) activities separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |
