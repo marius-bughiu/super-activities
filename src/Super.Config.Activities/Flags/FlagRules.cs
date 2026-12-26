@@ -152,7 +152,7 @@ internal sealed class FlagRules(FlagSet flags, string flagKey, IReadOnlyDictiona
         bool flag => flag ? 1 : 0,
         double number => number,
         string text when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) => number,
-        // JavaScript takes a missing value for zero. It would then pass a rule such as "less than 5".
+        // JavaScript takes a missing value and an empty text for zero. They would then pass a rule such as "less than 5".
         _ => double.NaN
     };
 
@@ -171,7 +171,7 @@ internal sealed class FlagRules(FlagSet flags, string flagKey, IReadOnlyDictiona
 
     private static bool Contains(object? list, object? item) => list switch
     {
-        string text => item is string part && text.Contains(part, StringComparison.Ordinal),
+        string text => item is string or double or bool && text.Contains(Text(item), StringComparison.Ordinal),
         object?[] items => items.Any(candidate => StrictlyEqual(candidate, item)),
         _ => false
     };
@@ -191,9 +191,17 @@ internal sealed class FlagRules(FlagSet flags, string flagKey, IReadOnlyDictiona
     {
         null or object?[] => "",
         bool flag => flag ? "true" : "false",
-        double number => number.ToString("R", CultureInfo.InvariantCulture),
+        double number => Digits(number),
         _ => (string)value
     };
+
+    // .NET writes some of these numbers with an exponent. JavaScript and flagd do not, and the bucket of a text depends on it.
+    private static string Digits(double number)
+    {
+        string text = number.ToString("R", CultureInfo.InvariantCulture);
+        return Math.Abs(number) is >= 0.000001 and < 1e21
+            ? decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture) : text;
+    }
 
     // flagd changed its buckets in version 0.18. These are the ones since then.
     private object? Fractional(object?[] values)

@@ -135,6 +135,7 @@ items. The default is the ID of the job, so about a quarter of the jobs get the 
 
 The shares are whole numbers and do not need a sum of 100. The variants are the same as those of
 [flagd](https://flagd.dev/reference/custom-operations/fractional-operation/) 0.18 and later. Earlier versions of flagd divide differently.
+flagd up to 0.20 also removes spaces at both ends of the text from `cat`, so a name with such a space can get another variant there.
 
 ## Attributes for the rules
 
@@ -167,7 +168,8 @@ The format is the JSON format of [flagd](https://flagd.dev/reference/flag-defini
 Calculations, `substr`, the list operators such as `map`, `resolve` and `$flagd.timestamp` are not supported. A flag that uses one of
 them is refused as a whole, also if the rule would not reach it. Other parts, such as `metadata`, are ignored.
 
-A comparison of size with a missing attribute is always false. In `cat` a missing attribute is an empty text.
+flagd counts a missing attribute and an empty text as zero. Super does not, so a comparison of their size with a number is always
+false. In `cat` a missing attribute is an empty text.
 
 The limits are 256 KiB for the definitions, 1,024 flags, 256 variants per flag and 32 levels. All values of a flag have the same type.
 Do not put secrets into the definitions.

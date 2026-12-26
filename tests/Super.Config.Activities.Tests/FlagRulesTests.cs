@@ -160,6 +160,12 @@ public sealed class FlagRulesTests
     [InlineData("not-a-version", "=", "1.0.0", null)]
     [InlineData("1.0.0", "===", "1.0.0", null)]
     [InlineData(null, "=", "1.0.0", null)]
+    // A number has no leading zero, and no part is empty. Build metadata can have the zero.
+    [InlineData("1.0.0-0", "<", "1.0.0-0a", true)]
+    [InlineData("1.0.0-01", "=", "1.0.0-1", null)]
+    [InlineData("1.0.0-rc.00", "<", "1.0.0", null)]
+    [InlineData("1.0.0+a..b", "=", "1.0.0", null)]
+    [InlineData("1.0.0+007", "=", "1.0.0", true)]
     public void VersionsFollowSemanticVersioning(object? actual, string comparison, string target, bool? expected) =>
         Assert.Equal(expected, VersionRule.Compare(actual, comparison, target));
 
@@ -173,6 +179,8 @@ public sealed class FlagRulesTests
     [InlineData("""{"!==":[1,1]}""", false)]
     [InlineData("""{">":[{"var":"count"},4]}""", true)]
     [InlineData("""{"<":[{"var":"missing"},4]}""", false)]
+    [InlineData("""{"<":["",4]}""", false)]
+    [InlineData("""{"==":["",0]}""", false)]
     [InlineData("""{"<":[1,{"var":"count"},10]}""", true)]
     [InlineData("""{"<":[1,{"var":"count"},5]}""", false)]
     [InlineData("""{"<=":["a","b"]}""", true)]
@@ -181,6 +189,8 @@ public sealed class FlagRulesTests
     [InlineData("""{"in":[{"var":"text"},["Paris","Berlin"]]}""", true)]
     [InlineData("""{"in":[{"var":"count"},["5"]]}""", false)]
     [InlineData("""{"in":[{"var":"missing"},"abc"]}""", false)]
+    [InlineData("""{"in":[{"var":"count"},"4,5,6"]}""", true)]
+    [InlineData("""{"in":[true,"true or false"]}""", true)]
     [InlineData("""{"starts_with":[{"var":"text"},"Ber"]}""", true)]
     [InlineData("""{"ends_with":[{"var":"text"},"LIN"]}""", false)]
     [InlineData("""{"starts_with":[{"var":"count"},"5"]}""", null)]
@@ -193,6 +203,8 @@ public sealed class FlagRulesTests
     [InlineData("""{"if":[false,"a"]}""", null)]
     [InlineData("""{"var":["missing",true]}""", true)]
     [InlineData("""{"==":[{"cat":["a",1,true,null]},"a1true"]}""", true)]
+    [InlineData("""{"==":[{"cat":[1234567890123450," ",123456789012345680000]},"1234567890123450 123456789012345680000"]}""", true)]
+    [InlineData("""{"==":[{"cat":[-1234567890123456.8," ",0.000001]},"-1234567890123456.8 0.000001"]}""", true)]
     [InlineData("""{"$ref":"berlin"}""", true)]
     public void OperatorsFollowJsonLogic(string rule, bool? expected)
     {
