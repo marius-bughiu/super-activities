@@ -37,7 +37,6 @@
             <Sequence DisplayName="One mail">
               <Sequence.Variables>
                 <Variable x:TypeArguments="x:String" Name="prompt" />
-                <Variable x:TypeArguments="x:String" Name="title" />
               </Sequence.Variables>
               <Assign DisplayName="Write the prompt">
                 <Assign.To>
@@ -55,19 +54,6 @@
                   <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
                 </openai:GenerateChatCompletion.Response>
               </openai:GenerateChatCompletion>
-              <g:ScreenPromptInjection DisplayName="Screen the subject">
-                <g:ScreenPromptInjection.Text>
-                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">title</mca:CSharpValue></InArgument>
-                </g:ScreenPromptInjection.Text>
-              </g:ScreenPromptInjection>
-              <openai:GenerateChatCompletion DisplayName="Screened subject">
-                <openai:GenerateChatCompletion.Prompt>
-                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">title</mca:CSharpValue></InArgument>
-                </openai:GenerateChatCompletion.Prompt>
-                <openai:GenerateChatCompletion.Response>
-                  <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
-                </openai:GenerateChatCompletion.Response>
-              </openai:GenerateChatCompletion>
             </Sequence>
           </ActivityAction>
         </ui:ForEach.Body>
@@ -76,7 +62,8 @@
     <Sequence DisplayName="Document">
       <Sequence.Variables>
         <Variable x:TypeArguments="x:String" Name="contract" />
-        <Variable x:TypeArguments="x:String" Name="other" />
+        <Variable x:TypeArguments="x:String" Name="offer" />
+        <Variable x:TypeArguments="x:String" Name="annex" />
         <Variable x:TypeArguments="x:String" Name="wrapped" />
         <Variable x:TypeArguments="x:String" Name="answer" />
       </Sequence.Variables>
@@ -103,9 +90,32 @@
           <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
         </openai:GenerateChatCompletion.Response>
       </openai:GenerateChatCompletion>
-      <g:WrapUntrustedText DisplayName="Wrap the contract">
+      <pdf:ReadPDFText DisplayName="Read the offer" FileName="offer.pdf">
+        <pdf:ReadPDFText.Text>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">offer</mca:CSharpReference></OutArgument>
+        </pdf:ReadPDFText.Text>
+      </pdf:ReadPDFText>
+      <g:ScreenPromptInjection DisplayName="Screen the offer">
+        <g:ScreenPromptInjection.Text>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">offer</mca:CSharpValue></InArgument>
+        </g:ScreenPromptInjection.Text>
+      </g:ScreenPromptInjection>
+      <openai:GenerateChatCompletion DisplayName="Screened document">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">offer</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <pdf:ReadPDFText DisplayName="Read the annex" FileName="annex.pdf">
+        <pdf:ReadPDFText.Text>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">annex</mca:CSharpReference></OutArgument>
+        </pdf:ReadPDFText.Text>
+      </pdf:ReadPDFText>
+      <g:WrapUntrustedText DisplayName="Wrap the annex">
         <g:WrapUntrustedText.Text>
-          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">other</mca:CSharpValue></InArgument>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">annex</mca:CSharpValue></InArgument>
         </g:WrapUntrustedText.Text>
         <g:WrapUntrustedText.WrappedText>
           <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">wrapped</mca:CSharpReference></OutArgument>

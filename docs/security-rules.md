@@ -110,8 +110,12 @@ The rule reports a coding agent that starts with an option that removes its ques
 
 Only a program that starts counts. A text, a comment or an argument that names an agent gives no finding, and neither does a prompt in quotes
 that names an option. The rule also reads the command behind `/c` or `/k` of `cmd`, `-Command` or `-c` of PowerShell and `-c` of `bash`, `sh` and
-`zsh`, and the package that `npx`, `npm exec` or a similar launcher starts. It does not see an agent that another program such as `Start-Process`
-starts, or one in Python code or in a script file.
+`zsh`, and the package or command that `npx`, `npm exec` or a similar launcher starts. An option of a launcher that the rule does not know ends the
+search, because the next word could be its value. The rule does not see an agent that another program such as `Start-Process` starts, or one in
+Python code or in a script file.
+
+The program and its arguments can both have several values, for example from two branches of an **If**. Then the rule gives no finding, because it
+does not know which of them belong together.
 
 | Agent | Options |
 | --- | --- |
@@ -386,10 +390,11 @@ count or list what you suppress, so record the reason with the change. To turn a
   a clean result is no proof.
 - SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value does not count if a later
   step or another branch of **If**, **Else If** or **Switch** stores it, or if another step always replaces it before.
-- SUPER-AI-003 and SUPER-AI-006 do not know the order of the statements in **Invoke Code**. They read the call that starts the program. They follow
-  a variable only if it gets its value in its declaration and is used once. They follow a `ProcessStartInfo` only if the code has no other one.
-  Then a program or arguments count if the code sets them once and starts the program after that, without an `Else`, a `Case` or a statement
-  such as `Return` in between. All other cases give no finding, and the rules do not read `ArgumentList`.
+- SUPER-AI-003 and SUPER-AI-006 follow values in **Invoke Code** only in simple cases. They read the call that starts the program. They follow
+  a variable only if it gets its value in its declaration and is used once. The program or the arguments of a `ProcessStartInfo` in a variable count
+  only if the whole code sets them once and then starts the same variable in the same block, with `Process.Start(info)` or `process.Start()`.
+  Before the start, the code must not copy the variable or pass it on. No `Else`, `Case`, `End If` or statement such as `Return` may stand between
+  the value and the start. All other cases give no finding, and the rules do not read `ArgumentList`.
 - The model does not show the conditions of flow decisions, switches and transitions.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a

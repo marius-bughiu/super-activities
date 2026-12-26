@@ -36,7 +36,6 @@
             <Sequence DisplayName="One mail">
               <Sequence.Variables>
                 <Variable x:TypeArguments="x:String" Name="prompt" />
-                <Variable x:TypeArguments="x:String" Name="title" />
               </Sequence.Variables>
               <Assign DisplayName="Write the prompt">
                 <Assign.To>
@@ -51,12 +50,6 @@
                   <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
                 </openai:GenerateChatCompletion.Response>
               </openai:GenerateChatCompletion>
-              <g:ScreenPromptInjection DisplayName="Screen the subject" Text="[title]" />
-              <openai:GenerateChatCompletion DisplayName="Screened subject" Prompt="[title]">
-                <openai:GenerateChatCompletion.Response>
-                  <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
-                </openai:GenerateChatCompletion.Response>
-              </openai:GenerateChatCompletion>
             </Sequence>
           </ActivityAction>
         </ui:ForEach.Body>
@@ -65,7 +58,8 @@
     <Sequence DisplayName="Document">
       <Sequence.Variables>
         <Variable x:TypeArguments="x:String" Name="contract" />
-        <Variable x:TypeArguments="x:String" Name="other" />
+        <Variable x:TypeArguments="x:String" Name="offer" />
+        <Variable x:TypeArguments="x:String" Name="annex" />
         <Variable x:TypeArguments="x:String" Name="wrapped" />
         <Variable x:TypeArguments="x:String" Name="answer" />
       </Sequence.Variables>
@@ -81,7 +75,23 @@
           <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
         </openai:GenerateChatCompletion.Response>
       </openai:GenerateChatCompletion>
-      <g:WrapUntrustedText DisplayName="Wrap the contract" Text="[other]">
+      <pdf:ReadPDFText DisplayName="Read the offer" FileName="offer.pdf">
+        <pdf:ReadPDFText.Text>
+          <OutArgument x:TypeArguments="x:String">[offer]</OutArgument>
+        </pdf:ReadPDFText.Text>
+      </pdf:ReadPDFText>
+      <g:ScreenPromptInjection DisplayName="Screen the offer" Text="[offer]" />
+      <openai:GenerateChatCompletion DisplayName="Screened document" Prompt="[offer]">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <pdf:ReadPDFText DisplayName="Read the annex" FileName="annex.pdf">
+        <pdf:ReadPDFText.Text>
+          <OutArgument x:TypeArguments="x:String">[annex]</OutArgument>
+        </pdf:ReadPDFText.Text>
+      </pdf:ReadPDFText>
+      <g:WrapUntrustedText DisplayName="Wrap the annex" Text="[annex]">
         <g:WrapUntrustedText.WrappedText>
           <OutArgument x:TypeArguments="x:String">[wrapped]</OutArgument>
         </g:WrapUntrustedText.WrappedText>

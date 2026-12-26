@@ -29,7 +29,7 @@ internal sealed class WorkflowScan
     private readonly ILookup<string, Expression> _values;
     private readonly Lazy<ILookup<string, Expression>> _constantValues;
     private readonly Lazy<HashSet<string>> _constants;
-    // Defaults, assignments and outputs with the activity that stores them. An output has no value here.
+    // Defaults, assignments and outputs with the activity that stores them. An output and a missing default have no value here.
     private readonly Lazy<ILookup<string, (IActivityModel Activity, Expression? Value)>> _writes;
     private readonly Lazy<StepOrder> _order;
 
@@ -67,10 +67,10 @@ internal sealed class WorkflowScan
             stored.ToLookup(entry => entry.Name, entry => Read(entry.Activity, entry.Text, entry.Literal, constants), _comparer);
         _values = Stored(constants: false);
         _constantValues = new(() => Stored(constants: true));
-        _writes = new(() => stored.Where(entry => entry.Activity is not null)
-            .Select(entry => (Activity: entry.Activity!, entry.Name, Value: (Expression?)Read(entry.Activity, entry.Text, entry.Literal)))
-            .Concat(Outputs().Select(entry => (entry.Activity, entry.Name, Value: (Expression?)null)))
-            .ToLookup(entry => entry.Name, entry => (entry.Activity, entry.Value), _comparer));
+        _writes = new(() => stored.Select(entry => (entry.Activity, entry.Name, Value: (Expression?)Read(entry.Activity, entry.Text, entry.Literal)))
+            .Concat(Variables.Where(entry => string.IsNullOrEmpty(entry.Model.DefaultValue)).Select(entry => (entry.Activity, Name: entry.Model.DisplayName, Value: (Expression?)null)))
+            .Concat(Outputs().Select(entry => (Activity: (IActivityModel?)entry.Activity, entry.Name, Value: (Expression?)null)))
+            .Where(entry => entry.Activity is not null).ToLookup(entry => entry.Name, entry => (entry.Activity!, entry.Value), _comparer));
         _order = new(() => new(workflow.Root));
         Values = _values.SelectMany(entry => entry, (entry, value) => (entry.Key, value)).ToArray();
         // If the model hides the rows of a Multiple Assign, any variable can have a new value.
@@ -194,21 +194,19 @@ internal sealed class WorkflowScan
     }
 
     // Like Trace, but only with values that this activity can receive: no value of another variable with the same name,
-    // none that a later step stores, and none that is always replaced before.
+    // none that a later step stores, and none that is always replaced before. An unknown value is the variable itself.
     internal IEnumerable<Expression> TraceBefore(IActivityModel activity, IMemberModel member)
     {
         var pending = new Queue<(IActivityModel Activity, Expression Value)>([(activity, Read(activity, member))]);
         var names = new HashSet<(object? Scope, string Name)>();
         while (pending.TryDequeue(out var step))
         {
-            yield return step.Value;
-            if (step.Value.Variable is not { } name)
-                continue;
-            var declaration = Declaration(step.Activity, name);
-            if (!names.Add(declaration))
-                continue;
-            var writes = _writes.Value[name].Where(write => Declaration(write.Activity, name) == declaration);
-            foreach (var (source, value) in Order.Reaching(writes, write => write.Activity, step.Activity))
+            // A second place that reads the same variable can receive other values.
+            var writes = step.Value.Variable is { } name && Declaration(step.Activity, name) is var declaration && names.Add(declaration)
+                ? Order.Reaching(_writes.Value[name].Where(write => Declaration(write.Activity, name) == declaration), write => write.Activity, step.Activity).ToArray() : [];
+            if (writes.Length == 0 || writes.Any(write => write.Value is null))
+                yield return step.Value;
+            foreach (var (source, value) in writes)
                 if (value is not null)
                     pending.Enqueue((source, value));
         }

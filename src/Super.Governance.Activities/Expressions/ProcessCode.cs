@@ -8,12 +8,15 @@ internal sealed class ProcessCode
 {
     private enum Part { Program, Arguments, Line, Script, Other }
 
-    // Receiver is the call or property that gets the tokens. Call tells the calls apart. The parts of a ProcessStartInfo
-    // can stand in different statements, so all of them have -1 until Known finds their start.
-    private readonly record struct Value(string Receiver, Part Part, int Call, int Start, int End);
+    // Receiver is the call or property that gets the tokens. Call tells the calls apart. A variable can hold the ProcessStartInfo
+    // or its process. Owner is the position of that variable, or -1, and Call is -1 until Known finds the start.
+    private readonly record struct Value(string Receiver, Part Part, int Call, int Owner, int Start, int End);
 
     // A long chain of variables must not exhaust the stack.
     private const int MaxDepth = 10;
+    // These begin another branch, leave the way to the next statement or end a block of VB.
+    private static readonly string[] Turns =
+        ["else", "elseif", "case", "default", "return", "throw", "exit", "break", "continue", "goto", "End", "Next", "Loop", "Catch", "Finally"];
     private readonly Expression _code;
     private readonly bool _csharp;
     // Variables that only ever hold a ProcessStartInfo which this code creates.
@@ -85,69 +88,76 @@ internal sealed class ProcessCode
         }
     }
 
-    // The values that reach a start whatever the order of the statements is. Each part of a start must be set once. The parts of
-    // a ProcessStartInfo count only if the code has no other one and starts the program behind them.
-    private IEnumerable<Value> Known()
-    {
-        var indexes = Enumerable.Range(0, _code.Tokens.Count).ToList();
-        int infos = indexes.Count(IsCreation), processes = indexes.Count(i => IsNew(i, "Process"));
-        // A new process has a ProcessStartInfo of its own unless it gets the other one.
-        bool single = infos + processes < 2 || infos == 1 && processes == 1
-            && indexes.Any(i => _code.IsWord(i, "StartInfo") && _code.At(i + 1).Is("=") && (IsInfo(i + 2) || Creates(i + 2)));
-        return Values().GroupBy(value => (value.Call, value.Part)).Where(group => group.Count() == 1).Select(group => group.First())
-            .Select(value => value.Call < 0 && single ? value with { Call = StartOf(value.Start) } : value).Where(value => value.Call >= 0);
-    }
+    // The values that surely reach a start. The code must set each part of a start once.
+    private IEnumerable<Value> Known() => Values().GroupBy(value => (value.Call, value.Part)).Where(group => group.Count() == 1).Select(group => group.First())
+        .Select(value => value.Call < 0 && value.Owner >= 0 ? value with { Call = StartOf(value) } : value).Where(value => value.Call >= 0);
 
-    // The bracket of Process.Start around the value, or of Process.Start(info) or process.Start() behind it, or -1. No other
-    // branch must begin in between, and no statement may leave the way to the start.
-    private int StartOf(int value)
+    // The position of the variable in Process.Start(info) or process.Start() behind the value, or -1. The start must follow in
+    // the same block. Up to there, the code may only use members of the variable. A copy or a call could change them.
+    private int StartOf(Value value)
     {
-        for (int open = _code.Enclosing(value); open >= 0; open = _code.Enclosing(open))
-            if (_code.IsWord(open - 1, "Start"))
-                return open;
-        for (int i = value; i < _code.Tokens.Count && !_code.IsWord(i, "else", "elseif", "case", "default", "return", "throw", "exit", "break", "continue", "goto"); i++)
-            if (_code.IsWord(i, "Start") && _code.At(i - 1).Is(".") && (!_code.At(i + 1).Is("(") || _code.At(i + 2).Is(")") || IsInfo(i + 2)))
-                return i + 1;
+        for (int i = 0; i < _code.Tokens.Count; i++)
+        {
+            bool isBehind = i >= value.Start;
+            // Only the block of With always runs to its end.
+            if (isBehind && (_code.At(i).Is("}") && _code.Open(i) < value.Owner || _code.IsWord(i, Turns) && !_code.IsWord(i + 1, "With")))
+                return -1;
+            // In VB, the type in "Dim process As New Process" looks like the variable.
+            if (_code.At(i).Member || !_code.IsWord(i, _code.At(value.Owner).Value) || _code.IsWord(i - 1, "New", "As", "With"))
+                continue;
+            int next = _code.At(i + 1).Is(".") && _code.IsWord(i + 2, "StartInfo") ? i + 3 : i + 1;
+            bool starts = IsStart(i - 1) && _code.At(next).Is(")")
+                || _code.At(i + 1).Is(".") && _code.IsWord(i + 2, "Start") && (!_code.At(i + 3).Is("(") || _code.At(i + 4).Is(")"));
+            if (starts && isBehind)
+                return i;
+            if (!starts && !_code.At(next).Is(".") && (isBehind || !_code.At(next).Is("=") && !_code.IsWord(next, "As")))
+                return -1;
+        }
         return -1;
     }
 
     private IEnumerable<Value> Values()
     {
         // Subjects of the With blocks around the current statement.
-        var blocks = new Stack<bool>();
+        var blocks = new Stack<(bool Info, int Owner)>();
         for (int i = 0; i < _code.Tokens.Count; i++)
         {
             string word = _code.Tokens[i].Value;
             if (_code.Tokens[i].Kind != TokenKind.Word)
                 continue;
             if (!_csharp && _code.IsWord(i, "With") && StartsStatement(i))
-                blocks.Push(IsInfo(End(i + 1) - 1) || Creates(i + 1));
+                blocks.Push((IsInfo(End(i + 1) - 1) || Creates(i + 1), Variable(End(i + 1) - 1)));
             else if (!_csharp && _code.IsWord(i, "With") && _code.IsWord(i - 1, "End"))
                 blocks.TryPop(out _);
-            else if (_code.At(i + 1).Is("(") && (_code.IsWord(i, "Shell", "AddScript") || _code.IsWord(i, "Start") && _code.At(i - 1).Is(".") && _code.IsWord(i - 2, "Process")))
-                foreach (var value in Arguments(i + 1, new(word, _code.IsWord(i, "Start") ? Part.Program : _code.IsWord(i, "Shell") ? Part.Line : Part.Script, i, 0, 0)))
+            else if (_code.At(i + 1).Is("(") && (_code.IsWord(i, "Shell", "AddScript") || IsStart(i + 1)))
+                foreach (var value in Arguments(i + 1, new(word, _code.IsWord(i, "Start") ? Part.Program : _code.IsWord(i, "Shell") ? Part.Line : Part.Script, i, -1, 0, 0)))
                     yield return value;
             else if (IsCreation(i))
             {
                 bool called = _code.At(i + 1).Is("(");
-                var info = new Value("ProcessStartInfo", Part.Program, -1, 0, 0);
+                int start = _code.Start(i + 1);
+                var info = new Value("ProcessStartInfo", Part.Program, IsStart(start - 1) ? start - 1 : -1, Owner(start), 0, 0);
                 foreach (var value in (called ? Arguments(i + 1, info) : []).Concat(Initializers(called ? _code.After(i + 1) : i + 1, info)))
                     yield return value;
             }
             // new Process { StartInfo = { Arguments = value } }
             else if (_code.IsWord(i, "StartInfo") && _code.At(i + 1).Is("=") && _code.At(i + 2).Is("{"))
-                foreach (var value in Initializers(i + 2, new(word, Part.Program, -1, 0, 0)))
+                foreach (var value in Initializers(i + 2, new(word, Part.Program, -1, Owner(i + 2), 0, 0)))
                     yield return value;
-            else if (PartOf(i) is { } part && _code.At(i - 1).Is(".") && _code.At(i + 1) is { Kind: TokenKind.Symbol, Value: "=" or "+=" or "&=" or "??=" }
-                && (IsInfo(i - 2) || StartsStatement(i - 1) && blocks.TryPeek(out bool info) && info))
-                yield return new(word, part, -1, i + 2, End(i + 2));
+            else if (PartOf(i) is { } part && _code.At(i - 1).Is(".") && _code.At(i + 1) is { Kind: TokenKind.Symbol, Value: "=" or "+=" or "&=" or "??=" })
+            {
+                var (info, owner) = IsInfo(i - 2) ? (true, IsStatement(i + 1) ? Variable(i - 2) : -1)
+                    : StartsStatement(i - 1) && blocks.TryPeek(out var block) ? block : default;
+                if (info)
+                    yield return new(word, part, -1, owner, i + 2, End(i + 2));
+            }
         }
     }
 
     // The arguments of a call. The one that decides what runs is the first, and a program has its arguments behind it.
     private IEnumerable<Value> Arguments(int open, Value first)
     {
-        foreach (var (start, end) in _code.Arguments(open))
+        foreach (var (start, end) in _code.Arguments(open).Where(argument => argument.Start < argument.End))
         {
             yield return first with { Start = start, End = end };
             first = first with { Part = first.Part == Part.Program ? Part.Arguments : Part.Other };
@@ -198,16 +208,36 @@ internal sealed class ProcessCode
             ? Expand(value.Start, value.End, depth + 1).Prepend(new(TokenKind.Symbol, "(")).Append(new(TokenKind.Symbol, ")")) : [_code.Tokens[i]]);
 
     // new ProcessStartInfo, or new(...) for a variable or property of that type.
-    private bool IsCreation(int index) => IsNew(index, "ProcessStartInfo")
+    private bool IsCreation(int index) => _code.IsWord(index, "ProcessStartInfo") && _code.IsWord(_code.Start(index + 1), "New", "new")
         || _csharp && _code.IsWord(index, "new") && _code.At(index + 1).Is("(") && _code.At(index - 1).Is("=") && IsInfo(index - 2);
-
-    private bool IsNew(int index, string type) => _code.IsWord(index, type) && _code.IsWord(_code.Start(index + 1), "New", "new");
 
     private bool Creates(int index) => _code.IsWord(index, "New", "new")
         && (_csharp && _code.At(index + 1).Is("(") || Enumerable.Range(index + 1, 5).Any(i => _code.IsWord(i, "ProcessStartInfo") && _code.Start(i + 1) == index));
 
     private bool IsInfo(int index) => _code.IsWord(index, "StartInfo")
         || _code.At(index) is { Kind: TokenKind.Word, Member: false } variable && _infos.Contains(variable.Value);
+
+    // The bracket of Process.Start.
+    private bool IsStart(int open) => _code.At(open).Is("(") && _code.IsWord(open - 1, "Start") && _code.At(open - 2).Is(".") && _code.IsWord(open - 3, "Process");
+
+    // The position of the variable that a statement gives a new ProcessStartInfo, also inside of a new process, or -1.
+    private int Owner(int creation)
+    {
+        // new Process { StartInfo = new ProcessStartInfo() }
+        bool inProcess = _code.At(creation - 1).Is("=") && _code.IsWord(_code.Start(creation - 1), "StartInfo");
+        if (inProcess && _code.Enclosing(creation) is >= 0 and var open)
+            creation = _code.Start(_code.IsWord(open - 1, "With") ? open - 1 : open);
+        int sign = creation - 1, start = _code.Start(sign), target = _code.IsWord(start - 1, "As") ? start - 2 : sign - 1;
+        return (_code.At(sign).Is("=") || _code.IsWord(sign, "As")) && IsStatement(sign) && (inProcess || IsInfo(target)) ? Variable(target) : -1;
+    }
+
+    // The position of the variable at this place, or of the one in front of .StartInfo, or -1.
+    private int Variable(int index)
+    {
+        if (_code.IsWord(index, "StartInfo"))
+            index -= 2;
+        return Name(index) is null ? -1 : index;
+    }
 
     private string? Name(int index) => _code.At(index) is { Kind: TokenKind.Word, Member: false } word
         && !Vocabulary.Known.Contains(word.Value, csharp: true) ? word.Value : null;
@@ -223,12 +253,13 @@ internal sealed class ProcessCode
         : _code.At(sign - 2) is { Kind: TokenKind.Symbol, Value: "]" or ">" or "?" };
 
     // In VB a comparison has the same sign as an assignment, but its left side does not start the statement.
-    private bool Assigns(int sign)
+    private bool Assigns(int sign) => _code.At(sign).Is("=") ? _csharp || IsStatement(sign)
+        : _code.At(sign) is { Kind: TokenKind.Symbol, Value: "+=" or "&=" or "??=" };
+
+    private bool IsStatement(int sign)
     {
-        if (!_code.At(sign).Is("="))
-            return _code.At(sign) is { Kind: TokenKind.Symbol, Value: "+=" or "&=" or "??=" };
         int start = _code.Start(sign);
-        return _csharp || IsDeclaration(sign) || StartsStatement(_code.At(start - 1).Is(".") ? start - 1 : start);
+        return IsDeclaration(sign) || StartsStatement(_code.At(start - 1).Is(".") ? start - 1 : start);
     }
 
     private bool StartsStatement(int index) => _code.At(index - 1) is { Kind: TokenKind.None } or { Kind: TokenKind.Symbol, Value: "\n" or ":" or ";" or "{" or "}" }

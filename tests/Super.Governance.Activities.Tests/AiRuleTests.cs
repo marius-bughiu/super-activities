@@ -145,13 +145,18 @@ public sealed class AiRuleTests
     public void AnActivityThatChecksTheAnswerCounts(string check, int count) => Assert.Equal(count, Find("SUPER-AI-003", Ask + check + Run).Length);
 
     // Text from outside is not screened by a condition.
-    [Fact]
-    public void AConditionIsNoGuardrail() => Assert.Single(Messages("SUPER-AI-004", Workflow("""
+    [Theory]
+    [InlineData("", "contract", 1)]
+    [InlineData("", "If(contract.StartsWith(\"y\"), contract, \"\")", 1)]
+    [InlineData("""<g:CheckOutputPolicy Text="[contract]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", "contract", 1)]
+    [InlineData("""<g:ScreenPromptInjection Text="[contract]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", "contract", 0)]
+    [InlineData("""<g:WrapUntrustedText Text="[contract]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", "contract", 0)]
+    public void OnlyAGuardrailScreensAText(string step, string prompt, int count) => Assert.Equal(count, Messages("SUPER-AI-004", Workflow($"""
         <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="contract" /></Sequence.Variables>
-          <pdf:ReadPDFText DisplayName="Read" Text="[contract]" xmlns:pdf="clr-namespace:UiPath.PDF.Activities" />
-          <ai:GenerateChatCompletion DisplayName="Ask" Prompt="[If(contract.StartsWith(&quot;y&quot;), contract, &quot;&quot;)]" xmlns:ai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities" />
+          <pdf:ReadPDFText DisplayName="Read" Text="[contract]" xmlns:pdf="clr-namespace:UiPath.PDF.Activities" />{step}
+          <ai:GenerateChatCompletion DisplayName="Ask" Prompt="[{System.Security.SecurityElement.Escape(prompt)}]" xmlns:ai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities" />
         </Sequence>
-        """)));
+        """)).Length);
 
     // Two variables with one name are different variables.
     [Fact]
@@ -184,11 +189,14 @@ public sealed class AiRuleTests
     [InlineData("Dim line = command\nline = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 0)]
     [InlineData("Dim line = \"/c \"\nline &= command\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 0)]
     [InlineData("command = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
-    // A ProcessStartInfo counts only if the code has one, sets each part once and starts it behind that.
+    // The code must set each part of a ProcessStartInfo once and start the same variable behind that, in the same block.
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\ninfo.Arguments = command\nProcess.Start(info)", 1)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nProcess.Start(info)\ninfo.Arguments = command", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf folder Is Nothing Then\ninfo.Arguments = command\nElse\nProcess.Start(info)\nEnd If", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf folder Is Nothing Then\ninfo.Arguments = command\nReturn\nEnd If\nProcess.Start(info)", 0)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nDim never = Sub()\ninfo.Arguments = command\nEnd Sub\nProcess.Start(info)", 0)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nDim never = Sub() info.Arguments = command\nProcess.Start(info)", 0)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf info.Arguments = command Then Process.Start(info)", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\", command)\ninfo.Arguments = \"/quiet\"\nProcess.Start(info)", 0)]
     [InlineData("Dim first As New ProcessStartInfo(\"cmd.exe\"), second As New ProcessStartInfo(\"convert.exe\")\nfirst.Arguments = command\nProcess.Start(second)", 0)]
     public void CodeCountsOnlyWhereItPassesTheAnswerOn(string code, int count) => Assert.Equal(count, InCode("VBNet", code));
@@ -204,8 +212,17 @@ public sealed class AiRuleTests
     [InlineData("if (allowed.Contains(command)) System.Diagnostics.Process.Start(\"cmd.exe\", command);", 0)]
     [InlineData("switch (command) { case \"/a\": System.Diagnostics.Process.Start(\"cmd.exe\", command); break; }", 0)]
     [InlineData("System.Diagnostics.Process.Start(\"cmd.exe\", command switch { \"a\" => \"/a\", _ => \"/b\" });", 0)]
-    // A process has a ProcessStartInfo of its own unless it gets another one.
-    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\") { Arguments = command }; using var process = new Process { StartInfo = info }; process.Start();", 1)]
+    // The code must give a value to the variable that it starts. A ProcessStartInfo is not followed into another variable.
+    [InlineData("using var process = new Process { StartInfo = new ProcessStartInfo(\"cmd.exe\") { Arguments = command } }; process.Start();", 1)]
+    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\") { Arguments = command }; using var process = new Process { StartInfo = info }; process.Start();", 0)]
+    [InlineData("using (var process = new Process { StartInfo = { FileName = \"cmd.exe\", Arguments = command } }) { if (folder == null) { process.Start(); } }", 1)]
+    [InlineData("Process.Start(new ProcessStartInfo(\"convert.exe\", \"/quiet\")); Process.Start(new ProcessStartInfo(\"cmd.exe\", command));", 1)]
+    // The code may never run a function that sets the value.
+    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\"); Action never = () => { info.Arguments = command; }; Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\"); Action never = () => info.Arguments = command; Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\"); void Never() { info = new ProcessStartInfo(\"cmd.exe\", command); } Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"cmd.exe\"); Action never = () => info = new ProcessStartInfo(\"cmd.exe\", command); Process.Start(info);", 0)]
+    [InlineData("var task = new Task(() => { var info = new ProcessStartInfo(\"cmd.exe\", command); Console.WriteLine(info.FileName); }); task.Start();", 0)]
     [InlineData("var info = new ProcessStartInfo { Arguments = command }; using var process = new Process(); process.StartInfo.FileName = \"convert.exe\"; process.Start();", 0)]
     public void CSharpCodeCountsOnlyWhereItPassesTheAnswerOn(string code, int count) => Assert.Equal(count, InCode("CSharp", code));
 
@@ -357,6 +374,27 @@ public sealed class AiRuleTests
         Assert.Empty(Find("SUPER-AI-006", Scope("") + Start));
     }
 
+    // Each branch can have a program with its own arguments. Every pair is possible only if one of the two is certain.
+    [Fact]
+    public void TheArgumentsOfAnotherProgramDoNotCount()
+    {
+        string agent = Set("answer", "\"claude\""), other = Set("answer", "\"notepad.exe\"");
+        string free = Set("copy", "\"--dangerously-skip-permissions\""), asking = Set("copy", "\"-p Test\"");
+        const string Unknown = """<ui:InvokeWorkflowFile><ui:InvokeWorkflowFile.Arguments><OutArgument x:TypeArguments="x:String" x:Key="out">[answer]</OutArgument></ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile>""";
+        int Count(string before, string then, string otherwise) =>
+            Find("SUPER-AI-006", before + If("valid", then, otherwise) + """<ui:StartProcess FileName="[answer]" Arguments="[copy]" />""").Length;
+        Assert.Equal(0, Count("", agent + asking, other + free));
+        Assert.Equal(0, Count("", agent, other + free));
+        Assert.Equal(0, Count("", agent + asking, Unknown + free));
+        Assert.Equal(0, Count("", agent + asking, Set("answer", "in_Program") + free));
+        // Both branches copy the same variable, but not the same value.
+        string start = Set("tool", "\"claude\"") + agent, copied = Set("answer", "tool"), replaced = Set("tool", "\"notepad.exe\"") + copied;
+        Assert.Equal(0, Count(start, copied + asking, replaced + free));
+        Assert.Equal(0, Count(start, replaced + free, copied + asking));
+        Assert.Equal(1, Count(free, agent, other));
+        Assert.Equal(1, Count(agent, asking, free));
+    }
+
     [Theory]
     [InlineData("claude", "-p &quot;Never run claude --dangerously-skip-permissions here&quot;", 0)]
     [InlineData("claude", "-p &quot;Never run gemini --yolo here&quot;", 0)]
@@ -376,6 +414,26 @@ public sealed class AiRuleTests
     [InlineData("npm", "exec --yes -- @openai/codex exec --yolo Test", 1)]
     [InlineData("npm", "run codex --yolo", 0)]
     [InlineData("npx", "cowsay claude --dangerously-skip-permissions", 0)]
+    // The value of an option is no command. An unknown option could have one.
+    [InlineData("npx", "--package @anthropic-ai/claude-code@2.1.0 echo --dangerously-skip-permissions", 0)]
+    [InlineData("npx", "-p @anthropic-ai/claude-code@2.1.0 claude -p Test --dangerously-skip-permissions", 1)]
+    [InlineData("npm", "--prefix app exec --package=@openai/codex -- codex exec --yolo Test", 1)]
+    [InlineData("npm", "--prefix app run exec codex --yolo", 0)]
+    [InlineData("npx", "--unknown claude --dangerously-skip-permissions", 0)]
+    [InlineData("powershell", "-NoProfile -ExecutionPolicy Bypass -Command claude -p Test --dangerously-skip-permissions", 1)]
+    [InlineData("pwsh", "-File Report.ps1 -Command &quot;claude --dangerously-skip-permissions&quot;", 0)]
+    [InlineData("bash", "-eo pipefail -c &quot;claude -p Test --dangerously-skip-permissions&quot;", 1)]
+    [InlineData("bash", "build.sh -c &quot;claude --dangerously-skip-permissions&quot;", 0)]
+    [InlineData("bash", "/opt/build.sh -c &quot;claude --dangerously-skip-permissions&quot;", 0)]
+    [InlineData("pwsh", "/opt/report.ps1 -Command &quot;claude --dangerously-skip-permissions&quot;", 0)]
+    [InlineData("cmd", "/v:on /c claude -p Test --dangerously-skip-permissions", 1)]
+    // npm keeps the options in front of "--" for itself, and bash runs only the next word.
+    [InlineData("npm", "exec @openai/codex exec --yolo Test", 0)]
+    [InlineData("npm", "exec @google/gemini-cli -y -- -p Test", 0)]
+    [InlineData("npm", "x --yes @openai/codex -- exec --yolo Test", 1)]
+    [InlineData("bash", "-c claude --dangerously-skip-permissions", 0)]
+    [InlineData("bash", "-c &quot;echo Test&quot; &amp;&amp; claude --dangerously-skip-permissions", 0)]
+    [InlineData("bash", "-c &quot;claude --dangerously-skip-permissions -p Test&quot; build", 1)]
     public void OnlyTheProgramThatStartsCounts(string program, string arguments, int count) =>
         Assert.Equal(count, Find("SUPER-AI-006", $"""<ui:StartProcess FileName="{program}" Arguments="{arguments}" />""").Length);
 
@@ -406,6 +464,13 @@ public sealed class AiRuleTests
     [InlineData("With process.StartInfo\n.FileName = \"claude\"\n.Arguments = \"--dangerously-skip-permissions\"\nEnd With\nprocess.Start()", 1)]
     [InlineData("process.StartInfo.Arguments = \"--dangerously-skip-permissions\"\nprocess.StartInfo.FileName = \"claude\"\nprocess.Start", 1)]
     [InlineData("dialog.FileName = \"claude --dangerously-skip-permissions\"", 0)]
+    [InlineData("Dim process As New Process() With {.StartInfo = New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")}\nprocess.Start()", 1)]
+    [InlineData("Dim process As New Process\nprocess.StartInfo = New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\nprocess.Start()", 1)]
+    [InlineData("Process.Start(If(ready, \"claude\", \"notepad.exe\"), If(ready, \"-p Test\", \"--dangerously-skip-permissions\"))", 0)]
+    // Both parts must belong to the process that starts.
+    [InlineData("first.StartInfo.Arguments = \"--dangerously-skip-permissions\"\nsecond.StartInfo.FileName = \"claude\"\nsecond.Start()", 0)]
+    [InlineData("process.StartInfo.FileName = \"claude\"\nprocess.StartInfo = New ProcessStartInfo With {.Arguments = \"--dangerously-skip-permissions\"}\nprocess.Start()", 0)]
+    [InlineData("Dim info As New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\nprocess.StartInfo.UseShellExecute = False\nprocess.Start()", 0)]
     // Not followed: a text or a part that the code sets twice, also in a branch or behind the start. ArgumentList is not read.
     [InlineData("Dim options = \"--dangerously-skip-permissions\"\nIf ready Then options = \"-p Test\"\nProcess.Start(\"claude\", options)", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\ninfo.Arguments = \"-p Test\"\nProcess.Start(info)", 0)]
@@ -420,8 +485,20 @@ public sealed class AiRuleTests
     [InlineData("var process = new Process { StartInfo = { FileName = \"claude\", Arguments = \"--dangerously-skip-permissions\" } }; process.Start();", 1)]
     [InlineData("const string tool = \"claude\"; Process.Start(tool, $\"-p {task} --dangerously-skip-permissions\");", 1)]
     [InlineData("var note = new { Arguments = \"--dangerously-skip-permissions\" }; Process.Start(new ProcessStartInfo(\"claude\"));", 0)]
+    [InlineData("var process = new Process { StartInfo = new ProcessStartInfo { FileName = \"claude\", Arguments = \"--dangerously-skip-permissions\" } }; process.Start();", 1)]
+    // Another object starts, or the variable has another value by then.
+    [InlineData("var info = new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\"); var timer = new System.Diagnostics.Stopwatch(); timer.Start();", 0)]
+    [InlineData("var timer = new System.Diagnostics.Stopwatch(); queue.Add(new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")); timer.Start();", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\"); info = new ProcessStartInfo(); Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\"); Restrict(info); Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\"); info.Arguments = \"-p Test\"; Process.Start(info); info = null;", 0)]
+    [InlineData("var process = new Process(); var info = process.StartInfo; process.StartInfo.FileName = \"claude\"; process.StartInfo.Arguments = \"--dangerously-skip-permissions\"; info.Arguments = \"-p Test\"; process.Start();", 0)]
+    [InlineData("var info = new ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\"); foreach (ProcessStartInfo item in queue) Process.Start(item);", 0)]
     // Each part reaches a start, but not the same one.
-    [InlineData("var info = new ProcessStartInfo(); if (ready) { info.Arguments = \"--dangerously-skip-permissions\"; Process.Start(info); } else info.FileName = \"claude\"; Process.Start(info);", 0)]
+    [InlineData("var info = new ProcessStartInfo(); if (ready) { info.Arguments = \"--dangerously-skip-permissions\"; Process.Start(info); return; } info.FileName = \"claude\"; Process.Start(info);", 0)]
+    // Empty brackets set nothing.
+    [InlineData("var info = new ProcessStartInfo() { FileName = \"claude\", Arguments = \"--dangerously-skip-permissions\" }; Process.Start(info);", 1)]
+    [InlineData("var info = new ProcessStartInfo(); info.FileName = \"claude\"; info.Arguments = \"--dangerously-skip-permissions\"; Process.Start(info);", 1)]
     public void OnlyTheCommandLinesOfCSharpCodeCount(string code, int count) => Assert.Equal(count, AgentsInCode("CSharp", code));
 
     private static int AgentsInCode(string language, string code) => Find("SUPER-AI-006",
