@@ -99,7 +99,7 @@ lines count as unreadable.
 every question about column names and time formats:
 
 ```kusto
-SuperSecurity_CL
+RobotEvents_CL
 | where TimeGenerated between (datetime(2026-01-01) .. datetime(2026-04-01))
 | distinct RawData
 ```
@@ -108,7 +108,9 @@ SuperSecurity_CL
 index=rpa_security sourcetype="super:security" | dedup event_id | table _raw
 ```
 
-The names of the table and the index are examples.
+The names of the table and the index are examples. The table of the [Sentinel destination](sentinel.md#columns) has no `RawData`
+column, and its inputs are together in one column that the command does not read. A report from it could not name assets or addresses.
+Turn on the [local files](security-events.md#read-the-files) too and use them for the report.
 
 **Check that Azure returned everything.** A query returns at most
 [500,000 rows and about 100 MiB](https://learn.microsoft.com/en-us/azure/azure-monitor/service-limits), whichever comes
@@ -117,7 +119,7 @@ Count the records of each query and compare the sum with `events`, `outsideWindo
 `input` in `report.json`:
 
 ```kusto
-SuperSecurity_CL
+RobotEvents_CL
 | where TimeGenerated between (datetime(2026-01-01) .. datetime(2026-04-01))
 | distinct RawData
 | count
@@ -138,7 +140,7 @@ Azure portal, so write the column as text yourself:
 
 ### Map columns and accounts
 
-Super has no Sentinel table yet, so your table has the column names that you chose. Name them in a mapping file.
+If you send the files to a table of your own, its columns have the names that you chose. Name them in a mapping file.
 The value is a field of the record, or `record` for a column that holds the whole record.
 
 ```json

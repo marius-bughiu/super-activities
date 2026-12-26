@@ -240,6 +240,6 @@ text is a credential. [Add a new credential format](redaction-policy.md#build-an
 with it, and [super scan](scan.md) also uses the readers for configuration files and workbooks in the same folder.
 Run the Governance and the CLI tests after a change.
 
-`M.Super.Governance.Activities` compiles these files too and references no Super package.
-None of its rules needs the settings or the runtime of `M.Super.Extensions`. A rule
-that reads Super settings, such as SUPER-005, belongs in `M.Super.Extensions`.
+`M.Super.Governance.Activities` compiles these files too. It depends on `M.Super.Extensions`
+for [AI usage and budgets](ai-usage.md). None of its rules needs the settings or the runtime of
+that package. A rule that reads Super settings, such as SUPER-005, belongs in `M.Super.Extensions`.
