@@ -214,6 +214,10 @@ checks both cases.
 - On the Robot, the account that runs the job. No administrator rights.
 - In Azure, nothing for `ConnectionString`. The other modes need the role **Monitoring Metrics
   Publisher** on the Application Insights resource and nothing else.
+- To deploy the optional [workbook and alert rules](../app-insights-workbook.md), permission to change the resource group of the
+  workspace, for example **Contributor**. With `senderObjectIds` the template also assigns the role above, which needs **Owner** or a
+  similar role. The Robot needs neither. An alert rule reads the workspace with the permissions of the person who deployed it, and
+  sends the name of a process to the receivers that you choose.
 - In Orchestrator, only access to the assets that you refer to in settings.
 
 ## Cryptography

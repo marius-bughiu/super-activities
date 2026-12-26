@@ -1,0 +1,31 @@
+// Telemetry conventions 1.2.0.
+// The requests, activities, exceptions and events of one job in the order of time. job is the key of the job as Orchestrator shows it.
+let Events = AppEvents
+    | where isnotempty(job)
+    | where isempty(component) or _ResourceId endswith strcat("/", component)
+    | project TimeGenerated, Item = "Event", Name, Type = "", State = "", DurationMs = real(null), Detail = "", SpanId = "", ParentId, OperationId,
+        JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"]);
+// Every item that names the job, and not the request alone. It leaves at the end of the job, and never if the caller does not record the trace.
+let Items = materialize(union
+    (SuperRuns(component)
+    | where Job =~ job
+    | project TimeGenerated, Item = "Job", Name = Process, Type = WorkflowFile, State, DurationMs, Detail = ErrorType, SpanId, ParentId, OperationId),
+    (SuperActivities(component)
+    | where Job =~ job
+    | project TimeGenerated, Item = "Activity", Name = Activity, Type = ActivityType, State, DurationMs, Detail = ErrorType, SpanId, ParentId, OperationId),
+    (SuperFaults(component)
+    | where Job =~ job
+    | project TimeGenerated, Item = "Fault", Name = Activity, Type = ExceptionType, State = iff(Handled == "true", "Handled", ""),
+        DurationMs = real(null), Detail = Message, SpanId = "", ParentId, OperationId),
+    (Events
+    | where JobKey =~ job));
+let Traces = Items
+    | distinct OperationId;
+union
+    Items,
+    // An event without versioned dimensions has no job key. It is here if an item above has the same trace, or if the trace ID is
+    // the job key without hyphens. One trace can contain several jobs, so the event can come from another one.
+    (Events
+    | where isempty(JobKey) and (OperationId in (Traces) or OperationId =~ replace_string(job, "-", "")))
+| project TimeGenerated, Item, Name, Type, State, DurationMs, Detail, SpanId, ParentId
+| order by TimeGenerated asc

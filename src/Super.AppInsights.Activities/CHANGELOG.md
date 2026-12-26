@@ -16,6 +16,9 @@
 - [Custom spans](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md#application-insights) of M.Super.OpenTelemetry.Activities become dependencies, custom
   events and exceptions. A workflow that contains one of these activities, or Link Trace From Item, records faults
   and hierarchy for the whole job without a selection, so all its exceptions arrive.
+- `tools/azure-monitor` has a [Bicep template](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-workbook.md) with a
+  workbook, query functions and alert rules for failed jobs, silent processes and the daily cap. The rules are off by default and
+  cost money when they are on. Nobody has deployed the template or run its queries in Azure yet.
 - A suspended job sends one request for each part, with the operation ID of the first and a link to the part before.
   All but the last have the result code `Unfinished`. `run.segment` is the
   [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).

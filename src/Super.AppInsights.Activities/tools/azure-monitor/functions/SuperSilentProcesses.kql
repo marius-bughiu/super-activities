@@ -1,0 +1,12 @@
+// Telemetry conventions 1.2.0.
+// The processes of the list for which no job or part of a job ended after since. Only jobs with a request count. LastEnd is empty if
+// the time range has none at all.
+let Seen = SuperRuns(component)
+    | summarize LastEnd = max(EndTime) by Name = tolower(Process);
+print Process = processes
+| mv-expand Process to typeof(string)
+| where isnotempty(Process)
+| extend Name = tolower(Process)
+| join kind=leftouter Seen on Name
+| where isnull(LastEnd) or LastEnd <= since
+| project Process, LastEnd

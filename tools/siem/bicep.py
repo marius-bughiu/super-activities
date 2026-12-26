@@ -52,7 +52,9 @@ def check_queries(template, queries):
 
 
 def compiled(path):
+    """The ARM template of a Bicep file. Exits with the findings if there is a warning or an error."""
     file = str(path)
+    subprocess.run(["bicep", "--version"], check=True)
     build = subprocess.run(["bicep", "build", "--stdout", file], capture_output=True, text=True)
     lint = subprocess.run(["bicep", "lint", file], capture_output=True, text=True)
     problems = findings(build.stderr) + findings(lint.stderr + lint.stdout)
@@ -62,7 +64,6 @@ def compiled(path):
 
 
 def main():
-    subprocess.run(["bicep", "--version"], check=True)
     check(compiled(FOLDER / "main.bicep"), FOLDER)
     check_rules(compiled(DETECTIONS / "rules.bicep"), DETECTIONS)
     print("The Azure templates compile without a warning.")
