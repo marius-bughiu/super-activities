@@ -120,6 +120,9 @@ for affected and patched versions.
   same destinations, for deployments without Data Export. A checkpoint in an asset moves only after every destination has
   confirmed. **Read Orchestrator Audit Events** and **Read Job Events** return the events to a workflow. The
   [Super Audit Forwarder](samples/super-audit-forwarder/README.md) is a process for a time trigger. No live tenant has been tested yet.
+- Security events can go to [Microsoft Sentinel](docs/sentinel.md) through the Logs Ingestion API. A Robot signs in with a
+  managed identity, a federated token, a certificate or a secret. The package contains an Azure template for the
+  table, the data collection rule and the query functions. Nothing has been sent to a real workspace yet.
 - [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
   business days, business hours, SLA deadlines and cron times. They share one calendar with
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.

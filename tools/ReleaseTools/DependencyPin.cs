@@ -54,7 +54,7 @@ internal static class DependencyPin
                 redaction = ":(glob)src/Shared/Redaction/*.cs", secrets = ":(glob)src/Shared/Secrets/*.cs",
                 oauth = ":(glob)src/Shared/OAuth/*.cs", oauthClient = ":(glob)src/Shared/OAuthClient/*.cs",
                 scopes = ":(glob)src/Shared/Scopes/*.cs", chain = ":(glob)src/Shared/Chain/*.cs",
-                business = ":(glob)src/Shared/Business/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs",
+                business = ":(glob)src/Shared/Business/*.cs", azure = ":(glob)src/Shared/Azure/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs",
                 files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs",
                 policy = ":(glob)src/Shared/Policy/*.cs", guardrails = ":(glob)src/Shared/Guardrails/*.cs";
             string[] inputs = id switch
@@ -69,7 +69,8 @@ internal static class DependencyPin
                 "M.Super.Config.Activities" => [path, yaml],
                 "M.Super.Data.Activities" => [path, files, yaml],
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],
-                "M.Super.Audit.Activities" => [path, oauth, oauthClient, chain, ":(glob)src/Shared/Cloud/*.cs"],
+                "M.Super.Audit.Activities" => [path, oauth, oauthClient, azure, chain, ":(glob)src/Shared/Cloud/*.cs"],
+                "M.Super.Siem.Activities" => [path, oauth, oauthClient, azure],
                 "M.Super.Coordination.Activities" => [path, business, scopes],
                 "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],

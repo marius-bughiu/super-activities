@@ -32,8 +32,11 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     // The sink depends on this assembly. Collector headers usually carry an API key.
     internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
     internal const string OtlpApiKey = "Super.OpenTelemetry.ApiKey";
-    internal const string SplunkToken = "Super.Siem.Splunk.Token";
-    // So does the audit trail. Its other settings belong to the operator and are not secret.
+    // So do the forwarder and the audit trail. Their other settings belong to the operator and are not secret.
+    internal static readonly HashSet<string> SiemCredentials = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Super.Siem.Splunk.Token", "Super.Siem.Sentinel.ClientSecret", "Super.Siem.Sentinel.CertificatePassword"
+    };
     internal static readonly HashSet<string> AuditCredentials = new(StringComparer.OrdinalIgnoreCase)
     {
         "Super.Audit.Trail.Azure.ClientSecret", "Super.Audit.Trail.Azure.CertificatePassword",
@@ -482,7 +485,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
-            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || key.Equals(SplunkToken, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || SiemCredentials.Contains(key) ||
             key.Equals(OtlpApiKey, StringComparison.OrdinalIgnoreCase) ||
             AuditCredentials.Contains(key) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||

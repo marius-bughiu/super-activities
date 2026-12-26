@@ -7,6 +7,7 @@
     <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM AI GenAI</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Azure/*.cs" Link="Shared/Azure/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Chain/*.cs" Link="Shared/Chain/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Cloud/*.cs" Link="Shared/Cloud/%(Filename)%(Extension)" />
     <Compile Include="../Shared/OAuth/*.cs" Link="Shared/OAuth/%(Filename)%(Extension)" />

@@ -7,10 +7,12 @@ using System.Text.Json;
 
 namespace Super.Shared;
 
-internal sealed class OAuthReply(JsonElement body, string? error)
+internal sealed class OAuthReply(JsonElement body, string? error, bool transient = false, TimeSpan? retryAfter = null)
 {
     internal JsonElement Body { get; } = body;
     internal string? Error { get; } = error;
+    internal bool Transient { get; } = transient;
+    internal TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
 /// <summary>Checked requests to an OAuth endpoint and its bearer token response, independent of the grant.</summary>
@@ -60,7 +62,7 @@ internal sealed class OAuthEndpoint(HttpClient client)
 
     internal static OAuthResult Token(OAuthReply response, string requestedScopes, DateTimeOffset start, DateTimeOffset now)
     {
-        if (response.Error != null) throw OAuthFailure.Provider(response.Error);
+        if (response.Error != null) throw OAuthFailure.Provider(response.Error, response.Transient, response.RetryAfter);
         var body = response.Body;
         if (!Required(body, "token_type").Equals("Bearer", StringComparison.OrdinalIgnoreCase))
             throw OAuthFailure.Response();
@@ -97,30 +99,51 @@ internal sealed class OAuthEndpoint(HttpClient client)
         throw OAuthFailure.Response();
     }
 
+    /// <summary>How long the server asks to wait before the next request.</summary>
+    internal static TimeSpan? RetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter is { } after ? after.Delta ?? after.Date - DateTimeOffset.UtcNow : null;
+
     internal async Task<OAuthReply> PostAsync(Uri endpoint, Dictionary<string, string> fields,
         AuthenticationHeaderValue? header, CancellationToken cancellation)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new FormUrlEncodedContent(fields) };
         message.Headers.Authorization = header;
         message.Headers.Accept.Add(new("application/json"));
-        // Keep the timeout active while reading the body. The client is
-        // dedicated to this grant, even when its underlying pool is shared.
-        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellation)
+        // The timeout of the client ends with the headers here, so this one covers the body too.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        limit.CancelAfter(client.Timeout);
+        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation)
             .ConfigureAwait(false);
-        if (response.Content.Headers.ContentLength > BodyLimit) throw OAuthFailure.Response();
-        var bytes = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
-        if (bytes.Length > BodyLimit) throw OAuthFailure.Response();
-        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
+        bool transient = response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
+        var retryAfter = RetryAfter(response);
+        // A busy provider or the proxy in front of it can answer with anything. The status then says more than the body.
+        OAuthFailure Unreadable() => transient ? OAuthFailure.Provider(null, transient, retryAfter) : OAuthFailure.Response();
+        if (response.Content.Headers.ContentLength > BodyLimit) throw Unreadable();
+        // A body without a length can go on forever.
+        var bytes = new byte[BodyLimit + 1];
+        int length = 0;
+        try
+        {
+            using var stream = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+            for (int count; length < bytes.Length &&
+                 (count = await stream.ReadAsync(bytes.AsMemory(length), limit.Token).ConfigureAwait(false)) > 0;) length += count;
+        }
+        catch (IOException ex) { throw new HttpRequestException("The answer of the identity endpoint is incomplete.", ex); }
+        if (length > BodyLimit) throw Unreadable();
+        JsonDocument parsed;
+        try { parsed = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 16 }); }
+        catch (JsonException) when (transient) { throw Unreadable(); }
+        using var document = parsed;
         var body = document.RootElement;
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (body.ValueKind != JsonValueKind.Object || body.EnumerateObject().Any(p => !names.Add(p.Name)))
-            throw OAuthFailure.Response();
+            throw Unreadable();
         if (response.StatusCode == HttpStatusCode.OK && !body.TryGetProperty("error", out _))
             return new(body.Clone(), null);
         // RFC 6749 uses 400 and 401. Some providers send device replies as 403 or 429.
         if ((int)response.StatusCode is >= 400 and < 500 && body.TryGetProperty("error", out var error) &&
             error.ValueKind == JsonValueKind.String && error.GetString() is { Length: > 0 } code)
-            return new(default, code);
-        throw OAuthFailure.Provider(null);
+            return new(default, code, transient, retryAfter);
+        throw OAuthFailure.Provider(null, transient, retryAfter);
     }
 }

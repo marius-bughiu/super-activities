@@ -143,7 +143,8 @@ and tests by default. Set their `AllEvents` setting to include them. Extensions 
 get no Orchestrator events. Without a destination nothing is read, and **Completed** is false.
 
 What a confirmation means depends on the destination. A file is flushed to disk. Splunk has accepted the request, or indexed the events
-if you [ask for acknowledgements](splunk.md#ask-for-acknowledgements). If a destination is turned on later, it does not get older events.
+if you [ask for acknowledgements](splunk.md#ask-for-acknowledgements). Azure Monitor has taken the request for Microsoft Sentinel. It writes the rows later and
+[does not report a row that it drops](sentinel.md#fields-and-events-that-azure-drops). If a destination is turned on later, it does not get older events.
 
 ### Limits of the checkpoint
 
