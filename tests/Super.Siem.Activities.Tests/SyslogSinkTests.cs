@@ -321,13 +321,11 @@ public sealed class SyslogSinkTests : IDisposable
         // This one accepts the connection and never answers the handshake.
         var other = new TcpListener(IPAddress.IPv6Loopback, server.Port);
         other.Start();
-        try
-        {
-            var accepting = other.AcceptTcpClientAsync();
-            Assert.Equal(0, await Missing(Sink(server, Patient with { Connect = Limit / 5 }, resolve: (_, _) => Task.FromResult(new[] { IPAddress.IPv6Loopback, IPAddress.Loopback })), Item()));
-            using var accepted = await accepting.WaitAsync(Limit);
-        }
+        IPAddress[] addresses = [Silent[0], IPAddress.IPv6Loopback, IPAddress.Loopback];
+        try { Assert.Equal(0, await Missing(Sink(server, Patient with { Connect = Limit / 5 }, resolve: (_, _) => Task.FromResult(addresses)), Item())); }
         finally { other.Stop(); }
+        // The second attempt begins with the third address.
+        Assert.Equal(addresses, _tried.Take(3));
         Assert.Equal(_sent, server.Messages().Select(Identity));
     }
 

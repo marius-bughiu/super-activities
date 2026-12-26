@@ -164,7 +164,7 @@ latest. Events that are still waiting at the limit are lost, and the run summary
 
 The name of the receiver can have several IP addresses. If an address refuses the connection or nobody answers there, Super goes on with
 the next one. With two addresses it waits 2.5 seconds for the first one, and with more addresses a shorter time for each. The next batch
-begins with the address that took the last one. After a failed attempt Super begins with the next address.
+begins with the address that took the last one. After a failed attempt Super begins with the address after the one that failed.
 
 **Events can be missing or arrive twice.** After a broken connection nobody knows how much of the batch the receiver has read, so up to
 256 events can arrive again. All copies have the same ID. It is `security.id` in JSON, `externalId` in CEF and `EventId` in LEEF.
