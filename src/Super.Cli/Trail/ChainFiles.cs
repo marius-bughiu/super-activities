@@ -50,6 +50,11 @@ internal static class ChainFiles
         ? DiskPaths.Files(path, "*.jsonl", below: true).Order(StringComparer.Ordinal)
         : throw new FileNotFoundException(null, path);
 
+    /// <summary>The attached files below the folder, or next to a single file.</summary>
+    internal static IEnumerable<string> Attached(string path) => (File.Exists(path)
+        ? DiskPaths.Files(Path.GetDirectoryName(Path.GetFullPath(path))!, "super-evidence-*.bin", below: false)
+        : DiskPaths.Files(path, "super-evidence-*.bin", below: true)).Order(StringComparer.Ordinal);
+
     /// <summary>Split a file after each signature. Lines without one form an unsigned segment, or several if they are many.</summary>
     internal static IEnumerable<ChainSegment> Read(string path, CancellationToken token) => Read(new ChainPlace(path, 0, long.MaxValue, 1), token);
 

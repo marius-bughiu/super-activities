@@ -26,6 +26,11 @@ internal static class AuditChain
     internal const string Started = "audit.started", Gap = "audit.gap", Sealed = "audit.checkpoint";
     internal const string Fault = "activity.fault", Package = "job.provenance";
 
+    // A file next to the chain. The record has its digest.
+    private const string Evidence = Audit + "evidence.";
+    internal const string EvidenceAttached = "evidence.attached", EvidenceFile = Evidence + "file";
+    internal const string EvidenceSha256 = Evidence + "sha256", EvidenceBytes = Evidence + "bytes";
+
     // How a segment of the chain ends.
     internal const string Continued = "continued", Completed = "completed", Suspended = "suspended",
         Released = "released", Abandoned = "abandoned";

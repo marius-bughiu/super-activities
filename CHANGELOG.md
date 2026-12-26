@@ -63,6 +63,8 @@ for affected and patched versions.
   them in an Azure container or S3 bucket that refuses changes. `super audit verify` names the first record that was changed,
   removed or reordered and each job without a chain. Start with the [sample settings](samples/audit-trail/README.md).
   Live accounts are [not verified yet](docs/robot-compatibility.md#verify-the-audit-trail).
+- [Evidence of a control](docs/audit-evidence.md) in that trail. **Seal Evidence** records keyed hashes of inputs and outputs and never a
+  value. **Attach Evidence File** stores a copy of a report or a screenshot. `super audit verify` finds a file that was changed or removed.
 - [AI audit records](docs/ai-audit-records.md) say which job and step called a model, a tool or an agent, how the
   call ended and who approved it. **Write AI Audit Record** in M.Super.Audit.Activities covers calls of other
   activities. Custom activities, extensions and coded workflows use `TryRecordAiCall`. A record contains a keyed

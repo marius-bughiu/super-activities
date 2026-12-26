@@ -18,7 +18,8 @@
   `.github/actions/super-diff` keeps one comment on a pull request up to date.
 - Print a compact outline of a workflow or a project with `super digest`. It has a size limit and names what it left out.
 - Check the hash chains, signatures and timestamps of an audit trail with `super audit verify`. It names
-  the first bad record and with a job list each job without a chain.
+  the first bad record and with a job list each job without a chain. It also compares each
+  [attached evidence file](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-evidence.md#verify-the-evidence) with its record, unless you add `--skip-evidence`.
 - List the processes of an estate with `super scan`. It reads folders, Git repositories, packages or a feed and reports the
   compatibility, .NET, Minimum Robot version, packages, Super Initialize, Super settings, hosts, hardcoded secrets and analyzer results.
   The report is CSV, JSON with a schema and SARIF. No scanned file is changed or executed.

@@ -18,6 +18,24 @@
       "CategoryKey": "Audit",
       "IconKey": "WriteAiAuditRecord.svg",
       "ViewModelType": "Super.Audit.Activities.ViewModels.WriteAiAuditRecordViewModel"
+    },
+    {
+      "FullName": "Super.Audit.Activities.SealEvidence",
+      "ShortName": "SealEvidence",
+      "DisplayNameKey": "Seal Evidence",
+      "DescriptionKey": "Records keyed hashes of the inputs and outputs of a control in the audit trail. The record never has a value.",
+      "CategoryKey": "Audit",
+      "IconKey": "SealEvidence.svg",
+      "ViewModelType": "Super.Audit.Activities.ViewModels.SealEvidenceViewModel"
+    },
+    {
+      "FullName": "Super.Audit.Activities.AttachEvidenceFile",
+      "ShortName": "AttachEvidenceFile",
+      "DisplayNameKey": "Attach Evidence File",
+      "DescriptionKey": "Stores a copy of a file next to the audit trail and records its SHA-256, its size and its name in the chain of the job.",
+      "CategoryKey": "Audit",
+      "IconKey": "AttachEvidenceFile.svg",
+      "ViewModelType": "Super.Audit.Activities.ViewModels.AttachEvidenceFileViewModel"
     }
   ]
 }

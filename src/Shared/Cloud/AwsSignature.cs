@@ -13,7 +13,7 @@ internal sealed class AwsKeys(string id, string secret, string? token)
     internal string? Token { get; } = token;
 }
 
-// AWS Signature Version 4 for a request with its whole body in memory. It signs every header that the
+// AWS Signature Version 4 for a request whose body has a known digest. It signs every header that the
 // request has at this point. https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html
 internal static class AwsSignature
 {
@@ -23,10 +23,13 @@ internal static class AwsSignature
         $"https://{host}.{region}.amazonaws.com{(region.StartsWith("cn-", StringComparison.Ordinal) ? ".cn" : "")}";
 
     /// <summary>Add the date, the session token and the Authorization header. S3 also needs <see cref="ContentHash"/>.</summary>
-    internal static void Sign(HttpRequestMessage request, byte[] body, AwsKeys keys, string region, string service, DateTime utcNow)
+    internal static void Sign(HttpRequestMessage request, byte[] body, AwsKeys keys, string region, string service, DateTime utcNow) =>
+        Sign(request, Hex(SHA256.HashData(body)), keys, region, service, utcNow);
+
+    /// <summary>The same for a body that is not in memory. Set its length on the content first.</summary>
+    internal static void Sign(HttpRequestMessage request, string payload, AwsKeys keys, string region, string service, DateTime utcNow)
     {
         string time = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), date = time[..8];
-        string payload = Hex(SHA256.HashData(body));
         request.Headers.Add("x-amz-date", time);
         if (keys.Token != null) request.Headers.Add("x-amz-security-token", keys.Token);
         if (service == "s3") request.Headers.Add(ContentHash, payload);

@@ -17,6 +17,10 @@ change. It is off until the operator of the machine turns it on. It works with A
 with AWS KMS and S3, and was not tried on live accounts yet. The [audit trail guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md)
 has the setup, the exact limits of the proof and the formats.
 
+**Seal Evidence** records keyed hashes of the inputs and outputs of a control in that trail, and
+**Attach Evidence File** stores a copy of a file next to it with its SHA-256 in the chain. `super audit verify`
+checks both. See the [evidence guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-evidence.md).
+
 ## Record an inventory
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)

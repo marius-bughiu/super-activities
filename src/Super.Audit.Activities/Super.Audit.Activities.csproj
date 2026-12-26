@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Audit.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Audit.Activities-v</MinVerTagPrefix>
-    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials. Write AI Audit Record keeps one record of each AI call, by default without the text of its prompt or answer. A signed audit trail keeps the records of a job in storage that refuses changes.</Description>
+    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials. Write AI Audit Record keeps one record of each AI call, by default without the text of its prompt or answer. A signed audit trail keeps the records of a job in storage that refuses changes. Seal Evidence and Attach Evidence File add hashes and files of a control to it.</Description>
     <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM AI GenAI</PackageTags>
   </PropertyGroup>
   <ItemGroup>

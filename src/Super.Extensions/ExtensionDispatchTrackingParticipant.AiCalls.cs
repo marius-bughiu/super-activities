@@ -47,15 +47,22 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private SecurityRecord Describe(RunContext run, ActivityInfo step, AiCall call)
     {
-        var record = new SecurityRecord(this, run, DateTime.UtcNow, SecurityRecord.AiCallKind, SecurityRecord.EnvelopeOutcome(call.Outcome));
+        var record = Locate(run, step, SecurityRecord.AiCallKind, SecurityRecord.EnvelopeOutcome(call.Outcome), out var definition);
+        record.Describe(call, previews: !call.WithoutPreviews && definition != null && AllowsPreviews() &&
+            !Policy.HidesText(definition) && !InExcludedContainer(definition));
+        return record;
+    }
+
+    /// <summary>Start a record that names a step and its place in the workflow.</summary>
+    internal SecurityRecord Locate(RunContext run, ActivityInfo step, string kind, string outcome, out Activity? definition)
+    {
+        var record = new SecurityRecord(this, run, DateTime.UtcNow, kind, outcome);
         bool known = EnsureMap().TryGetValue(step.Id, out var found);
-        var definition = known ? found.Activity : null;
+        definition = known ? found.Activity : null;
         // An audit record stays when the activity rules hide its step, but without the step's name.
         record.Activity(step, definition == null ? step.TypeName : SecurityActivityMap.TypeName(definition.GetType()), duration: null,
             named: !known || !IsHidden(found));
         record.Location(PathTo(step.Id), definition == null ? null : ActivityIdentity.IdRef(definition));
-        record.Describe(call, previews: !call.WithoutPreviews && definition != null && AllowsPreviews() &&
-            !Policy.HidesText(definition) && !InExcludedContainer(definition));
         return record;
     }
 

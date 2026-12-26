@@ -6,6 +6,9 @@
   Records of a job form a hash chain. Azure Key Vault, AWS KMS or a local certificate signs checkpoints, with an
   optional RFC 3161 timestamp, and the signed parts go to an Azure append blob container, an S3 bucket with
   Object Lock or a local folder. Only the operator of the machine can enable it. Check it with `super audit verify`.
+- **Seal Evidence** records keyed hashes of the inputs and outputs of a control in the audit trail and never a value.
+  **Attach Evidence File** stores a copy of a file of up to 4 GiB in the storage of the trail and records its SHA-256.
+  Both do nothing while the trail is off. See the [evidence guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-evidence.md).
 - Get Job Provenance reports the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) under `job.policy`.
 - The policy can require the audit trail, forbid inputs in it, lower its checkpoint limits and raise its retention.
   A managed identity of an Azure VM, of App Service or of a server with Azure Arc can sign in to Azure.

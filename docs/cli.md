@@ -251,6 +251,7 @@ not run jobs on a Robot.
 `super audit verify <folder> --key <PEM file>` checks the hash chains and signatures of the
 [audit trail](audit-trail.md#verify-a-trail) and names the first bad record. With `--jobs` or `--orchestrator` it also
 reports jobs without a chain. It exits 0 for complete chains, 1 for a problem and 2 if the check could not run.
+It also compares [attached evidence files](audit-evidence.md#verify-the-evidence) with their records. `--skip-evidence` leaves them out.
 
 ## Sign, check and test a policy
 
