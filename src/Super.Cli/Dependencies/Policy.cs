@@ -31,12 +31,17 @@ internal sealed record ConfusionPolicy(string[] PublicFeeds, Severity Exists, Se
 
 internal sealed record TyposquatPolicy(Severity Similar, string[] KnownIds);
 
-internal sealed record AcceptedFinding(string Rule, string Package, string Reason, DateOnly? Until = null);
+// Links: One severity for all hosts that are not approved
+internal sealed record AgentDocsPolicy(Severity Instructions, Severity HiddenText, Severity EncodedText, Severity Links, Severity Scripts,
+    Severity Permissions, Severity AgentFiles, string[] ApprovedHosts);
+
+// File and Sha256: Only for a finding in a file of super deps agent-docs. The hash ends the exception when the file changes.
+internal sealed record AcceptedFinding(string Rule, string Package, string Reason, DateOnly? Until = null, string? File = null, string? Sha256 = null);
 
 // default-policy.json holds every default. A policy file only names what it changes.
 internal sealed partial record Policy([property: JsonPropertyName("$schema")] string? Schema, Severity FailOn, AdvisoryPolicy Advisories,
     LicensePolicy Licenses, SignaturePolicy Signatures, VersionPolicy Versions, FeedPolicy Feeds,
-    ConfusionPolicy Confusion, TyposquatPolicy Typosquats, AcceptedFinding[] Accepted)
+    ConfusionPolicy Confusion, TyposquatPolicy Typosquats, AgentDocsPolicy AgentDocs, AcceptedFinding[] Accepted)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -109,12 +114,18 @@ internal sealed partial record Policy([property: JsonPropertyName("$schema")] st
         Check("confusion.publicFeeds", Confusion.PublicFeeds, "the address of a feed");
         Check("confusion.reservedIds", Confusion.ReservedIds, "a package ID, also with * and ?", IdPattern().IsMatch);
         Check("typosquats.knownIds", Typosquats.KnownIds, "a package ID", PackageIdValidator.IsValidPackageId);
+        Check("agentDocs.approvedHosts", AgentDocs.ApprovedHosts, "the name of a host, also with * at the start",
+            static entry => HostPattern().IsMatch(entry));
         if (Licenses.Allow.Intersect(Licenses.Deny, StringComparer.OrdinalIgnoreCase).Any())
             throw new InvalidDataException("A license cannot be in both licenses.allow and licenses.deny.");
         // An exception that covers everything, or that nobody can explain later, is a mistake.
         if (Accepted.Any(entry => entry is null || string.IsNullOrWhiteSpace(entry.Reason) || entry.Rule.Trim('*', '?', ' ').Length == 0
                 || entry.Package.Trim('*', '?', ' ').Length == 0))
             throw new InvalidDataException("Each accepted finding needs a rule, a package and a reason.");
+        // Without the hash, a new version of a file could say anything. Without the file, such an entry would never match.
+        if (Accepted.Any(entry => entry.File == null != (entry.Sha256 == null) || entry.File is { } file && string.IsNullOrWhiteSpace(file)
+                || entry.Sha256 is { } hash && !Sha256Pattern().IsMatch(hash) || entry.Sha256 == null && entry.Rule.StartsWith("SUPER-SUP-", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("An accepted finding of super deps agent-docs needs the file and its SHA-256 hash. No other finding has them.");
     }
 
     // An entry that can never match looks like protection and gives none. The serializer lets null through in a list.
@@ -127,8 +138,16 @@ internal sealed partial record Policy([property: JsonPropertyName("$schema")] st
     [GeneratedRegex(@"\A[\w.*?-]+\z")]
     private static partial Regex IdPattern();
 
-    internal AcceptedFinding? Accepts(string rule, string package, DateOnly today) => Accepted.FirstOrDefault(entry =>
-        Matches(entry.Rule, rule) && Matches(entry.Package, package) && (entry.Until == null || today <= entry.Until));
+    [GeneratedRegex(@"\A(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HostPattern();
+
+    [GeneratedRegex(@"\A[0-9a-fA-F]{64}\z")]
+    private static partial Regex Sha256Pattern();
+
+    // file and sha256: The file with the finding, or null for a finding about a whole package
+    internal AcceptedFinding? Accepts(string rule, string package, DateOnly today, string? file = null, string? sha256 = null) => Accepted.FirstOrDefault(entry =>
+        (entry.File == null ? file == null : file != null && Matches(entry.File, file) && entry.Sha256!.Equals(sha256, StringComparison.OrdinalIgnoreCase))
+        && Matches(entry.Rule, rule) && Matches(entry.Package, package) && (entry.Until == null || today <= entry.Until));
 
     internal static bool Matches(string pattern, string text) => FileSystemName.MatchesSimpleExpression(pattern, text);
 

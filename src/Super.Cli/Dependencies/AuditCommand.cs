@@ -16,9 +16,11 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
             [--offline <snapshot folder> --packages <local feed folder>]
         super deps snapshot <new folder> [--configfile <nuget.config>]
         super deps policy
+        super deps agent-docs --help
 
         Check the packages of an automation, or of a feed, against a policy. No workflow or assembly is executed.
         snapshot downloads the advisories for --offline. policy prints the default policy.
+        agent-docs checks the documentation and skills that packages and projects give to coding agents.
         Exit codes: 0 no findings, 1 findings, 2 invalid input or failure, 3 incomplete.
         """;
 
@@ -55,6 +57,7 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
     internal static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken token,
         Func<HttpClient>? connect = null, TimeProvider? time = null)
     {
+        if (args is ["deps", "agent-docs", ..]) return await AgentDocs.AgentDocsCommand.RunAsync(args, output, error, token, time);
         if (args is ["deps", "--help" or "-h"] or ["deps", _, "--help" or "-h"])
         {
             output.WriteLine(Usage);
@@ -117,7 +120,7 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         var web = client == null ? null : new WebReader(client);
         string? folder = Feed == null ? null : Directory.Exists(Feed) ? Path.GetFullPath(Feed) : configuration.Folder(Feed);
         // Without a network, the packages of the feed are the best guess for what its processes need.
-        var set = new PackageSet(workspace, Snapshot == null ? this : this with { Packages = Packages ?? folder }, configuration);
+        var set = new PackageSet(workspace, new(Snapshot == null ? configuration : null, Snapshot == null ? null : Packages ?? folder, Cache, Runtime));
 
         string name;
         (string, string)? manifest = null;

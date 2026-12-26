@@ -65,7 +65,7 @@ internal static class PromptScreening
         catch (RegexMatchTimeoutException) { return (1, ["prompt.limit"]); }
     }
 
-    private static string Normalize(string input)
+    internal static string Normalize(string input)
     {
         var result = new StringBuilder(input.Length);
         bool inSpace = true;
