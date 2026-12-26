@@ -269,9 +269,13 @@ public sealed class RunTests
         {
             Prompt = result ? agent.Script([Agent.Result(text, error: true)], 1) : agent.Script(exit: 1, error: text)
         });
-        scope.SecretVariables = In(new Dictionary<string, SecureString> { ["PIN"] = Job.Secret("123"), ["EMPTY"] = Job.Secret("") });
+        // The replacement for a secret has the letter of two others in it.
+        scope.SecretVariables = In(new Dictionary<string, SecureString>
+        {
+            ["PIN"] = Job.Secret("123"), ["LETTER"] = Job.Secret("e"), ["AGAIN"] = Job.Secret("e"), ["EMPTY"] = Job.Secret("")
+        });
         var failure = await new Job(scope).Fails<CodingAgentFailedException>();
-        Assert.Equal($"The PIN {ValueRedaction.RedactedValue} is wrong", failure.AgentMessage);
+        Assert.Equal("Th[redacted] PIN [redacted] is wrong", failure.AgentMessage);
     }
 
     [Fact]

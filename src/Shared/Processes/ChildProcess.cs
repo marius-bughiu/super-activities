@@ -12,17 +12,27 @@ internal sealed class ProgramStartException(string message) : Exception(message)
 /// <param name="Cut">Whether there was more before it. The text can then start inside a secret.</param>
 internal readonly record struct ProgramErrors(string Text, bool Cut)
 {
-    /// <summary>Replaces each secret, and removes the rest of one that the cut divided.</summary>
+    /// <summary>Replaces each secret, and removes the rest of one that the cut divided. Secrets without a gap between them become one mask.</summary>
     /// <param name="secrets">What must not stay in the text. They can include variables of a program that are no secrets.</param>
     /// <param name="mask">What appears in place of a secret.</param>
     /// <param name="shortest">Shorter values stay. A variable such as "1" would otherwise take each 1 out of the text.</param>
     internal string Without(IEnumerable<string> secrets, string mask, int shortest = 4)
     {
         var text = Text;
-        var known = secrets.Where(secret => secret.Length >= shortest).OrderByDescending(secret => secret.Length).ToList();
+        var known = secrets.Where(secret => secret.Length >= shortest).Distinct().ToList();
         if (Cut) text = text[known.Select(secret => Rest(secret, text)).DefaultIfEmpty().Max()..];
-        foreach (var secret in known) text = text.Replace(secret, mask, StringComparison.Ordinal);
-        return text;
+        // Finds all of them before the text changes. Secrets can overlap, and a short one can be a part of the mask.
+        var hidden = new bool[text.Length];
+        foreach (var secret in known)
+            for (int at = 0; (at = text.IndexOf(secret, at, StringComparison.Ordinal)) >= 0; at++)
+                Array.Fill(hidden, true, at, secret.Length);
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!hidden[i]) result.Append(text[i]);
+            else if (i == 0 || !hidden[i - 1]) result.Append(mask);
+        }
+        return result.ToString();
     }
 
     // The length of the longest end of the secret with which the text starts.
