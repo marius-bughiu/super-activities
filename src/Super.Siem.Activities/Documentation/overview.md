@@ -24,6 +24,8 @@ describes the setup.
 The operator can also send the events to the Splunk HTTP Event Collector. **Send Splunk Event** then
 sends business events to Splunk alone. See the
 [Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md).
+Microsoft Sentinel is another destination. See the
+[Sentinel guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md).
 
 **Forward Orchestrator Events** adds the audit and the job events of Orchestrator, for deployments without
 Data Export. Run it in a separate process with its own identity, as the

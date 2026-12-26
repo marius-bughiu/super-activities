@@ -34,7 +34,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
-| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. The [guardrail kit](samples/agent-guardrails/README.md) shows it with hooks and pipelines. |
 
@@ -101,6 +101,8 @@ an isolated project with `dotnet list package --deprecated`.
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current. All of this includes the workflow of the
   [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
+  The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
+  image. A warning fails it.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build and runs every suite. The test matrix sets `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
@@ -331,6 +333,8 @@ Release **M.Super.Testing.Activities** after **M.Super.Extensions** and **M.Supe
 Check that **Inject Fault** does nothing with the default settings, run the [test cases](samples/test-cases/README.md)
 and record the [open checks](docs/robot-compatibility.md#check-the-testing-activities). The archive must
 not depend on M.Super.Diagnostics.Activities or UiPath.Testing.Activities.
+Before announcing the Microsoft Sentinel destination, deploy the packed `tools/sentinel/main.bicep` into an empty resource group
+and run the [checks with a real workspace](docs/robot-compatibility.md#verify-the-microsoft-sentinel-destination).
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
@@ -361,7 +365,8 @@ includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/P
 [signed policy](docs/signed-policy.md). Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`, and the CLI only `RedactedText.cs` in it. Guardrails and the CLI include `src/Shared/Guardrails/*.cs`.
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
-HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
+HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM also compile `src/Shared/OAuthClient/*.cs`.
+Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.

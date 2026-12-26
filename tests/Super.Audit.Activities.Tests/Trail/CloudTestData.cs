@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using Super.Shared;
 
 namespace Super.Audit.Activities.Tests;
@@ -40,6 +42,12 @@ internal static class CloudTestData
     internal static readonly AwsKeys Example = new("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", null);
 
     internal static AwsCredential Aws => new(Example) { UtcNow = () => Now };
+
+    /// <summary>The transport of a run that knows the certificate authority of a test server.</summary>
+    internal static HttpProfile Trusting(OutboundTestServer server) => OutboundHttp.Resolve(new RunConfiguration(
+        environment: name => name == RunConfiguration.Variable(SuperExtensionsSettingKeys.OutboundHttp)
+            ? JsonSerializer.Serialize(new { proxyMode = "none", caBundle = server.Bundle }) : null,
+        machine: () => new Dictionary<string, string>())).Profile;
 
     /// <summary>A managed identity whose tokens are always the same synthetic text.</summary>
     internal static AzureCredential Azure(StubService? identity = null) =>

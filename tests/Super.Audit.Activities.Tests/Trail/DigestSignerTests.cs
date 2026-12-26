@@ -100,7 +100,7 @@ public sealed class DigestSignerTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => new KmsSigner(kms.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
 
         var denied = new StubService((403, "account-details"));
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => new KmsSigner(denied.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => new KmsSigner(denied.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
         Assert.DoesNotContain("account-details", error.ToString());
         var endless = new StubService((200, new string('x', 200 * 1024)));
@@ -246,9 +246,4 @@ public sealed class DigestSignerTests : IDisposable
         Assert.Equal("300", service.Requests[0].Headers["X-aws-ec2-metadata-token-ttl-seconds"]);
         Assert.All(service.Requests.Where(request => request.Line.StartsWith("GET")), request => Assert.Equal("metadata-token", request.Headers["X-aws-ec2-metadata-token"]));
     }
-
-    private static HttpProfile Trusting(OutboundTestServer server) => OutboundHttp.Resolve(new RunConfiguration(
-        environment: name => name == RunConfiguration.Variable(SuperExtensionsSettingKeys.OutboundHttp)
-            ? JsonSerializer.Serialize(new { proxyMode = "none", caBundle = server.Bundle }) : null,
-        machine: () => new Dictionary<string, string>())).Profile;
 }

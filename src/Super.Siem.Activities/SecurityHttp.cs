@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Authentication;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Siem.Activities;
 
@@ -17,11 +18,21 @@ namespace Super.Siem.Activities;
 /// <param name="firstWaitMs">The wait before the first repetition. It doubles up to 30 seconds.</param>
 internal sealed class SecurityHttp(HttpClient client, string name, Action<string, TraceEventType> log, double firstWaitMs = 1000) : IDisposable
 {
-    /// <param name="Status">The status of the final answer, or null if the time limit ended the attempts.</param>
+    /// <param name="Status">The status of the final answer, or null if there was none, because the time ended or no credential exists.</param>
     /// <param name="Body">The whole answer, or nothing if it was too long.</param>
     internal readonly record struct Reply(HttpStatusCode? Status, byte[] Body)
     {
         internal bool Accepted => (int?)Status is >= 200 and < 300;
+    }
+
+    /// <summary>There is no credential for the request, so it was not sent.</summary>
+    /// <param name="problem">A fixed text that follows the name of the destination.</param>
+    /// <param name="transient">Whether a later attempt can get one.</param>
+    /// <param name="retryAfter">How long whoever issues it asked to wait.</param>
+    internal sealed class CredentialException(string problem, bool transient, TimeSpan? retryAfter = null) : Exception(problem)
+    {
+        internal bool Transient { get; } = transient;
+        internal TimeSpan? RetryAfter { get; } = retryAfter;
     }
 
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
@@ -107,12 +118,12 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// <param name="address">The address without credentials.</param>
     /// <param name="json">The body before compression.</param>
     /// <param name="compress">Whether to use gzip.</param>
-    /// <param name="addHeaders">Adds the credential to each attempt.</param>
+    /// <param name="addHeaders">Adds the credential to each attempt. It can throw a <see cref="CredentialException"/> with a fixed text.</param>
     /// <param name="limit">Ends all attempts.</param>
     /// <param name="poll">True for a question that the caller stops asking after a while. The end of the limit is then no problem of the server,
     /// and its waits do not hold back other requests.</param>
-    /// <param name="failed">Called after each attempt without a final answer, with its reply. The status is null if no whole one arrived.</param>
-    internal async Task<Reply> PostAsync(Uri address, byte[] json, bool compress, Action<HttpRequestHeaders> addHeaders,
+    /// <param name="failed">Called after each request without a final answer, with its reply. The status is null if no whole one arrived.</param>
+    internal async Task<Reply> PostAsync(Uri address, byte[] json, bool compress, Func<HttpRequestHeaders, CancellationToken, Task> addHeaders,
         CancellationToken limit, bool poll = false, Action<Reply>? failed = null)
     {
         if (compress) json = Compress(json);
@@ -128,23 +139,32 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
             try
             {
                 await WaitAsync(next, latest, endpoint, limit).ConfigureAwait(false);
-                // The client's own timeout ends with the headers. The answer after them has the same limit.
-                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
-                attempt.CancelAfter(client.Timeout);
                 using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = new ByteArrayContent(json) };
                 request.Content.Headers.ContentType = new("application/json");
                 if (compress) request.Content.Headers.ContentEncoding.Add("gzip");
-                addHeaders(request.Headers);
+                await addHeaders(request.Headers, limit).ConfigureAwait(false);
+                // The client's own timeout ends with the headers. The answer after them has the same limit.
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
+                attempt.CancelAfter(client.Timeout);
                 sent = true;
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token).ConfigureAwait(false);
                 if (response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError or
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
                     return new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
                 problem = $"returned HTTP {(int)response.StatusCode}";
-                var after = response.Headers.RetryAfter;
-                double asked = after?.Delta?.TotalMilliseconds ?? (after?.Date - DateTimeOffset.UtcNow)?.TotalMilliseconds ?? 0;
-                lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)Math.Min(MaxRetryAfterMs, asked));
+                Hold(endpoint, OAuthEndpoint.RetryAfter(response));
                 if (failed != null) refusal = new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
+            }
+            catch (CredentialException ex) when (ex.Transient)
+            {
+                problem = ex.Message;
+                // Every request needs a credential, so the others wait as well.
+                Hold(endpoint, ex.RetryAfter);
+            }
+            catch (CredentialException ex)
+            {
+                Report(ex.Message);
+                return new(null, []);
             }
             // Without the whole answer nobody knows what the server did with the request.
             catch (Exception ex) when (ex is HttpRequestException or IOException)
@@ -161,12 +181,18 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 if (problem != null) ReportFailure(problem);
                 return new(null, []);
             }
-            failed?.Invoke(refusal);
+            if (sent) failed?.Invoke(refusal);
             latest = Environment.TickCount64;
             next = latest + (long)wait;
             // One failure is ordinary while a server restarts.
             if (failures == 2) ReportFailure(problem);
         }
+    }
+
+    private void Hold(int endpoint, TimeSpan? asked)
+    {
+        if (asked is not { } wait) return;
+        lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)Math.Min(MaxRetryAfterMs, wait.TotalMilliseconds));
     }
 
     private void ReportFailure(string problem) => Report($"{problem}. Super repeats the request for a limited time. Security events can be lost.");

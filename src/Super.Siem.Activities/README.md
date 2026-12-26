@@ -48,6 +48,11 @@ has confirmed the events. **Read Orchestrator Audit Events** and **Read Job Even
 events name persons. The [Orchestrator events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator-events.md)
 describes the permissions, the personal data and the limits. It has not been tested with a live tenant yet.
 
+For Microsoft Sentinel, an administrator deploys the template in `tools/sentinel` of this package. It creates a table with
+one typed column for each field. The Robot then sends the events with its managed identity or as an
+application. The [Sentinel guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md)
+has the setup, the query functions and advice on costs. Nothing has been sent to a real workspace yet.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The

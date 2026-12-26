@@ -35,7 +35,7 @@ administrator, and the [limits](#limits) matter when you design a detection.
 
 The Robot log confirms the setup. The run summary `SUPER-D016` lists the
 destination `SecurityFile` with its counters. The [other destinations](#choose-the-destinations) are
-named `SecurityEventLog`, `SecurityOutput` and `SecuritySplunk`.
+named `SecurityEventLog`, `SecurityOutput`, `SecuritySplunk` and `SecuritySentinel`.
 
 ## What is recorded
 
@@ -227,7 +227,7 @@ the checkpoint and the personal data in these events.
 ## Choose the destinations
 
 Turn on one or more of these. They all get the same records and work independently, so a full disk, a
-missing event log or an outage of Splunk does not stop the others.
+missing event log or an outage of Splunk or Azure does not stop the others.
 
 | Destination | Turn it on with | Events |
 | --- | --- | --- |
@@ -235,12 +235,14 @@ missing event log or an outage of Splunk does not stop the others.
 | [Windows event log and ETW](event-log.md) | `SUPER_SIEM_EVENT_LOG_ENABLED=true` and a script for the administrator | Runs and tests, or all |
 | [Standard output on Linux](event-log.md#write-to-standard-output-on-linux) | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED=true` | Runs and tests, or all |
 | [Splunk HTTP Event Collector](splunk.md) | `SUPER_SIEM_SPLUNK_URL` and `SUPER_SIEM_SPLUNK_TOKEN` | All |
+| [Microsoft Sentinel](sentinel.md) | `SUPER_SIEM_SENTINEL_ENDPOINT` and `SUPER_SIEM_SENTINEL_RULE_ID` | All |
 | Other Super extensions, such as [App Insights](app-insights-connection.md) | `SUPER_SIEM_REGISTERED_SINKS=true` | All |
 
 ## Settings
 
 Set all keys except the last two in the environment or in the machine file. Workflows, assets and
-projects cannot set or hide them. An asset can hold only the value of `Splunk.Token`. A project can also set the last two.
+projects cannot set or hide them. An asset can hold only the value of `Splunk.Token`,
+`Sentinel.ClientSecret` and `Sentinel.CertificatePassword`. A project can also set the last two.
 Add `Super.Siem.` to each key. Changes apply to the next job.
 
 | Key | Environment variable | Default | Meaning |
@@ -261,13 +263,24 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `Splunk.Host` | `SUPER_SIEM_SPLUNK_HOST` | Machine name | Host of the events |
 | `Splunk.Compress` | `SUPER_SIEM_SPLUNK_COMPRESS` | `false` | Compress requests with gzip |
 | `Splunk.Acknowledge` | `SUPER_SIEM_SPLUNK_ACKNOWLEDGE` | `false` | [Ask whether the events are indexed](splunk.md#ask-for-acknowledgements) and send missing ones again |
+| `Sentinel.Endpoint` | `SUPER_SIEM_SENTINEL_ENDPOINT` | None | Logs ingestion [address](sentinel.md#the-address) for Microsoft Sentinel |
+| `Sentinel.RuleId` | `SUPER_SIEM_SENTINEL_RULE_ID` | None | Immutable ID of the data collection rule |
+| `Sentinel.Stream` | `SUPER_SIEM_SENTINEL_STREAM` | `Custom-SuperSecurity_CL` | Stream of the rule |
+| `Sentinel.TenantId` | `SUPER_SIEM_SENTINEL_TENANT_ID` | None | Tenant of an application. Leave it out for a [managed identity](sentinel.md#the-identity). |
+| `Sentinel.ClientId` | `SUPER_SIEM_SENTINEL_CLIENT_ID` | None | ID of the application, or of one of several managed identities |
+| `Sentinel.ClientSecret` | `SUPER_SIEM_SENTINEL_CLIENT_SECRET` | None | Secret of the application, or `asset:Name`. The machine file accepts only `asset:Name`. |
+| `Sentinel.CertificateThumbprint` | `SUPER_SIEM_SENTINEL_CERTIFICATE_THUMBPRINT` | None | Certificate of the application in the Windows store |
+| `Sentinel.MachineStore` | `SUPER_SIEM_SENTINEL_MACHINE_STORE` | `false` | Look for it in the store of the machine |
+| `Sentinel.CertificatePath` | `SUPER_SIEM_SENTINEL_CERTIFICATE_PATH` | None | The same as a PFX file |
+| `Sentinel.CertificatePassword` | `SUPER_SIEM_SENTINEL_CERTIFICATE_PASSWORD` | None | Password of that file, with the rules of the secret |
+| `Sentinel.TokenFile` | `SUPER_SIEM_SENTINEL_TOKEN_FILE` | None | File with the token of a federated identity provider |
 | `FlushTimeoutSeconds` | `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS` | `5` | Time for all destinations together at the end of a run, 1 to 60 |
 | `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them |
 | `CaptureInputs` | `SUPER_SIEM_CAPTURE_INPUTS` | `false` | [Record selected inputs](#record-selected-inputs) |
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for a `Splunk.` key turns off Splunk alone for the run. So does a mistake or a missing asset
+An invalid value for a `Splunk.` or `Sentinel.` key turns off this destination alone for the run. So does a mistake or a missing asset
 in the [outbound HTTP settings](outbound-http.md), unless another extension needs these settings too. Any other
 key except the last two turns the whole forwarder off. A map or
 property list that is invalid or refers to a missing asset falls back to its default, and recording
@@ -305,7 +318,7 @@ KV_MODE = json
 ## Delivery and failures
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
-then written and flushed to disk. Splunk gets them [after a second](splunk.md#delivery). The end of the run
+then written and flushed to disk. Splunk and Microsoft Sentinel get them [after a second](splunk.md#delivery). The end of the run
 waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit.
 Super then cancels what is left and gives the destinations up to one more second to log what they lost. Other Super
 extensions have limits of their own.
@@ -315,7 +328,7 @@ lost or still wait for a confirmation do not change it.
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
-| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. For Splunk see [its messages](splunk.md#if-nothing-arrives). |
+| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. See also the messages of [Splunk](splunk.md#if-nothing-arrives) and [Microsoft Sentinel](sentinel.md#if-nothing-arrives). |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
 | `SUPER-D040`, `SUPER-D041`, `SUPER-D042` | Forwarding from Orchestrator is incomplete or repeats events | See [If events are missing](orchestrator-events.md#if-events-are-missing). |
 | `SUPER-D014` | A setting or an event name is invalid, a destination is not available on this machine, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |

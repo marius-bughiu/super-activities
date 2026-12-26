@@ -85,7 +85,7 @@ set environment variables for the process in Orchestrator therefore counts as an
 | `Algorithm` | `ES256` | `ES256` for ECDSA with P-256 or `PS256` for RSA-PSS, both with SHA-256. A certificate decides this itself. |
 | `MachineStore` | `false` | Look for certificates in the store of the machine |
 | `TimestampUrl` | None | Address of an RFC 3161 time-stamping authority |
-| `Azure.TenantId`, `Azure.ClientId` | None | Registered application. Without a tenant the trail uses the managed identity of the Azure VM. |
+| `Azure.TenantId`, `Azure.ClientId` | None | Registered application. Without a tenant the trail uses the managed identity of the Azure VM, of App Service or of the server with Azure Arc. |
 | `Azure.ClientSecret` | None | Secret of the application |
 | `Azure.CertificateThumbprint` | None | Certificate of the application, instead of a secret |
 | `Azure.CertificatePath`, `Azure.CertificatePassword` | None | The same as a PFX file |

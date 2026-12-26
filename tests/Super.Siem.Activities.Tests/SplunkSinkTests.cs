@@ -1555,7 +1555,7 @@ public sealed class SplunkSinkTests : IDisposable
             attempts.Enqueue(Environment.TickCount64);
             return Task.FromResult(attempts.Count == 1 ? failure() : Accepted(0));
         })), firstWaitMs: 60_000);
-        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, limit);
+        var sending = http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static (_, _) => Task.CompletedTask, limit);
         // The first attempt has no reason to wait, so the pause has begun when the call returns.
         Assert.Single(attempts);
         Assert.False(sending.IsCompleted);
@@ -1612,7 +1612,7 @@ public sealed class SplunkSinkTests : IDisposable
             attempts.Enqueue(Environment.TickCount64);
             return attempts.Count switch { 1 => slow.Task, 2 => Task.FromResult(Later(1)), _ => Task.FromResult(Accepted(0)) };
         })), firstWaitMs: 1);
-        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static _ => { }, default);
+        Task<SecurityHttp.Reply> Send() => http.PostAsync(new("http://localhost"), "{}"u8.ToArray(), compress: false, static (_, _) => Task.CompletedTask, default);
         var (first, second) = (Send(), Send());
         long asked = Environment.TickCount64;
         slow.SetResult(Later(3));

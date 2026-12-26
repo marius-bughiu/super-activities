@@ -20,6 +20,11 @@
   to every destination that confirms events and remembers its position in a text asset. **Read Orchestrator Audit
   Events** and **Read Job Events** return the events as records. Job arguments are never read. The event log uses the
   IDs 210 to 216.
+- Send the events to [Microsoft Sentinel](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md)
+  through the Logs Ingestion API of Azure Monitor. The operator sets the endpoint and the data collection rule. A
+  Robot signs in with a managed identity, workload identity federation, a certificate or a client secret.
+  `tools/sentinel` has a Bicep template for the table, the rule and its role assignment, with query functions and
+  parsers for ASIM. The template has not been deployed to a real workspace yet.
 - `Super.Siem.FlushTimeoutSeconds` sets the time that all destinations have together at the end of a run. The
   default is five seconds.
 - Add **Send Security Event** for named business events and **Test Security Sink**

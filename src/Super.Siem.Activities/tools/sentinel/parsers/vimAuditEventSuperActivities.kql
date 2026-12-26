@@ -1,0 +1,68 @@
+// ASIM audit events: which process read a credential, an asset or a secret, when a process ran, and who changed what in Orchestrator.
+// The schema needs the name of the object. Without the input AssetName, a read is therefore not in the result.
+SuperSecurity_CL
+| where not(disabled)
+| where EventName in ("credential.read", "asset.read", "secret.read", "run.started", "run.completed", "run.faulted",
+    "orchestrator.audit", "orchestrator.organization_audit")
+| where (isnull(starttime) or TimeGenerated >= starttime) and (isnull(endtime) or TimeGenerated <= endtime)
+// The events have no new value. Only the new audit pages of an organization report the address of a client.
+| where array_length(srcipaddr_has_any_prefix) == 0 or has_any_ipv4_prefix(OrchestratorClientIp, srcipaddr_has_any_prefix)
+| where array_length(newvalue_has_any) == 0
+| extend ActorUsername = coalesce(OrchestratorUserEmail, UserName)
+| where array_length(actorusername_has_any) == 0 or ActorUsername has_any (actorusername_has_any)
+| extend IsRun = EventName startswith "run.", IsOrchestrator = EventName startswith "orchestrator."
+// The audit of the organization names only the area of the object.
+| extend Object = case(
+    IsRun, ServiceName,
+    IsOrchestrator, coalesce(OrchestratorEntityName, OrchestratorComponent),
+    tostring(ActivityArguments.AssetName))
+| where isnotempty(Object)
+| where array_length(object_has_any) == 0 or Object has_any (object_has_any)
+| extend Operation = iff(IsOrchestrator, coalesce(OrchestratorAction, EventName), EventName)
+| where array_length(operation_has_any) == 0 or Operation has_any (operation_has_any)
+| extend EventType = case(
+    EventName == "run.started", "Start",
+    IsRun, "Stop",
+    not(IsOrchestrator), "Read",
+    Operation =~ "Create", "Create",
+    Operation =~ "Update", "Set",
+    Operation =~ "Delete", "Delete",
+    "Other")
+| where array_length(eventtype_in) == 0 or EventType in~ (eventtype_in)
+// The activities behind these events have no Continue on error, so Closed is a success. So it is for an audited action.
+// Most entries of an audit do not say how the action ended.
+| extend EventResult = case(
+    EventOutcome == "Closed", "Success",
+    EventOutcome == "Faulted", "Failure",
+    IsRun and EventOutcome in ("Aborted", "Terminated"), "Failure",
+    "NA")
+| where eventresult == "*" or EventResult =~ eventresult
+| extend
+    ObjectType = iff(IsRun, "Service", "Other"),
+    EventCount = int(1),
+    EventStartTime = EventTime,
+    EventEndTime = EventTime,
+    EventUid = _ItemId,
+    EventOriginalUid = EventId,
+    EventOriginalType = EventName,
+    EventOriginalResultDetails = EventOutcome,
+    EventSeverity = iff(EventResult == "Failure", "Low", "Informational"),
+    EventProduct = iff(IsOrchestrator, "Orchestrator", "Super Activities"),
+    EventVendor = iff(IsOrchestrator, "UiPath", "Super"),
+    EventSchema = "AuditEvent",
+    EventSchemaVersion = "1.0.0",
+    // A cloud service has no device. The schema then wants the name of the product.
+    Dvc = iff(IsOrchestrator, "Orchestrator", HostName),
+    DvcHostname = HostName,
+    ActorUsernameType = case(isempty(ActorUsername), "", ActorUsername contains "@", "UPN", "Simple"),
+    ActingAppName = ServiceName,
+    ActingAppType = iff(IsOrchestrator, "", "Process"),
+    TargetAppName = iff(IsOrchestrator, "UiPath Orchestrator", ""),
+    TargetAppType = iff(IsOrchestrator, "Service", ""),
+    AdditionalFields = iff(pack, bag_pack("JobKey", JobKey, "WorkflowInstanceId", WorkflowInstanceId, "ActivityDisplayName", ActivityDisplayName,
+        "OrchestratorService", OrchestratorService, "OrchestratorMessage", OrchestratorMessage), dynamic(null))
+| project TimeGenerated, EventCount, EventStartTime, EventEndTime, EventType, EventResult, EventUid, EventOriginalUid, EventOriginalType,
+    EventOriginalResultDetails, EventSeverity, EventProduct, EventVendor, EventSchema, EventSchemaVersion, EventSessionId = TraceId,
+    Dvc, DvcHostname, ActorUsername, ActorUsernameType, ActingAppName, ActingAppType, SrcIpAddr = OrchestratorClientIp,
+    TargetAppName, TargetAppType, TargetUrl = OrchestratorUrl, Operation, Object, ObjectId = OrchestratorEntityId, ObjectType,
+    OriginalObjectType = OrchestratorComponent, AdditionalFields
