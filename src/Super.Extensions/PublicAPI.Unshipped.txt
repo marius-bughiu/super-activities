@@ -782,3 +782,10 @@ const Super.Extensions.SuperExtensionsSettingKeys.AiPreviews = "Super.Extensions
 static Super.Extensions.SuperCode.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
 static Super.Extensions.SuperExtensions.TryRecordAiCall(Super.Extensions.ExtensionExecutionContext! context, Super.Extensions.AiCall! call) -> bool
 static Super.Extensions.SuperExtensions.TryRecordAiCall(System.Activities.ActivityContext! context, System.Activities.Activity! caller, Super.Extensions.AiCall! call) -> bool
+Super.Extensions.SuperStatus.PolicyId.get -> string?
+Super.Extensions.SuperStatus.PolicyProblem.get -> string?
+Super.Extensions.SuperStatus.PolicySha256.get -> string?
+Super.Extensions.SuperStatus.PolicyVersion.get -> long?
+const Super.Extensions.TelemetryConventions.PolicyId = "io.github.marius_bughiu.super.policy.id" -> string!
+const Super.Extensions.TelemetryConventions.PolicySha256 = "io.github.marius_bughiu.super.policy.sha256" -> string!
+const Super.Extensions.TelemetryConventions.PolicyVersion = "io.github.marius_bughiu.super.policy.version" -> string!

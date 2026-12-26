@@ -74,6 +74,7 @@ internal sealed class RunHealth
         var dispatcher = Dispatcher;
         var registry = dispatcher?.Extensions;
         var failures = dispatcher?.Failures;
+        var central = settings?.LoadedPolicy;
         return new SuperStatus
         {
             Attach = _attach,
@@ -83,6 +84,10 @@ internal sealed class RunHealth
             Sinks = Sinks.Snapshot(),
             ConfigurationSources = settings?.Sources() ?? Array.Empty<string>(),
             RedactionPolicyId = dispatcher?.ActivePolicyId,
+            PolicyId = central?.Rules?.Stamp.Id,
+            PolicyVersion = central?.Rules?.Stamp.Version,
+            PolicySha256 = central?.Rules?.Stamp.Sha256,
+            PolicyProblem = central?.Reason,
             DisabledExtensions = registry == null ? Array.Empty<string>() :
                 Array.AsReadOnly(registry.Where(failures!.IsDisabled).Select(Implementation).ToArray()),
             ExtensionErrors = failures?.Snapshot().Sum(e => (long)e.Failures) ?? 0,
@@ -161,6 +166,8 @@ internal sealed class RunHealth
         var fields = $"path={attach.Path?.ToString() ?? "unknown"} binding={binding} status={attach.State} " +
             $"sinks={Names(status.Sinks.Select(s => settings?.Scrub(s.Name) ?? s.Name))} " +
             $"sources={Names(status.ConfigurationSources)} redactionId={policy}";
+        if (status.PolicyId != null) fields += $" policy={status.PolicyId}/{status.PolicyVersion} policySha256={status.PolicySha256}";
+        if (status.PolicyProblem != null) fields += $" policyProblem={status.PolicyProblem}";
         if (attach.State == SuperAttachState.Attached)
         {
             string inventory = Dispatcher?.Extensions is { Count: > 0 } registry

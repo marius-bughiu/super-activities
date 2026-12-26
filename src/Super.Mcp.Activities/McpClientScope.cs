@@ -173,8 +173,12 @@ public sealed class McpClientScope : NativeActivity, ISuppressArgumentCapture, I
         var settings = SuperExtensions.SettingsForRun(context);
         if (settings is not RunConfiguration run || run.Disabled)
             throw new McpException("The MCP activities cannot read their allow-list while SUPER_DISABLED turns off the settings of Super.");
+        // Such an operator permits no run without the policy, and it can narrow the list. Super Initialize fails the job, but
+        // not every workflow has one.
+        if (run.Central.Blocks)
+            throw new McpException($"There is no valid signed policy ({run.Central.Reason}), and Super.Policy.FailMode does not permit a run without one.");
         McpPolicy policy;
-        try { policy = McpPolicy.Read(run.ResolveOptional(McpSettingKeys.AllowedServers)); }
+        try { policy = McpPolicy.Read(run.ResolveOptional(McpSettingKeys.AllowedServers), limited: run.Enforces(McpSettingKeys.AllowedServers)); }
         catch (Exception error) when (error is not McpException && !ExceptionGuard.IsFatal(error))
         {
             throw new McpException($"Cannot read the allow-list for MCP. Check the source of {McpSettingKeys.AllowedServers}.");

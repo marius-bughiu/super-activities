@@ -105,6 +105,8 @@ set environment variables for the process in Orchestrator therefore counts as an
   with at most 10,000 files.
 - **Network.** Every request uses the [outbound HTTP settings](outbound-http.md), so a proxy or CA file applies here
   too.
+- **All robots.** A [signed policy](signed-policy.md#what-a-policy-can-set) can require the trail, forbid inputs, lower the
+  checkpoint limits and raise the retention. A run without a working trail then reports a gap.
 - **Mistakes.** One invalid setting turns the trail off for the run and logs `SUPER-D029`, without the value.
 
 ## Prepare the key and the storage
@@ -179,6 +181,7 @@ for 30 seconds, so more checkpoints can lack a token. An authority that refuses 
   [AI records](ai-audit-records.md) that the workflow reports. They also arrive while the forwarder is off. The project
   setting **Business properties** lists the properties that may be recorded. Such a record has the same `security.id`
   here and in the forwarder's files.
+- Problems with the operator's [signed policy](signed-policy.md#read-the-reports). Every record also names the policy.
 - `ai.budget` and `ai.usage` with the [AI usage](ai-usage.md) of the run, if M.Super.Governance.Activities is installed.
 - Each fault with the class of the exception and never its message, and the start and end of the run.
 - The [job provenance](job-provenance.md): package hash, signer and the loaded assemblies with their SHA-256.
@@ -237,6 +240,7 @@ is reported.
 | The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds, also with files that an earlier run left. Its own files go first. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
 | One of two destinations fails | The other one still gets every checkpoint. The files stay in the directory until both have them. |
 | The process ends early | The next run adds a checkpoint with the end `abandoned` and signs it. Verify reports it, because nobody watched the file in between. |
+| The operator permits [no run without the policy](signed-policy.md#cache-and-outages), and there is none | The job fails in **Super Initialize**. Its chain has the policy event and no end, and Verify reports `open`. |
 | The disk is full, or the folder reached `MaxMegabytes` or 10,000 files | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
 | More events than the queue of 2,048 records can hold, or a record above 64 KiB | The same gap record, and `SUPER-D030` in the log |
 | More than 64 checkpoints wait for a slow key or storage | The run sends 64 of them first and leaves the others in the directory, with `SUPER-D030` in the log. It tries these again every 30 seconds, and a later run delivers what is left. |

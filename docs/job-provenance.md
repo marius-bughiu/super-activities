@@ -98,6 +98,8 @@ same ID. A new dispatcher on reload gets a fresh ID. Use the workflow instance I
 across activations. Resumed callbacks refer to the current dispatcher. `e.Run.Segment` gives the
 order of the [parts of a suspended job](workflow-attachment.md#segments).
 
+If the operator set a [signed policy](signed-policy.md), `job.policy` has its `id`, `version` and `sha256`. Otherwise it is null.
+
 ### Delivery and privacy
 
 Register a sink extension implementing `IRunRecordSink`. In `EnqueueRecord`,

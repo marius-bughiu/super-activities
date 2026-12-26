@@ -64,7 +64,8 @@ internal sealed class CapturePolicy
         var volume = VolumePolicy.Read(settings);
         return new(ValueRedaction.FromSettings(settings), SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
             projectDirectory) { Rules = ActivityRules.Read(settings, runtime)
-                .With(volume, (settings as RunConfiguration)?.CaptureLevels ?? CaptureLevels.None), Volume = volume };
+                .With(volume, (settings as RunConfiguration)?.CaptureLevels ?? CaptureLevels.None)
+                .Under(settings as RunConfiguration), Volume = volume };
     }
 
     internal VolumePolicy Volume { get; private init; } = VolumePolicy.Default;

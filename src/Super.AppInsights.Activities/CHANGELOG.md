@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- Requests, dependencies, exceptions and events name the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md),
+  if there is one, as `policy.id`, `policy.version` and `policy.sha256`.
 - **Each job is now one [transaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)**
   with a request for the job and a dependency for each selected activity. **The custom event per
   activity is off by default.** Queries on `customEvents` with the name `Activity` return no new rows

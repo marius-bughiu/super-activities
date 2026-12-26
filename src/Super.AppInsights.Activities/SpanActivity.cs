@@ -160,6 +160,12 @@ internal static class SpanActivity
     {
         var result = new Dictionary<string, object?> { [Names.SchemaVersion] = TelemetrySchema.Version };
         if (span.Run.JobId is { } job) result[Names.JobKey] = job.ToString("D");
+        if (span.Run.Policy is { } policy)
+        {
+            result[Names.PolicyId] = policy.Id;
+            result[Names.PolicyVersion] = policy.Version.ToString(CultureInfo.InvariantCulture);
+            result[Names.PolicySha256] = policy.Sha256;
+        }
         return result;
     }
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The job span names the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md). `OTEL_SDK_DISABLED` and
+  `OTEL_TRACES_EXPORTER` do not turn off an exporter that the policy requires.
 - Select a [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md) for the
   OpenTelemetry Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic, Dynatrace, Elastic, Splunk
   Observability, Sentry or Prometheus. It supplies the path, the header for the key and fixed headers. The new settings are

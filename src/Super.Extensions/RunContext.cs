@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Runtime.InteropServices;
+using Super.Shared;
 
 namespace Super.Extensions;
 
@@ -23,12 +24,15 @@ public sealed class RunContext : IRunContext
     internal string? WorkflowFileName => WorkflowFileUnchanged && WorkflowFilePath is { } path &&
         path[(path.LastIndexOfAny(['/', '\\']) + 1)..] is { Length: > 0 } file ? file : null;
     internal RunTrace Trace { get; }
+    /// <summary>The operator's policy that applies to this run.</summary>
+    internal PolicyStamp? Policy { get; }
 
     internal RunContext(Guid workflowInstanceId, RunMetadata source, ValueRedaction policy)
     {
         WorkflowInstanceId = workflowInstanceId;
         ProvenanceId = source.ProvenanceId;
         Volume = source.Volume;
+        Policy = source.Policy;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
         _job = source.Job.Filter(Safe);
         ReportedProcessName = source.Job.ProcessName;
@@ -137,6 +141,7 @@ internal sealed class RunMetadata
     internal RunTrace Trace { get; } = new();
     internal JobInformation Job { get; set; } = JobInformation.Empty;
     internal RunLabels Labels { get; set; }
+    internal PolicyStamp? Policy { get; set; }
     internal string? MachineName { get; } = RunContext.TryRead(() => Environment.MachineName);
     internal string? UserName { get; } = RunContext.TryRead(() => Environment.UserName);
 }

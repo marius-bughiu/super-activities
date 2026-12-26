@@ -20,37 +20,42 @@ public static partial class SuperExtensions
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(scope) || scope.Any(char.IsControl)) throw new ArgumentException();
             // Read all workflow services synchronously. Only the access provider and scope
             // belong in the token callback, never the activity context or settings reader.
             var run = Configuration(context);
-            var profile = OutboundHttp.Resolve(run).Profile;
-            var runtime = run.Runtime;
-            if (runtime == null || !runtime.HasFeature(ExecutorFeatureKeys.AccessProvider))
-                throw new InvalidOperationException();
-            bool v3 = runtime.HasFeature(ExecutorFeatureKeys.AccessProviderV3);
-            if (!v3 && !runtime.HasFeature(ExecutorFeatureKeys.AccessProviderV2))
-                throw new InvalidOperationException();
-            var provider = runtime.AccessProvider ?? throw new InvalidOperationException();
-            var lookup = v3 ? provider.GetResourceUrl(scope, cancellationToken) : provider.GetResourceUrl(scope);
-            string address = await lookup.WaitAsync(cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!Uri.TryCreate(address, UriKind.Absolute, out var resource) || resource.Scheme != Uri.UriSchemeHttps)
-                throw new InvalidOperationException();
-            return OrchestratorClient.FromRobot(resource, Token, profile);
-
-            Task<string> Token(bool force, CancellationToken token)
-            {
-                token.ThrowIfCancellationRequested();
-                var request = v3 ? provider.GetAccessToken(scope, force, token) : provider.GetAccessToken(scope, force);
-                return request.WaitAsync(token);
-            }
+            return await ConnectAsync(run.Runtime, OutboundHttp.Resolve(run).Profile, scope, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Host exceptions, even cancellation messages, can contain tokens or tenant details.
             cancellationToken.ThrowIfCancellationRequested();
             throw new InvalidOperationException("Cannot connect to Orchestrator. Check the Robot access provider, scope and outbound HTTP settings.");
+        }
+    }
+
+    // Reads the executor before the first await, so call it on the workflow thread. Its failures can hold tokens.
+    internal static async Task<OrchestratorClient> ConnectAsync(IExecutorRuntime? runtime, HttpProfile profile, string scope,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(scope) || scope.Any(char.IsControl)) throw new ArgumentException();
+        if (runtime == null || !runtime.HasFeature(ExecutorFeatureKeys.AccessProvider))
+            throw new InvalidOperationException();
+        bool v3 = runtime.HasFeature(ExecutorFeatureKeys.AccessProviderV3);
+        if (!v3 && !runtime.HasFeature(ExecutorFeatureKeys.AccessProviderV2))
+            throw new InvalidOperationException();
+        var provider = runtime.AccessProvider ?? throw new InvalidOperationException();
+        var lookup = v3 ? provider.GetResourceUrl(scope, cancellationToken) : provider.GetResourceUrl(scope);
+        string address = await lookup.WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var resource) || resource.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException();
+        return OrchestratorClient.FromRobot(resource, Token, profile);
+
+        Task<string> Token(bool force, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var request = v3 ? provider.GetAccessToken(scope, force, token) : provider.GetAccessToken(scope, force);
+            return request.WaitAsync(token);
         }
     }
 

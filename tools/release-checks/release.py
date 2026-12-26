@@ -42,6 +42,8 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/*.cs")
     if package in ("M.Super.Extensions", GOVERNANCE):
         paths.append(":(glob)src/Shared/Analyzer/*.cs")
+    if package in ("M.Super.Extensions", manifest.CLI):
+        paths.append(":(glob)src/Shared/Policy/*.cs")
     if package in (GOVERNANCE, manifest.CLI):
         paths.append(":(glob)src/Shared/Secrets/*.cs")
     if package == manifest.ABSTRACTIONS:

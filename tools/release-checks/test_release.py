@@ -134,13 +134,14 @@ class TrainTests(unittest.TestCase):
         self.assertEqual({CLI: "1.0.2"}, release.selection(
             self.root, self.data, CLI, "1.0.2", True, CLI + "-v1.0.2"))
 
-    def test_shared_analyzer_and_secret_sources_preview_only_the_packages_that_compile_them(self):
+    def test_shared_analyzer_policy_and_secret_sources_preview_only_the_packages_that_compile_them(self):
         packages = {**PACKAGES, release.GOVERNANCE: []}
         self.git("tag", release.GOVERNANCE + "-v1.0.1")
         for package in packages:
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
         for file, expected in (("Analyzer/AnalyzerModels.cs", {CORE, release.GOVERNANCE}),
+                               ("Policy/SignedDocument.cs", {CORE, CLI}),
                                ("Secrets/SecretScanner.cs", {release.GOVERNANCE, CLI}),
                                ("Secrets/SecretFormats.cs", {release.GOVERNANCE, API, CLI})):
             with self.subTest(file=file):

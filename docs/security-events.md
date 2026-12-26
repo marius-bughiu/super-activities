@@ -64,6 +64,7 @@ lists every field.
 | `ai.budget` | A used up [budget for AI calls](ai-usage.md), with the package `M.Super.Governance.Activities` |
 | `ai.usage` | The [AI usage](ai-usage.md) of the run, with the same package |
 | `run.started`, `run.completed`, `run.faulted` | The workflow itself |
+| `policy.rejected`, `policy.unavailable`, `policy.gap` | A problem with the operator's [signed policy](signed-policy.md#read-the-reports). Always recorded. |
 
 Studio shows other labels. For example, `NetHttpRequest` is **HTTP Request**,
 `NApplicationCard` is **Use Application/Browser** and `NUITask` is **ScreenPlay**.
@@ -155,8 +156,10 @@ but each one becomes a record.
 ### Keep a project from removing events
 
 The map, the rules and other settings belong to the project, so its developer can hide steps
-or stop the forwarder. The environment of the Robot always wins over the project. These
-values take that choice away from every process on the machine:
+or stop the forwarder. A [signed policy](signed-policy.md) can require the forwarder for all robots and add
+redaction rules above the project's. It has no setting for the activity map and the volume policy.
+
+The environment of the Robot always wins over the project. These values take that choice away from every process on the machine:
 
 ```text
 SUPER_SIEM_ACTIVITY_MAP={}

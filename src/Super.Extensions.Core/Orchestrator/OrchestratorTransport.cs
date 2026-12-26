@@ -13,6 +13,9 @@ public sealed class OrchestratorException : Exception
     /// <summary>HTTP response status, when available.</summary>
     public HttpStatusCode? StatusCode { get; }
 
+    /// <summary>The server answered, but with more than the caller accepts.</summary>
+    internal bool TooLarge { get; init; }
+
     internal static OrchestratorException InvalidResponse() =>
         new("Orchestrator returned an unexpected response. Check the deployment and API version.");
 }
@@ -52,17 +55,18 @@ internal sealed class TenantGate
 internal sealed class OrchestratorTransport : IDisposable
 {
     private readonly HttpClient _api;
-    private readonly HttpClient? _identity;
+    // Without the collector's client certificate. It also reads bucket files, whose store is a third party.
+    private readonly HttpClient _identity;
     private readonly int _maxRetries;
 
-    internal OrchestratorTransport(Uri resource, HttpClient api, HttpClient? identity, int maxRetries)
+    internal OrchestratorTransport(Uri resource, HttpClient api, HttpClient identity, int maxRetries)
     {
         Resource = resource;
         _api = api;
         _identity = identity;
         _maxRetries = maxRetries;
         _api.MaxResponseContentBufferSize = 8 * 1024 * 1024;
-        if (_identity != null) _identity.MaxResponseContentBufferSize = 64 * 1024;
+        _identity.MaxResponseContentBufferSize = 64 * 1024;
     }
 
     internal Uri Resource { get; }
@@ -79,7 +83,7 @@ internal sealed class OrchestratorTransport : IDisposable
     internal async Task<JsonDocument> SendAsync(Func<HttpRequestMessage> request, bool identity,
         CancellationToken cancellation, RetryBudget? budget = null)
     {
-        var client = identity ? _identity! : _api;
+        var client = identity ? _identity : _api;
         var endpoint = identity ? "Identity" : "Orchestrator";
         budget ??= new();
         while (true)
@@ -111,9 +115,34 @@ internal sealed class OrchestratorTransport : IDisposable
         }
     }
 
+    /// <summary>
+    /// Read a file from a store that Orchestrator chose. The address is itself a credential, so no failure may repeat it.
+    /// </summary>
+    internal async Task<byte[]> DownloadAsync(HttpRequestMessage request, int maxBytes, CancellationToken cancellation)
+    {
+        // The client's own timeout ends with the headers, because the body is read separately.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        limit.CancelAfter(_identity.Timeout);
+        using var response = await _identity.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            throw new OrchestratorException($"Bucket file request failed (HTTP {(int)response.StatusCode}).", response.StatusCode);
+        if (response.Content.Headers.ContentLength > maxBytes) throw TooLarge();
+        using var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+        using var result = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        for (int read; (read = await body.ReadAsync(buffer, limit.Token).ConfigureAwait(false)) > 0;)
+        {
+            if (result.Length + read > maxBytes) throw TooLarge();
+            result.Write(buffer, 0, read);
+        }
+        return result.ToArray();
+
+        static OrchestratorException TooLarge() => new("The bucket file is larger than the caller accepts.") { TooLarge = true };
+    }
+
     public void Dispose()
     {
         _api.Dispose();
-        _identity?.Dispose();
+        _identity.Dispose();
     }
 }

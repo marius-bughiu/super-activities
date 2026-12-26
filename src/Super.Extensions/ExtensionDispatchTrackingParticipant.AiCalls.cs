@@ -12,6 +12,9 @@ internal interface ISecurityRecordSink
     bool Enabled { get; }
 
     bool TryOffer(RunContext run, SecurityRecord record);
+
+    /// <summary>False if it is off or has no destination among those of the operator and the extensions of the run.</summary>
+    bool IsActive(ExtensionDispatchTrackingParticipant owner) => true;
 }
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
@@ -60,7 +63,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         if (record.Build() is not { } item)
         {
-            RunHealth.Warn("SUPER-D014", "An AI record above 64 KiB was withheld.");
+            RunHealth.Warn("SUPER-D014", $"The {record.Kind} record above 64 KiB was withheld.");
             return false;
         }
 

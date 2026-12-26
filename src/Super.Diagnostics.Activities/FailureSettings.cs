@@ -18,7 +18,7 @@ internal sealed record FailureSettings(string Directory, int Files, int Days, Fa
             {
                 var value = resolver.Resolve(Prefix + name);
                 if (value == null) return null;
-                if (value.Source is not (ConfigurationSource.Machine or ConfigurationSource.Environment))
+                if (value.Source is not (ConfigurationSource.Machine or ConfigurationSource.Environment or ConfigurationSource.Policy))
                     throw new FormatException();
                 return value.GetValue();
             }

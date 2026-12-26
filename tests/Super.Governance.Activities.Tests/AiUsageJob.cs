@@ -39,8 +39,12 @@ internal sealed class AiUsageJob : IDisposable
         SuperExtensions.Clear();
         Clear();
         Environment.SetEnvironmentVariable(Variables[4], Directory);
-        MachineConfiguration.Source = () => Machine.Count == 0 ? null : new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(Machine));
+        UseMachine();
     }
+
+    /// <summary>Take the machine file from this job again after another fixture replaced it.</summary>
+    internal void UseMachine() =>
+        MachineConfiguration.Source = () => Machine.Count == 0 ? null : new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(Machine));
 
     private static void Clear()
     {

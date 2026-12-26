@@ -47,6 +47,9 @@ that look like a secret and read Git commits without a checkout. See the
 [comparison guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diff.md) and the
 [outline guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/digest.md).
 
+Set one policy for all robots. `super policy lint` checks it, `super policy sign` signs it and `super policy test`
+shows what it makes of a project's settings. See the [policy guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md).
+
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

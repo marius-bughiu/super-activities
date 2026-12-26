@@ -6,6 +6,8 @@
   Records of a job form a hash chain. Azure Key Vault, AWS KMS or a local certificate signs checkpoints, with an
   optional RFC 3161 timestamp, and the signed parts go to an Azure append blob container, an S3 bucket with
   Object Lock or a local folder. Only the operator of the machine can enable it. Check it with `super audit verify`.
+- Get Job Provenance reports the operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) under `job.policy`.
+- The policy can require the audit trail, forbid inputs in it, lower its checkpoint limits and raise its retention.
 - **Get Job Provenance** lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
   if its caller passes a trace context.
 - Get Job Provenance reports the running package, observed assemblies and host

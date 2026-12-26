@@ -4,6 +4,8 @@ Keep capture off unless you need specific inputs. For regulated workloads, requi
 an allow-list and review representative output with synthetic values. Detectors can
 miss personal information and can flag ordinary identifiers. They run offline.
 
+A [signed policy](signed-policy.md#settings-with-their-own-rule) can add patterns and make this policy stricter for all robots.
+
 ## Permit a small set of fields
 
 In **Project Settings → Super Extensions**, set **Redaction policy** in the relevant

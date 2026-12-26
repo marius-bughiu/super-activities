@@ -2,6 +2,9 @@
 
 ## Initial release
 
+- Read a text asset without a Robot ID with `GetTextAssetAsync` and a file of a storage bucket with `ReadBucketFileAsync`.
+  See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator.md#read-a-text-asset-or-a-bucket-file).
+
 - Send no trace headers and create no HTTP client spans. A trace listener in the same
   process does not record Super's own requests.
 

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Audit.Activities;
 
@@ -37,6 +38,8 @@ internal sealed class ProvenanceSession : IProvenanceSession
             robotVersion: Safe("robotVersion", RobotVersion()),
             workflowVersion: Safe("workflowVersion", run.WorkflowVersion),
             superVersion: Safe("superVersion", run.SuperVersion),
+            // The operator's signed policy. Its ID and hash are public by design.
+            policy: run.Policy,
             package: package with
             {
                 Id = Safe("packageId", package.Id), Version = Safe("packageVersion", package.Version),
@@ -67,7 +70,7 @@ internal sealed class ProvenanceSession : IProvenanceSession
     // The names and the order are part of the JSON record.
     private sealed record Header(Guid? JobId, Guid WorkflowInstanceId, string TraceId, bool? IsChildExecutor, bool? ResumeSuspended,
         string? processName, string? processVersion, string? host, string? os, string? dotNetVersion, string? robotVersion,
-        string? workflowVersion, string? superVersion, ProvenancePackage package);
+        string? workflowVersion, string? superVersion, PolicyStamp? policy, ProvenancePackage package);
 
     // The Robot API assembly version is the SDK version. Only a recognized executor
     // entry assembly provides evidence of the Robot host build.

@@ -97,4 +97,13 @@ internal sealed class SecurityTrace : EventSource
 
     [Event(201, Level = EventLevel.Informational)]
     public void Test(string Message, string Record) => WriteEvent(201, Message, Record);
+
+    [Event(202, Level = EventLevel.Error)]
+    public void PolicyRejected(string Message, string Record) => WriteEvent(202, Message, Record);
+
+    [Event(203, Level = EventLevel.Error)]
+    public void PolicyUnavailable(string Message, string Record) => WriteEvent(203, Message, Record);
+
+    [Event(204, Level = EventLevel.Error)]
+    public void PolicyGap(string Message, string Record) => WriteEvent(204, Message, Record);
 }

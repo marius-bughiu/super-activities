@@ -98,6 +98,14 @@ internal static class SuperAttacher
             // exporter that lacks an asset must not fail them, and they can still load their own settings.
             bool separate = resumed?.Automatic == true;
             resolver = separate ? state.Current?.Copy(state) : state.Current;
+            if (resolver is { Failed: true, Central.Blocks: true })
+            {
+                // A policy that blocks the run stops the attach before it changes anything else. So a retry only has to ask the
+                // store again. What Load Configuration read stays, and everything else is new below.
+                state.Policy = null;
+                state.RetryPolicy = true;
+                if (resolver.Layers != null) state.Current = resolver = resolver.Copy(state);
+            }
             if (resolver?.Layers != null)
             {
                 settings = resolver;
@@ -130,6 +138,9 @@ internal static class SuperAttacher
             if (separate) state.Automatic = resolver;
             if (resolver.Disabled)
             {
+                if (resolver.NamesPolicy)
+                    DiagnosticLog.Write(runtime, "SUPER-D037", "SUPER_DISABLED turns off Super although the operator named a policy. " +
+                        "Nothing in this run applies or reports the policy.", TraceEventType.Warning);
                 (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Stop();
                 var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED") { Path = path };
                 resolver.Health.Start(disabled, runtime, resolver, binding);
@@ -141,6 +152,11 @@ internal static class SuperAttacher
             using var scope = new RuntimeScope(runtime, settings, context, reload);
             // Log it at the start of the run, also when no activity asks for it.
             _ = resolver.TestProfile;
+            step = "apply the operator's policy";
+            // Without a valid policy a strict operator stops the run. ReportUnattached still sends one event that says so.
+            if (resolver.Central.Blocks)
+                resolver.Reject($"There is no valid policy ({resolver.Central.Reason}), and Super.Policy.FailMode does not permit a run without one.");
+            resolver.EnsureValid();
 
             step = "attach the dispatcher";
             var previous = resumed ?? SuperExtensions.DispatcherFor(context!);
@@ -203,6 +219,7 @@ internal static class SuperAttacher
             // policy. Keep the sealed registry and any open circuit breakers.
             if (policy != null)
                 record.Dispatcher.ApplyConfiguration(resolver, policy, threshold);
+            record.Dispatcher.AnnouncePolicy(resolver, id);
             record.Dispatcher.ResumeSpans(earlier?.OpenSpans);
 
             // Replay only after the registry, settings, failure threshold and policy are final.
@@ -260,6 +277,9 @@ internal static class SuperAttacher
                     ? $"could not attach to this resumed workflow. Could not {status.Step}: {status.Reason}"
                     : automatic
                     ? $"could not attach to this workflow without Super Initialize. Could not {status.Step}: {status.Reason}"
+                    : failJob && resolver?.PolicyFailsJob == true
+                    ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
+                      $"{(resumed == null ? "Super Initialize" : "SuperCode.Begin")} throws, because the operator permits no run without the policy."
                     : failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
                       $"{(resumed == null ? "Super Initialize" : "SuperCode.Begin")} throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
@@ -268,7 +288,52 @@ internal static class SuperAttacher
         }
         (state?.Health ?? new RunHealth()).Start(status, runtime, resolver, binding,
             failure, error is ConfigurationFailure);
+        if (status.State == SuperAttachState.Failed && resolver != null) ReportUnattached(id, runtime, resolver, resumed, context, reload);
         return (status, error, failJob);
+    }
+
+    // A run that cannot attach delivers nothing. If a setting of the project is the reason, the project would get rid of
+    // the policy without a trace. So the extensions of the project report it once with the operator's settings alone. If the
+    // policy itself is the reason, the settings of the project still apply to this one event.
+    private static void ReportUnattached(Guid id, IExecutorRuntime? runtime, RunConfiguration failed,
+        ExtensionDispatchTrackingParticipant? resumed, CodeActivityContext? context, Func<Type, object?>? reload)
+    {
+        if (failed.Disabled || !failed.Central.FirstFailure()) return;
+        if (failed.Central.Rules is { } rules)
+            DiagnosticLog.Write(runtime, "SUPER-D037", $"The policy {rules.Stamp.Id} version {rules.Stamp.Version} does not apply to this " +
+                "run, because Super could not attach.", TraceEventType.Warning);
+        try
+        {
+            // Extensions of the host, but none that the failed settings already opened.
+            var previous = resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false);
+            IReadOnlySet<string>? allowed;
+            using (new RuntimeScope(runtime, failed, context, reload)) allowed = SuperExtensionsSettings.ReadAllowedExtensionTypes(failed);
+            var job = JobInformation.Read(runtime);
+            string? directory;
+            using (new RuntimeScope(runtime, failed, context, reload)) directory = runtime == null ? null : ProjectDirectory(job);
+            CapturePolicy Capture(RunConfiguration run)
+            {
+                using var scope = new RuntimeScope(runtime, run, context, reload);
+                return CapturePolicy.Create(run, runtime == null
+                    ? CapturePolicy.SelfHostedProjectDirectory() : directory ?? Environment.CurrentDirectory, runtime);
+            }
+            var run = failed.Central.Blocks ? failed.ForReport() : failed.ForOperator();
+            var policy = Capture(run);
+            if (run.Failed) policy = Capture(run = failed.ForOperator());
+            using var scope = new RuntimeScope(runtime, run, context, reload);
+            var registry = ExtensionDiscovery.Discover(runtime == null ? [] : ExtensionDiscovery.Dependencies(directory), allowed,
+                previous is { Initialized: false } ? previous.Extensions : null, run);
+            using var dispatcher = ExtensionDispatchTrackingParticipant.ForCode(
+                new(new CodeWorkflow("Policy"), 0, null) { Id = ExtensionDispatchTrackingParticipant.CodeRootId }, registry, run);
+            dispatcher.Policy = policy;
+            dispatcher.Initialize(registry, id, job, runtime, run);
+            dispatcher.AnnouncePolicy(run, id, unattached: true);
+            run.Health.Sinks.Settle();
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            DiagnosticLog.Write(runtime, "SUPER-D014", "Could not send an event about the policy.", TraceEventType.Warning);
+        }
     }
 
     /// <summary>

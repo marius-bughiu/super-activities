@@ -86,7 +86,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     /// <summary>Report whether a registered sink accepted the record, or whether every one of them did.</summary>
     internal bool TryPublishRecord(SinkEvent record, bool everySink = false, bool requireRecord = true)
     {
-        if (!Ready || Policy.Redaction.Prepare(record) is not { } prepared ||
+        // Every producer of a record passes here, so this is where each record gets the policy of its run.
+        if (!Ready || Policy.Redaction.Prepare(PolicyFields.Stamp(record, _run?.Policy ?? _metadata?.Policy)) is not { } prepared ||
             requireRecord && !prepared.Properties.ContainsKey("Record")) return false;
         bool submitted = false, declined = false;
         // The Get Job Provenance activity can publish an explicit drift event

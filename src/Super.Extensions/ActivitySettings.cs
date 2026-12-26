@@ -38,11 +38,18 @@ public sealed class ActivitySettings
         SecurityEvent = securityEvent;
     }
 
+    // The arguments that the operator's policy permits at most. Null permits all that the project does.
+    private HashSet<string>? _permitted;
+
+    /// <summary>The level that the operator's policy permits at most. It also limits an override and a scope.</summary>
+    internal ActivityTelemetryLevel Cap { get; private init; }
+
     internal string? SecurityEvent { get; }
 
     /// <summary>
     /// Effective telemetry level. The capture level override, an enclosing Set Capture Level, the first matching
-    /// activity rule and the volume policy select it in this order. The machine limit can lower it.
+    /// activity rule and the volume policy select it in this order. The machine limit and the operator's policy can
+    /// lower it.
     /// </summary>
     public ActivityTelemetryLevel Level { get; }
 
@@ -80,16 +87,27 @@ public sealed class ActivitySettings
     // There are only a few levels. Keep the variant for each, so that dispatch does not allocate.
     internal ActivitySettings At(ActivityTelemetryLevel level) => level == Level ? this :
         (_levels ??= new ActivitySettings?[(int)ActivityTelemetryLevel.SpanWithArguments + 1])[(int)level] ??=
-            new(level, _arguments, Milestone, ScreenshotRequested, SecurityEvent);
+            Copy(level, Milestone);
+
+    private ActivitySettings Copy(ActivityTelemetryLevel level, string? milestone) =>
+        new(level, _arguments, milestone, ScreenshotRequested, SecurityEvent) { Cap = Cap, _permitted = _permitted };
+
+    /// <summary>These settings with those of a rule in the operator's policy as their ceiling.</summary>
+    internal ActivitySettings Under(ActivitySettings ceiling) => new(Level, _arguments, Milestone, ScreenshotRequested, SecurityEvent)
+        { Cap = ceiling.Level, _permitted = ceiling._arguments ?? new() };
+
+    /// <summary>Whether this asks for more than the ceiling permits. A level of Inherit asks for nothing in particular.</summary>
+    internal bool Exceeds(ActivitySettings ceiling) => ceiling.Level != ActivityTelemetryLevel.Inherit && Level > ceiling.Level ||
+        _arguments?.All(name => ceiling._arguments?.Contains(name) == true) == false;
 
     internal bool AllowsArgument(string name, bool requireList = false) =>
         Level is ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments &&
-        (_arguments?.Contains(name) ?? !requireList);
+        (_arguments?.Contains(name) ?? !requireList) && _permitted?.Contains(name) != false;
 
     internal ActivitySettings SafeFor(ValueRedaction policy)
     {
         if (Milestone == null) return this;
         var text = policy.IsSensitiveName("Milestone") ? null : policy.TryWrite(Milestone);
-        return text == Milestone ? this : new(Level, _arguments, text, ScreenshotRequested, SecurityEvent);
+        return text == Milestone ? this : Copy(Level, text);
     }
 }

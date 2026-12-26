@@ -31,9 +31,11 @@ internal sealed class OtlpSettings
     /// </summary>
     internal static OtlpSettings? Read(RunConfiguration run, Action<string> warn)
     {
-        if (run.IsDisabled(typeof(OpenTelemetryExtension)) || Is(run, "OTEL_SDK_DISABLED", "true") ||
+        // The standard switches of OpenTelemetry cannot turn off what the operator's policy turns on.
+        bool switchedOff = !run.Enforces(Keys.Enabled) && (Is(run, "OTEL_SDK_DISABLED", "true") ||
             run.EnvironmentValue("OTEL_TRACES_EXPORTER") is { } exporters &&
-                !exporters.Split(',', StringSplitOptions.TrimEntries).Contains("otlp", StringComparer.OrdinalIgnoreCase) ||
+                !exporters.Split(',', StringSplitOptions.TrimEntries).Contains("otlp", StringComparer.OrdinalIgnoreCase));
+        if (run.IsDisabled(typeof(OpenTelemetryExtension)) || switchedOff ||
             !Flag(run, Keys.Enabled, true, warn)) return null;
         if (OtlpTarget.Read(run, OtlpSignal.Traces, warn) is not { } target) return null;
 

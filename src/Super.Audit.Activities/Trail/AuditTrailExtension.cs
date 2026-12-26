@@ -84,6 +84,9 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
 
     bool ISecurityRecordSink.Enabled => _settings.Enabled;
 
+    // An incomplete setting turns the trail off, so one that is on has a key and a destination.
+    bool ISecurityRecordSink.IsActive(ExtensionDispatchTrackingParticipant owner) => _settings.Enabled;
+
     // Business events and AI records, whether or not the forwarder is on.
     bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) =>
         RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record);

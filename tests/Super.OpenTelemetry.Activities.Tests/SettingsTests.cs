@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security;
 using Super.Extensions;
+using Super.Extensions.Tests;
 using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
 using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
@@ -113,6 +114,20 @@ public sealed class SettingsTests
         var warnings = new List<string>();
         Assert.Null(Read([(Base, Collector), (variable, value)], warnings));
         Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData("OTEL_SDK_DISABLED", "true")]
+    [InlineData("OTEL_TRACES_EXPORTER", "none")]
+    [InlineData("SUPER_OPENTELEMETRY_ENABLED", "false")]
+    public void OnlyTheSwitchesOfSuperTurnOffWhatAPolicyRequires(string variable, string value)
+    {
+        using var policy = new PolicyFixture();
+        policy.Publish(new Dictionary<string, object> { ["Super.OpenTelemetry.Enabled"] = true, ["Super.OpenTelemetry.CaptureArguments"] = false });
+        (string, string)[] environment = [(Base, Collector), (variable, value), ("SUPER_OPENTELEMETRY_CAPTURE_ARGUMENTS", "true")];
+        Assert.False(Read(environment, machine: policy.Machine)!.Arguments);
+        Assert.Null(Read([.. environment, ("SUPER_DISABLED_EXTENSIONS", "Super.OpenTelemetry.Activities.OpenTelemetryExtension")], machine: policy.Machine));
+        Assert.Null(Read([.. environment, ("SUPER_DISABLED", "true")], machine: policy.Machine));
     }
 
     [Theory]

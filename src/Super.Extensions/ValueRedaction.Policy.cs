@@ -110,7 +110,8 @@ public sealed partial class ValueRedaction : IRedactionPolicy
             if ((key is TelemetryConventions.JobKey or TelemetryConventions.WorkflowInstanceId or "WorkflowInstanceId"
                     or TelemetrySchema.Prefix + "job.provenance.id" &&
                  Guid.TryParseExact(value, "D", out _)) ||
-                (key is TelemetryConventions.TraceId or "OperationId" && Guid.TryParseExact(value, "N", out _))) continue;
+                (key is TelemetryConventions.TraceId or "OperationId" && Guid.TryParseExact(value, "N", out _)) ||
+                PolicyFields.IsValid(key, value)) continue;
             string? text = value == null || ExcludeName(key) ? null :
                 withhold && IsValueName(key) ? RedactedValue : Redact(value);
             if (text != null && text == value) continue;

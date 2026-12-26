@@ -50,8 +50,7 @@ public sealed partial class OrchestratorClient : IDisposable
         try
         {
             profile ??= HttpProfile.Resolve(settings);
-            transport = new(deployment.BaseUrl, profile.CreateClient(), scope == null ? null : profile.CreateIdentityClient(),
-                maxRetries);
+            transport = new(deployment.BaseUrl, profile.CreateClient(), profile.CreateIdentityClient(), maxRetries);
             return new(transport, OrchestratorTokens.FromSettings(settings, deployment.TokenEndpoint, scope, transport));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -63,7 +62,7 @@ public sealed partial class OrchestratorClient : IDisposable
 #pragma warning restore SUPEREXP001
 
     internal static OrchestratorClient FromRobot(Uri resource, Func<bool, CancellationToken, Task<string>> token,
-        HttpProfile profile) => new(new(OrchestratorDeployment.Resource(resource), profile.CreateClient(), null, 3),
+        HttpProfile profile) => new(new(OrchestratorDeployment.Resource(resource), profile.CreateClient(), profile.CreateIdentityClient(), 3),
             new OrchestratorTokens.Robot(token));
 
     private async Task<JsonDocument> ReadAsync(string path, OrchestratorFolder? folder, CancellationToken cancellation)
