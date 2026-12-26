@@ -54,7 +54,8 @@ Codex reports an attempt that it repeats as `error`. Only `turn.failed`, the exi
 
 - The prompt goes to standard input. Other users can read arguments, and `cmd.exe` would change them.
 - A model name cannot start with a hyphen, and a session has to be a UUID. Both can come from outside and would otherwise add an option.
-- The API key and the secret variables are removed from the text of the agent in an exception. No text of the agent goes to a log, because it can repeat a part of the prompt.
+- [AgentFolder](../src/Super.CodingAgents.Activities/AgentFolder.cs) follows each link in the path of the working folder and in the path of the home folder before it compares them. .NET alone follows only the last part of a path.
+- The API key and the secret variables are removed from the text of the agent in an exception, also if they are short. No text of the agent goes to a log, because it can repeat a part of the prompt.
 - [AgentRun](../src/Super.CodingAgents.Activities/AgentRun.cs) owns the process and the audit record. It ends the whole process tree on
   every way out. An abort closes the record with what the agent has reported until then.
 - [AgentCli](../src/Super.CodingAgents.Activities/Agents/AgentCli.cs) is all that a new agent needs. It is internal, because the options decide about safety.

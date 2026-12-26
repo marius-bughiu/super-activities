@@ -122,6 +122,22 @@ public sealed class SettingTests
         Assert.False(agent.Started);
     }
 
+    [Fact]
+    public async Task ALinkToTheHomeFolderStartsNothing()
+    {
+        using var agent = new Agent();
+        var scope = agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent { Prompt = agent.Script([Agent.Result()]) });
+        var link = Agent.Link(agent.File("link"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        try
+        {
+            scope.WorkingFolder = link;
+            Assert.Contains("home folder", (await new Job(scope).Fails<CodingAgentException>()).Message);
+            Assert.False(agent.Started);
+        }
+        // Before the folder around it, so that nothing behind it can be deleted.
+        finally { Agent.Unlink(link); }
+    }
+
     public static TheoryData<string, Action<RunCodingAgent>> Inputs => new()
     {
         { "prompt", run => run.Prompt = " " },

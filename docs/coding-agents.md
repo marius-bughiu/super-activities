@@ -63,7 +63,8 @@ untrusted files use a separate robot account or a separate machine.
 - Settings in the working folder have no effect. Claude Code runs without the hooks, MCP servers, `CLAUDE.md` and `.claude/settings.json` of the
   folder. Codex runs without the `.codex` folder, rules and `AGENTS.md`. Claude Code still reads the settings of the user and of
   the administrator. An allow rule there can let it read more.
-- A whole drive, the home folder of the user and each folder above it are refused as a working folder.
+- A whole drive, the home folder of the user and each folder above it are refused as a working folder. A link or junction counts as the folder
+  to which it leads. Other names of these folders, such as a network path or a path on a drive of `subst`, are not recognized.
 
 ### Permit changes
 
@@ -117,6 +118,9 @@ A continued session of Claude Code reports the costs of the whole conversation i
 AI budget counts each amount once. For this the process remembers the last total of each kept session. If the session comes from another process,
 the total before is unknown and the record of this one run has no costs. Later runs in the same process have them again. Versions of Claude
 Code [before 2.1.277](https://code.claude.com/docs/en/agent-sdk/cost-tracking#accumulate-costs-across-multiple-calls) report only the costs of the run itself, so with them the record can be too low.
+
+After a crash Claude Code can report zero costs and tokens. The record leaves such zeros out. If the process then knows no total of the session,
+the next run of it has no costs in its record either.
 
 The agent gets the [trace](trace-context.md) of the job in `TRACEPARENT`. Claude Code uses it for
 [its own telemetry](https://code.claude.com/docs/en/monitoring-usage) if you turn that on.

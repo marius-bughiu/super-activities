@@ -57,6 +57,9 @@ internal sealed class ClaudeCodeCli : AgentCli
 
     private static void ReadResult(JsonElement message, AgentAnswer answer)
     {
+        var subtype = Text(message, "subtype");
+        // After a crash the costs and the tokens can be zero, which then says nothing.
+        bool crashed = subtype == "error_during_execution";
         answer.Finished = true;
         answer.SessionId = Text(message, "session_id") ?? answer.SessionId;
         answer.Text = Text(message, "result");
@@ -65,21 +68,21 @@ internal sealed class ClaudeCodeCli : AgentCli
         if (Object(message, "usage") is { } usage)
         {
             // The API counts cached tokens apart from the others.
-            answer.InputTokens = Tokens(usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens") ?? answer.InputTokens;
-            answer.OutputTokens = Tokens(usage, "output_tokens") ?? answer.OutputTokens;
+            answer.InputTokens = Known(Tokens(usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")) ?? answer.InputTokens;
+            answer.OutputTokens = Known(Tokens(usage, "output_tokens")) ?? answer.OutputTokens;
         }
         if (message.TryGetProperty("total_cost_usd", out var cost) && cost.ValueKind == JsonValueKind.Number && cost.TryGetDecimal(out var amount) &&
-            // After a crash the last message can have a zero in place of the costs.
-            (amount > 0 || amount == 0 && answer.CostUsd == null))
+            (amount > 0 || amount == 0 && !crashed && answer.CostUsd == null))
             answer.CostUsd = amount;
         foreach (var denial in Items(message, "permission_denials"))
             if (Text(denial, "tool_name") is { Length: > 0 and <= 128 } tool) answer.DeniedTools.Add(tool);
 
         // A failed request to the API is a "success" with this flag.
-        var subtype = Text(message, "subtype");
         bool failed = subtype != "success" || !message.TryGetProperty("is_error", out var flag) || flag.ValueKind != JsonValueKind.False;
         answer.ErrorCode = !failed ? null : subtype is null or "success" ? "api_error" : subtype;
         answer.ErrorText = !failed ? null : answer.Text ?? string.Join("\n", Items(message, "errors")
             .Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()));
+
+        long? Known(long? count) => crashed && count == 0 ? null : count;
     }
 }

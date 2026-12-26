@@ -116,32 +116,57 @@ public sealed class RunTests
     public async Task AContinuedSessionRecordsOnlyItsNewCosts()
     {
         using var agent = new Agent();
-        string known = Guid.NewGuid().ToString(), unknown = Guid.NewGuid().ToString();
+        string known = Guid.NewGuid().ToString(), free = Guid.NewGuid().ToString(), unknown = Guid.NewGuid().ToString();
         RunCodingAgent Run(string session, decimal total, bool first = false) => new()
         {
             Prompt = agent.Script([Agent.Result(cost: total, session: session)]), ContinueSession = first ? null : session.ToUpperInvariant()
         };
         // The fourth one starts again at zero, as it does after a run that did not end normally.
         var scope = agent.Scope(CodingAgent.ClaudeCode, Run(known, 0.5m, first: true), Run(known, 0.8m), Run(known, 0.8m), Run(known, 0.2m),
-            Run(unknown, 3m), Run(unknown, 3.25m));
+            Run(free, 0m, first: true), Run(free, 0.25m), Run(unknown, 3m), Run(unknown, 3.25m));
         scope.KeepSessions = true;
         var job = new Job(scope);
         await job.Succeeds();
-        Assert.Equal([0.5m, 0.3m, 0m, 0.2m, null, 0.25m], job.Records.Select(record =>
-            Job.Field(record, Ai + "cost_amount") is { } cost ? decimal.Parse(cost, CultureInfo.InvariantCulture) : (decimal?)null));
+        Assert.Equal([0.5m, 0.3m, 0m, 0.2m, 0m, 0.25m, null, 0.25m], job.Records.Select(Cost));
     }
 
     [Fact]
-    public async Task ACrashDoesNotHideTheCosts()
+    public async Task ACrashDoesNotHideWhatTheAgentReportedBefore()
     {
         using var agent = new Agent();
-        var job = new Job(agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent
-        {
-            Prompt = agent.Script([Agent.Result(cost: 0.5m), Agent.Result(subtype: "error_during_execution", error: true, cost: 0)], 1)
-        }));
-        await job.Fails<CodingAgentFailedException>();
-        Assert.Equal("0.5", Job.Field(Assert.Single(job.Records), Ai + "cost_amount"));
+        var job = new Job(agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent { Prompt = agent.Script([Agent.Result(cost: 0.5m), Agent.Crash()], 1) }));
+        var failure = await job.Fails<CodingAgentFailedException>();
+        Assert.Equal(("error_during_execution", "Crash"), (failure.Code, failure.AgentMessage));
+        var record = Assert.Single(job.Records);
+        Assert.Equal(0.5m, Cost(record));
+        Assert.Equal(("3210", "40"), (Job.Field(record, "gen_ai.usage.input_tokens"), Job.Field(record, "gen_ai.usage.output_tokens")));
     }
+
+    [Fact]
+    public async Task TheZerosOfACrashAreNoCosts()
+    {
+        using var agent = new Agent();
+        string known = Guid.NewGuid().ToString(), unknown = Guid.NewGuid().ToString();
+        RunCodingAgent Run(string session, decimal total, bool first = false) => new()
+        {
+            Prompt = agent.Script([Agent.Result(cost: total, session: session)]), ContinueSession = first ? null : session
+        };
+        Activity Crash(string session, bool first = false) => new TryCatch
+        {
+            Try = new RunCodingAgent { Prompt = agent.Script([Agent.Crash(session)], 1), ContinueSession = first ? null : session },
+            Catches = { new Catch<CodingAgentFailedException>() }
+        };
+        var scope = agent.Scope(CodingAgent.ClaudeCode, Run(known, 0.5m, first: true), Crash(known), Run(known, 0.75m),
+            Crash(unknown, first: true), Run(unknown, 0.75m));
+        scope.KeepSessions = true;
+        var job = new Job(scope);
+        await job.Succeeds();
+        Assert.Equal([0.5m, null, 0.25m, null, null], job.Records.Select(Cost));
+        Assert.Equal(["40", null, "40", null, "40"], job.Records.Select(record => Job.Field(record, "gen_ai.usage.output_tokens")));
+    }
+
+    private static decimal? Cost(JsonElement record) =>
+        Job.Field(record, Ai + "cost_amount") is { } cost ? decimal.Parse(cost, CultureInfo.InvariantCulture) : null;
 
     [Fact]
     public async Task ASchemaKeepsItsLengthAsAnArgument()
@@ -231,6 +256,22 @@ public sealed class RunTests
         // The agent can repeat a part of the prompt, which no filter knows.
         Assert.DoesNotContain("merger", failure.Message);
         Assert.All(job.Log, line => Assert.DoesNotContain("merger", line));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AShortSecretStaysOutOfTheException(bool result)
+    {
+        using var agent = new Agent();
+        const string text = "The PIN 123 is wrong";
+        var scope = agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent
+        {
+            Prompt = result ? agent.Script([Agent.Result(text, error: true)], 1) : agent.Script(exit: 1, error: text)
+        });
+        scope.SecretVariables = In(new Dictionary<string, SecureString> { ["PIN"] = Job.Secret("123"), ["EMPTY"] = Job.Secret("") });
+        var failure = await new Job(scope).Fails<CodingAgentFailedException>();
+        Assert.Equal($"The PIN {ValueRedaction.RedactedValue} is wrong", failure.AgentMessage);
     }
 
     [Fact]

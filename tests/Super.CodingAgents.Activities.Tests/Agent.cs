@@ -69,6 +69,23 @@ internal sealed class Agent : IDisposable
         catch (Exception error) when (error is ArgumentException or InvalidOperationException) { return false; }
     }
 
+    /// <summary>A junction on Windows, which needs no special right, and a symbolic link elsewhere.</summary>
+    internal static string Link(string path, string target)
+    {
+        if (!OperatingSystem.IsWindows()) return Directory.CreateSymbolicLink(path, target).FullName;
+        using var command = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", path, target]) { RedirectStandardOutput = true })!;
+        command.StandardOutput.ReadToEnd();
+        command.WaitForExit();
+        return command.ExitCode == 0 ? path : throw new IOException("Cannot create a junction.");
+    }
+
+    /// <summary>Removes a link and nothing behind it, also if it leads nowhere.</summary>
+    internal static void Unlink(string link)
+    {
+        if (OperatingSystem.IsWindows()) Directory.Delete(link);
+        else System.IO.File.Delete(link);
+    }
+
     public void Dispose()
     {
         try { _folder.Delete(recursive: true); }
@@ -89,6 +106,13 @@ internal sealed class Agent : IDisposable
         if (structured != null) message["structured_output"] = JsonSerializer.Deserialize<JsonElement>(structured);
         return JsonSerializer.Serialize(message);
     }
+
+    /// <summary>The last line of Claude Code after a crash. Its zeros say nothing.</summary>
+    internal static string Crash(string session = Session) => JsonSerializer.Serialize(new
+    {
+        type = "result", subtype = "error_during_execution", session_id = session, is_error = true, num_turns = 0, total_cost_usd = 0, errors = new[] { "Crash" },
+        usage = new { input_tokens = 0, cache_creation_input_tokens = 0, cache_read_input_tokens = 0, output_tokens = 0 }
+    });
 
     internal static string Init => $$"""{"type":"system","subtype":"init","session_id":"{{Session}}","model":"claude-example-1"}""";
 

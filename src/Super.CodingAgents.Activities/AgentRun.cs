@@ -72,7 +72,8 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
         if (Answer.CostUsd is not { } total) return null;
         // A continued session reports the costs of its earlier runs again. Those have their own records.
         decimal? earlier = request.Session == null ? 0 : SessionCosts.TryGetValue(request.Session, out var known) ? known : null;
-        if (request.KeepSession && total > 0 && Answer.SessionId is { } session) SessionCosts[session] = total;
+        // Zero is a total too. Without it the next run would not know that nothing was spent before.
+        if (request.KeepSession && Answer.SessionId is { } session) SessionCosts[session] = total;
         // A smaller total does not contain the earlier runs. Claude Code saves its total only at a normal end.
         return earlier > total ? total : total - earlier;
     }
@@ -216,7 +217,8 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
         const int limit = 2000;
         // After a result, the error stream can only repeat a part of the work.
         bool stream = Answer is { Finished: false, ErrorText: null };
-        var text = (stream ? _errors : new(Answer.ErrorText ?? "", false)).Without(session.Secrets, ValueRedaction.RedactedValue).Trim();
+        // Short values too, because the list has nothing but credentials.
+        var text = (stream ? _errors : new(Answer.ErrorText ?? "", false)).Without(session.Secrets, ValueRedaction.RedactedValue, shortest: 1).Trim();
         if (text.Length > limit) text = stream ? text[^limit..] : text[..limit];
         return new($"{session.Cli.Name} {what} ({code}). The AgentMessage property of this exception can say more.", code, text.Length == 0 ? null : text);
     }

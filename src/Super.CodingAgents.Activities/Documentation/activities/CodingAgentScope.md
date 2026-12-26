@@ -4,7 +4,7 @@ Place it around the [Run Coding Agent](RunCodingAgent.md) steps that share an ag
 program. The body cannot suspend the job.
 
 Set **Working folder** to a folder with only the files that the agent needs. A whole drive, the home folder of the user and
-each folder above it are refused.
+each folder above it are refused, also behind a link or junction.
 **API key** can stay blank if the agent gets its credentials in another way, for example through **Secret environment variables** or
 a saved login of Codex.
 

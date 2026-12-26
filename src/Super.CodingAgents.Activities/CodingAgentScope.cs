@@ -128,7 +128,7 @@ public sealed class CodingAgentScope : NativeActivity, ISuppressArgumentCapture,
         if (cost is < 0.01m or > 100_000m) throw new CodingAgentException("Max cost needs an amount from 0.01 to 100000 US dollars.");
         if (!cli.HasLimits && (turns ?? cost) != null) throw new CodingAgentException($"{cli.Name} has no option for a limit of turns or costs. Use Timeout.");
 
-        var folder = CheckFolder(WorkingFolder.Get(context));
+        var folder = AgentFolder.Check(WorkingFolder.Get(context), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var variables = new Dictionary<string, string>(CodingAgentSession.Names);
         var secrets = new List<string>();
         foreach (var (name, value) in EnvironmentVariables?.Get(context) ?? []) Add(name, value);
@@ -159,20 +159,5 @@ public sealed class CodingAgentScope : NativeActivity, ISuppressArgumentCapture,
             Add(name, text);
             secrets.Add(text!);
         }
-    }
-
-    private static string CheckFolder(string? folder)
-    {
-        if (string.IsNullOrWhiteSpace(folder) || folder.Contains('\0') || !Path.IsPathFullyQualified(folder))
-            throw new CodingAgentException("The working folder of an agent needs a full path.");
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        if (!Directory.Exists(full)) throw new CodingAgentException("The working folder of the agent does not exist.");
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var names = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        // The home folder holds credentials and the settings of the agent itself. Each folder above it contains them too.
-        if (Path.GetDirectoryName(full) == null ||
-            home.Length > 0 && (Path.TrimEndingDirectorySeparator(home) + Path.DirectorySeparatorChar).StartsWith(full + Path.DirectorySeparatorChar, names))
-            throw new CodingAgentException("An agent cannot work in a whole drive, in the home folder of the user or in a folder above it. Use a folder with only the files that it needs.");
-        return full;
     }
 }
