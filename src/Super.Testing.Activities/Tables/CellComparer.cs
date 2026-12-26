@@ -111,7 +111,8 @@ internal sealed class CellComparer(CellRules rules) : IEqualityComparer<object?>
         if (text.IndexOfAny(['E', 'e']) < 0) return ExactNumber.Read(text.Trim());
         double value = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
         if (!double.IsFinite(value)) return null;
-        if (value == 0) return default(ExactNumber);
+        // A number that is too small for a Double is not zero.
+        if (value == 0) return text.Split('E', 'e')[0].IndexOfAny("123456789".ToCharArray()) < 0 ? default(ExactNumber) : null;
         // The text of a Double has up to 17 digits, and other digits than the exact value of 1E+30. Where no decimal can
         // hold the number, such text means the Double.
         var exact = ExactNumber.Read(text.Trim());
