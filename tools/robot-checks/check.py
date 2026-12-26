@@ -381,6 +381,8 @@ def project(output, kind, target, platform, version):
             ET.SubElement(rows, "InArgument", {"x:TypeArguments": "x:Int32", "x:Key": "invoice.lines"}).text = "[1 + 2]"
             step.insert(0, rows)
         ET.SubElement(span, "otel:RecordException", Exception='[New System.Exception("Synthetic failure")]', SetErrorStatus="True")
+        ET.SubElement(span, "otel:RecordMetric", MetricName="invoice.amount", Value="[129.95]", Unit="EUR", Instrument="Gauge")
+        ET.SubElement(span, "otel:IncrementCounter", CounterName="invoice.pages")
     elif kind in FEATURES and kind not in WITHOUT_WORKFLOW:
         raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {FEATURES[kind]}")
     else:

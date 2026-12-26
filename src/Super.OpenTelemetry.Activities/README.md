@@ -2,7 +2,7 @@
 
 # M.Super.OpenTelemetry.Activities
 
-Send each UiPath job as a trace to an OpenTelemetry collector or backend. The job is the
+Send each UiPath job as a trace and its metrics to an OpenTelemetry collector or backend. The job is the
 root span. Its activities are the spans below it, nested as in the workflow. The package
 sends OTLP over HTTP and does not load the OpenTelemetry SDK into the Robot.
 
@@ -54,7 +54,7 @@ port. gRPC is not supported. Plain `http` to another computer needs
 ## Know what is sent
 
 A trace holds activity names, types, states and times, the type of an exception, the workflow's
-file name, the job key and the host name. Argument values and exception messages are separate
+file name, the job key and the host name. Metrics also hold the names of queues. Argument values and exception messages are separate
 options, both off by default. Super filters them, but no filter recognizes every sensitive value.
 
 A failed activity has the status Error. With **Activity faults** it also names the exception. A job
@@ -78,6 +78,19 @@ Four activities add what only your workflow knows. They also work with M.Super.A
 
 Names and values pass the redaction policy. See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md) and the
 [sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/custom-spans).
+
+## Measure jobs, activities and transactions
+
+The same address receives metrics: the duration of activities, jobs and queue transactions, exceptions by type,
+transactions by queue and status, and retry attempts. They count every activity, also those that the trace leaves out.
+
+- **Record Metric** records a value of your own, such as an amount, as a histogram or a gauge.
+- **Increment Counter** adds to a sum, such as processed pages.
+
+Prometheus works with its OTLP receiver and without a series for each job. The preset selects cumulative or delta
+values. **Send metrics** in the project settings turns metrics off. See the
+[guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) with example queries and the
+[sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/metrics).
 
 ## Connect several jobs
 

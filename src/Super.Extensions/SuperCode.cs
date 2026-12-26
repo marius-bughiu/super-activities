@@ -98,6 +98,15 @@ public static class SuperCode
     public static bool Track(string name, IReadOnlyDictionary<string, object?>? properties = null) =>
         Target.Track(name, properties);
 
+    /// <inheritdoc cref="CodedRun.RecordMetric"/>
+    public static bool RecordMetric(string name, double value, string? unit = null,
+        MetricInstrument instrument = MetricInstrument.Histogram, IReadOnlyDictionary<string, object?>? attributes = null) =>
+        Target.RecordMetric(name, value, unit, instrument, attributes);
+
+    /// <inheritdoc cref="CodedRun.IncrementCounter"/>
+    public static bool IncrementCounter(string name, double increment = 1, string? unit = null,
+        IReadOnlyDictionary<string, object?>? attributes = null) => Target.IncrementCounter(name, increment, unit, attributes);
+
     /// <inheritdoc cref="CodedRun.TryRecordAiCall"/>
     public static bool TryRecordAiCall(AiCall call) => Target.TryRecordAiCall(call);
 

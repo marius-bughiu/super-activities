@@ -1,6 +1,6 @@
 # M.Super.OpenTelemetry.Activities
 
-This package sends the [trace of a job](../opentelemetry.md) to a collector or backend of yours. It sends nothing until
+This package sends the [trace](../opentelemetry.md) and the [metrics](../metrics.md) of a job to a collector or backend of yours. It sends nothing until
 someone sets an address or a preset that has one.
 
 ## Destinations
@@ -8,6 +8,7 @@ someone sets an address or a preset that has one.
 | Destination | When | What is sent |
 | --- | --- | --- |
 | The address in `Super.OpenTelemetry.Endpoint`, or else in `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` | A run with Super Initialize ends steps, or a step uses the span activities | [Spans](#data) and the headers |
+| The same address, or the one in `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | A run with Super Initialize ends, is suspended or takes longer than a minute. Not if `Super.OpenTelemetry.Metrics` is `false` | [Metrics](#data) and the headers |
 | `http://localhost:4318` | The project chose the preset **OpenTelemetry Collector** and no address is set | The same |
 | The same address | A workflow runs [Check Super Connections](../outbound-http.md#check-the-connection-on-demand) | A HEAD request without spans or headers |
 
@@ -15,7 +16,7 @@ someone sets an address or a preset that has one.
 - Requests use the [network settings](../outbound-http.md), and redirects are refused. A request to the same computer never uses a proxy.
 - The other [presets](../opentelemetry-backends.md) have no address of their own. Super fixes only the path and the header for the key.
 - The package has its own sender and does not contain the OpenTelemetry SDK. So it makes no other requests.
-- The standard variables that start with `OTEL_EXPORTER_OTLP_TRACES_` win over the ones that start with `OTEL_EXPORTER_OTLP_`. They can also
+- The standard variables that start with `OTEL_EXPORTER_OTLP_TRACES_` or `OTEL_EXPORTER_OTLP_METRICS_` win over the ones that start with `OTEL_EXPORTER_OTLP_`. They can also
   set the time limit and the compression. The ones for certificates are ignored with a warning.
 
 ## Data
@@ -34,11 +35,23 @@ describe each field. In short:
 - the [`tracestate`](M.Super.Extensions.md#data) of the caller and of a linked job. **No redaction rule filters this text.**
 - **argument values** only with **Capture arguments**, and exception messages only with **Capture exception messages**. Both are off by default.
 
+Metrics are totals of a run: counts, durations and the values that the author records. Their attributes are the class and state of
+activities, the type of an exception, the workflow file name, the outcome, **names of queues** and what the author adds. They
+carry the process, the machine and the labels above, but no job key and no display name. `Super.OpenTelemetry.MetricQueues` limits
+the names of queues.
+
 It never sends a stack trace. All other text passes the [redaction rules](../telemetry-capture.md), which can miss personal data.
 
 ## Local files
 
-None. Unsent spans are lost. The table of presets, `Super.OpenTelemetry.Activities.Resources.Presets.json`, is inside the DLL and not on the disk.
+Metrics use up to 64 small files in `SuperActivities/MetricSlots` in the local application data of the user who runs the job. Each
+holds a random number and a time, and [names the source of the metrics](../metrics-identity.md). They contain no data of a job and can be
+deleted when no job runs. Without access to the folder a run uses a random number.
+
+If you configure `service.instance.id`, metrics also carry a 32-bit checksum of the path of this folder. The path usually contains
+the name of the Windows user. Someone who can guess the path can confirm it with the checksum.
+
+Unsent spans and metrics are lost. The table of presets, `Super.OpenTelemetry.Activities.Resources.Presets.json`, is inside the DLL and not on the disk.
 
 ## Secrets
 
@@ -53,7 +66,7 @@ key.
 
 ## Permissions
 
-The account that runs the job. At the backend, a key that can only write telemetry.
+The account that runs the job, with write access to its own local application data. At the backend, a key that can only write telemetry.
 
 ## Cryptography
 
@@ -61,9 +74,10 @@ TLS for the connection, from [M.Super.Extensions.Core](M.Super.Extensions.Core.m
 
 ## When it fails
 
-It fails open. The job continues and spans can be lost. A wrong address, preset or header turns the package off for the run
+It fails open. The job continues and spans or metrics can be lost. A wrong address, preset or header turns the package off for the run
 with one warning, `SUPER-D021`. The end of a run waits for delivery up to **Flush timeout**.
 
-To turn it off, set `SUPER_DISABLED_EXTENSIONS=Super.OpenTelemetry.Activities.OpenTelemetryExtension`. The variables
-`OTEL_SDK_DISABLED=true` and `OTEL_TRACES_EXPORTER=none` do the same. The package also reads `OTEL_SERVICE_NAME` and
-`OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN`. They change names and the form of exceptions, not the address.
+To turn it off, set `SUPER_DISABLED_EXTENSIONS=Super.OpenTelemetry.Activities.OpenTelemetryExtension`. The variable
+`OTEL_SDK_DISABLED=true` does the same. `OTEL_TRACES_EXPORTER=none` and `OTEL_METRICS_EXPORTER=none` turn off one of the two. The package also reads `OTEL_SERVICE_NAME` and
+`OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN`. They change names and the form of exceptions, not the address. `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and
+`OTEL_METRIC_EXPORT_INTERVAL` change the form and the interval of metrics.

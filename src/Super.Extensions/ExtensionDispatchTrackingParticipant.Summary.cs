@@ -121,6 +121,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         var job = _jobSpan;
         _jobSpan = null;
+        FinishMetrics(outcome);
         // Its last record leaves first, so that the summary can count it.
         FinishAiUsage();
         var summary = Summarize(outcome);

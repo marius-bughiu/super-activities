@@ -485,7 +485,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null &&
+            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null && _metricSinks.Length == 0 &&
                 !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }

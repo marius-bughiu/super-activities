@@ -149,6 +149,8 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D024` | Verify Snapshot wrote a golden file or refused to | Review the file and turn off [Update snapshots](testing-activities.md#compare-with-a-snapshot). |
 | `SUPER-D025` | Inject Fault threw an exception on purpose | Expected in a test. See `SUPER-D023`. |
 | `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |
+| `SUPER-D046` | The [metrics](metrics.md#limits-and-costs) of a run reached a limit. Further series are combined. | Use attributes with fewer different values, list the queue names or raise **Metric series limit**. |
+| `SUPER-D047` | A metric of the workflow was ignored, because no destination takes metrics or its name, unit or value is wrong | Check the [exporter](metrics.md#settings), or [the name and the value](metrics.md#record-your-own-values). |
 | `SUPER-D040` | Forward Orchestrator Events found no destination that confirms events, or a destination did not confirm them | Check the destinations. The checkpoint stays, so the [next run repeats the events](orchestrator-events.md#if-events-are-missing). |
 | `SUPER-D041` | Another job changed the same checkpoint, or the checkpoint is later than the time of Orchestrator | Allow [one job at a time](orchestrator-events.md#limits-of-the-checkpoint) for each checkpoint asset. For a later time, check the clock of the server and who changed the asset. |
 | `SUPER-D042` | The overlap holds more events than a checkpoint remembers | Use a shorter overlap. The next run sends some events again. |

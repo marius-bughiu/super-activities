@@ -17,7 +17,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = Keys.Category,
             Header = "OpenTelemetry",
-            Description = "Traces for an OTLP/HTTP collector.",
+            Description = "Traces and metrics for an OTLP/HTTP collector.",
         };
         settings.AddCategory(category);
 
@@ -37,7 +37,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         static string AssetOnly(string value) => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
             ? string.Empty : "Enter only asset:Name.";
 
-        Add(Keys.Enabled, "Enabled", "Whether traces are sent.", true);
+        Add(Keys.Enabled, "Enabled", "Whether traces and metrics are sent.", true);
         settings.AddSetting(category, new SingleValueSelectorDescription
         {
             Key = Keys.Preset,
@@ -48,7 +48,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
             Values = OtlpPreset.All.Select(static preset => preset.Name).ToArray(),
         });
         Add(Keys.Endpoint, "Endpoint",
-            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces below it unless the preset has another path. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
+            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces and metrics to v1/metrics below it unless the preset has other paths. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
             string.Empty);
         Add(Keys.Headers, "Headers asset",
             "Enter only asset:Name. The credential asset holds name=value pairs separated by commas, usually with an API key. OTEL_EXPORTER_OTLP_HEADERS overrides this value.",
@@ -61,7 +61,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         Add(Keys.TimeoutMs, "Request timeout (ms)",
             "Time limit for one request with its retries. Zero allows up to one hour.", OtlpSettings.DefaultTimeoutMs,
             value => value >= 0 ? string.Empty : "Enter zero or more milliseconds.");
-        Add(Keys.ServiceName, "Service name", "Name of the service in the trace backend. Blank uses the process name.", string.Empty);
+        Add(Keys.ServiceName, "Service name", "Name of the service in the backend. Blank uses the process name.", string.Empty);
         Add(Keys.ResourceAttributes, "Resource attributes",
             "More key=value pairs separated by commas, such as deployment.environment.name=test. Percent-encode commas and equals signs in values.",
             string.Empty);
@@ -70,7 +70,18 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         Add(Keys.CaptureExceptionMessages, "Capture exception messages",
             "Add filtered exception messages to failed spans. Messages can contain sensitive data.", false);
         Add(Keys.FlushTimeoutSeconds, "Flush timeout (seconds)",
-            "How long the workflow waits for unsent spans at completion. Later spans may be lost when the process exits.",
+            "How long the workflow waits for unsent spans and metrics at completion. Later ones may be lost when the process exits.",
             OtlpSettings.DefaultFlushTimeoutSeconds, value => value is >= 1 and <= 30 ? string.Empty : "Enter 1 to 30 seconds.");
+        Add(Keys.Metrics, "Send metrics",
+            "Send durations, faults, retries and queue transactions as metrics, and the values of Record Metric and Increment Counter. A preset whose backend takes no metrics turns them off.", true);
+        Add(Keys.MetricTemporality, "Metric temporality",
+            "cumulative or delta. Blank follows the preset, or cumulative without one. OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE overrides this value.",
+            string.Empty, value => value?.Trim().ToLowerInvariant() is null or "" or "cumulative" or "delta" ? string.Empty : "Enter cumulative or delta.");
+        Add(Keys.MetricSeriesLimit, "Metric series limit",
+            "Largest number of series that one run sends for one metric. Further ones are combined in one series with otel.metric.overflow.",
+            OtlpSettings.DefaultSeriesLimit, value => value is >= OtlpSettings.MinSeriesLimit and <= OtlpSettings.MaxSeriesLimit
+                ? string.Empty : $"Enter {OtlpSettings.MinSeriesLimit} to {OtlpSettings.MaxSeriesLimit}.");
+        Add(Keys.MetricQueues, "Queue names in metrics",
+            "Queue names that metrics may contain, separated by commas. Others appear as _OTHER. Blank allows all names.", string.Empty);
     }
 }

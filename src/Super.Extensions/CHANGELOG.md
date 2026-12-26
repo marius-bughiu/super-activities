@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- `SuperCode.RecordMetric` and `SuperCode.IncrementCounter`, also on `CodedRun`, record [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) in coded
+  workflows for M.Super.OpenTelemetry.Activities. The enum `MetricInstrument` and the names of the metrics in
+  `TelemetryConventions` are new.
 - One [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md) for all robots. The operator names an Orchestrator
   asset, a bucket file or a local file and the trusted keys. The policy stands above all other settings and can only make them
   stricter. An invalid value of a project stays invalid. An invalid policy, or one that cannot be read, gives a warning and an

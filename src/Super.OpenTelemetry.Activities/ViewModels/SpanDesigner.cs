@@ -7,11 +7,10 @@ namespace Super.OpenTelemetry.Activities.ViewModels;
 
 internal static class SpanDesigner
 {
-    internal static void DescribeName(DesignProperty displayName, bool span = false)
+    internal static void DescribeName(DesignProperty displayName, string span = "The step has no span of its own.")
     {
         displayName.DisplayName = "Display name";
-        displayName.Tooltip = span ? "Name of this step in the workflow. The span uses it if Name is empty."
-            : "Name of this step in the workflow. The step has no span of its own.";
+        displayName.Tooltip = "Name of this step in the workflow. " + span;
     }
 
     internal static void Configure(DesignProperty property, int order, string label, string description, bool required = false,

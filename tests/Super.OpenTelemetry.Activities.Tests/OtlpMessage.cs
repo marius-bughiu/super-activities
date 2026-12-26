@@ -7,14 +7,15 @@ using Xunit;
 namespace Super.OpenTelemetry.Activities.Tests;
 
 /// <summary>
-/// Decodes OTLP traces with the names, numbers and types of the official definitions. Google's reader
+/// Decodes OTLP traces and metrics with the names, numbers and types of the official definitions. Google's reader
 /// handles the protobuf format. Shares no code or constant with the encoder. An unknown field or a
 /// wrong wire type fails the test.
 /// </summary>
 internal sealed class OtlpMessage
 {
     // From opentelemetry/proto in opentelemetry-proto v1.12.0, commit
-    // ecc4a208ffff407fe3d29740ae7cc7f998e4a9d0. An asterisk marks a repeated field.
+    // ecc4a208ffff407fe3d29740ae7cc7f998e4a9d0. An asterisk marks a repeated field, and
+    // a plus sign one whose numbers follow each other in one block.
     private const string Definitions = """
         ExportTraceServiceRequest: 1 resource_spans ResourceSpans*
         ResourceSpans: 1 resource Resource, 2 scope_spans ScopeSpans*, 3 schema_url string
@@ -25,6 +26,15 @@ internal sealed class OtlpMessage
         Event: 1 time_unix_nano fixed64, 2 name string, 3 attributes KeyValue*, 4 dropped_attributes_count uint32
         Link: 1 trace_id bytes, 2 span_id bytes, 3 trace_state string, 4 attributes KeyValue*, 5 dropped_attributes_count uint32, 6 flags fixed32
         Status: 2 message string, 3 code enum
+        ExportMetricsServiceRequest: 1 resource_metrics ResourceMetrics*
+        ResourceMetrics: 1 resource Resource, 2 scope_metrics ScopeMetrics*, 3 schema_url string
+        ScopeMetrics: 1 scope InstrumentationScope, 2 metrics Metric*, 3 schema_url string
+        Metric: 1 name string, 2 description string, 3 unit string, 5 gauge Gauge, 7 sum Sum, 9 histogram Histogram
+        Gauge: 1 data_points NumberDataPoint*
+        Sum: 1 data_points NumberDataPoint*, 2 aggregation_temporality enum, 3 is_monotonic bool
+        Histogram: 1 data_points HistogramDataPoint*, 2 aggregation_temporality enum
+        NumberDataPoint: 2 start_time_unix_nano fixed64, 3 time_unix_nano fixed64, 4 as_double double, 7 attributes KeyValue*, 8 flags uint32
+        HistogramDataPoint: 2 start_time_unix_nano fixed64, 3 time_unix_nano fixed64, 4 count fixed64, 5 sum double, 6 bucket_counts fixed64+, 7 explicit_bounds double+, 9 attributes KeyValue*, 10 flags uint32, 11 min double, 12 max double
         KeyValue: 1 key string, 2 value AnyValue
         AnyValue: 1 string_value string, 2 bool_value bool, 3 int_value int64, 4 double_value double, 5 array_value ArrayValue, 6 kvlist_value KeyValueList, 7 bytes_value bytes
         ArrayValue: 1 values AnyValue*
@@ -50,6 +60,8 @@ internal sealed class OtlpMessage
             Assert.True(repeated || !message.Has(name), $"{type}.{name} appears twice");
             var (wire, value) = kind switch
             {
+                "fixed64+" => (WireFormat.WireType.LengthDelimited, Packed(input.ReadBytes(), static item => item.ReadFixed64())),
+                "double+" => (WireFormat.WireType.LengthDelimited, Packed(input.ReadBytes(), static item => item.ReadDouble())),
                 "uint32" => (WireFormat.WireType.Varint, (object)input.ReadUInt32()),
                 "int64" => (WireFormat.WireType.Varint, input.ReadInt64()),
                 "bool" => (WireFormat.WireType.Varint, input.ReadBool()),
@@ -65,6 +77,13 @@ internal sealed class OtlpMessage
             message._values.Add(new(name, value));
         }
         return message;
+    }
+
+    private static object Packed<T>(ByteString block, Func<CodedInputStream, T> read)
+    {
+        var values = new List<T>();
+        for (var input = block.CreateCodedInput(); !input.IsAtEnd;) values.Add(read(input));
+        return values.ToArray();
     }
 
     /// <summary>Read the JSON form of a message. It names the fields, so it does not depend on their numbers.</summary>
@@ -146,3 +165,35 @@ internal sealed class ReceivedSpan(OtlpMessage group, OtlpMessage scope, OtlpMes
 
 internal sealed record SpanReference(string TraceId, string SpanId, string? TraceState, uint Flags,
     Dictionary<string, object> Attributes);
+
+/// <summary>One decoded data point with everything that encloses it.</summary>
+internal sealed class ReceivedPoint(OtlpMessage group, OtlpMessage metric, OtlpMessage data, OtlpMessage point)
+{
+    internal string Name => metric.Get<string>("name")!;
+    internal string? Unit => metric.Get<string>("unit");
+    internal string Kind => metric.Has("gauge") ? "gauge" : metric.Has("sum") ? "sum" : "histogram";
+    /// <summary>1 is delta and 2 is cumulative.</summary>
+    internal int Temporality => data.Get<int>("aggregation_temporality");
+    internal bool Monotonic => data.Get<bool>("is_monotonic");
+    internal ulong Start => point.Get<ulong>("start_time_unix_nano");
+    internal ulong Time => point.Get<ulong>("time_unix_nano");
+    internal double Value => point.Get<double>("as_double");
+    internal ulong Count => point.Get<ulong>("count");
+    internal double? Sum => point.Has("sum") ? point.Get<double>("sum") : null;
+    internal (double Min, double Max)? Range => point.Has("min") ? (point.Get<double>("min"), point.Get<double>("max")) : null;
+    internal ulong[] Buckets => point.Get<ulong[]>("bucket_counts") ?? [];
+    internal double[] Bounds => point.Get<double[]>("explicit_bounds") ?? [];
+    internal Dictionary<string, object> Attributes => point.Attributes;
+    internal Dictionary<string, object> Resource => group.Get<OtlpMessage>("resource")!.Attributes;
+    internal string? SchemaUrl => group.Get<string>("schema_url");
+    /// <summary>The first point of a cumulative series, which is a zero.</summary>
+    internal bool IsBaseline => Kind != "gauge" && Start == Time;
+
+    internal static IEnumerable<ReceivedPoint> Read(byte[] body) =>
+        from resourceMetrics in OtlpMessage.Decode("ExportMetricsServiceRequest", body).All("resource_metrics")
+        from scopeMetrics in resourceMetrics.All("scope_metrics")
+        from metric in scopeMetrics.All("metrics")
+        let data = Assert.Single(new[] { "gauge", "sum", "histogram" }, metric.Has) is var kind ? metric.Get<OtlpMessage>(kind)! : null
+        from point in data.All("data_points")
+        select new ReceivedPoint(resourceMetrics, metric, data, point);
+}

@@ -362,7 +362,7 @@ public sealed class SuspendedJobTests
         protected override void Execute(NativeActivityContext context) => context.CreateBookmark(Signal.Get(context));
     }
 
-    private static async Task<Guid> Part(TestJob job, WorkflowApplication app, Guid? saved, string signal = WaitForSignal.BookmarkName)
+    internal static async Task<Guid> Part(TestJob job, WorkflowApplication app, Guid? saved, string signal = WaitForSignal.BookmarkName)
     {
         var unloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         app.Extensions.Add(job.Executor);

@@ -172,7 +172,7 @@ logs contain no payloads or credentials. The Kafka listing must name the [native
 with its download size, and say that Windows on ARM is not supported.
 
 For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
-with a test collector. The [activities](custom-spans.md) have no outputs, so the output rule above does
+with a test collector. The [activities](custom-spans.md) and those for [metrics](metrics.md) have no outputs, so the output rule above does
 not apply. Name the data that leaves the Robot in the listing.
 
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)

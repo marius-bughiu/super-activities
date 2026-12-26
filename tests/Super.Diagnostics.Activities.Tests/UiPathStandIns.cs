@@ -4,15 +4,29 @@ using System.Activities;
 namespace UiPath.Core
 {
     public enum ProcessingStatus { Successful, Failed }
+
+    public sealed class QueueItem
+    {
+        public string? QueueName { get; set; }
+    }
 }
 
 namespace UiPath.Core.Activities
 {
     public enum ErrorType { Business, Application }
 
+    /// <summary>The class of Get Transaction Item.</summary>
+    public sealed class GetQueueItem : CodeActivity
+    {
+        internal Func<QueueItem?> Take { get; init; } = static () => null;
+        public OutArgument<QueueItem> TransactionItem { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) => TransactionItem.Set(context, Take());
+    }
+
     /// <summary>Up to 25.4 the status is a plain property.</summary>
     public sealed class SetTransactionStatus : CodeActivity
     {
+        public InArgument<QueueItem> TransactionItem { get; set; } = new();
         public ProcessingStatus Status { get; set; }
         public ErrorType ErrorType { get; set; }
         public InArgument<string> Reason { get; set; } = new();

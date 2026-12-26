@@ -129,7 +129,7 @@ A setting that the policy does not name keeps its normal sources. Lists are JSON
   needs a connection string and OpenTelemetry a collector address. `SUPER_SIEM_REGISTERED_SINKS` counts only if another extension of
   the job, such as App Insights, can take the records. The [audit trail](audit-trail.md#settings) needs its folder and
   signing key, and any storage that you want. Without it there is a gap.
-- `OTEL_SDK_DISABLED` and `OTEL_TRACES_EXPORTER` do not turn off the OpenTelemetry exporter that a policy requires.
+- `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER` and `OTEL_METRICS_EXPORTER` do not turn off the OpenTelemetry exporter that a policy requires.
   `OTEL_SDK_DISABLED=true` still [turns off App Insights](app-insights-transactions.md#limits), because the SDK in that package obeys it.
   The job then reports a gap.
 - For the switches with only `true` or only `false`, Super does not need the project's value. It can be an asset that is missing.
