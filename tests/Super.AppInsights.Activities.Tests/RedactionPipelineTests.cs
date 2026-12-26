@@ -18,8 +18,9 @@ public sealed class RedactionPipelineTests
     private const string EscapedContact = """{"contact":"buyer\u0040example.org"}""";
     private const string DroppedContact = """{"contact":null}""";
 
-    // Plain or masked. Four digits are too few for a log line, because a version in it ends with a commit ID.
-    private static bool NamesCard(string text) => text.Contains("4111 1111") || text.Contains("411111");
+    // The beginning of the card, plain or masked. The version in a log line ends with a commit ID, which can contain the
+    // digits alone, but never with a space or an asterisk.
+    private static bool NamesCard(string text) => text.Contains("4111 1") || text.Contains("411111*");
 
     [Theory]
     [InlineData(true)]
