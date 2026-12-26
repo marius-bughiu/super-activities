@@ -253,6 +253,7 @@ UiPath.Zoom.IntegrationService.Activities
 M.Super.Activities
 M.Super.AppInsights.Activities
 M.Super.Audit.Activities
+M.Super.Banking.Activities
 M.Super.Calendar.Activities
 M.Super.Cli
 M.Super.Config.Activities

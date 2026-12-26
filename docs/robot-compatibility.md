@@ -192,6 +192,10 @@ restore check compares the version and SHA-512 hash of `StackExchange.Redis` wit
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
 Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
 
+**Banking** references only `M.Super.Banking.Activities`. It compiles all three
+[bank file activities](bank-files.md) in a branch that never runs, so it writes no payment file.
+The [open checks](#check-the-bank-file-activities) need Studio, a Robot and a bank.
+
 **Data** references only `M.Super.Data.Activities`. It compiles all eleven
 [data file activities](data-files.md) in a branch that never runs. The restore check compares the versions and
 SHA-512 hashes of its four libraries with the [package lock](../src/Super.Data.Activities/packages.lock.json).
@@ -543,6 +547,23 @@ all callbacks fired.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
+
+## Check the bank file activities
+
+The [tests](../tests/Super.Banking.Activities.Tests) run every activity, the [sample](../samples/bank-statement/README.md)
+and the examples of the reference with invented files. None of the following checks has been done. Attach the
+Studio and Robot versions with the result to [#101](https://github.com/marius-bughiu/super-activities/issues/101), but never
+a file or a number of a real account.
+
+1. **Official schemas.** Download pain.001.001.03.xsd and pain.001.001.09.xsd from [ISO 20022](https://www.iso20022.org/iso-20022-message-definitions)
+   and accept its terms yourself. Put them into one folder, set `SUPER_BANKING_SCHEMAS` to it and run the test
+   `MatchesTheOfficialSchemas`. Without the variable that test is skipped.
+2. **A bank.** Upload a payment file of each version to the test portal of a bank. Read its pain.002 answer.
+3. **Real statements.** Read statements of at least two banks in each format on a machine that may hold them.
+   Record the bank, the format and each error text, which has no value of the file.
+4. **Studio.** Check the icons, tooltips and required fields of the three activities and the list **Message version**.
+   Leave **Expected count** and **Expected total** empty once and set them once. Save, close and reopen the workflow.
+5. **Windows and Linux Robot.** Run the sample with both statements as an unattended job on both systems.
 
 ## Check the data file activities
 

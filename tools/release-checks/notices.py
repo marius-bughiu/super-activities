@@ -188,6 +188,8 @@ def verify_archive(path, projects):
                     "m.super.diagnostics.activities": common,
                     # The recording is text, so the recorder package stays a choice of the project.
                     "m.super.testing.activities": common | {"m.super.json.activities"},
+                    # Bank data stays in the job, so no library with a network belongs here.
+                    "m.super.banking.activities": {"system.activities.viewmodels"},
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     # Managed code only. See docs/target-frameworks.md.
                     "m.super.data.activities": {"system.activities.viewmodels", "newtonsoft.json", "snappier",

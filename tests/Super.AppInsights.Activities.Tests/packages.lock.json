@@ -509,6 +509,12 @@
           "System.Security.Cryptography.Pkcs": "[10.0.16, )"
         }
       },
+      "M.Super.Banking.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Calendar.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1388,6 +1394,12 @@
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "System.Security.Cryptography.Pkcs": "[10.0.16, )",
           "System.Text.Json": "[10.0.16, )"
+        }
+      },
+      "M.Super.Banking.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.Calendar.Activities": {

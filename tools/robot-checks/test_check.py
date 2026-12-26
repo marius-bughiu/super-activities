@@ -571,6 +571,20 @@ class RobotCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "DataProtection", hashes)
 
+    def test_banking_is_an_independent_package_that_compiles_every_activity(self):
+        package, version = check.FEATURES["Banking"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Banking", "net8.0", "Portable", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        catalog = json.loads((check.ROOT / "src/Super.Banking.Activities/Resources/ActivitiesMetadata.json").read_text())
+        used = {step.tag.partition("}")[2] for step in main.iter() if "Super.Banking.Activities" in step.tag}
+        self.assertEqual(used, {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Banking", hashes)
+
     def test_data_compiles_every_activity_with_the_reviewed_libraries(self):
         package, version = check.FEATURES["Data"], "2.0.0-probe.5"
         folder = check.project(self.root, "Data", "net8.0", "Portable", version)

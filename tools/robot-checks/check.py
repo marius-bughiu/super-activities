@@ -241,6 +241,20 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "coord:GetCircuitState", Resource="probe", State="[state]", Provider="PostgreSql",
                       ConnectionString="[server]")
         ET.SubElement(steps, "coord:ResetCircuit", Resource="probe", Provider="Redis", ConnectionString="[server]")
+    elif kind == "Banking":
+        main.set("xmlns:banking", "clr-namespace:Super.Banking.Activities;assembly=Super.Banking.Activities")
+        main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")
+        steps = compile_only(main, root, table="sd:DataTable", text="x:String", total="x:Decimal", rejected="x:Boolean")
+        reference_assemblies(main, "Super.Banking.Activities", "System.Data.Common", "System.ComponentModel.TypeConverter",
+                             "System.Private.Xml")
+        for activity, inputs in (
+                ("ReadBankStatement", {"FilePath": "probe.xml", "Transactions": "[table]", "Format": "[text]"}),
+                ("CreatePaymentFile", {"FilePath": "probe.xml", "Payments": "[table]", "MessageId": "PROBE",
+                                       "DebtorName": "Probe", "DebtorIban": "[text]", "ExecutionDate": "[Date.Today]",
+                                       "ExpectedTotal": "[total]", "Version": "V03", "Total": "[total]"}),
+                ("ReadPaymentStatusReport", {"FilePath": "probe.xml", "Statuses": "[table]",
+                                             "HasRejections": "[rejected]"})):
+            ET.SubElement(steps, f"banking:{activity}", inputs)
     elif kind == "Data":
         main.set("xmlns:files", "clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities")
         main.set("xmlns:sd", "clr-namespace:System.Data;assembly=System.Data.Common")

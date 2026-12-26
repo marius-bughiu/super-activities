@@ -95,7 +95,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 ## Studio and Marketplace
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
-Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
+Use **Extensions**, **App Insights**, **Audit**, **Banking**, **Building Blocks**, **Calendar**, **Configuration**,
 **Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
 **OpenTelemetry**, **Security** and **Security Operations** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
@@ -131,6 +131,9 @@ and record Windows and cross-platform results before proposing a listing.
 For `M.Super.Audit.Activities`, verify the [Get Job Provenance](../src/Super.Audit.Activities)
 designer and output with and without a registered sink. Document which package and job
 identifiers the sink receives.
+
+For `M.Super.Banking.Activities`, run the [sample](../samples/bank-statement/README.md) with both statements in a Windows and in a
+cross-platform project. State the [formats that are not supported](bank-files.md#what-is-not-supported).
 
 For `M.Super.Calendar.Activities`, run the [sample](../samples/sla-deadline/README.md) without
 Super Initialize in Windows and cross-platform projects. Compare the results of both holiday

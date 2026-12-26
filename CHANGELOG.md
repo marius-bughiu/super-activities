@@ -104,6 +104,10 @@ for affected and patched versions.
   Data Batch** processes large files with bounded memory, and CSV files convert to and from
   Parquet. Try the [sample](samples/data-files/README.md). The page about
   [target frameworks](docs/target-frameworks.md) explains why packages stay on .NET 6.
+- [M.Super.Banking.Activities](docs/bank-files.md) reads bank statements in camt.052, camt.053, camt.054, MT940
+  and BAI2 into the same tables and checks their balances and totals. **Create Payment File** writes
+  SEPA credit transfers (pain.001) and refuses the whole file if one payment is wrong. **Read Payment
+  Status Report** reads the answer of the bank. Try the [sample](samples/bank-statement/README.md).
 - [M.Super.SecOps.Activities](docs/ioc-toolkit.md) works with indicators of compromise
   without a network connection. **Extract IOCs** finds addresses, domains, URLs, email
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more

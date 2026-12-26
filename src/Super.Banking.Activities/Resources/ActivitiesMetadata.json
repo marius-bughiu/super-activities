@@ -1,0 +1,32 @@
+{
+  "AssemblyRelativePath": "Super.Banking.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Banking.Activities.ReadBankStatement",
+      "ShortName": "ReadBankStatement",
+      "DisplayNameKey": "Read Bank Statement",
+      "DescriptionKey": "Reads a bank statement in camt.052, camt.053, camt.054, MT940 or BAI2 into tables that are the same for every format.",
+      "CategoryKey": "Banking",
+      "IconKey": "ReadBankStatement.svg",
+      "ViewModelType": "Super.Banking.Activities.ViewModels.ReadBankStatementViewModel"
+    },
+    {
+      "FullName": "Super.Banking.Activities.CreatePaymentFile",
+      "ShortName": "CreatePaymentFile",
+      "DisplayNameKey": "Create Payment File",
+      "DescriptionKey": "Writes a pain.001 file with SEPA credit transfers. It checks every payment first and writes no file if one is wrong.",
+      "CategoryKey": "Banking",
+      "IconKey": "CreatePaymentFile.svg",
+      "ViewModelType": "Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel"
+    },
+    {
+      "FullName": "Super.Banking.Activities.ReadPaymentStatusReport",
+      "ShortName": "ReadPaymentStatusReport",
+      "DisplayNameKey": "Read Payment Status Report",
+      "DescriptionKey": "Reads the answer of the bank to a payment file, a pain.002 message.",
+      "CategoryKey": "Banking",
+      "IconKey": "ReadPaymentStatusReport.svg",
+      "ViewModelType": "Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel"
+    }
+  ]
+}

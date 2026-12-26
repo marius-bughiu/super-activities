@@ -7,6 +7,7 @@
     "M.Super.Extensions": ["M.Super.Extensions.Abstractions", "M.Super.Extensions.Core"],
     "M.Super.AppInsights.Activities": ["M.Super.Extensions"],
     "M.Super.Audit.Activities": ["M.Super.Extensions"],
+    "M.Super.Banking.Activities": [],
     "M.Super.Calendar.Activities": [],
     "M.Super.Guardrails.Activities": ["M.Super.Extensions"],
     "M.Super.Config.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
