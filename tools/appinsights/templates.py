@@ -28,8 +28,8 @@ TABLES = {
     "_LogOperation": set("TimeGenerated Category Operation Level Detail _ResourceId".split())}
 # Operators and functions of KQL that the queries use. Add one here after checking its name in the KQL reference.
 LANGUAGE = set("""ago and arg_max arg_min asc between bin by coalesce contains count countif datetime dcount desc distinct dynamic endswith
-    extend false iff in int isempty isnotempty isnotnull isnull join kind leftanti leftouter let materialize max min mv expand
-    not now null on or order percentile print project real round startswith strcat string sum summarize take_any to todouble tolong
+    extend false iff in inner int isempty isnotempty isnotnull isnull join kind leftanti leftouter let materialize max min mv expand
+    not now null on or order percentile print project real replace_string round startswith strcat string sum summarize take to todouble tolong
     tolower top tostring true typeof union where""".split())
 RESOURCES = {
     "Microsoft.OperationalInsights/workspaces", "Microsoft.Insights/components", "Microsoft.Authorization/roleAssignments",
@@ -125,6 +125,7 @@ def problems(query, functions, parameters=(), dimensions=None, keys=None):
         return [str(error)]
     if not balanced(code):
         result.append("The brackets do not match.")
+    result += ["top sorts by one column. Use order by and take." for order in re.findall(r"\|\s*top\b([^|]*)", code) if len(split(order)) > 1]
     words = set(re.findall(r"(?<![\w.])[A-Za-z_]\w*", code))
     tables = words & TABLES.keys()
     known = LANGUAGE | tables | set(parameters) | set(re.findall(r"(\w+)\s*=(?![=~])", code))

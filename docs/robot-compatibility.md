@@ -979,7 +979,10 @@ subscription and synthetic data. Issue [#254](https://github.com/marius-bughiu/s
 | Deploy the packed template with `createResources=true` into an empty resource group. Deploy it a second time with the same parameters. | Both succeed. The resource refuses telemetry with the connection string alone, and the workspace has the cap and the retention. |
 | Deploy it into the group of a workspace that exists | `what-if` lists the functions, the workbook and three alert rules that are off. The settings of the workspace stay. |
 | Call each function without data and then with a finished, a failed, a suspended and a canceled job, and with a job that calls an isolated workflow | No error. `SuperJobs` has one row for each job with the state that Orchestrator shows. The columns and their types match the guide. |
-| Call `SuperFailedJobs` with and without **Activity faults** | The activity and the file of the exception are there with the setting. Without it they are empty. |
+| Call `SuperFailedJobs` with and without **Activity faults** | The activity of the exception is there with the setting and empty without it. `WorkflowFile` is the file of the run in both cases, also if an invoked file contains the activity. |
+| Let a long job call an isolated workflow that fails, and handle the failure. Call `SuperJobs` while the job still runs and after its end, with and without the trace context of the caller | With the context the job is `Unfinished` and then `Closed`, and no alert names it. Without it the job can show the failure while it runs, and is `Closed` at the end. |
+| Repeat this with a job that pauses after the call and resumes | The run time and the number of parts leave out the isolated workflow |
+| Pause a job during a queue item | `SuperQueueItems` has the state `Executing`, and the workbook does not count the item |
 | Call `SuperJobTimeline` with a key in upper and in lower case, with Track Event in the job | The rows and their order match the transaction in the portal |
 | Call `SuperLegacyActivities` with **Legacy events** on and off, with and without **Use versioned dimensions** | Rows only while the setting is on, with the same columns in both forms |
 | Open the workbook from the workspace. Change each parameter, choose one process, several and all. | Every section loads. The numbers match the functions. |

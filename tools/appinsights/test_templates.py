@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -6,6 +7,75 @@ from pathlib import Path
 import templates
 
 FUNCTIONS = {"SuperRuns": ('component:string=""', ["Process", "EndTime"]), "SuperJobTimeline": ('job:string, component:string=""', ["Item"])}
+
+
+def evaluate(query, **tables):
+    """A model of the few operators that SuperJobs and a filter of the workbook use. It is no KQL engine: it tests the logic of a
+    query, not whether Azure accepts it."""
+    query = re.sub(r"//[^\n]*", "", query)
+    functions = {"iff": lambda test, yes, no: yes if test else no, "isnotempty": bool, "materialize": lambda rows: rows,
+                 "replace_string": str.replace, "false": False, "true": True}
+
+    def value(text, row):
+        text = re.sub(r"\bnot\(", "(not ", text)
+        return eval(" ".join(text.split()), {"__builtins__": {}}, {**functions, **row})  # Only the files of this repository get here.
+
+    def named(text):
+        name, equals, expression = re.match(r"(\w+)(?: (=) (.*))?$", text, re.S).groups()
+        return name, expression if equals else name
+
+    def summarize(rows, text):
+        items, keys = text.rsplit(" by ", 1)
+        keys, groups = templates.split(keys), {}
+        for row in rows:
+            groups.setdefault(tuple(row[key] for key in keys), []).append(row)
+        for group in groups.values():
+            result = {key: group[0][key] for key in keys}
+            for item in templates.split(items):
+                name, function, text = re.match(r"(?:(\w+) = )?(\w+)\((.*)\)$", item, re.S).groups()
+                names = templates.split(text)
+                if function in ("arg_min", "arg_max"):
+                    best = {"arg_min": min, "arg_max": max}[function](group, key=lambda row: row[names[0]])
+                    result.update({key: best[key] for key in names})
+                else:
+                    result[name] = {"min": min, "max": max, "sum": sum, "count": len}[function]([row[text] if text else 1 for row in group])
+            yield result
+
+    def pipeline(text):
+        text = text.strip()
+        if text.startswith("materialize("):
+            text = text[len("materialize("):-1]
+        source, *steps = [part.strip() for part in re.split(r"\|(?![^()]*\))", text)]
+        rows = tables[re.match(r"\w+", source).group()]
+        for step in steps:
+            operator, rest = step.split(None, 1)
+            if operator == "where":
+                rows = [row for row in rows if value(rest, row)]
+            elif operator == "extend":
+                name, expression = named(rest)
+                rows = [{**row, name: value(expression, row)} for row in rows]
+            elif operator == "project":
+                rows = [{name: value(expression, row) for name, expression in map(named, templates.split(rest))} for row in rows]
+            elif operator == "summarize":
+                rows = list(summarize(rows, rest))
+            else:
+                kind, right, keys = re.match(r"kind=(\w+) (\(.*\)|\w+) on (.*)$", rest, re.S).groups()
+                right, keys = pipeline(right.strip("()")), templates.split(keys)
+                match = {tuple(row[key] for key in keys) for row in right}
+                rows = [row for row in rows if (tuple(row[key] for key in keys) in match) == {"inner": True, "leftanti": False}[kind]]
+        return rows
+
+    *statements, last = query.split(";")
+    for statement in statements:
+        name, text = re.match(r"\s*let (\w+) = (.*)$", statement, re.S).groups()
+        tables[name] = pipeline(text)
+    return pipeline(last)
+
+
+def run(span, start, minutes, state, parent="", instance="main", trace="0a1b", **more):
+    return dict(TimeGenerated=start, EndTime=start + minutes, DurationMs=minutes, State=state, Success=state in ("Closed", "Unfinished"),
+                ErrorType="" if state in ("Closed", "Unfinished") else "System.Exception", SpanId=span, ParentId=parent, WorkflowInstance=instance,
+                OperationId=trace, **{"Job": "0a-1b", "Process": "P", "Version": "1", "Computer": "C", "Robot": "R", "Folder": "F", "WorkflowFile": instance + ".xaml", **more})
 
 
 class TemplateTests(unittest.TestCase):
@@ -111,6 +181,48 @@ class TemplateTests(unittest.TestCase):
                 (lambda book, item: book["items"][0]["content"].update(json="1.1.0"), "another version")):
             with self.subTest(finding=finding):
                 self.assertIn(finding, findings(edit))
+
+    def test_top_sorts_by_one_column(self):
+        for query in ('SuperRuns() | top 5 by Process desc, EndTime desc', 'SuperRuns() | summarize Jobs = count() by Process\n| top 5 by Jobs, Process\n| take 1'):
+            self.assertEqual(["top sorts by one column. Use order by and take."], templates.problems(query, FUNCTIONS), query)
+        for query in ("SuperRuns() | top 5 by coalesce(EndTime, now()) desc", "SuperRuns() | top 5 by EndTime desc | project Process, EndTime"):
+            self.assertEqual([], templates.problems(query, FUNCTIONS), query)
+
+    def jobs(self, *runs):
+        query = (templates.FOLDER / "functions/SuperJobs.kql").read_text(encoding="utf-8")
+        results = [evaluate(query, SuperRuns=list(rows)) for rows in (runs, runs[::-1])]
+        self.assertEqual(*[sorted(rows, key=lambda row: row["Job"]) for rows in results])
+        return [(row["State"], row["Failed"], row["ErrorType"], row["RunTimeMs"], row["Parts"], row["TimeGenerated"], row["EndTime"]) for row in results[0]]
+
+    def test_a_job_has_the_result_of_its_first_instance(self):
+        child = run("c", 5, 1, "Faulted", instance="child")
+        first, last = run("p1", 0, 10, "Unfinished"), run("p2", 120, 5, "Closed")
+        self.assertEqual([("Closed", False, "", 10, 1, 0, 10)], self.jobs(run("p", 0, 10, "Closed")))
+        self.assertEqual([("Faulted", True, "System.Exception", 10, 1, 0, 10)], self.jobs(run("p", 0, 10, "Faulted"), run("c", 5, 1, "Closed", instance="child")))
+        # An isolated workflow without a trace context does not name its caller.
+        self.assertEqual([("Unfinished", False, "", 10, 1, 0, 10)], self.jobs(first, child))
+        self.assertEqual([("Closed", False, "", 15, 2, 0, 125)], self.jobs(first, child, last))
+        self.assertEqual([("Faulted", True, "System.Exception", 15, 2, 0, 125)], self.jobs(first, run("p2", 120, 5, "Faulted"), run("c", 5, 1, "Closed", instance="child")))
+
+    def test_an_isolated_workflow_gives_no_result_while_its_caller_runs(self):
+        child = run("c", 5, 1, "Faulted", parent="p", instance="child")
+        self.assertEqual([("Unfinished", False, "")], [row[:3] for row in self.jobs(child)])
+        self.assertEqual([("Unfinished", False, "")], [row[:3] for row in self.jobs(child, run("d", 7, 1, "Faulted", instance="other"))])
+        self.assertEqual([("Closed", False, "", 10, 1, 0, 10)], self.jobs(child, run("p", 0, 10, "Closed")))
+        # The caller of a whole job has its own trace. Without a job key the trace names the job.
+        self.assertEqual([("Faulted", True)], [row[:2] for row in self.jobs(run("j", 0, 10, "Faulted", parent="x", trace="ffff"))])
+        self.assertEqual([("Faulted", True)], [row[:2] for row in self.jobs(run("j", 0, 10, "Faulted", parent="x", trace="ffff", Job="ffff"))])
+
+    def test_each_job_has_its_own_row(self):
+        rows = self.jobs(run("a", 0, 1, "Closed"), run("a", 3, 1, "Faulted", trace="0c1d", Job="0c-1d"))
+        self.assertEqual(["Closed", "Faulted"], sorted(row[0] for row in rows))
+
+    def test_the_target_counts_finished_queue_items_only(self):
+        workbook = json.loads((templates.FOLDER / "workbook.json").read_text(encoding="utf-8"))
+        query = next(item for item in workbook["items"] if item["name"] == "queue-items")["content"]["query"]
+        before = query.replace("{Process}", '"*"').split("| summarize")[0]
+        items = [{"State": state, "Process": "P"} for state in ("Closed", "Executing", "Faulted")]
+        self.assertEqual(["Closed", "Faulted"], [row["State"] for row in evaluate(before, SuperQueueItems=items)])
 
     def test_the_guide_describes_every_function_and_parameter(self):
         page = templates.GUIDE.read_text(encoding="utf-8")

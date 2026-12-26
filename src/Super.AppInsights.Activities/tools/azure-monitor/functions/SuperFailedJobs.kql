@@ -1,13 +1,13 @@
 // Telemetry conventions 1.2.0.
 // One row for each failed job, with the last exception that nothing handled. The columns of the exception are empty without
-// Activity faults on Super Initialize.
+// Activity faults on Super Initialize. WorkflowFile is the file of the run and not an invoked file that contains the activity.
 let LastFaults = SuperFaults(component)
     | where Handled == "false"
-    | summarize arg_max(TimeGenerated, ExceptionType, FaultKind, Activity, ActivityType, WorkflowFile, Message) by Job
-    | project Job, ExceptionType, FaultKind, Activity, ActivityType, FaultFile = WorkflowFile, Message;
+    | summarize arg_max(TimeGenerated, ExceptionType, FaultKind, Activity, ActivityType, Message) by Job
+    | project Job, ExceptionType, FaultKind, Activity, ActivityType, Message;
 SuperJobs(component)
 | where Failed
 | join kind=leftouter LastFaults on Job
 | project TimeGenerated, EndTime, Process, Version, Computer, Robot, Job, State,
     ExceptionType = coalesce(ExceptionType, ErrorType),
-    FaultKind, Activity, ActivityType, FaultFile, Message, RunTimeMs, OperationId
+    FaultKind, Activity, ActivityType, WorkflowFile, Message, RunTimeMs, OperationId

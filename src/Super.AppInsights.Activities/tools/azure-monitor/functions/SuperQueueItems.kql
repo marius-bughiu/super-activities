@@ -1,5 +1,6 @@
 // Telemetry conventions 1.2.0.
 // One row for each container in which Link Trace From Item ran. Queue and Item are empty if the workflow did not supply them.
+// The state Executing means that the job paused or ended before the item did. DurationMs is then only the time until there.
 AppDependencies
 | where isempty(component) or _ResourceId endswith strcat("/", component)
 | where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])

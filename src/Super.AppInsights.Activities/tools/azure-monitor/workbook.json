@@ -166,7 +166,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "SuperFailedJobs(\"{Component}\")\n| where \"*\" in ({Process}) or Process in ({Process})\n| project EndTime, Process, Job, State, ExceptionType, FaultKind, Activity, FaultFile, Robot, Computer\n| top 100 by EndTime desc",
+        "query": "SuperFailedJobs(\"{Component}\")\n| where \"*\" in ({Process}) or Process in ({Process})\n| project EndTime, Process, Job, State, ExceptionType, FaultKind, Activity, WorkflowFile, Robot, Computer\n| top 100 by EndTime desc",
         "size": 0,
         "title": "Failed jobs with the activity where the exception started",
         "noDataMessage": "No data in this time range.",
@@ -181,9 +181,9 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "SuperFaults(\"{Component}\")\n| where \"*\" in ({Process}) or Process in ({Process})\n| summarize Faults = count(), NotHandled = countif(Handled == \"false\"), Jobs = dcount(Job), LastSeen = max(TimeGenerated)\n    by Process, WorkflowFile, Activity, ExceptionType\n| top 100 by NotHandled desc, Faults desc",
+        "query": "SuperFaults(\"{Component}\")\n| where \"*\" in ({Process}) or Process in ({Process})\n| summarize Faults = count(), NotHandled = countif(Handled == \"false\"), Jobs = dcount(Job), LastSeen = max(TimeGenerated)\n    by Process, WorkflowFile, Activity, ExceptionType\n| order by NotHandled desc, Faults desc\n| take 100",
         "size": 0,
-        "title": "Exceptions by activity and workflow file",
+        "title": "Exceptions by activity and workflow file of the run",
         "noDataMessage": "No data in this time range.",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,
@@ -232,7 +232,7 @@
     {
       "type": 1,
       "content": {
-        "json": "### Queue items and transactions\nThe first table needs **Link Trace From Item** in the workflow. The second one needs **M.Super.Diagnostics.Activities** and counts **Set Transaction Status**."
+        "json": "### Queue items and transactions\nThe first table needs **Link Trace From Item** in the workflow. It leaves out an item during which the job paused or stopped, because its time is not known. The second one needs **M.Super.Diagnostics.Activities** and counts **Set Transaction Status**."
       },
       "name": "transactions"
     },
@@ -240,9 +240,9 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "SuperQueueItems(\"{Component}\")\n| where \"*\" in ({Process}) or Process in ({Process})\n| summarize Items = count(), FailedItems = countif(Success == false), P95Seconds = round(percentile(DurationMs, 95) / 1000, 1),\n    WithinTargetPercent = round(100.0 * countif(DurationMs <= 1000.0 * {TargetSeconds}) / count(), 1) by Process, Queue\n| order by WithinTargetPercent asc",
+        "query": "SuperQueueItems(\"{Component}\")\n| where State != \"Executing\"\n| where \"*\" in ({Process}) or Process in ({Process})\n| summarize Items = count(), FailedItems = countif(Success == false), P95Seconds = round(percentile(DurationMs, 95) / 1000, 1),\n    WithinTargetPercent = round(100.0 * countif(DurationMs <= 1000.0 * {TargetSeconds}) / count(), 1) by Process, Queue\n| order by WithinTargetPercent asc",
         "size": 0,
-        "title": "Queue items within the target",
+        "title": "Finished queue items within the target",
         "noDataMessage": "No data in this time range.",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,

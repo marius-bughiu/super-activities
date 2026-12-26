@@ -1,21 +1,21 @@
 // Telemetry conventions 1.2.0.
-// One row for each job. The parts of a job that paused are added up. The result is the one of the workflow instance in which the
-// job started, because its caller can handle the failure of an isolated workflow. If the data does not say which instance was
-// first, the one with the earliest start counts. A job whose first request is outside the time range can have a wrong result.
+// One row for each job, from the workflow instance in which the job started. The parts of a job that paused are added up, and the
+// last part has the result. The other instances of a job are isolated workflows, and their caller can handle a failure. If the
+// data does not say which instance was first, the one with the earliest start counts.
 let Runs = materialize(SuperRuns(component));
-let Own = Runs
-    | join kind=leftanti (Runs | project Job, ParentId = SpanId) on Job, ParentId;
-let Results = Own
-    | where State != "Unfinished"
-    | summarize arg_min(TimeGenerated, State, Success, ErrorType) by Job
-    | project Job, Result = State, Succeeded = Success, ResultError = ErrorType;
+let Own = materialize(Runs
+    | join kind=leftanti (Runs | project Job, ParentId = SpanId) on Job, ParentId
+    // This trace started in the job itself, but the request of the caller is not here. The caller still runs, so there is no result.
+    | extend CallerMissing = isnotempty(ParentId) and OperationId != Job and OperationId == replace_string(Job, "-", ""));
+let First = Own
+    | summarize arg_min(TimeGenerated, WorkflowInstance) by Job
+    | project Job, WorkflowInstance;
 Own
-| summarize TimeGenerated = min(TimeGenerated), EndTime = max(EndTime), RunTimeMs = sum(DurationMs), Parts = count(),
-    Process = take_any(Process), Version = take_any(Version), Computer = take_any(Computer), Robot = take_any(Robot),
-    Folder = take_any(Folder), WorkflowFile = take_any(WorkflowFile), OperationId = take_any(OperationId) by Job
-| join kind=leftouter Results on Job
-| project TimeGenerated, EndTime, Process, Version, Computer, Robot, Folder, Job,
-    State = iff(isempty(Result), "Unfinished", Result),
-    Failed = coalesce(Succeeded == false, false),
-    ErrorType = ResultError,
+| join kind=inner First on Job, WorkflowInstance
+| summarize StartTime = min(TimeGenerated), EndTime = max(EndTime), RunTimeMs = sum(DurationMs), Parts = count(),
+    arg_max(TimeGenerated, State, Success, ErrorType, CallerMissing, Process, Version, Computer, Robot, Folder, WorkflowFile, OperationId) by Job
+| project TimeGenerated = StartTime, EndTime, Process, Version, Computer, Robot, Folder, Job,
+    State = iff(CallerMissing, "Unfinished", State),
+    Failed = Success == false and not(CallerMissing),
+    ErrorType = iff(CallerMissing, "", ErrorType),
     RunTimeMs, Parts, WorkflowFile, OperationId
