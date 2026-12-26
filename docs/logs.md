@@ -67,7 +67,8 @@ A Log Message that fails, for example because its expression throws an exception
 ## Private data
 
 Super filters each message like an argument value. The [redaction policy](redaction-policy.md) removes what it recognizes, such as card
-numbers and passwords in JSON. A message that repeats a credential from Super's own settings reads `Configuration details withheld.`
+numbers and passwords in JSON. Random digits of an ID can look like a card number. Super then masks a part of the ID.
+A message that repeats a credential from Super's own settings reads `Configuration details withheld.`
 **No filter recognizes everything.** A name, an address or an order number in a sentence leaves the Robot. Read your messages before you turn
 this on.
 
@@ -126,5 +127,5 @@ so with `SUPER-D021`. Send logs through a Collector instead.
 The [tests](../tests/Super.OpenTelemetry.Activities.Tests/LogTests.cs) run workflows on .NET 8 and .NET 10 with a copy of the Log Message
 activity that has the same name and arguments. They decode each request with Google's protobuf reader. A
 [CI check](../tools/integration/README.md) with the official Collector compares one message with its span. The names of the activity and its
-levels were read from UiPath.System.Activities 24.10 and 26.10. Runs on a Robot and against hosted backends are
+levels were read from UiPath.System.Activities 24.10, 26.10 and 26.12. Runs on a Robot and against hosted backends are
 [not verified yet](robot-compatibility.md#verify-log-messages).

@@ -31,6 +31,8 @@ namespace UiPath.Core.Activities
     {
         public InArgument<LogLevel>? Level { get; set; }
         public InArgument<object>? Message { get; set; }
+        /// <summary>UiPath's class has no such property. Studio shows the mark in the display name. Super reads the property on any activity.</summary>
+        public bool Private { get; set; }
         protected override void Execute(CodeActivityContext context) { }
     }
 

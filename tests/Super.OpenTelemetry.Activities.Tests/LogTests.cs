@@ -3,6 +3,7 @@ using System.Activities.Statements;
 using System.Activities.Tracking;
 using System.Diagnostics;
 using System.Text;
+using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.Extensions.Tests;
 using Super.TestFixtures;
@@ -19,7 +20,8 @@ namespace Super.OpenTelemetry.Activities.Tests;
 /// <summary>Messages of Log Message activities as a collector receives them.</summary>
 public sealed class LogTests
 {
-    private const string Sampled = """{"successPercent":0,"slowest":0}""";
+    private const string Sampled = """{"successPercent":0,"slowest":0}""",
+        Permission = """[{"type":"UiPath.Core.Activities.LogMessage","arguments":["Message"]}]""";
 
     private static TestJob Job(Receiver receiver, string? policy = null)
     {
@@ -316,6 +318,9 @@ public sealed class LogTests
     [InlineData("allow-list", null)]
     [InlineData("private name", null)]
     [InlineData("private container", null)]
+    // Private also wins over a rule that allows the message.
+    [InlineData("private flag", Permission)]
+    [InlineData("container with the private flag", Permission)]
     [InlineData("sensitive argument", null)]
     public void WhateverHidesArgumentsHidesTheMessage(string reason, string? rules)
     {
@@ -330,10 +335,42 @@ public sealed class LogTests
         if (reason == "allow-list") job.Settings[SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"strict","allowListOnly":true}""";
         if (reason == "sensitive argument") job.Settings[SuperExtensionsSettingKeys.SensitiveNames] = "message";
         var hidden = Log("personal data", name: reason == "private name" ? "Private: note" : "Log Message");
-        job.Run(Workflow(new Sequence { DisplayName = reason == "private container" ? "Private: case" : "Case", Activities = { hidden } }));
+        hidden.Private = reason == "private flag";
+        job.Run(Workflow(new Container
+        {
+            Private = reason == "container with the private flag",
+            Body = new Sequence { DisplayName = reason == "private container" ? "Private: case" : "Case", Activities = { hidden } },
+        }));
         Assert.Empty(receiver.Logs);
         Assert.NotEmpty(receiver.Spans);
         Assert.DoesNotContain(receiver.Requests, static request => Encoding.UTF8.GetString(request.Body).Contains("personal data"));
+    }
+
+    private sealed class Container : NativeActivity
+    {
+        public bool Private { get; set; }
+        public Activity Body { get; set; } = null!;
+        protected override void Execute(NativeActivityContext context) => context.ScheduleActivity(Body);
+    }
+
+    [Theory]
+    [InlineData(ActivityTelemetryLevel.Off, false)]
+    [InlineData(ActivityTelemetryLevel.Summary, false)]
+    [InlineData(ActivityTelemetryLevel.Errors, false)]
+    [InlineData(ActivityTelemetryLevel.Span, false)]
+    [InlineData(ActivityTelemetryLevel.SpanWithArguments, true)]
+    [InlineData(ActivityTelemetryLevel.Inherit, true)]
+    public void ACaptureLevelAppliesToTheMessagesInItsScope(ActivityTelemetryLevel level, bool sent)
+    {
+        using var receiver = new Receiver();
+        using var job = Job(receiver);
+        // With these two the text could also leave in the spans of the activity and of its expression.
+        job.Settings[Keys.CaptureArguments] = job.Settings[SuperExtensionsSettingKeys.CaptureOutputArguments] = true;
+        var scope = new SetCaptureLevel { Level = level, Body = new() { Handler = new Sequence { Activities = { Log("personal data") } } } };
+        job.Run(Workflow(Log("Before"), scope, Log("After")));
+        Assert.Equal(sent ? ["Before", "personal data", "After"] : ["Before", "After"], receiver.Logs.Select(static log => log.Text));
+        Assert.Equal(sent, receiver.Requests.Any(static request => Encoding.UTF8.GetString(request.Body).Contains("personal data")));
+        Assert.Empty(job.Warnings);
     }
 
     [Fact]
@@ -342,7 +379,7 @@ public sealed class LogTests
         using var receiver = new Receiver();
         using var job = Job(receiver);
         job.Settings[SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"strict","allowListOnly":true}""";
-        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = """[{"type":"UiPath.Core.Activities.LogMessage","arguments":["Message"]}]""";
+        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = Permission;
         job.Run(Workflow(Log("Hello", LogLevel.Error)));
         // The level is no free text, so it needs no permission.
         Assert.Equal(("Hello", 17), (One(receiver).Text, One(receiver).Severity));
@@ -384,15 +421,16 @@ public sealed class LogTests
     public async Task ConcurrentJobsKeepTheirMessagesApart()
     {
         using var receiver = new Receiver();
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() =>
+        var jobs = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() =>
         {
             using var job = Job(receiver, Sampled);
-            job.Run(Workflow([.. Enumerable.Repeat(0, 25).Select(_ => Log(job.Id.ToString("N")))]));
+            // Not the job key as the text. Its random digits can look like a card number, which the redaction masks.
+            job.Run(Workflow([.. Enumerable.Repeat(0, 25).Select(_ => Log("Job " + i))]));
             Assert.Empty(job.Warnings);
+            return job.Id;
         })));
-        Assert.Equal(100, receiver.Logs.Length);
-        Assert.All(receiver.Logs, static log => Assert.Equal((log.Text, log.Text),
-            (log.TraceId, ((string)log.Resource[Names.JobKey]).Replace("-", ""))));
+        Assert.Equal(jobs.SelectMany(static (id, i) => Enumerable.Repeat((id.ToString("N"), id.ToString(), "Job " + i), 25)).Order(),
+            receiver.Logs.Select(static log => (log.TraceId, (string)log.Resource[Names.JobKey], log.Text)).Order());
     }
 
     [Theory]
