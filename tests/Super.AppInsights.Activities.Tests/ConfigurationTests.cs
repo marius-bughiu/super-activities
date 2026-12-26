@@ -42,6 +42,7 @@ public sealed class ConfigurationTests
         using var preferred = new Variable(Connection, superOverride ? connection : null);
         using var fallback = new Variable(Standard, superOverride ? "invalid-fallback" : connection);
         using var sensitive = new Variable("SUPER_EXTENSIONS_SENSITIVE_NAMES", "InternalReference");
+        using var flush = new Variable("SUPER_APPINSIGHTS_FLUSH_TIMEOUT_SECONDS", WorkflowTestHost.FlushSeconds.ToString());
         // Exercise both a Robot with a Studio default and a standalone job without a settings feature.
         var runtime = TestRobot.Create(WorkflowTestHost.Folder, initialize ? new Settings(new()
         {

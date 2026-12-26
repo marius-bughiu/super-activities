@@ -181,6 +181,7 @@ public sealed class StandaloneTrackEventTests
         var robot = TestRobot.Create(WorkflowTestHost.Folder, new Settings(new Dictionary<string, object>
         {
             [AppInsightsSettingKeys.InstrumentationKey] = connection,
+            [AppInsightsSettingKeys.FlushTimeoutSeconds] = WorkflowTestHost.FlushSeconds,
             [AppInsightsSettingKeys.EventName] = "Step",
             [AppInsightsSettingKeys.LegacyEvents] = true,
             [AppInsightsSettingKeys.UseVersionedDimensions] = versioned,
