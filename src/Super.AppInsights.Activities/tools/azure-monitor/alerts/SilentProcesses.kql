@@ -1,0 +1,3 @@
+// Processes that should run and did not end a job. The name of a process here is its cloud role name.
+SuperSilentProcesses(dynamic(__PROCESSES__), ago(__HOURS__h), "__COMPONENT__")
+| summarize Items = count() by Process

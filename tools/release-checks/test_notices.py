@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from notices import BUNDLED, CORVUS_VERSION, NOTICES, SIEM_TOOLS, check, dependencies, license_row, verify_archive
+from notices import APPINSIGHTS_TOOLS, BUNDLED, CORVUS_VERSION, NOTICES, SIEM_TOOLS, check, dependencies, license_row, verify_archive
 
 
 class NoticeTests(unittest.TestCase):
@@ -184,10 +184,9 @@ class NoticeTests(unittest.TestCase):
                              f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
             archive.writestr(NOTICES, "notices")
             archive.writestr(f"lib/net6.0/Super.{feature}.Activities.dll", b"test")
-            if feature == "Siem":
-                for tool in SIEM_TOOLS:
-                    if tool != missing:
-                        archive.writestr(tool, b"test")
+            for tool in {"Siem": SIEM_TOOLS, "AppInsights": APPINSIGHTS_TOOLS}.get(feature, ()):
+                if tool != missing:
+                    archive.writestr(tool, b"test")
             if extra:
                 archive.writestr(f"lib/net6.0/{extra}.dll", b"test")
         verify_archive(path, projects)
@@ -281,6 +280,15 @@ class NoticeTests(unittest.TestCase):
         for tool in SIEM_TOOLS:
             with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, f"must contain {tool}"):
                 self.verify_activity_dependencies("Siem", runtime, runtime | {"M.Super.Extensions"}, missing=tool)
+
+    def test_app_insights_ships_the_azure_template_and_its_queries(self):
+        runtime = {"Azure.Identity"}
+        self.assertTrue({f"tools/azure-monitor/{name}" for name in ("main.bicep", "workbook.json", "functions/SuperRuns.kql", "alerts/FailedJobs.kql")}
+                        <= set(APPINSIGHTS_TOOLS))
+        self.verify_activity_dependencies("AppInsights", runtime, runtime | {"M.Super.Extensions"})
+        for tool in APPINSIGHTS_TOOLS:
+            with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, f"must contain {tool}"):
+                self.verify_activity_dependencies("AppInsights", runtime, runtime | {"M.Super.Extensions"}, missing=tool)
 
     def verify_observer(self, feature):
         runtime = {"System.Activities.ViewModels", "System.Text.Json"}

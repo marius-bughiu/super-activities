@@ -1,0 +1,14 @@
+// Telemetry conventions 1.2.0.
+// One row for each failed job, with the exception that ended it. The request of the job names the type of this exception, or the
+// result if there was none or the job recorded no exceptions. An exception of another type can come from an isolated workflow, and
+// its caller can have handled it. WorkflowFile is the file of the run and not an invoked file that contains the activity.
+let LastFaults = SuperFaults(component)
+    | where Handled == "false"
+    | summarize arg_max(TimeGenerated, FaultKind, Activity, ActivityType, Message) by Job, ExceptionType
+    | project Job, ErrorType = ExceptionType, FaultKind, Activity, ActivityType, Message;
+SuperJobs(component)
+| where Failed
+| join kind=leftouter LastFaults on Job, ErrorType
+| project TimeGenerated, EndTime, Process, Version, Computer, Robot, Job, State,
+    ExceptionType = ErrorType,
+    FaultKind, Activity, ActivityType, WorkflowFile, Message, RunTimeMs, OperationId

@@ -1,0 +1,10 @@
+// Telemetry conventions 1.2.0.
+// Durations of finished activities by type and name, without the containers that only add up their content. The default volume
+// policy sends the slowest activities of a short successful job, so these numbers are higher than those of all activities.
+SuperActivities(component)
+| where State == "Closed"
+| where ActivityType !in ("Sequence", "Flowchart", "StateMachine", "TryCatch", "Parallel", "If", "While", "DoWhile")
+| summarize Samples = count(), P50Ms = percentile(DurationMs, 50), P95Ms = percentile(DurationMs, 95), MaxMs = max(DurationMs)
+    by Process, ActivityType, Activity
+| project Process, ActivityType, Activity, Samples, P50Ms, P95Ms, MaxMs
+| order by P95Ms desc

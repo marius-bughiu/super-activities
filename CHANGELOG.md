@@ -61,6 +61,9 @@ for affected and patched versions.
   needs **Activity hierarchy** under **Additional events** on every Super Initialize. Existing workflows log a
   `SUPER-D010` warning until you select them. Follow the
   [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
+- An [Azure template](docs/app-insights-workbook.md) in M.Super.AppInsights.Activities adds a workbook, query functions and alert rules
+  for failed jobs, silent processes and the daily cap. The rules are off until you turn them on. The template and the queries are
+  [not verified in Azure yet](docs/robot-compatibility.md#verify-the-application-insights-workbook).
 - A signed [audit trail](docs/audit-trail.md) keeps the security records of each job as a hash chain.
   **M.Super.Audit.Activities** signs checkpoints with Azure Key Vault, AWS KMS or a local certificate and stores
   them in an Azure container or S3 bucket that refuses changes. `super audit verify` names the first record that was changed,

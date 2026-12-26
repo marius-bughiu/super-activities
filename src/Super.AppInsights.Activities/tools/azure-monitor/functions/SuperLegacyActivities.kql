@@ -1,0 +1,18 @@
+// Telemetry conventions 1.2.0.
+// One row for each automatic event per activity. Needs Legacy events, which version 3 of the package removes. It reads the default
+// names and those of Use versioned dimensions. TimeGenerated is the end of the activity. eventname is the setting Event name.
+AppEvents
+| where isempty(component) or _ResourceId endswith strcat("/", component)
+| where Name == eventname
+| extend Instance = coalesce(tostring(Properties["ActivityInstanceId"]), tostring(Properties["io.github.marius_bughiu.super.activity.instance.id"]))
+| where isnotempty(Instance)
+| project TimeGenerated,
+    Process = AppRoleName,
+    Version = AppVersion,
+    Computer = AppRoleInstance,
+    Workflow = coalesce(tostring(Properties["WorkflowInstanceId"]), tostring(Properties["io.github.marius_bughiu.super.workflow.instance.id"])),
+    Activity = coalesce(tostring(Properties["ActivityName"]), tostring(Properties["io.github.marius_bughiu.super.activity.display_name"])),
+    ActivityType = coalesce(tostring(Properties["ActivityType"]), tostring(Properties["io.github.marius_bughiu.super.activity.clr_type"])),
+    State = coalesce(tostring(Properties["State"]), tostring(Properties["io.github.marius_bughiu.super.activity.state"])),
+    DurationMs = todouble(coalesce(tostring(Properties["DurationMs"]), tostring(Properties["io.github.marius_bughiu.super.activity.duration_ms"]))),
+    OperationId

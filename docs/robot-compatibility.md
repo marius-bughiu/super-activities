@@ -1054,6 +1054,31 @@ package versions.
 12. **Daily cap.** On a test resource set the cap to its lowest value and run jobs until it is reached. Record what the
     job logs, what **Get Super Status** counts and whether the alert query finds the stop.
 
+## Verify the Application Insights workbook
+
+**Every check below is unverified.** Nobody has deployed the [template](app-insights-workbook.md) or run its queries. CI compiles the template and
+compares the names in the queries with the telemetry conventions. There is no engine for KQL in the tests. Use a test
+subscription and synthetic data. Issue [#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks the other checks with Azure.
+
+| Check | Expected result |
+| --- | --- |
+| Deploy the packed template with `createResources=true` into an empty resource group. Deploy it a second time with the same parameters. | Both succeed. The resource refuses telemetry with the connection string alone, and the workspace has the cap and the retention. |
+| Deploy it into the group of a workspace that exists | `what-if` lists the functions, the workbook and three alert rules that are off. The settings of the workspace stay. |
+| Call each function without data and then with a finished, a failed, a suspended and a canceled job, and with a job that calls an isolated workflow | No error. `SuperJobs` has one row for each job with the state that Orchestrator shows. The columns and their types match the guide. |
+| Call `SuperFailedJobs` with and without **Activity faults** | The activity of the exception is there with the setting and empty without it. `WorkflowFile` is the file of the run in both cases, also if an invoked file contains the activity. |
+| Let a long job call an isolated workflow that fails, and handle the failure. Call `SuperJobs` while the job still runs and after its end, with and without the trace context of the caller | With the context the job is `Unfinished` and then `Closed`, and no alert names it. Without it the job can show the failure while it runs, and is `Closed` at the end. |
+| Repeat this with a job that pauses after the call and resumes | The run time and the number of parts leave out the isolated workflow |
+| Handle the failure of an isolated workflow and end the job with **Terminate Workflow** | `SuperFailedJobs` has `Terminated` as `ExceptionType` and no activity |
+| Pause a job during a queue item | `SuperQueueItems` has the state `Executing`, and the workbook does not count the item |
+| Call `SuperJobTimeline` with a key in upper and in lower case, with Track Event in the job, while the job runs and after its end | The rows and their order match the transaction in the portal. The event is there before the request. |
+| Start a job with Track Event through a [caller that does not record its trace](trace-context.md#when-the-caller-does-not-record-its-trace), with and without **Use versioned dimensions** | `SuperJobTimeline` shows the event with the setting, and without it only if a record of another Super package names the job. `SuperJobs` and the workbook do not have the job. |
+| Call `SuperLegacyActivities` with **Legacy events** on and off, with and without **Use versioned dimensions** | Rows only while the setting is on, with the same columns in both forms |
+| Open the workbook from the workspace. Change each parameter, choose one process, several and all. | Every section loads. The numbers match the functions. |
+| Turn the rules on with an action group. Let three jobs fail, and one job that ran for more than two hours with `failedJobs=1`. | One alert for each process, which resolves itself after the hour |
+| Name a process in `expectedProcesses` and stop its schedule. Name another that never ran. | An alert for the first after `silenceInHours` and for the second at the next evaluation. Both end after the next job. |
+| Set the cap to its lowest value and reach it | `super-daily-cap` raises an alert |
+| Compare the invoice for the rules after a month | It matches the [cost](app-insights-workbook.md#cost) in the guide |
+
 ## Verify the signed policy
 
 **Every check below is unverified.** The automated tests use a simulated Orchestrator, a simulated Robot and local files. Follow
