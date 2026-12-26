@@ -23,6 +23,8 @@ internal sealed class ChainSummary
     internal Guid? Before { get; set; }
     internal string Started { get; set; } = "";
     internal long Records { get; set; }
+    /// <summary>How many records from the start a valid signature covers, as far as the chain was checked.</summary>
+    internal long Signed { get; set; }
     /// <summary>How the last signed checkpoint ended the chain. Null without one.</summary>
     internal string? End { get; set; }
     /// <summary>Whether a finding already says why the end of the chain cannot be judged.</summary>
@@ -35,7 +37,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     private const string Ongoing = "The chain has no final checkpoint. The job is still running, its process ended early or the end is missing.";
     internal List<ChainFinding> Findings { get; } = [];
     internal List<ChainSummary> Chains { get; } = [];
-    /// <summary>The attached files that sound records name.</summary>
+    /// <summary>The attached files that signed records name.</summary>
     internal List<AttachedFile> Attached { get; } = [];
 
     // The digests that a later line or a signature repeats. A line with such a digest is as the robot wrote it,
@@ -130,6 +132,8 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             var chain = new ChainSummary { Id = id };
             Chains.Add(chain);
             chain.Broken = !Check(chain, Order(list), token);
+            // A changed record can name another digest, and the file would look like the changed one.
+            Attached.RemoveAll(file => file.Chain == id && file.Sequence >= chain.Signed);
             // A bad first record must not make its job look like one without a chain.
             chain.Job ??= list.Select(segment => segment.Job).FirstOrDefault(value => value != null);
             chain.Workflow ??= list.Select(segment => segment.Workflow).FirstOrDefault(value => value != null);
@@ -214,6 +218,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             if (!CheckSignature(id, segment)) return false;
             // A valid signature covers every record before it, whichever file holds them.
             unsigned = null;
+            chain.Signed = next;
             chain.End = last.Text(AuditChain.End);
         }
         if (unsigned == null) return true;

@@ -475,6 +475,20 @@ public sealed class TrailCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task ARecordThatWasChangedDoesNotAccuseItsFile()
+    {
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "a");
+        var lines = WithEvidence(EvidenceName(), "a");
+        var changed = JsonNode.Parse(lines[1])!.AsObject();
+        changed[AuditChain.EvidenceSha256] = AuditChain.Digest("b"u8);
+        Write("chain.jsonl", [lines[0], Encoding.UTF8.GetString(CanonicalJson.From(changed.ToJsonString())), .. lines.Skip(2)]);
+        Assert.Equal(["changed", "unknown_evidence"], (await Findings()).Select(Kind));
+        // Nothing vouches for a record without a signature either.
+        Write("chain.jsonl", lines[..^1]);
+        Assert.Equal(["unsigned", "unknown_evidence"], (await Findings()).Select(Kind));
+    }
+
+    [Fact]
     public async Task ASingleTrailFileUsesTheFilesNextToIt()
     {
         Write("chain.jsonl", WithEvidence(EvidenceName(), "a"));

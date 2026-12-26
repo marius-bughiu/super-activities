@@ -139,7 +139,8 @@ It needs no connection.
 | `evidence_missing` | The file is not here. Somebody removed it or did not download it, or it still waits on the Robot. |
 | `unknown_evidence` | No checked record names this file. This is a note. |
 
-The files after the first bad record of a chain count as unknown, because nothing after that record can be trusted. `--skip-evidence`
+If a chain has a bad record, only the records up to the last valid signature before it count. The files of all later records
+are unknown, because the digest in a changed record says nothing about the file. The same applies to an end without a signature. `--skip-evidence`
 leaves out the files, for an auditor who may only see the records. The result then says how many were not checked.
 
 A valid result proves that the file is the one the Robot recorded in that job. It does not prove that its

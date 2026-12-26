@@ -520,6 +520,24 @@ public sealed class EvidenceTests : IDisposable
         Assert.IsType<InvalidOperationException>(_job.For(Guid.NewGuid()).Run(strict, _job.Settings(segments: 0)));
     }
 
+    // The queue took the record but did not say in time whether the chain has it.
+    [Fact]
+    public async Task AFileWhoseRecordCanStillComeStaysForALaterRun()
+    {
+        var files = new EvidenceFiles(_job.Evidence, 1000, TrailJob.Limit, [_job.Store]);
+        var (warnings, id) = (new List<string>(), Guid.NewGuid());
+        using var owner = new ExtensionDispatchTrackingParticipant(new Sequence(), false);
+        var record = new SecurityRecord(ValueRedaction.FromSettings(null), null, DateTime.UtcNow, SecurityRecord.EvidenceAttached, "Reported", id);
+        var evidence = new Evidence(owner, record, id, _ => false, _ => null, files, (text, _) => warnings.Add(text), (_, _) => Assert.Fail("Nothing was sent."));
+        // Attached is False without a digest, and Require record fails the step.
+        Assert.Null(await evidence.AttachAsync(Source(), null, default));
+        Assert.Single(warnings);
+        Assert.Equal(0, _job.Store.Attempts);
+        Assert.Contains(id.ToString("N"), Assert.Single(_job.Waiting).Name);
+        Assert.True(await files.RecoverAsync(default));
+        Assert.Equal("approved"u8.ToArray(), Assert.Single(_job.Store.Files).Value);
+    }
+
     [Fact]
     public async Task AFileThatIsAlwaysRefusedDoesNotHoldUpTheOthers()
     {
