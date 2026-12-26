@@ -119,6 +119,17 @@ public sealed class RunContextTests
         Assert.Contains(observer.Calls, c => c.Arguments.TryGetValue("Text", out var value) && value is "ordinary input");
     }
 
+    [Theory]
+    [InlineData("abcdefab-4642-4355-3000-2975abcdefab", "abcdefab-4642-4355-3000-2975abcdefab")]
+    [InlineData("4111 1111 1111 1111", "411111******1111")]
+    public void AnOrganizationIdKeepsDigitsThatLookLikeACardNumber(string id, string expected)
+    {
+        var probe = new ReadContext();
+        var root = new Sequence { Activities = { new SuperInitialize { OrganizationId = id }, probe } };
+        new WorkflowInvoker(root).UseSuperExtensions(root, []).Invoke(TimeSpan.FromSeconds(10));
+        Assert.Equal(expected, probe.Run?.OrganizationId);
+    }
+
     [Fact]
     public void BindingProcessMetadataWithoutAJobIdKeepsTheHostTraceAndLeavesTheEarlierSnapshotAlone()
     {

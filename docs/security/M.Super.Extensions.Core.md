@@ -9,7 +9,7 @@ The library connects only when a caller asks for it.
 
 | Destination | When | What is sent |
 | --- | --- | --- |
-| `https://cloud.uipath.com/{organization}/{tenant}/orchestrator_/odata/`, or the HTTPS address that the caller names for another cloud, Automation Suite or a standalone Orchestrator | A caller lists jobs, assets, queues or folders, reads an asset or a bucket file, or lists the accounts and roles of a folder | GET requests with a bearer token. The folder ID, key or path is in a header. The address contains the organization, the tenant and, depending on the call, an asset name or its beginning, a queue name or the Robot ID. |
+| `https://cloud.uipath.com/{organization}/{tenant}/orchestrator_/odata/`, or the HTTPS address that the caller names for another cloud, Automation Suite or a standalone Orchestrator | A caller lists jobs, assets, queues or folders, reads an asset or a bucket file, lists the accounts and roles of a folder, reads the audit, or changes a text asset | GET requests with a bearer token, and one PUT request for a changed asset. The folder ID, key or path is in a header. The address contains the organization, the tenant and, depending on the call, an asset name or its beginning, a queue name or the Robot ID. |
 | The HTTPS address that Orchestrator returns for a file in a storage bucket | A caller reads a bucket file, such as a [signed policy](../signed-policy.md) | The request that Orchestrator prepared. The bearer token goes along only if Orchestrator asks for it and the address is on the same server. |
 | `https://cloud.uipath.com/{organization}/identity_/connect/token`, or `/identity/connect/token` on a standalone Orchestrator | The caller chose an external application | Client ID, client secret and scope |
 | [The proxy of the machine](#proxy) or the one in the network settings | Always, unless you turn it off or there is none | The name of the destination and, if needed, the sign-in to the proxy |
@@ -34,13 +34,16 @@ for local addresses.
 
 ## Data
 
-It only reads from Orchestrator:
+It reads this from Orchestrator:
 
 - `Id`, `Key` and `State` of jobs in one folder
 - `Id` and `Name` of assets and queues
 - The value of a Text, Bool or Integer asset. It refuses credential assets.
 - For [`super access grants`](../access-report.md), the paths of folders, the names, types and roles of accounts, and the types of assets
 - One file of a storage bucket, up to a size that the caller sets
+- For the [Orchestrator events](../orchestrator-events.md), audit entries with the names and addresses of persons, and the times, state and names of jobs
+
+It changes only one thing, the value of a text asset that exists and that the caller names. The forwarder of Orchestrator events keeps its position there.
 
 The calling package decides what happens with these values. The library sends no telemetry. Its errors
 name the kind of failure and leave out addresses, tokens and response bodies.
@@ -61,7 +64,7 @@ Tokens stay in memory. The library requests a new one before the old one expires
 ## Permissions
 
 - The Orchestrator identity needs read access to the jobs, assets, queues or buckets of the folder that the caller names.
-  Grant nothing else. The caller names the scope, and Super never adds one.
+  Grant nothing else. Only the [checkpoint](../orchestrator-events.md#permissions) of Orchestrator events needs to change an asset. The caller names the scope, and Super never adds one.
 - An optional client certificate needs read access to its private key.
 
 ## Cryptography

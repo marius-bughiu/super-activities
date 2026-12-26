@@ -27,7 +27,10 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ["ai.invoke"] = 170, ["mcp.invoke"] = 171, [SecurityRecord.AiCallKind] = 172, [SecurityRecord.AiBudgetKind] = 190,
         [SecurityRecord.AiUsageKind] = 191,
         ["business"] = 200, ["test"] = 201,
-        [CentralPolicy.RejectedKind] = 202, [CentralPolicy.UnavailableKind] = 203, [CentralPolicy.GapKind] = 204
+        [CentralPolicy.RejectedKind] = 202, [CentralPolicy.UnavailableKind] = 203, [CentralPolicy.GapKind] = 204,
+        [SecurityRecord.TenantAuditKind] = 210, [SecurityRecord.OrganizationAuditKind] = 211, [SecurityRecord.JobCreatedKind] = 212,
+        [SecurityRecord.JobStartedKind] = 213, [SecurityRecord.JobCompletedKind] = 214, [SecurityRecord.JobFaultedKind] = 215,
+        [SecurityRecord.JobStoppedKind] = 216
     };
 
     private static readonly (string Label, string Field)[] Lines =
@@ -39,6 +42,8 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ("AI calls", RunAiCalls),
         ("Policy", PolicyId), ("Policy version", PolicyVersion), ("Reason", SecurityRecord.Prefix + "policy_reason"),
         ("Subject", SecurityRecord.Prefix + "policy_subject"), ("Applied", SecurityRecord.Prefix + "policy_applied"),
+        ("Component", SecurityRecord.OrchestratorPrefix + "component"), ("Action", SecurityRecord.OrchestratorPrefix + "action"),
+        ("Message", SecurityRecord.OrchestratorPrefix + "message"),
         ("Folder", FolderName), ("Robot", RobotName), ("User", SecurityRecord.UserName), ("Machine", HostName),
         ("Executor PID", SecurityRecord.ExecutorPid), ("Executor created", SecurityRecord.ExecutorCreated),
         ("Fields left out", SecurityRecord.OmittedFields)

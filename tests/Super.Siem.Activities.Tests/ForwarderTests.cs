@@ -45,6 +45,15 @@ public sealed class ForwarderTests
         Assert.Equal(["run.started", "run.completed"], _memory.Records.Select(record => record.Kind()));
     }
 
+    [Theory]
+    [InlineData("abcdefab-4642-4355-3000-2975abcdefab", "abcdefab-4642-4355-3000-2975abcdefab")]
+    [InlineData("4111 1111 1111 1111", "411111******1111")]
+    public void AnOrganizationIdKeepsDigitsThatLookLikeACardNumber(string id, string expected)
+    {
+        Assert.Null(Run(new Sequence { Activities = { new SuperInitialize { OrganizationId = id }, new Fixture() } }));
+        Assert.Equal(expected, End.Text(TelemetryConventions.OrganizationId));
+    }
+
     [Fact]
     public void AnUnhandledFaultIsRecordedOnceWithItsTypeButNotItsMessage()
     {

@@ -101,6 +101,16 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | 202 | `policy.rejected` | Error | Always |
 | 203 | `policy.unavailable` | Error | Always |
 | 204 | `policy.gap` | Error | Always |
+| 210 | `orchestrator.audit` | Information | With all events |
+| 211 | `orchestrator.organization_audit` | Information | With all events |
+| 212 | `job.created` | Information | With all events |
+| 213 | `job.started` | Information | With all events |
+| 214 | `job.completed` | Information | With all events |
+| 215 | `job.faulted` | Information | With all events |
+| 216 | `job.stopped` | Information | With all events |
+
+The IDs 210 to 216 come from the [Orchestrator forwarder](orchestrator-events.md) and describe other jobs. They always have the
+level Information, also for a job that failed.
 
 Set `SUPER_SIEM_EVENT_LOG_ALL_EVENTS=true` to write all events. Event 1 is the entry that
 the script writes when it creates the log. The record format also has `agent.command`, which
