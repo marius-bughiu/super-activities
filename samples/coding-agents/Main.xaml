@@ -41,7 +41,7 @@
               <Variable x:TypeArguments="x:Decimal" Name="cost" />
             </Sequence.Variables>
             <agent:RunCodingAgent DisplayName="Private: Run Coding Agent" Prompt="[in_Question]"
-                OutputSchema="{}{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;answer&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;files&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;}}},&quot;required&quot;:[&quot;answer&quot;,&quot;files&quot;]}"
+                OutputSchema="{}{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;answer&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;files&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;}}},&quot;required&quot;:[&quot;answer&quot;,&quot;files&quot;],&quot;additionalProperties&quot;:false}"
                 StructuredOutput="[out_Answer]" OutputTokens="[tokens]" CostUsd="[cost]" />
             <WriteLine DisplayName="Show the usage" Text="[&quot;Output tokens: &quot; &amp; tokens.ToString() &amp; &quot;, estimated US dollars: &quot; &amp; cost.ToString()]" />
           </Sequence>

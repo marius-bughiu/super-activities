@@ -43,6 +43,34 @@ public sealed class ProcessTests
     }
 
     [Fact]
+    public async Task AnAbortRecordsWhatTheAgentHasReported()
+    {
+        using var agent = new Agent();
+        // An agent that has an answer but does not end.
+        var prompt = agent.Script([Agent.Init, Agent.Result(cost: 0.5m)], child: "ids", wait: true);
+        var variables = new Dictionary<string, string> { ["DOTNET_ROOT"] = Agent.Runtime };
+        var session = new CodingAgentSession(new ClaudeCodeCli(), Agent.Program, agent.Work, variables, [], CodingAgentAccess.ReadOnly,
+            TimeSpan.FromMinutes(5), null, null, KeepSessions: false);
+        var run = new AgentRun(session, new(prompt, agent.Work, CodingAgentAccess.ReadOnly), null, null);
+        var work = Task.Run(() => run.RunAsync(CancellationToken.None));
+        await Agent.Until(() => run.Answer.Finished);
+        run.Abort();
+        Check();
+        await work.WaitAsync(TimeSpan.FromSeconds(60));
+        Check();
+        var ids = await agent.Processes("ids");
+        await Agent.Until(() => !ids.Any(Agent.Runs));
+
+        void Check()
+        {
+            var record = run.Record;
+            Assert.Equal((AiCallOutcome.Canceled, 3210, 40, 0.5m), (record.Outcome, record.InputTokens, record.OutputTokens, record.Cost));
+            Assert.Equal((Agent.Session, "claude-example-1", "Done"), (record.ConversationId, record.ResponseModel, record.Output));
+            Assert.True(record.Duration > TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
     public async Task AForgottenChildEndsWithTheAgent()
     {
         using var agent = new Agent();

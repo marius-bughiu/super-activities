@@ -716,7 +716,8 @@ and are all open. Use a folder with synthetic files. Record the versions of the 
 4. **Environment.** With Codex, ask for the names of all environment variables. Expect no `UIPATH_` variable and no API key.
 5. **Limits.** Set **Max turns** to 1 for a task that needs more. Expect the code `error_max_turns`. Set **Timeout** to 20 seconds, then stop a job
    and kill another one. No process of the agent may remain, on Windows and in a Linux container.
-6. **Sessions.** Keep a session and continue it in a second run. Check that the agent still knows the first question.
+6. **Sessions.** Keep a session and continue it in a second run with another working folder, once with each agent. Check that the agent still knows
+   the first question and that it sees and changes only the files of the new folder. With Claude Code the second audit record has only the new costs.
 7. **Installation.** Start Claude Code from its native installer and from npm on Windows, as an attended and as a service-mode Robot.
    Check the Windows sandbox of Codex under the Robot account.
 8. **Trace.** Turn on the telemetry of Claude Code and check that its spans have the trace ID of the job.

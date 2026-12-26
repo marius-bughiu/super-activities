@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Super.CodingAgents.Activities;
 
 /// <summary>Everything that decides about one run, already checked.</summary>
-internal sealed record AgentRequest(string Prompt, CodingAgentAccess Access, string? Model = null, string? Schema = null,
+internal sealed record AgentRequest(string Prompt, string Folder, CodingAgentAccess Access, string? Model = null, string? Schema = null,
     string? Session = null, bool KeepSession = false, int? MaxTurns = null, decimal? MaxCostUsd = null);
 
 /// <summary>What an agent reported so far.</summary>
@@ -50,6 +50,15 @@ internal abstract class AgentCli
     /// <param name="request">The run.</param>
     /// <param name="schema">The JSON Schema, or the path of its file if the agent wants one.</param>
     internal abstract IReadOnlyList<string> Arguments(AgentRequest request, string? schema);
+
+    /// <summary>Refuses a command line that Windows cannot start. Only the schema can be that long.</summary>
+    internal static void CheckLength(string program, IEnumerable<string> arguments)
+    {
+        // .NET adds quotes around an argument, a backslash before each quote in it and more before other backslashes.
+        long length = arguments.Prepend(program).Sum(argument => argument.Length + 3L + argument.Count(letter => letter is '"' or '\\'));
+        if (length > 32_767) throw new CodingAgentException("The output schema is too long. Windows takes at most 32,767 characters " +
+            "for all arguments of a program, and each quote counts twice. Shorten the schema.");
+    }
 
     /// <summary>Takes one line of the output. Unknown messages and fields are normal in a newer version.</summary>
     internal abstract void Read(JsonElement message, AgentAnswer answer);

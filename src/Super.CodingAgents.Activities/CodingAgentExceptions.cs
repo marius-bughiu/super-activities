@@ -40,8 +40,9 @@ public sealed class CodingAgentFailedException : CodingAgentException
     public string Code { get; }
 
     /// <summary>
-    /// What the agent says about the error, cut after 2,000 characters. It is not trusted and can repeat the prompt or
-    /// a file, so it is not a part of <see cref="Exception.Message"/>. Check it before you log it.
+    /// What the agent says about the error, or the end of its error output if there was no result. It has up to 2,000
+    /// characters without the API key and the secret variables. It is not trusted and can repeat the prompt or a file,
+    /// so it is not a part of <see cref="Exception.Message"/> or of a log. Check it before you log it.
     /// </summary>
     public string? AgentMessage { get; }
 }

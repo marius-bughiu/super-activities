@@ -19,7 +19,7 @@ internal sealed class Agent : IDisposable
     internal static readonly string Runtime = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("super-agent-tests-");
 
-    internal string Work => _folder.CreateSubdirectory("work").FullName;
+    internal string Work => Path.GetFullPath(_folder.CreateSubdirectory("work").FullName);
     internal string File(string name) => Path.Combine(_folder.FullName, name);
 
     internal string Script(string[]? lines = null, int exit = 0, string? error = null, string? child = null, bool session = false, bool wait = false,
@@ -77,12 +77,13 @@ internal sealed class Agent : IDisposable
     }
 
     /// <summary>The last line of Claude Code, with the fields of its documentation.</summary>
-    internal static string Result(string text = "Done", string? structured = null, string subtype = "success", bool error = false, string? denied = null)
+    internal static string Result(string text = "Done", string? structured = null, string subtype = "success", bool error = false, string? denied = null,
+        decimal cost = 0.0125m, string session = Session)
     {
         var message = new Dictionary<string, object?>
         {
-            ["type"] = "result", ["subtype"] = subtype, ["session_id"] = Session, ["is_error"] = error, ["num_turns"] = 3, ["result"] = text,
-            ["total_cost_usd"] = 0.0125m, ["permission_denials"] = denied == null ? [] : new[] { new { tool_name = denied, tool_use_id = "1" } },
+            ["type"] = "result", ["subtype"] = subtype, ["session_id"] = session, ["is_error"] = error, ["num_turns"] = 3, ["result"] = text,
+            ["total_cost_usd"] = cost, ["permission_denials"] = denied == null ? [] : new[] { new { tool_name = denied, tool_use_id = "1" } },
             ["usage"] = new { input_tokens = 10, cache_creation_input_tokens = 200, cache_read_input_tokens = 3000, output_tokens = 40 }
         };
         if (structured != null) message["structured_output"] = JsonSerializer.Deserialize<JsonElement>(structured);

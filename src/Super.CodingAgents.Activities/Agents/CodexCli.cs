@@ -17,20 +17,24 @@ internal sealed class CodexCli : AgentCli
         var arguments = new List<string>
         {
             "exec", "--json", "--color", "never",
+            // A continued session would otherwise work in the folder of its first run.
+            "-C", request.Folder,
             "--sandbox", request.Access == CodingAgentAccess.EditFiles ? "workspace-write" : "read-only",
             // The scope names the folder, so it needs no Git repository. Without the settings of the user no folder is
             // trusted, and Codex then ignores the settings, hooks and MCP servers in it.
             "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
             // Values without quotes, because cmd.exe can run Codex on Windows. "never" refuses what needs an approval.
             "-c", "approval_policy=never", "-c", "web_search=disabled", "-c", "project_doc_max_bytes=0",
+            // The connectors of a ChatGPT account reach mail and documents outside this machine.
+            "-c", "features.apps=false",
             // The commands of the agent do not get its API key.
             "-c", "shell_environment_policy.inherit=core", "-c", "shell_environment_policy.ignore_default_excludes=false",
             "-c", "check_for_update_on_startup=false"
         };
         if (request.Model != null) arguments.AddRange(["--model", request.Model]);
         if (schema != null) arguments.AddRange(["--output-schema", schema]);
+        if (!request.KeepSession) arguments.Add("--ephemeral");
         if (request.Session != null) arguments.AddRange(["resume", request.Session]);
-        else if (!request.KeepSession) arguments.Add("--ephemeral");
         arguments.Add("-");
         return arguments;
     }

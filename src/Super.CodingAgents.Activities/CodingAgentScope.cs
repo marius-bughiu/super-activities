@@ -18,7 +18,7 @@ public sealed class CodingAgentScope : NativeActivity, ISuppressArgumentCapture,
     private const string Name = "Coding Agent Scope";
     internal const string BodyDescription = "Steps that run the agent. They cannot suspend the job.";
     internal const string AgentDescription = "Agent to run. Its command line program must be on this machine.";
-    internal const string WorkingFolderDescription = "Full path of the folder in which the agent works. It cannot be a whole drive or the home folder of the user.";
+    internal const string WorkingFolderDescription = "Full path of the folder in which the agent works. It cannot be a whole drive, the home folder of the user or a folder above it.";
     internal const string ApiKeyDescription = "API key of the agent, such as the password of a Credential asset. Only the agent gets it, in its environment.";
     internal const string AccessDescription = "Read only lets the agent read files. Edit files also lets it change files in the folder. The project setting must permit it.";
     internal const string TimeoutDescription = "Longest time for one run. The agent then ends with every program that it started.";
@@ -169,9 +169,10 @@ public sealed class CodingAgentScope : NativeActivity, ISuppressArgumentCapture,
         if (!Directory.Exists(full)) throw new CodingAgentException("The working folder of the agent does not exist.");
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var names = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        // Both hold credentials and the settings of the agent itself.
-        if (Path.GetDirectoryName(full) == null || home.Length > 0 && Path.TrimEndingDirectorySeparator(home).Equals(full, names))
-            throw new CodingAgentException("An agent cannot work in a whole drive or in the home folder of the user. Use a folder with only the files that it needs.");
+        // The home folder holds credentials and the settings of the agent itself. Each folder above it contains them too.
+        if (Path.GetDirectoryName(full) == null ||
+            home.Length > 0 && (Path.TrimEndingDirectorySeparator(home) + Path.DirectorySeparatorChar).StartsWith(full + Path.DirectorySeparatorChar, names))
+            throw new CodingAgentException("An agent cannot work in a whole drive, in the home folder of the user or in a folder above it. Use a folder with only the files that it needs.");
         return full;
     }
 }

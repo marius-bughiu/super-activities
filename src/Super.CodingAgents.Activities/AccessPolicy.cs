@@ -18,6 +18,8 @@ internal static class AccessPolicy
 
     internal static void Demand(ActivityContext context, CodingAgentAccess access)
     {
+        // Another number would rank below ReadOnly and pass a limit of Off.
+        if (!Enum.IsDefined(access)) throw new CodingAgentException("Choose Read only or Edit files as the access.");
         if (SuperExtensions.SettingsForRun(context) is not RunConfiguration run || run.Disabled)
             throw new CodingAgentException("The coding agent activities cannot read their settings while SUPER_DISABLED turns off the settings of Super.");
         // Such an operator permits no run without the policy. Super Initialize fails the job, but not every workflow has one.

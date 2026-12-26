@@ -26,6 +26,30 @@ public sealed class SettingTests
         Assert.False(agent.Started);
     }
 
+    [Theory]
+    [InlineData("Off")]
+    [InlineData("EditFiles")]
+    public async Task AnUnknownAccessStartsNothing(string setting)
+    {
+        using var agent = new Agent();
+        var scope = agent.Scope(CodingAgent.Codex, new RunCodingAgent { Prompt = agent.Script(Agent.Codex("Done")) });
+        scope.Access = (CodingAgentAccess)(-1);
+        Assert.Contains("Read only or Edit files", (await new Job(scope, setting).Fails<CodingAgentException>()).Message);
+        Assert.False(agent.Started);
+    }
+
+    [Theory]
+    [InlineData(32_000, 0, true)]
+    [InlineData(33_000, 0, false)]
+    [InlineData(20_000, 14_000, false)]
+    public void ACommandLineThatWindowsCannotStartNamesTheSchema(int length, int quotes, bool valid)
+    {
+        string[] arguments = ["-p", "--json-schema", new string('"', quotes) + new string('x', length - quotes)];
+        var error = Record.Exception(() => AgentCli.CheckLength("C:\\claude.exe", arguments));
+        if (valid) Assert.Null(error);
+        else Assert.Contains("schema is too long", Assert.IsType<CodingAgentException>(error).Message);
+    }
+
     [Fact]
     public async Task AnUnknownLimitPermitsNothing()
     {
@@ -74,6 +98,7 @@ public sealed class SettingTests
         { "does not exist", scope => scope.WorkingFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()) },
         { "whole drive", scope => scope.WorkingFolder = Path.GetPathRoot(Path.GetTempPath())! },
         { "home folder", scope => scope.WorkingFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + Path.DirectorySeparatorChar },
+        { "folder above it", scope => scope.WorkingFolder = Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))! },
         { "Timeout", scope => scope.Timeout = TimeSpan.Zero },
         { "Max turns", scope => scope.MaxTurns = 0 },
         { "Max cost", scope => scope.MaxCostUsd = 0m },
@@ -104,6 +129,7 @@ public sealed class SettingTests
         { "model", run => run.Model = "--dangerously-skip-permissions" },
         { "session ID", run => run.ContinueSession = "--last" },
         { "session ID", run => run.ContinueSession = "/tmp/other.jsonl" },
+        { "Keep sessions", run => run.ContinueSession = Agent.Session },
         { "schema", run => run.OutputSchema = "[]" },
         { "schema", run => run.OutputSchema = "{" },
         { "schema", run => run.OutputSchema = In("{\"title\":\"" + new string('x', RunCodingAgent.SchemaLimit) + "\"}") },
@@ -137,6 +163,25 @@ public sealed class SettingTests
     {
         var scope = new CodingAgentScope { WorkingFolder = "/x", Body = new() { Handler = new Persist() } };
         Assert.Contains(ActivityValidationServices.Validate(scope).Errors, error => error.Message.Contains("cannot be suspended"));
+    }
+
+    [Fact]
+    public async Task ABudgetCountsTheNewCostsOfAContinuedSession()
+    {
+        using var agent = new Agent();
+        var session = Guid.NewGuid().ToString();
+        AiUsageExtension counter;
+        using (new RuntimeScope(null, new RunConfiguration(new Job.Settings(new() { [GovernanceSettingKeys.AiBudget] = """{"job":{"cost":{"USD":1}}}""" })))) counter = new();
+        RunCodingAgent Run(decimal total, bool first = false) => new()
+        {
+            Prompt = agent.Script([Agent.Result(cost: total, session: session)]), ContinueSession = first ? null : session
+        };
+        var scope = agent.Scope(CodingAgent.ClaudeCode, Run(0.5m, first: true), Run(0.75m), Run(1m), Run(1.25m));
+        scope.KeepSessions = true;
+        var job = new Job(scope, observer: counter);
+        await job.Fails<AiBudgetExceededException>();
+        Assert.Equal(["completed", "completed", "completed", "blocked"], job.Records.Where(record => Job.Field(record, SecurityRecord.Name) == "ai.call")
+            .Select(record => Job.Field(record, TelemetrySchema.Prefix + "ai.outcome")));
     }
 
     [Fact]

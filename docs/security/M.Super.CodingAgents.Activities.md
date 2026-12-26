@@ -13,7 +13,7 @@ Super itself contacts nobody. It starts a program that contacts its vendor.
 | The services that this program uses, by default those of Anthropic or OpenAI | The agent decides | What the vendor documents. Expect the prompt and the content of files that the agent reads. |
 
 The [network settings](../outbound-http.md) of Super do not apply to the agent. The scope asks Claude Code to send no usage statistics and not to
-update itself. It turns off the web search of Codex.
+update itself. It turns off the web search of Codex and the connectors of a ChatGPT account.
 
 ## Data
 
@@ -21,13 +21,13 @@ update itself. It turns off the web search of Codex.
 - The workflow gets the answer, which is text from outside. Do not let it decide on its own what the job does next.
 - With Super Initialize, each run writes one [AI audit record](../ai-audit-records.md) for the sinks in the project. It has the agent, the model, the session, the tokens, the
   costs, the outcome and times. It has hashes of the prompt and the answer only with a redaction key.
-- The activities never log the prompt or the answer. If an agent ends without a result, the warning `SUPER-D063` has up to the last
-  8 KB of its error output without known secrets.
+- The activities never log the prompt, the answer or the error output of the agent. **AgentMessage** of an exception has up to 2,000 characters
+  of what the agent says about an error, without the API key and the secret variables. It can repeat the prompt or a file.
 
 ## Local files
 
 - A JSON Schema for Codex is in `schema.json` in a folder `super-coding-agent-*` below the temporary folder during the run. The step deletes it.
-- With **Keep sessions** the agent saves conversations in the profile of the user. Super does not delete them. An agent can also write logs of its own there.
+- With **Keep sessions** the agent saves conversations in the profile of the user. Super does not delete them. Without it a step cannot continue a conversation. An agent can also write logs of its own there.
 - With **Edit files** the agent can change and delete files in the working folder. Codex can also write to temporary folders.
 
 ## Secrets

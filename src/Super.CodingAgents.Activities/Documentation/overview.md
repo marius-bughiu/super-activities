@@ -18,7 +18,7 @@ access** in Project Settings to `EditFiles`. `Off` permits no agent at all. The 
 | --- | --- |
 | `CodingAgentNotAllowedException` | The project or the operator does not permit this access. The agent did not start. |
 | `CodingAgentTimeoutException` | The agent did not finish within **Timeout** and was stopped. |
-| `CodingAgentFailedException` | The agent did not start or ended with an error. **Code** has the reason. **AgentMessage** has text of the agent. |
+| `CodingAgentFailedException` | The agent did not start or ended with an error. **Code** has the reason. **AgentMessage** has text of the agent, which is never in the log. |
 | `CodingAgentOutputException` | There is no JSON answer although the step has an output schema. |
 | `CodingAgentException` | A setting or an input is wrong, or there is no scope around the activity. All others derive from it. |
 

@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Globalization;
 using System.Security;
 using System.Text.Json;
 using Super.Extensions;
@@ -72,8 +73,9 @@ public sealed class RunTests
         var arguments = agent.Arguments;
         string file = arguments[Array.IndexOf(arguments, "--output-schema") + 1];
         Assert.False(Directory.Exists(Path.GetDirectoryName(file)));
-        Assert.Equal(["exec", "--json", "--color", "never", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-            "-c", "approval_policy=never", "-c", "web_search=disabled", "-c", "project_doc_max_bytes=0", "-c", "shell_environment_policy.inherit=core",
+        Assert.Equal(["exec", "--json", "--color", "never", "-C", agent.Work, "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+            "-c", "approval_policy=never", "-c", "web_search=disabled", "-c", "project_doc_max_bytes=0", "-c", "features.apps=false",
+            "-c", "shell_environment_policy.inherit=core",
             "-c", "shell_environment_policy.ignore_default_excludes=false", "-c", "check_for_update_on_startup=false",
             "--output-schema", file, "--ephemeral", "-"], arguments);
         Assert.Equal("openai", Job.Field(Assert.Single(job.Records), "gen_ai.provider.name"));
@@ -97,7 +99,8 @@ public sealed class RunTests
         var line = string.Join(' ', agent.Arguments);
         if (kind == CodingAgent.Codex)
         {
-            Assert.Contains("--sandbox workspace-write", line);
+            // Without its own folder, a continued session works in the one of its first run.
+            Assert.Contains($"-C {agent.Work} --sandbox workspace-write", line);
             Assert.EndsWith($"resume {Agent.Session} -", line);
             Assert.DoesNotContain("--ephemeral", line);
         }
@@ -106,9 +109,47 @@ public sealed class RunTests
             Assert.Contains("--tools Read,Glob,Grep,Edit,Write --permission-mode acceptEdits --max-turns 5 --max-budget-usd 1.5", line);
             Assert.EndsWith($"--resume {Agent.Session}", line);
             Assert.DoesNotContain("--no-session-persistence", line);
-            // The agent repeats the costs of the earlier runs, which have their own records.
-            Assert.DoesNotContain("0.0125", Assert.Single(job.Records).ToString());
         }
+    }
+
+    [Fact]
+    public async Task AContinuedSessionRecordsOnlyItsNewCosts()
+    {
+        using var agent = new Agent();
+        string known = Guid.NewGuid().ToString(), unknown = Guid.NewGuid().ToString();
+        RunCodingAgent Run(string session, decimal total, bool first = false) => new()
+        {
+            Prompt = agent.Script([Agent.Result(cost: total, session: session)]), ContinueSession = first ? null : session.ToUpperInvariant()
+        };
+        // The fourth one starts again at zero, as it does after a run that did not end normally.
+        var scope = agent.Scope(CodingAgent.ClaudeCode, Run(known, 0.5m, first: true), Run(known, 0.8m), Run(known, 0.8m), Run(known, 0.2m),
+            Run(unknown, 3m), Run(unknown, 3.25m));
+        scope.KeepSessions = true;
+        var job = new Job(scope);
+        await job.Succeeds();
+        Assert.Equal([0.5m, 0.3m, 0m, 0.2m, null, 0.25m], job.Records.Select(record =>
+            Job.Field(record, Ai + "cost_amount") is { } cost ? decimal.Parse(cost, CultureInfo.InvariantCulture) : (decimal?)null));
+    }
+
+    [Fact]
+    public async Task ACrashDoesNotHideTheCosts()
+    {
+        using var agent = new Agent();
+        var job = new Job(agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent
+        {
+            Prompt = agent.Script([Agent.Result(cost: 0.5m), Agent.Result(subtype: "error_during_execution", error: true, cost: 0)], 1)
+        }));
+        await job.Fails<CodingAgentFailedException>();
+        Assert.Equal("0.5", Job.Field(Assert.Single(job.Records), Ai + "cost_amount"));
+    }
+
+    [Fact]
+    public async Task ASchemaKeepsItsLengthAsAnArgument()
+    {
+        using var agent = new Agent();
+        const string schema = """{"title":"注文 <a> & 'b' + \"c\""}""";
+        await new Job(agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent { Prompt = agent.Script([Agent.Result(structured: "{}")]), OutputSchema = schema })).Succeeds();
+        Assert.Contains(schema, agent.Arguments);
     }
 
     [Fact]
@@ -169,24 +210,27 @@ public sealed class RunTests
         using var agent = new Agent();
         var job = new Job(agent.Scope(CodingAgent.Codex, new RunCodingAgent
         {
-            Prompt = agent.Script(["""{"type":"turn.failed","error":{"message":"No credits"}}"""], 1)
+            Prompt = agent.Script([$$$"""{"type":"turn.failed","error":{"message":"No credits for {{{Agent.Key}}}."}}"""], 1)
         }));
         var failure = await job.Fails<CodingAgentFailedException>();
-        Assert.Equal(("turn_failed", "No credits"), (failure.Code, failure.AgentMessage));
+        Assert.Equal(("turn_failed", $"No credits for {ValueRedaction.RedactedValue}."), (failure.Code, failure.AgentMessage));
     }
 
     [Fact]
-    public async Task AnAgentWithoutAResultExplainsItselfInTheLogWithoutSecrets()
+    public async Task AnAgentWithoutAResultExplainsItselfOnlyInTheException()
     {
         using var agent = new Agent();
         var job = new Job(agent.Scope(CodingAgent.ClaudeCode, new RunCodingAgent
         {
-            Prompt = agent.Script(exit: 2, error: $"unknown option for {Agent.Key} and dana@example.com")
+            Prompt = agent.Script(exit: 2, error: new string('x', 2000) + $" unknown option for {Agent.Key} in the merger plan")
         }));
-        Assert.Equal("exit_code_2", (await job.Fails<CodingAgentFailedException>()).Code);
-        Assert.Contains("unknown option", Assert.Single(job.Log, line => line.Contains("SUPER-D063")));
-        Assert.All(job.Log, line => Assert.DoesNotContain(Agent.Key, line));
-        Assert.All(job.Log, line => Assert.DoesNotContain("dana@example.com", line));
+        var failure = await job.Fails<CodingAgentFailedException>();
+        Assert.Equal("exit_code_2", failure.Code);
+        Assert.Equal(2000, failure.AgentMessage!.Length);
+        Assert.EndsWith($" unknown option for {ValueRedaction.RedactedValue} in the merger plan", failure.AgentMessage);
+        // The agent can repeat a part of the prompt, which no filter knows.
+        Assert.DoesNotContain("merger", failure.Message);
+        Assert.All(job.Log, line => Assert.DoesNotContain("merger", line));
     }
 
     [Fact]

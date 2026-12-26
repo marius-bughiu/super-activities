@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -13,15 +14,16 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
     internal const int LineLimit = 16 * 1024 * 1024;
     internal const long OutputLimit = 256L * 1024 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false);
+    // The last total of each kept session in this process. It grows by one entry for each session.
+    private static readonly ConcurrentDictionary<string, decimal> SessionCosts = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Stopwatch _time = new();
     private volatile ChildProcess? _process;
     private volatile bool _killed;
+    private ProgramErrors _errors = new("", false);
 
     internal AgentAnswer Answer { get; } = new();
     internal Exception? Failure { get; private set; }
-    /// <summary>The end of what a failed agent wrote to its error stream.</summary>
-    internal ProgramErrors Errors { get; private set; }
     internal AiCall Record { get; } = new()
     {
         Operation = "invoke_agent", Agent = session.Cli.Name, Provider = session.Cli.Provider, Model = request.Model,
@@ -35,31 +37,51 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
         {
             await WorkAsync(cancellation).ConfigureAwait(false);
             Check();
-            Record.Outcome = AiCallOutcome.Completed;
+            Close(AiCallOutcome.Completed);
         }
         catch (Exception error)
         {
-            Record.Outcome = error is OperationCanceledException or CodingAgentTimeoutException ? AiCallOutcome.Canceled : AiCallOutcome.Failed;
-            Record.ErrorType = error is CodingAgentFailedException failed ? failed.Code : error.GetType().FullName;
+            Close(error is OperationCanceledException or CodingAgentTimeoutException ? AiCallOutcome.Canceled : AiCallOutcome.Failed,
+                error is CodingAgentFailedException failed ? failed.Code : error.GetType().FullName);
             // An error from a canceled step would abort the whole workflow.
             cancellation.ThrowIfCancellationRequested();
             Failure = error;
         }
-        finally
+    }
+
+    /// <summary>
+    /// Fills the record with everything that the agent has reported until now. Only the first call has an effect.
+    /// </summary>
+    internal void Close(AiCallOutcome outcome, string? errorType = null)
+    {
+        lock (Answer)
         {
-            Record.Duration = _time.Elapsed;
+            if (Record.Outcome != AiCallOutcome.Unspecified) return;
+            (Record.Outcome, Record.ErrorType, Record.Duration) = (outcome, errorType, _time.Elapsed);
             Record.ResponseModel = Answer.Model;
             Record.ConversationId = Answer.SessionId;
             Record.Output = Answer.Structured ?? Answer.Text;
             (Record.InputTokens, Record.OutputTokens) = (Answer.InputTokens, Answer.OutputTokens);
-            // A continued session reports the costs of its earlier runs again. Those have their own records.
-            if (request.Session == null && Answer.CostUsd is { } cost) (Record.Cost, Record.CostCurrency) = (cost, "USD");
+            if (NewCosts() is { } cost) (Record.Cost, Record.CostCurrency) = (cost, "USD");
         }
     }
 
-    /// <summary>Ends the agent and everything it started at once.</summary>
-    internal void Kill()
+    /// <summary>The costs of this run alone, or null if they are unknown.</summary>
+    private decimal? NewCosts()
     {
+        if (Answer.CostUsd is not { } total) return null;
+        // A continued session reports the costs of its earlier runs again. Those have their own records.
+        decimal? earlier = request.Session == null ? 0 : SessionCosts.TryGetValue(request.Session, out var known) ? known : null;
+        if (request.KeepSession && total > 0 && Answer.SessionId is { } session) SessionCosts[session] = total;
+        // A smaller total does not contain the earlier runs. Claude Code saves its total only at a normal end.
+        return earlier > total ? total : total - earlier;
+    }
+
+    /// <summary>Ends the agent and everything it started at once, because the workflow is over.</summary>
+    internal void Abort()
+    {
+        // The record is final before the kill, which would look like a failure of the agent.
+        Close(AiCallOutcome.Canceled);
         _killed = true;
         _process?.Kill();
     }
@@ -95,6 +117,7 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
 
     private ChildProcess Start(IReadOnlyList<string> arguments)
     {
+        if (OperatingSystem.IsWindows()) AgentCli.CheckLength(session.File, arguments);
         try { return _process = ChildProcess.Start(session.File, arguments, session.Environment(traceParent, traceState), session.Folder); }
         // Its message is fixed text of this library.
         catch (ProgramStartException error) { throw new CodingAgentFailedException($"{session.Cli.Name} did not start. {error.Message}", "not_started"); }
@@ -122,7 +145,7 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
             // Nothing to do for a process that has ended. Every other way out must not leave one behind.
             if (!process.Exited.IsCompleted) process.Kill();
             await process.CloseAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-            Errors = process.Errors;
+            _errors = process.Errors;
         }
     }
 
@@ -153,7 +176,7 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
             try
             {
                 using var message = JsonDocument.Parse(line);
-                session.Cli.Read(message.RootElement, Answer);
+                lock (Answer) session.Cli.Read(message.RootElement, Answer);
             }
             // A launcher can write a note there. Without a result the run fails anyway.
             catch (JsonException) { }
@@ -190,8 +213,11 @@ internal sealed class AgentRun(CodingAgentSession session, AgentRequest request,
 
     private CodingAgentFailedException Failed(string what, string code)
     {
-        var text = Answer.ErrorText;
-        return new($"{session.Cli.Name} {what} ({code}). The AgentMessage property of this exception and the log can say more.", code,
-            text is { Length: > 2000 } ? text[..2000] : string.IsNullOrEmpty(text) ? null : text);
+        const int limit = 2000;
+        // After a result, the error stream can only repeat a part of the work.
+        bool stream = Answer is { Finished: false, ErrorText: null };
+        var text = (stream ? _errors : new(Answer.ErrorText ?? "", false)).Without(session.Secrets, ValueRedaction.RedactedValue).Trim();
+        if (text.Length > limit) text = stream ? text[^limit..] : text[..limit];
+        return new($"{session.Cli.Name} {what} ({code}). The AgentMessage property of this exception can say more.", code, text.Length == 0 ? null : text);
     }
 }

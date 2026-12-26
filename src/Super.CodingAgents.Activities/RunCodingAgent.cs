@@ -1,6 +1,7 @@
 using System.Activities;
 using System.ComponentModel;
 using System.Runtime.ExceptionServices;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Super.Extensions;
@@ -21,7 +22,7 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
     internal const string PromptDescription = "What the agent has to do, up to 1,000,000 characters. The agent also acts on instructions in texts that you add.";
     internal const string ModelDescription = "Model, by the name that the agent knows. Blank uses the default of the agent.";
     internal const string OutputSchemaDescription = "JSON Schema of the answer, up to 20,000 characters. The step then fails if there is no such answer.";
-    internal const string ContinueSessionDescription = "Session ID of an earlier run whose conversation goes on. That run needs Keep sessions in its scope.";
+    internal const string ContinueSessionDescription = "Session ID of an earlier run whose conversation goes on. Both runs need Keep sessions in their scope.";
     internal const string TextDescription = "Last message of the agent. Do not trust it like your own text.";
     internal const string StructuredOutputDescription = "The answer as JSON. Only with an output schema.";
     internal const string SessionIdDescription = "ID of the conversation, for Continue session.";
@@ -31,6 +32,8 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
     internal const string DeniedToolsDescription = "Names of the tools that the agent wanted to use and could not.";
 
     private static readonly Regex ModelName = new(@"\A[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,199}\z", RegexOptions.CultureInvariant);
+    // The default writes each letter outside of ASCII as six characters. The text never becomes HTML.
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly Variable<AgentRun?> _run = new();
     private readonly ActivityAction<Func<CancellationToken, Task>> _step = AsyncStep.Create();
 
@@ -123,7 +126,9 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
         var previous = Blank(ContinueSession?.Get(context));
         // Anything else could be a file or an option for the agent.
         if (previous != null && !Guid.TryParseExact(previous, "D", out _)) throw new CodingAgentException("Continue session needs the session ID of an earlier run.");
-        return new(prompt, session.Access, model, ReadSchema(Blank(OutputSchema?.Get(context))), previous, session.KeepSessions, session.MaxTurns, session.MaxCostUsd);
+        if (previous != null && !session.KeepSessions)
+            throw new CodingAgentException("Continue session needs Keep sessions in the scope, because the agent also saves the continued conversation.");
+        return new(prompt, session.Folder, session.Access, model, ReadSchema(Blank(OutputSchema?.Get(context))), previous, session.KeepSessions, session.MaxTurns, session.MaxCostUsd);
     }
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -135,7 +140,7 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
         {
             using var schema = JsonDocument.Parse(text);
             // One line, because it can be an argument of a program.
-            if (text.Length <= SchemaLimit && schema.RootElement.ValueKind == JsonValueKind.Object) return JsonSerializer.Serialize(schema.RootElement);
+            if (text.Length <= SchemaLimit && schema.RootElement.ValueKind == JsonValueKind.Object) return JsonSerializer.Serialize(schema.RootElement, Plain);
         }
         catch (JsonException) { }
         throw new CodingAgentException("The output schema needs to be a JSON object with up to 20,000 characters.");
@@ -151,14 +156,7 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
             return;
         }
         var answer = run.Answer;
-        if (run.Failure is { } failure)
-        {
-            // After an answer, the error stream can repeat a part of the work.
-            if (!answer.Finished && run.Errors is { Text.Length: > 0 } errors)
-                SuperExtensions.LogDiagnostic(context, "SUPER-D063",
-                    $"{run.Record.Agent} ended without a result. The end of its error output: {Clean(errors, context)}");
-            ExceptionDispatchInfo.Throw(failure);
-        }
+        if (run.Failure is { } failure) ExceptionDispatchInfo.Throw(failure);
         Text?.Set(context, answer.Text ?? "");
         StructuredOutput?.Set(context, answer.Structured!);
         SessionId?.Set(context, answer.SessionId!);
@@ -168,20 +166,13 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
         DeniedTools?.Set(context, answer.DeniedTools.ToArray());
     }
 
-    private string Clean(ProgramErrors errors, NativeActivityContext context)
-    {
-        var known = errors.Without(Session(context).Secrets.Append(Prompt.Get(context)), ValueRedaction.RedactedValue);
-        var text = new string(known.Select(c => c == '\n' || !char.IsControl(c) ? c : ' ').ToArray()).Trim();
-        return ValueRedaction.ForRun(context).Redact(text) ?? ValueRedaction.RedactedValue;
-    }
-
     /// <inheritdoc />
     protected override void Abort(NativeActivityAbortContext context)
     {
         // The workflow is over and cannot run another step.
         if (_run.Get(context) is { } run)
         {
-            run.Kill();
+            run.Abort();
             Report(context, run);
         }
         base.Abort(context);
@@ -190,7 +181,8 @@ public sealed class RunCodingAgent : NativeActivity, ISuppressArgumentCapture
     // An object produces one record at most, so reporting it again does nothing.
     private void Report(ActivityContext context, AgentRun run)
     {
-        if (run.Record.Outcome == AiCallOutcome.Unspecified) run.Record.Outcome = AiCallOutcome.Canceled;
+        // A canceled step can end before the run starts.
+        run.Close(AiCallOutcome.Canceled);
         SuperExtensions.TryRecordAiCall(context, this, run.Record);
     }
 }

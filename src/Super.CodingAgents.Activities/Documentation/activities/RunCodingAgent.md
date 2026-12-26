@@ -7,7 +7,9 @@ that you add to the prompt can contain instructions, and the agent can follow th
 throws `CodingAgentOutputException` if there is none. It checks that Codex returned JSON, but not that it follows the schema. Use Validate
 JSON Schema of M.Super.Json.Activities if the next step depends on it.
 
-To continue a conversation, select **Keep sessions** in the scope and pass **Session ID** of the first run to **Continue session**.
+For Codex each object in the schema needs `"additionalProperties": false` and all its properties in `required`.
+
+To continue a conversation, select **Keep sessions** in the scopes of both runs and pass **Session ID** of the first run to **Continue session**.
 
 **Cost (USD)** is an estimate of Claude Code. Codex reports no costs, so the value is 0. **Denied tools** has the names of the tools that
 the agent wanted to use and could not. An empty list does not prove that the agent did what you asked.

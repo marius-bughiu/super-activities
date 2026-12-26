@@ -36,7 +36,7 @@ internal sealed class ClaudeCodeCli : AgentCli
         if (request.MaxCostUsd is { } cost) arguments.AddRange(["--max-budget-usd", cost.ToString(CultureInfo.InvariantCulture)]);
         if (schema != null) arguments.AddRange(["--json-schema", schema]);
         if (request.Session != null) arguments.AddRange(["--resume", request.Session]);
-        else if (!request.KeepSession) arguments.Add("--no-session-persistence");
+        if (!request.KeepSession) arguments.Add("--no-session-persistence");
         return arguments;
     }
 
@@ -68,7 +68,9 @@ internal sealed class ClaudeCodeCli : AgentCli
             answer.InputTokens = Tokens(usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens") ?? answer.InputTokens;
             answer.OutputTokens = Tokens(usage, "output_tokens") ?? answer.OutputTokens;
         }
-        if (message.TryGetProperty("total_cost_usd", out var cost) && cost.ValueKind == JsonValueKind.Number && cost.TryGetDecimal(out var amount) && amount >= 0)
+        if (message.TryGetProperty("total_cost_usd", out var cost) && cost.ValueKind == JsonValueKind.Number && cost.TryGetDecimal(out var amount) &&
+            // After a crash the last message can have a zero in place of the costs.
+            (amount > 0 || amount == 0 && answer.CostUsd == null))
             answer.CostUsd = amount;
         foreach (var denial in Items(message, "permission_denials"))
             if (Text(denial, "tool_name") is { Length: > 0 and <= 128 } tool) answer.DeniedTools.Add(tool);

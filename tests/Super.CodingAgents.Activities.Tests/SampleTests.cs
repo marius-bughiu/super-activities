@@ -31,6 +31,8 @@ public sealed class SampleTests
         await job.Succeeds();
         Assert.Equal("""{"answer":"Yes","files":[]}""", answer.Value);
         Assert.Contains("Output tokens: 40", output.ToString());
+        // OpenAI refuses a schema without it, and the README says how to use Codex.
+        Assert.Contains("\"additionalProperties\":false", agent.Arguments[Array.IndexOf(agent.Arguments, "--json-schema") + 1]);
         Assert.Contains("--max-turns 20 --max-budget-usd 1 ", string.Join(' ', agent.Arguments));
     }
 }

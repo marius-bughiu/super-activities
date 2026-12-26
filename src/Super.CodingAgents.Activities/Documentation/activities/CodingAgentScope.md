@@ -3,7 +3,8 @@
 Place it around the [Run Coding Agent](RunCodingAgent.md) steps that share an agent and a folder. The scope itself starts no
 program. The body cannot suspend the job.
 
-Set **Working folder** to a folder with only the files that the agent needs. A whole drive and the home folder of the user are refused.
+Set **Working folder** to a folder with only the files that the agent needs. A whole drive, the home folder of the user and
+each folder above it are refused.
 **API key** can stay blank if the agent gets its credentials in another way, for example through **Secret environment variables** or
 a saved login of Codex.
 

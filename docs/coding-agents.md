@@ -36,10 +36,16 @@ Set **Output schema (JSON)** to a [JSON Schema](https://json-schema.org). **Stru
 is responsible for following it. The step fails if there is no JSON answer. It does not check the JSON against the schema again. Use
 [Validate JSON Schema](../src/Super.Json.Activities/Documentation/activities/ValidateJsonSchema.md) when it matters.
 
+For Codex each object in the schema needs `"additionalProperties": false` and all its properties in `required`, as in the
+[examples of OpenAI](https://developers.openai.com/api/docs/guides/structured-outputs).
+
 ### Continue a conversation
 
 Select **Keep sessions** in the scope. The agent then saves its conversations, with what it read, in the profile of the user. Pass **Session ID** of
-one run to **Continue session** of another one. Without this option the agent is told to save nothing.
+one run to **Continue session** of another one. The scope of that run needs **Keep sessions** too, because the agent also saves the continued
+conversation. Without this option the agent is told to save nothing, and a step with **Continue session** fails.
+
+The agent works in the folder of the current scope, also if the conversation began in another one.
 
 ## Know what the agent can do
 
@@ -51,12 +57,13 @@ one run to **Continue session** of another one. Without this option the agent is
 This table repeats what the vendors document. **The agent itself enforces these rules, not Super.** A prompt, or text in a file, can mislead an agent. For
 untrusted files use a separate robot account or a separate machine.
 
-- Claude Code gets no tool to run commands or to open web pages. Codex gets no web search.
+- Claude Code gets no tool to run commands or to open web pages. Codex gets no web search and none
+  of the [connectors](https://learn.chatgpt.com/docs/config-file/config-reference) of a ChatGPT account.
 - There is no option to skip the checks of an agent.
 - Settings in the working folder have no effect. Claude Code runs without the hooks, MCP servers, `CLAUDE.md` and `.claude/settings.json` of the
   folder. Codex runs without the `.codex` folder, rules and `AGENTS.md`. Claude Code still reads the settings of the user and of
   the administrator. An allow rule there can let it read more.
-- A whole drive and the home folder of the user are refused as a working folder.
+- A whole drive, the home folder of the user and each folder above it are refused as a working folder.
 
 ### Permit changes
 
@@ -78,7 +85,7 @@ The key is `Super.CodingAgents.MaxAccess`. The operator of a machine can set `SU
 | Time | **Timeout**, 10 minutes by default and up to one day | The agent ends with all programs that it started. |
 | Turns | **Max turns**, only Claude Code | The step fails with the code `error_max_turns`. |
 | Costs | **Max cost (USD)**, only Claude Code | The step fails with the code `error_max_budget_usd`. Claude Code compares its own estimate, and [a run can cost more](https://code.claude.com/docs/en/cli-reference). |
-| Calls, tokens or costs of a job or a process | An [AI budget](ai-usage.md#set-a-budget) of M.Super.Governance.Activities | The next run throws `Super.Extensions.AiBudgetExceededException`. A run that has started goes on. |
+| Calls, tokens or costs of a job or a process | An [AI budget](ai-usage.md#set-a-budget) of M.Super.Governance.Activities | The next run throws `Super.Extensions.AiBudgetExceededException`. A run that has started goes on. Costs count only for Claude Code. The first run that continues a session from another job [does not count](#follow-each-run). |
 | Prompt and schema | 1,000,000 and 20,000 characters | The step fails before the agent starts. |
 | Output | 16 MiB for one message and 256 MiB for a run | The agent ends and the step fails. |
 
@@ -106,7 +113,10 @@ hashes, or not at all without a key. The setting **AI text previews** has no eff
 | **Output tokens** | What the agent reports. |
 | **Cost (USD)** | An estimate of Claude Code and not your bill. Codex reports none, so the value is 0. |
 
-A continued session of Claude Code reports the costs of the whole conversation. The audit record then has no costs, so that a budget does not count them twice.
+A continued session of Claude Code reports the costs of the whole conversation in **Cost (USD)**. The audit record has only the new costs, so an
+AI budget counts each amount once. For this the process remembers the last total of each kept session. If the session comes from another process,
+the total before is unknown and the record of this one run has no costs. Later runs in the same process have them again. Versions of Claude
+Code [before 2.1.277](https://code.claude.com/docs/en/agent-sdk/cost-tracking#accumulate-costs-across-multiple-calls) report only the costs of the run itself, so with them the record can be too low.
 
 The agent gets the [trace](trace-context.md) of the job in `TRACEPARENT`. Claude Code uses it for
 [its own telemetry](https://code.claude.com/docs/en/monitoring-usage) if you turn that on.
@@ -134,15 +144,17 @@ All exceptions of this package are in the namespace `Super.CodingAgents.Activiti
 | `exit_code_1` or another number | The program ended with this exit code and gave no other reason. |
 | `no_result`, `output_too_large`, `output_open`, `not_started` | The program ended without a result, wrote too much, left a program with its output behind or did not start. |
 
-**AgentMessage** of this exception has up to 2,000 characters of the agent. It is not trusted and can repeat a file or the prompt, so it is not in the message.
-If there was no result at all, `SUPER-D063` in the log has the end of the error output without known secrets.
+**AgentMessage** of `CodingAgentFailedException` has up to 2,000 characters of the agent without the API key and the secret variables. If there was no
+result and no message, it is the end of the error output. It is not trusted and can repeat a file or the prompt. The activities therefore never log it and
+the message of the exception does not contain it. Read it in a **Catch** and check it before you log it.
 
 The step never repeats a run. **An agent with Edit files can already have changed files before an error.** Work on a copy, and compare it before you use it.
 
 | Problem | Solution |
 | --- | --- |
 | Cannot find the program | A Robot that runs as a service can have another `PATH` than you. Enter the full path in **Program**. |
-| An argument is refused on Windows | npm installs a `.cmd` file. `cmd.exe` could read a part of the JSON Schema as a command, so the step refuses it. Use the native `claude.exe`. Codex takes the schema from a file and is not affected. |
+| An argument is refused on Windows | npm installs a `.cmd` file. `cmd.exe` could read a part of the JSON Schema as a command, so the step refuses it. Use the native `claude.exe`. Codex takes the schema from a file. For the `codex.cmd` of npm the path of the working folder and the one of the temporary folder cannot contain characters such as `&`, `%` or `!`. |
+| The output schema is too long | Windows takes at most 32,767 characters for all arguments of a program. Claude Code gets the schema as an argument, and each quote counts twice. Shorten the schema. |
 | Codex cannot start its sandbox | Read about the [Windows sandbox](https://learn.chatgpt.com/docs/windows/windows-sandbox) of Codex. We have not tested it under a robot account. |
 | `SUPER_DISABLED` is set | The scope fails, because it cannot read the setting. |
 | "There is no valid signed policy" | The operator permits [no run without the policy](signed-policy.md#cache-and-outages). |
