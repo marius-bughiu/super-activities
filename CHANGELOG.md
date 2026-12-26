@@ -100,8 +100,10 @@ for affected and patched versions.
   their own. Try the [sample](samples/ai-budget/README.md).
 - [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
   rules for hardcoded credentials, insecure transport, SQL and commands built from values,
-  and credentials that reach a log. The [sample policy](docs/governance.md) lists them with
-  their parameters. They are [not verified in Studio](docs/robot-compatibility.md#security-rules-in-studio) yet.
+  and credentials that reach a log. Five more report risky use of AI, such as AI output that becomes a command or a query
+  without a check, MCP servers without an exact version and coding agents that start without their permission checks.
+  The [sample policy](docs/governance.md) lists them with their parameters. They are
+  [not verified in Studio](docs/robot-compatibility.md#security-rules-in-studio) yet.
 
 - [Redaction](docs/redaction-policy.md) recognizes passwords in connection strings and URLs,
   and tokens of more providers, such as GitLab, Slack, Stripe, OpenAI, Anthropic and UiPath.

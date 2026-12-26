@@ -14,12 +14,20 @@ public sealed class AiRuleTests
         """;
     private const string Run = """<ui:StartProcess DisplayName="Run" FileName="convert.exe" Arguments="[answer]" />""";
 
-    private static string[] Find(string id, string activities, params (string, string?)[] parameters) => Messages(id, Workflow($"""
+    private static string Body(string activities) => $"""
         <Sequence DisplayName="Body"><Sequence.Variables>
           <Variable x:TypeArguments="x:String" Name="answer" /><Variable x:TypeArguments="x:String" Name="copy" /><Variable x:TypeArguments="x:Boolean" Name="valid" />
           <Variable x:TypeArguments="x:Int32" Name="number" />
         </Sequence.Variables>{activities}</Sequence>
-        """), parameters);
+        """;
+
+    // With a file, because the model does not show the condition of a loop.
+    private static string[] Find(string id, string activities, params (string, string?)[] parameters)
+    {
+        string folder = Directory.CreateTempSubdirectory("super-ai-rules-").FullName;
+        try { return Messages(id, Workflow(Body(activities), folder), parameters); }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 
     private static string Set(string target, string value, string type = "x:String") => $"""
         <Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="{type}">[{target}]</OutArgument></Assign.To>
@@ -30,6 +38,18 @@ public sealed class AiRuleTests
         <If DisplayName="If" xmlns:s="clr-namespace:System"><If.Condition><InArgument x:TypeArguments="x:Boolean">[{System.Security.SecurityElement.Escape(condition)}]</InArgument></If.Condition>
           <If.Then><Sequence DisplayName="Then">{then}</Sequence></If.Then><If.Else><Sequence DisplayName="Else">{otherwise}</Sequence></If.Else></If>
         """;
+
+    [Theory]
+    [InlineData("RenderTemplate")]
+    [InlineData("RenderTemplateFile")]
+    public void ATemplateKeepsTheTextOfADocument(string activity) => Assert.Single(Find("SUPER-AI-004", """
+        <pdf:ReadPDFText DisplayName="Read" Text="[copy]" xmlns:pdf="clr-namespace:UiPath.PDF.Activities" />
+        <sa:NAME DisplayName="Fill" xmlns:sa="clr-namespace:Super.Activities">
+          <sa:NAME.Data><InArgument x:TypeArguments="x:Object">[New Dictionary(Of String, Object) From {{"mail", copy}}]</InArgument></sa:NAME.Data>
+          <sa:NAME.Result><OutArgument x:TypeArguments="x:String">[answer]</OutArgument></sa:NAME.Result>
+        </sa:NAME>
+        <ai:GenerateChatCompletion DisplayName="Ask" Prompt="[answer]" xmlns:ai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities" />
+        """.Replace("NAME", activity)));
 
     [Fact]
     public void AFindingNamesTheAiStepTheVariableAndTheUse()
@@ -541,6 +561,44 @@ public sealed class AiRuleTests
         <While DisplayName="Loop"><While.Condition><VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="{System.Security.SecurityElement.Escape(condition)}" /></While.Condition>
           <While.Body><Sequence>{Ask}</Sequence></While.Body></While>
         """).Length);
+
+    [Theory]
+    [InlineData("no file")]
+    [InlineData("damaged file")]
+    [InlineData("large file")]
+    [InlineData("two activities with one ID")]
+    [InlineData("another activity as the condition")]
+    public void AFindingSaysIfTheConditionCannotBeRead(string reason)
+    {
+        const string Unknown = "\"Ask\": runs in the loop \"Loop\". The rule cannot read the condition of the loop. Check that it limits the calls.";
+        string folder = Directory.CreateTempSubdirectory("super-ai-rules-").FullName, file = Path.Combine(folder, "Main.xaml");
+        try
+        {
+            string condition = reason == "another activity as the condition" ? "<ui:IsMatch Input=\"[answer]\" />"
+                : "<VisualBasicValue x:TypeArguments=\"x:Boolean\" ExpressionText=\"number &lt; 3\" />";
+            var workflow = Workflow(Body($"""<While DisplayName="Loop"><While.Condition>{condition}</While.Condition><While.Body>{Ask}</While.Body></While>"""), folder);
+            string saved = File.ReadAllText(file);
+            if (reason == "no file") File.Delete(file);
+            else if (reason == "damaged file") File.WriteAllText(file, saved[..^20]);
+            else if (reason == "two activities with one ID") File.WriteAllText(file, saved.Replace("Sequence_2", "While_3"));
+            else if (reason == "large file") using (var stream = File.OpenWrite(file)) stream.SetLength(WorkflowFile.MaxBytes + 1L);
+            Assert.Equal([Unknown], Messages("SUPER-AI-007", workflow));
+            if (reason != "another activity as the condition")
+            {
+                File.WriteAllText(file, saved);
+                Assert.Empty(Messages("SUPER-AI-007", workflow));
+            }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+        Assert.Equal([Unknown], Messages("SUPER-AI-007", Workflow(Body($"""<While DisplayName="Loop" Condition="[number &lt; 3]">{Ask}</While>"""))));
+    }
+
+    [Theory]
+    [InlineData("<While.Condition><Literal x:TypeArguments=\"x:Boolean\" Value=\"True\" /></While.Condition>")]
+    [InlineData("<While.Condition><Literal x:TypeArguments=\"x:Boolean\">True</Literal></While.Condition>")]
+    public void AConditionThatIsAlwaysTrueIsNoLimit(string condition) =>
+        Assert.Equal(["\"Ask\": runs in the loop \"Loop\", which has no limit on calls, time or AI budget."],
+            Find("SUPER-AI-007", $"""<While DisplayName="Loop">{condition}<While.Body>{Ask}</While.Body></While>"""));
 
     [Fact]
     public void TheLimitMustBelongToTheLoop()

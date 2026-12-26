@@ -15,7 +15,10 @@ internal sealed class ValueFlow
     private const int MaxSteps = 200;
     // These return the content of their input in another form.
     private static readonly string[] Parsers =
-        ["UiPath.Web.Activities.DeserializeJson`1", "UiPath.Web.Activities.DeserializeJsonArray", "UiPath.Web.Activities.DeserializeXml"];
+    [
+        "UiPath.Web.Activities.DeserializeJson`1", "UiPath.Web.Activities.DeserializeJsonArray", "UiPath.Web.Activities.DeserializeXml",
+        "Super.Activities.RenderTemplate", "Super.Activities.RenderTemplateFile",
+    ];
     private static readonly string[] Loops =
     [
         "System.Activities.Statements.ForEach`1", "System.Activities.Statements.ParallelForEach`1",

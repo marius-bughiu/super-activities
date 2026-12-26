@@ -192,5 +192,18 @@
         </web:HttpClient.Result>
       </web:HttpClient>
     </While>
+    <ui:InterruptibleWhile DisplayName="At most three rounds" sap2010:WorkflowViewState.IdRef="InterruptibleWhile_1">
+      <ui:InterruptibleWhile.Body>
+        <web:HttpClient DisplayName="Request in a limited round" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_8">
+          <web:HttpClient.Result>
+            <OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">answer</CSharpReference></OutArgument>
+          </web:HttpClient.Result>
+        </web:HttpClient>
+      </ui:InterruptibleWhile.Body>
+      <ui:InterruptibleWhile.Condition>
+        <CSharpValue x:TypeArguments="x:Boolean">attempts &lt; 3</CSharpValue>
+      </ui:InterruptibleWhile.Condition>
+    </ui:InterruptibleWhile>
+    <Sequence DisplayName="SUPER-SEC-001 annotation" sap2010:Annotation.AnnotationText="Token @@github@@" sap2010:WorkflowViewState.IdRef="Sequence_3" />
   </Sequence>
 </Activity>

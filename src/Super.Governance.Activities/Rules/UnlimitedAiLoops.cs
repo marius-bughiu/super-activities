@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Super.Shared;
 using UiPath.Studio.Analyzer.Models;
 
@@ -17,31 +18,37 @@ internal static class UnlimitedAiLoops
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
         var active = new HashSet<IActivityModel>(scan.Activities, ReferenceEqualityComparer.Instance);
-        var pending = new Stack<(IActivityModel Activity, IActivityModel? Loop, bool Timed)>();
+        var limited = new Dictionary<IActivityModel, bool>(ReferenceEqualityComparer.Instance);
+        // Each activity with the loops around it that no Timeout Scope limits, the nearest first.
+        var pending = new Stack<(IActivityModel Activity, ImmutableStack<IActivityModel> Loops, bool Timed)>();
         if (scan.Workflow.Root is { } root)
-            pending.Push((root, null, false));
+            pending.Push((root, ImmutableStack<IActivityModel>.Empty, false));
         var seen = new HashSet<IActivityModel>(ReferenceEqualityComparer.Instance);
         while (pending.TryPop(out var step))
         {
-            var (activity, loop, timed) = step;
+            var (activity, loops, timed) = step;
             if (!active.Contains(activity) || !seen.Add(activity))
                 continue;
-            if (loop is not null && AiSteps.Kind(scan, activity) is not null)
-                yield return new($"runs in the loop \"{loop.DisplayName}\", which has no limit on calls, time or AI budget.", activity);
+            // A limit of the inner loop does not limit the outer one.
+            if (!loops.IsEmpty && AiSteps.Kind(scan, activity) is not null && loops.FirstOrDefault(loop => !IsLimited(loop)) is { } loop)
+                yield return new($"runs in the loop \"{loop.DisplayName}\"" + (WorkflowScan.Member(loop, "Condition") is { } condition && !scan.CanRead(loop, condition.Model)
+                    ? ". The rule cannot read the condition of the loop. Check that it limits the calls."
+                    : ", which has no limit on calls, time or AI budget."), activity);
             string type = AnalyzerModels.TypeName(activity);
             timed |= type == Timeout;
-            // A limit of the inner loop does not limit the outer one.
-            if (!timed && Loops.Contains(type) && !IsLimited(scan, active, activity))
-                loop = activity;
+            if (!timed && Loops.Contains(type))
+                loops = loops.Push(activity);
             foreach (var child in activity.Children ?? [])
                 if (child is not null)
-                    pending.Push((child, loop, timed));
+                    pending.Push((child, loops, timed));
         }
+
+        bool IsLimited(IActivityModel loop) => limited.TryGetValue(loop, out bool known) ? known : limited[loop] = HasLimit(scan, active, loop);
     }
 
     // A maximum, a budget check in the loop, or a condition in the loop that reads a number or a time and so can count.
     // A loop inside asks its own condition again for each round of the outer loop, so that condition limits only the inner one.
-    private static bool IsLimited(WorkflowScan scan, HashSet<IActivityModel> active, IActivityModel loop)
+    private static bool HasLimit(WorkflowScan scan, HashSet<IActivityModel> active, IActivityModel loop)
     {
         if (WorkflowScan.Member(loop, "MaxIterations")?.Model.DefinedExpression is { } maximum
             && maximum.Trim() is not ("" or "0" or "-1" or "Nothing" or "null"))

@@ -481,12 +481,12 @@ the dependency on `M.Super.Extensions`.
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
 run on Windows only.
 
-**State on 2026-12-24:** passed for both languages on Windows and Linux, before the package depended on Extensions, in
-[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
+**State on 2026-12-26:** passed for both languages on Windows and Linux in
+[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51976011085). UiPath does not document how the
 analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
-That run is older than SUPER-SUP-001 and SUPER-SUP-002. Both are tested with a model of the project only, until CI runs the check again.
-It is also older than SUPER-AI-003, SUPER-AI-006 and SUPER-AI-007, which these workflows now include. SUPER-AI-004 and SUPER-AI-005 need other
-packages, so the CLI check does not cover them. They are tested with a model of the workflow only.
+An earlier run showed that the model has no text for the condition of a loop. For the cross-platform projects on Linux it had no
+annotations either. The rules [read both from the saved file](security-rules.md#limits), and this run covers that too.
+SUPER-AI-004 and SUPER-AI-005 need other packages, so the CLI check does not cover them. They are tested with a model of the workflow only.
 The check does not call `uip rpa analyzer-rules list`, so we do not know yet whether that command lists the rules of a package.
 
 Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`

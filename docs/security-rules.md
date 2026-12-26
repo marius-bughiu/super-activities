@@ -140,6 +140,8 @@ The rule reports an AI step inside **While** or **Do While** if nothing in the w
 - A condition or a Boolean value in the loop reads a number, a count or a time, such as `attempts < 3` or `Now < deadline`. The condition
   of a loop inside does not count, because it starts again in each round. Activities in **Comment Out** do not count either.
 
+If the rule cannot read the condition of the loop, the finding says so. See the [limits](#limits).
+
 The rule does not check whether the limit works. **For Each** ends with its list and gives no finding. The rule does not see a loop
 that a flowchart or state machine draws with arrows.
 
@@ -397,6 +399,8 @@ count or list what you suppress, so record the reason with the change. To turn a
   the value and the start, and no `Then` in front of the value on the same line. All other cases give no finding. The rules do not read
   `ArgumentList`, and SUPER-AI-006 does not read named arguments.
 - The model does not show the conditions of flow decisions, switches and transitions.
+- In our checks with the UiPath CLI the model did not show the condition of a loop, and for a cross-platform project on Linux it had
+  no annotations. The rules read both from the saved workflow file, so save the workflow before you analyze it.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a
   credential or a query in a row.

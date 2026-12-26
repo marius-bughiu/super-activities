@@ -32,6 +32,8 @@ internal sealed class WorkflowScan
     // Defaults, assignments and outputs with the activity that stores them. An output and a missing default have no value here.
     private readonly Lazy<ILookup<string, (IActivityModel Activity, Expression? Value)>> _writes;
     private readonly Lazy<StepOrder> _order;
+    private readonly Lazy<WorkflowFile?> _file;
+    private readonly Lazy<bool> _showsAnnotations;
 
     internal bool CSharp { get; }
     internal IWorkflowModel Workflow { get; }
@@ -72,6 +74,8 @@ internal sealed class WorkflowScan
             .Concat(Outputs().Select(entry => (Activity: (IActivityModel?)entry.Activity, entry.Name, Value: (Expression?)null)))
             .Where(entry => entry.Activity is not null).ToLookup(entry => entry.Name, entry => (entry.Activity!, entry.Value), _comparer));
         _order = new(() => new(workflow.Root));
+        _file = new(() => WorkflowFile.Open(workflow));
+        _showsAnnotations = new(() => AllActivities.Any(activity => !string.IsNullOrEmpty(activity.AnnotationText)));
         Values = _values.SelectMany(entry => entry, (entry, value) => (entry.Key, value)).ToArray();
         // If the model hides the rows of a Multiple Assign, any variable can have a new value.
         bool hidden = Activities.Any(activity => AnalyzerModels.TypeName(activity) == MultipleAssign && Members(activity).All(member => member.Target is null));
@@ -171,7 +175,8 @@ internal sealed class WorkflowScan
         return (null, key);
     }
 
-    internal Expression Read(IActivityModel? activity, IMemberModel member) => Read(activity, member.DefinedExpression, member.HasLiteralExpression);
+    internal Expression Read(IActivityModel? activity, IMemberModel member) => activity is not null && IsHidden(member)
+        ? Read(activity, _file.Value?.Condition(activity)) : Read(activity, member.DefinedExpression, member.HasLiteralExpression);
     // A name that a property holds as text, such as the key of an entry.
     internal Expression ReadName(IActivityModel activity, string name) => Read(activity, name);
     internal Expression ReadDefault(IActivityModel? activity, IVariableModel variable) => Read(activity, variable.DefaultValue, variable.HasLiteralExpression);
@@ -211,6 +216,17 @@ internal sealed class WorkflowScan
                     pending.Enqueue((source, value));
         }
     }
+
+    // The model shows the condition of a loop only as the name of the activity that holds the expression.
+    private static bool IsHidden(IMemberModel member) =>
+        SameName(member.DisplayName, "Condition") && TypeName(member.Type) == "System.Activities.Activity`1";
+
+    // False if the file of the workflow does not have it either.
+    internal bool CanRead(IActivityModel activity, IMemberModel member) => !IsHidden(member) || _file.Value?.Condition(activity) is not null;
+
+    // A model without any annotation can hide them, so the file decides then.
+    internal string Annotation(IActivityModel activity) =>
+        (_showsAnnotations.Value ? activity.AnnotationText : _file.Value?.Annotation(activity)) ?? "";
 
     // A condition, or a value that becomes a Boolean. The condition of a loop is an activity, and Assign hides the type of its value.
     internal bool IsTest(IActivityModel activity, ActivityMember member) => SameName(member.Name, "Condition")

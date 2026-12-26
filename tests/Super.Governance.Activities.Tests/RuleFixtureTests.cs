@@ -32,8 +32,7 @@ public sealed class RuleFixtureTests : IDisposable
     public void ReportsTheMarkedActivitiesAndNothingElse(string id, string language, bool nested)
     {
         var fixture = Fixture(id, language);
-        var project = RuleRunner.Project(_folder, language == "CSharp");
-        var result = RuleRunner.Run(id, new XamlModel(project, nested).Workflow(fixture, "Main.xaml"));
+        var result = RuleRunner.Run(id, Saved(fixture, language, nested: nested));
 
         var findings = result.InspectionMessages.Cast<ActivityMessage>().ToArray();
         Assert.Equal(Marked(fixture), findings.Select(finding => finding.ActivityDisplayName).Distinct().Order());
@@ -64,7 +63,7 @@ public sealed class RuleFixtureTests : IDisposable
             if (!element.HasElements && element.Value.Trim() is ['[', .., ']'] expression)
                 element.Value = Change(expression);
         }
-        var result = RuleRunner.Run(id, new XamlModel(RuleRunner.Project(_folder)).Workflow(fixture, "Main.xaml"));
+        var result = RuleRunner.Run(id, Saved(fixture, "VisualBasic"));
         Assert.Equal(Marked(fixture), result.InspectionMessages.Cast<ActivityMessage>().Select(finding => finding.ActivityDisplayName).Distinct().Order());
     }
 
@@ -87,7 +86,7 @@ public sealed class RuleFixtureTests : IDisposable
     public void WorkflowsForTheCliNameTheRuleThatReportsEachActivity(string language, string name)
     {
         var fixture = XElement.Parse(Synthetic.Fill(File.ReadAllText(Path.Combine(Cli, language, name + ".xaml"))));
-        var workflow = new XamlModel(RuleRunner.Project(_folder, language == "CSharp")).Workflow(fixture, name + ".xaml");
+        var workflow = Saved(fixture, language, name + ".xaml");
         var expected = fixture.Descendants().Attributes("DisplayName").Select(name => name.Value)
             .Where(name => name.StartsWith("SUPER-", StringComparison.Ordinal)).Select(name => (name.Split(' ')[0], name));
         var findings = RuleRunner.Rules().OfType<Rule<IWorkflowModel>>().SelectMany(rule =>
@@ -125,6 +124,36 @@ public sealed class RuleFixtureTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "Data", "settings.json"), Synthetic.Fill(File.ReadAllText(Path.Combine(Cli, "Data", "settings.json"))));
         Assert.Equal(["Data/settings.json: hardcoded password in OrderSystem.Password."],
             RuleRunner.Run("SUPER-SEC-002", RuleRunner.Project(_folder)).Messages);
+    }
+
+    // The model of a cross-platform project on Linux had no annotations, and the file has them.
+    [Theory]
+    [InlineData("SUPER-AI-006", "VisualBasic")]
+    [InlineData("SUPER-AI-006", "CSharp")]
+    [InlineData("SUPER-SEC-001", "VisualBasic")]
+    [InlineData("SUPER-SEC-001", "CSharp")]
+    public void AnnotationsComeFromTheFileIfTheModelHasNone(string id, string language)
+    {
+        var fixture = Fixture(id, language);
+        var result = RuleRunner.Run(id, Saved(fixture, language, annotations: false));
+        Assert.Equal(Marked(fixture), result.InspectionMessages.Cast<ActivityMessage>().Select(finding => finding.ActivityDisplayName).Distinct().Order());
+    }
+
+    // A project from Windows can name its files with backslashes on Linux too.
+    [Fact]
+    public void AFileInASubfolderIsFound()
+    {
+        var fixture = Fixture("SUPER-AI-007", "VisualBasic");
+        Directory.CreateDirectory(Path.Combine(_folder, "Orders"));
+        XamlModel.Save(fixture, _folder, Path.Combine("Orders", "Main.xaml"));
+        var result = RuleRunner.Run("SUPER-AI-007", new XamlModel(RuleRunner.Project(_folder)).Workflow(fixture, "Orders\\Main.xaml"));
+        Assert.Equal(Marked(fixture), result.InspectionMessages.Cast<ActivityMessage>().Select(finding => finding.ActivityDisplayName).Distinct().Order());
+    }
+
+    private IWorkflowModel Saved(XElement fixture, string language, string path = "Main.xaml", bool nested = false, bool annotations = true)
+    {
+        XamlModel.Save(fixture, _folder, path);
+        return new XamlModel(RuleRunner.Project(_folder, language == "CSharp"), nested, annotations).Workflow(fixture, path);
     }
 
     private static readonly string Cli = Path.Combine(AppContext.BaseDirectory, "Cli");

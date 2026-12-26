@@ -44,8 +44,6 @@ internal static class CodingAgents
     {
         foreach (var activity in scan.Activities)
         {
-            if (!string.IsNullOrWhiteSpace(activity.AnnotationText))
-                continue;
             string type = AnalyzerModels.TypeName(activity);
             // The code of a Python script is no command line.
             var inputs = DynamicCommands.Inputs.Where(input => input.Type == type && !input.Names.Contains("Code"))
@@ -57,7 +55,8 @@ internal static class CodingAgents
                 _ => scan.ReadCode(activity) is { } code ? ProcessCode.Starts(code) : [],
             };
             var member = inputs.LastOrDefault() ?? WorkflowScan.Member(activity, "Code");
-            foreach (var (name, option) in starts.SelectMany(start => Find(start.Program, start.Text, start.Script)).DistinctBy(found => found.Name))
+            foreach (var (name, option) in starts.SelectMany(start => Find(start.Program, start.Text, start.Script)).DistinctBy(found => found.Name)
+                .Where(_ => string.IsNullOrWhiteSpace(scan.Annotation(activity))))
                 yield return new($"starts {name} with {option}, so it acts without asking. No annotation gives the reason.", activity, member?.Model);
 
             IEnumerable<Expression> Values(ActivityMember input) => scan.TraceBefore(activity, input.Model);
