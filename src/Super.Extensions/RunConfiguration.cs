@@ -694,8 +694,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return true;
     }
 
-    /// <summary>The operator, and not the project, wants a job to fail if Super cannot attach.</summary>
-    internal bool PolicyFailsJob => Central.Closed || Enforces(SuperExtensionsSettingKeys.FailJobOnAttachFailure);
+    internal bool PolicyFailsJob => Central.FailsJob;
 
     internal bool FailJob()
     {

@@ -25,7 +25,7 @@ internal sealed partial class SecurityRecord
         _fields[PolicyField + "reason"] = reason;
         if (policy.Source != null) _fields[PolicyField + "source"] = policy.Source;
         _fields[PolicyField + "applied"] = policy.Rules == null || unattached ? "none" : policy.Kind == null ? "current" : "cached";
-        _fields[PolicyField + "blocked"] = policy.Blocks || unattached && policy.Closed;
+        _fields[PolicyField + "blocked"] = policy.Blocks || unattached && policy.FailsJob;
         // A type name or a setting key. The project's detectors must not rewrite it.
         if (subject != null) _fields[PolicyField + "subject"] = subject.Length <= MaxTextLength ? subject : subject[..MaxTextLength];
     }
