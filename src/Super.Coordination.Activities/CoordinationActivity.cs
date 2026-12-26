@@ -102,7 +102,7 @@ public abstract class CoordinationActivity : NativeActivity
             throw new InvalidOperationException($"'{DisplayName}' would wait for its own job. A scope around it already holds {target}.");
 
         var services = context.GetExtension<CoordinationServices>() ?? CoordinationServices.Shared;
-        var session = new LeaseSession(() => Open(services.Open(target.Provider, connection)),
+        var session = new LeaseSession(() => Open(services.Open(Provider, connection)),
             new LeaseRequest(target.Key, permits, duration), services.Clock);
         var run = new LeaseRun(target, session, services.Clock);
         // A live connection cannot move to another process. Enter before the first request, so that no
@@ -192,5 +192,5 @@ public abstract class CoordinationActivity : NativeActivity
         base.Abort(context);
     }
 
-    private static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
+    internal static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 }

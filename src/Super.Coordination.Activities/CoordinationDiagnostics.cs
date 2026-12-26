@@ -18,6 +18,7 @@ internal sealed class CoordinationDiagnostics(string name)
     private ActivitySource? _source;
     private Histogram<double>? _waits;
     private Counter<long>? _losses;
+    private Counter<long>? _transitions;
 
     /// <summary>Writes one line without the resource name, which can hold business data.</summary>
     internal static void Log(ActivityContext context, TraceEventType level, FormattableString text)
@@ -50,15 +51,32 @@ internal sealed class CoordinationDiagnostics(string name)
             CreateInstruments();
             _waits!.Record(waited.TotalSeconds, tags);
         });
+        // The hash and the attempts would create too many metric series.
+        Trace("AcquireLease", target, waited, [.. tags, new("coordination.attempts", attempts)]);
+    }
+
+    /// <summary>Reports that this job changed the state of a circuit. Other jobs only see the new state.</summary>
+    internal void Changed(LeaseTarget target, string state)
+    {
+        KeyValuePair<string, object?>[] tags =
+            [new("coordination.provider", target.ProviderName), new("coordination.circuit.state", state)];
+        Try(() =>
+        {
+            CreateInstruments();
+            _transitions!.Add(1, tags);
+        });
+        Trace("ChangeCircuit", target, TimeSpan.Zero, tags);
+    }
+
+    private void Trace(string operation, LeaseTarget target, TimeSpan time, KeyValuePair<string, object?>[] tags)
+    {
         var parent = TraceActivity.Current;
         Try(() =>
         {
             lock (_gate) _source ??= new ActivitySource(name);
-            using var span = _source.StartActivity("AcquireLease", ActivityKind.Internal, parentContext: default,
-                tags, startTime: DateTimeOffset.UtcNow - waited);
-            // The hash and the attempts would create too many metric series.
+            using var span = _source.StartActivity(operation, ActivityKind.Internal, parentContext: default,
+                tags, startTime: DateTimeOffset.UtcNow - time);
             span?.SetTag("coordination.resource", ResourceKey.Short(target.Key));
-            span?.SetTag("coordination.attempts", attempts);
         });
         // A listener that throws can leave the span in place.
         if (TraceActivity.Current != parent) TraceActivity.Current = parent;
@@ -87,7 +105,7 @@ internal sealed class CoordinationDiagnostics(string name)
     {
         lock (_gate)
         {
-            if (_losses is not null) return;
+            if (_transitions is not null) return;
             var meter = new Meter(name);
             try
             {
@@ -95,6 +113,8 @@ internal sealed class CoordinationDiagnostics(string name)
                     "Time from the start of the activity until the server granted or refused the resource.");
                 _losses = meter.CreateCounter<long>("super.coordination.leases.lost", "{lease}",
                     "Leases that ended before the job released them.");
+                _transitions = meter.CreateCounter<long>("super.coordination.circuit.transitions", "{transition}",
+                    "Circuits that this job opened, started to test or closed.");
             }
             catch
             {

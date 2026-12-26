@@ -49,6 +49,28 @@ internal static class SqlRecords
                 DELETE FROM super.coordination WHERE resource_key = @name;
                 SET @answer = 1;
             END;
+            """),
+        [RecordOperation.Take] = Batch("""
+            DECLARE @full datetime2(3) = DATEADD(millisecond, CAST(@time AS int), CASE WHEN @expiry > @now THEN @expiry ELSE @now END);
+            SET @reply = DATEDIFF(millisecond, @now, @full);
+            SET @answer = CASE WHEN CAST(@reply AS bigint) <= @limit THEN 1 ELSE 2 END;
+            IF @answer = 1
+            BEGIN
+                UPDATE super.coordination SET expires_at = @full WHERE resource_key = @name;
+                IF @@ROWCOUNT = 0
+                    INSERT INTO super.coordination (resource_key, owner, done, expires_at) VALUES (@name, '', 0, @full);
+            END;
+            """),
+        [RecordOperation.Read] = Batch("""
+            SET @reply = CONCAT(DATEDIFF_BIG(millisecond, '1970-01-01', @now),
+                CASE WHEN @holder IS NOT NULL THEN CONCAT('|', @holder, '|', @kept) END);
+            SELECT @answer = CASE WHEN @holder IS NOT NULL THEN 3 ELSE 0 END, @kept = NULL;
+            """),
+        [RecordOperation.Swap] = Batch($"""
+            IF @holder IS NULL OR @holder = @previous
+            BEGIN
+                {Write(done: 1)}
+            END;
             """)
     };
 
@@ -62,7 +84,7 @@ internal static class SqlRecords
         SET NOCOUNT ON;
         SET XACT_ABORT ON;
         DECLARE @name varchar(100) = @key, @me varchar(32) = {(work.Contains("@me") ? "@owner" : "NULL")},
-            @holder varchar(32), @done bit, @kept nvarchar(max), @expiry datetime2(3), @answer int = 0;
+            @holder varchar(32), @done bit, @kept nvarchar(max), @expiry datetime2(3), @answer int = 0, @reply nvarchar(max);
         BEGIN TRANSACTION;
         SELECT @holder = owner, @done = done, @kept = outputs, @expiry = expires_at
         FROM super.coordination WITH (UPDLOCK, HOLDLOCK) WHERE resource_key = @name;
@@ -71,7 +93,7 @@ internal static class SqlRecords
         IF @expiry <= @now SELECT @holder = NULL, @done = NULL;
         {work}
         COMMIT TRANSACTION;
-        SELECT CONCAT(@answer, CASE WHEN @answer = 3 THEN @kept END);
+        SELECT CONCAT(@answer, CASE WHEN @answer = 3 THEN @kept END, @reply);
         """;
 
     private static string Write(int done) => $"""

@@ -18,11 +18,12 @@ from package_history import ROOT, git
 CHECKS = ROOT / "tools/release-checks"
 GOVERNANCE = "M.Super.Governance.Activities"
 AUDIT = "M.Super.Audit.Activities"
+COORDINATION = "M.Super.Coordination.Activities"
 HTTP = "M.Super.Http.Activities"
 MCP = "M.Super.Mcp.Activities"
 SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
-          "Scopes": ("M.Super.Coordination.Activities", MCP), "Processes": (MCP,)}
-BUSINESS = ("M.Super.Activities", "M.Super.Json.Activities", "M.Super.Testing.Activities")
+          "Scopes": (COORDINATION, MCP), "Processes": (MCP,)}
+BUSINESS = ("M.Super.Activities", COORDINATION, "M.Super.Json.Activities", "M.Super.Testing.Activities")
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 

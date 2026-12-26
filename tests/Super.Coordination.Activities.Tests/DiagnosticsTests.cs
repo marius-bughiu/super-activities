@@ -149,6 +149,62 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
+    public async Task ReportsEveryChangeOfACircuitOnce()
+    {
+        using var trace = Trace();
+        using var measure = Measure();
+        const string resource = "customer 4711 of Example Bank";
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        async Task<string> Call(System.Activities.Activity body) =>
+            (await new Job(Circuit(body, threshold: 2, resource), server, _robot.Runtime).Start().Completed).TerminationException?.ToString() ?? "";
+        var text = "";
+        for (var failure = 0; failure < 2; failure++) await Call(Step(() => throw new TimeoutException()));
+        text += await Call(Step(() => { }));
+        clock.Sleep(60);
+        await Call(Step(() => throw new TimeoutException()));
+        clock.Sleep(60);
+        await Call(Step(() => { }));
+        await Call(Step(() => { }));
+
+        var name = "circuit " + ResourceKey.Short(ResourceKey.Create("circuit", resource));
+        string[] lines =
+        [
+            $"opened {name} for 60 s, because 2 bodies failed within 60 s.", $"tests {name} after its break.",
+            $"opened {name} for 60 s, because the test failed.", $"tests {name} after its break.", $"closed {name}, because the test succeeded."
+        ];
+        Assert.Equal(lines.Select(line => $"[{Source}] Circuit Breaker Scope {line}"), _robot.Lines.Select(line => line.Message));
+        Assert.Equal([TraceEventType.Warning, TraceEventType.Information, TraceEventType.Warning, TraceEventType.Information, TraceEventType.Information],
+            _robot.Lines.Select(line => line.EventType));
+
+        string[] states = ["open", "half_open", "open", "half_open", "closed"];
+        var changes = _measurements.Where(one => one.Name == "super.coordination.circuit.transitions").ToList();
+        Assert.Equal(states.Select(state => new Dictionary<string, object?> { ["coordination.provider"] = "sql_server", ["coordination.circuit.state"] = state }),
+            changes.Select(one => one.Tags));
+        Assert.All(changes, one => Assert.Equal(("{transition}", 1), (one.Unit, one.Value)));
+        var spans = _spans.Where(span => span.OperationName == "ChangeCircuit").ToList();
+        Assert.Equal(states, spans.Select(span => span.GetTagItem("coordination.circuit.state")));
+        Assert.All(spans, span => Assert.Equal(name[8..], span.GetTagItem("coordination.resource")));
+        Assert.Contains(_measurements, one => Tags("busy", contended: true, "circuit").SequenceEqual(one.Tags));
+
+        text += string.Join('\n', _robot.Lines.Select(line => line.Message).Concat(_spans.SelectMany(span => span.TagObjects).Select(tag => $"{tag.Value}")));
+        Assert.DoesNotContain(resource, text);
+        Assert.DoesNotContain("password", text);
+        Assert.Contains("CircuitOpenException", text);
+    }
+
+    [Fact]
+    public async Task ReportsStateOfOneJobWithoutAServer()
+    {
+        using var measure = Measure();
+        var scope = Limit(Step(() => { }));
+        (scope.SharedBy, scope.ConnectionString) = (StateSharing.ThisJob, new());
+        Assert.Null((await Run(scope)).TerminationException);
+        var tags = Assert.Single(_measurements).Tags;
+        Assert.Equal(("limit", "in_memory", "acquired"), (tags["coordination.primitive"], tags["coordination.provider"], tags["coordination.outcome"]));
+    }
+
+    [Fact]
     public async Task NeverShowsTheResourceOrTheConnection()
     {
         using var trace = Trace();
@@ -179,12 +235,18 @@ public sealed class DiagnosticsTests
         };
         ActivitySource.AddActivityListener(trace);
         using var measure = new MeterListener { InstrumentPublished = (instrument, subscriber) => subscriber.EnableMeasurementEvents(instrument) };
-        measure.SetMeasurementEventCallback<double>((_, _, _, _) => throw new InvalidOperationException("Metric unavailable."));
+        var fails = true;
+        measure.SetMeasurementEventCallback<double>((_, _, _, _) =>
+        {
+            if (fails) throw new InvalidOperationException("Metric unavailable.");
+        });
         measure.Start();
         _robot.Broken = true;
         var ran = false;
         var before = TraceActivity.Current;
         var end = await Run(Lock(Step(() => ran = true)));
+        // .NET 8 still calls a listener after its end. It would hide the values from the listeners of other tests.
+        fails = false;
         Assert.True(ran);
         Assert.Null(end.TerminationException);
         Assert.Same(before, TraceActivity.Current);
@@ -216,6 +278,49 @@ public sealed class DiagnosticsTests
         Assert.EndsWith("before the next step could start. No step ran without protection.", error.Message);
         Assert.Contains(" lost lock ", Assert.Single(_robot.Texts(TraceEventType.Warning)));
         Assert.True(server.AllClosed);
+    }
+
+    [Fact]
+    public async Task AbortBeforeTheClosingStepStartsStillEndsTheTestOfACircuit()
+    {
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        await new Job(Circuit(Step(() => throw new HttpRequestException("503")), threshold: 1), server).Start().Fails<HttpRequestException>();
+        clock.Sleep(60);
+        // The server starts the test, but its slow answer keeps the body from running.
+        server.Asking = request =>
+        {
+            if (request.Operation == RecordOperation.Swap)
+            {
+                server.Asking = _ => Task.CompletedTask;
+                clock.Sleep(3);
+            }
+            return Task.CompletedTask;
+        };
+        string Probe() => Activities.Circuit.Read(server.Records.Ask(new(RecordOperation.Read, ResourceKey.Create("circuit", "invoices/api"))).Outputs).Circuit.Probe;
+        var ran = false;
+        var scope = Circuit(Step(() => ran = true));
+        scope.LeaseDuration = TimeSpan.FromSeconds(5);
+        var job = new Job(scope, server);
+        var test = "";
+        using var measure = new MeterListener
+        {
+            InstrumentPublished = (instrument, subscriber) =>
+            {
+                if (instrument.Meter.Name == Source) subscriber.EnableMeasurementEvents(instrument);
+            }
+        };
+        // The scope schedules its closing step right after this callback, and the workflow stops before that step.
+        measure.SetMeasurementEventCallback<double>((_, _, _, _) =>
+        {
+            test = Probe();
+            job.App.Abort();
+        });
+        measure.Start();
+        await Assert.ThrowsAsync<WorkflowApplicationAbortedException>(() => job.Start().Completed);
+        await ManualClock.Eventually(() => Probe().Length == 0 && server.AllClosed);
+        Assert.NotEmpty(test);
+        Assert.False(ran);
     }
 
     [Fact]

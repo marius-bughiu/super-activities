@@ -11,6 +11,9 @@ internal class CoordinationServices
 
     internal virtual Clock Clock => Clock.System;
 
+    /// <summary>State that only the steps of one job share.</summary>
+    internal virtual ICoordinationStore Memory => MemoryStore.Shared;
+
     internal virtual ICoordinationStore Open(CoordinationProvider provider, string connection) => provider switch
     {
         CoordinationProvider.SqlServer => new SqlStore(connection),

@@ -59,8 +59,8 @@ internal abstract class DbStore : ICoordinationStore
     public abstract Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null);
 
     /// <summary>
-    /// The statement for one operation. It may use @key, @owner, @time in milliseconds and @outputs, and
-    /// returns one text for <see cref="RecordAnswer.Parse"/>.
+    /// The statement for one operation. It may use @key, @owner, @previous, @outputs, and @time and @limit in
+    /// milliseconds. It returns one text for <see cref="RecordAnswer.Parse"/>.
     /// </summary>
     private protected abstract string GetStatement(RecordOperation operation);
 
@@ -71,14 +71,21 @@ internal abstract class DbStore : ICoordinationStore
         var sql = GetStatement(request.Operation);
         (string Name, object? Value)[] values =
         [
-            ("@key", request.Key), ("@owner", request.Owner), ("@time", (long)request.Time.TotalMilliseconds), ("@outputs", request.Outputs)
+            ("@key", request.Key), ("@owner", request.Owner), ("@time", (long)request.Time.TotalMilliseconds), ("@outputs", request.Outputs),
+            ("@limit", (long)request.Limit.TotalMilliseconds), ("@previous", request.Previous)
         ];
         values = [.. values.Where(value => sql.Contains(value.Name))];
-        sending?.Invoke();
-        var answer = await AskAsync(sql, cancellation, values).ConfigureAwait(false);
         // PostgreSQL decides on the newest row but reads older ones. A row that another job wrote in this
-        // moment is then missing in the answer, and a second statement finds it.
-        if (answer is null && request.Operation is RecordOperation.Claim or RecordOperation.Mark)
+        // moment is then missing in the answer, and the next statement finds it. A rate limit can need more
+        // than two when other jobs take each permit that becomes free in between.
+        var attempts = request.Operation switch
+        {
+            RecordOperation.Claim or RecordOperation.Mark => 2,
+            RecordOperation.Take => 20,
+            _ => 1
+        };
+        string? answer = null;
+        while (answer is null && attempts-- > 0)
         {
             sending?.Invoke();
             answer = await AskAsync(sql, cancellation, values).ConfigureAwait(false);

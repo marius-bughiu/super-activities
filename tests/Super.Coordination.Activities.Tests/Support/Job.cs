@@ -17,6 +17,9 @@ internal sealed class Job
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal Job(Activity workflow, TestServer server, IExecutorRuntime? robot = null, InstanceStore? store = null,
+        Dictionary<string, object>? inputs = null) : this(workflow, new TestServices(server), robot, store, inputs) { }
+
+    internal Job(Activity workflow, CoordinationServices services, IExecutorRuntime? robot = null, InstanceStore? store = null,
         Dictionary<string, object>? inputs = null)
     {
         // A suspended instance cannot be loaded into a host that has inputs, not even empty ones.
@@ -24,7 +27,7 @@ internal sealed class Job
         App.Completed = _completed.SetResult;
         App.Aborted = e => _completed.TrySetException(e.Reason);
         App.OnUnhandledException = _ => UnhandledExceptionAction.Terminate;
-        App.Extensions.Add<CoordinationServices>(() => new TestServices(server));
+        App.Extensions.Add(() => services);
         if (robot is not null) App.Extensions.Add(robot);
         if (store is null) return;
         App.InstanceStore = store;
@@ -78,6 +81,16 @@ internal static class Make
         activity.WaitTimeout = TimeSpan.FromSeconds(wait);
         return activity;
     }
+
+    internal static RateLimitScope Limit(Activity body, int permits = 10, double wait = 300, string resource = "invoices/api") => new()
+    {
+        Resource = resource, Permits = permits, WaitTimeout = TimeSpan.FromSeconds(wait), ConnectionString = Connected, Body = Body(body)
+    };
+
+    internal static CircuitBreakerScope Circuit(Activity body, int threshold = 3, string resource = "invoices/api") => new()
+    {
+        Resource = resource, FailureThreshold = threshold, ConnectionString = Connected, Body = Body(body)
+    };
 
     internal static LockScope Lock(Activity body, double wait = 0, string resource = "ledger") =>
         Ready(new LockScope { Resource = resource, Body = Body(body) }, wait);

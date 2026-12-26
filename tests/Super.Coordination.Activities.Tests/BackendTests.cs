@@ -136,8 +136,90 @@ public sealed class BackendTests(ITestOutputHelper output)
     public async Task RecordsFollowTheContract(CoordinationProvider provider)
     {
         ICoordinationStore Open() => new CoordinationServices().Open(provider, Backend.Connection(provider));
-        await RecordContract.Check(Open, Task.Delay, TimeSpan.FromSeconds(1));
+        await RecordContract.Check(Open, Task.Delay, TimeSpan.FromSeconds(3));
         await RecordContract.CheckRace(Open, jobs: 8, rounds: 100);
+        await RecordContract.CheckState(Open, Task.Delay, slow: TimeSpan.FromSeconds(9));
+        await RecordContract.CheckLimitRace(Open, Task.Delay, jobs: 16, rounds: 50);
+    }
+
+    // Ten permits at once and ten more in three seconds: the shape of the five-minute check in RateLimitTests, but faster.
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task ThreeProcessesShareTheRateLimit(CoordinationProvider provider)
+    {
+        const int seconds = 15;
+        var end = Stopwatch.GetTimestamp() + (seconds + 5) * Stopwatch.Frequency;
+        var jobs = Enumerable.Range(0, 3).Select(_ => Backend.StartLimit(provider, _resource, end)).ToList();
+        try
+        {
+            var events = await Task.WhenAll(jobs.Select(job => job.Finishes()));
+            var starts = events.SelectMany(one => one).Select(one => one.Time).Order().ToList();
+            output.WriteLine($"{provider}: the processes started {string.Join(" + ", events.Select(one => one.Count))} bodies.");
+            // The server granted the first permit up to a second before the body could write its line.
+            double Passed(long time) => (time - starts[0]) / (double)Stopwatch.Frequency + 1;
+            for (var start = 0; start < starts.Count; start++) Assert.InRange(start + 1, 1, 10 + Passed(starts[start]) / 0.3);
+            Assert.InRange(starts.Count(time => Passed(time) <= seconds), 40, 60);
+            Assert.All(events, one => Assert.True(one.Count >= 10, "A process got too few permits."));
+        }
+        finally { jobs.ForEach(job => job.Dispose()); }
+    }
+
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task ThreeProcessesShareTheCircuit(CoordinationProvider provider)
+    {
+        long At(double seconds) => (long)(seconds * Stopwatch.Frequency);
+        var now = Stopwatch.GetTimestamp();
+        // The dependency fails until it is repaired. The break takes two seconds.
+        var (repaired, end) = (now + At(9), now + At(16));
+        var jobs = Enumerable.Range(0, 3).Select(_ => Backend.StartCircuit(provider, _resource, hold: 300, repaired, end)).ToList();
+        try
+        {
+            var events = await Task.WhenAll(jobs.Select(job => job.Finishes()));
+            var calls = events.SelectMany(one => one.Chunk(2).Select(call => (Enter: call[0].Time, Exit: call[1].Time))).OrderBy(call => call.Enter).ToList();
+            var first = calls.FindIndex(1, call => call.Enter - calls[calls.IndexOf(call) - 1].Enter > At(1.5));
+            output.WriteLine($"{provider}: {first} calls before the circuit opened, {calls.Count} in total.");
+            // Every process can have one more call on its way when the fifth failure opens the circuit.
+            Assert.InRange(first, 5, 7);
+            var tests = calls.Skip(first).ToList();
+            var success = tests.FindIndex(call => call.Exit >= repaired);
+            // Each test is the only call. A failed one starts a whole new break.
+            for (var test = 0; test <= success; test++)
+                Assert.True(tests[test + 1].Enter - tests[test].Exit >= (test < success ? At(1.99) : 0), $"Test {test} was not alone.");
+            Assert.All(events, one => Assert.Contains(one, call => call.Time > tests[success].Exit));
+        }
+        finally { jobs.ForEach(job => job.Dispose()); }
+    }
+
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task TestOfAKilledJobIsTakenOver(CoordinationProvider provider)
+    {
+        const int lease = 5;
+        Assert.Throws<DependencyException>(() => WorkflowInvoker.Invoke(Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => throw new DependencyException()))));
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        using var tester = Backend.StartCircuit(provider, _resource, hold: 600_000, 0, 0);
+        await tester.Enters();
+        var ran = false;
+        void Next() => WorkflowInvoker.Invoke(Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => ran = true)));
+        // The other process renews its test, so its long body keeps everybody else out.
+        await Task.Delay(TimeSpan.FromSeconds(lease + 1));
+        Assert.InRange(Assert.Throws<CircuitOpenException>(Next).RetryAfter.TotalSeconds, 0.1, lease);
+        tester.Kill();
+        var time = Stopwatch.StartNew();
+        while (!ran)
+        {
+            try { Next(); }
+            catch (CircuitOpenException) { await Task.Delay(100); }
+        }
+        output.WriteLine($"{provider}: next test {time.Elapsed.TotalSeconds:0.0} s after the tester was killed (lease {lease} s).");
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, lease + 2);
     }
 
     [Theory]
@@ -189,7 +271,8 @@ public sealed class BackendTests(ITestOutputHelper output)
         try
         {
             foreach (var (_, statement) in SqlRecords.Statements)
-                Assert.NotNull(await Run(statement, ("@key", _resource), ("@owner", "a"), ("@time", 60_000L), ("@outputs", "{}")));
+                Assert.NotNull(await Run(statement, ("@key", _resource), ("@owner", "a"), ("@time", 60_000L), ("@outputs", "{}"),
+                    ("@limit", 60_000L), ("@previous", "")));
             await Assert.ThrowsAsync<SqlException>(() => Run("DROP TABLE super.coordination;"));
         }
         finally { await Run($"REVERT; DROP USER {user};"); }
@@ -223,7 +306,8 @@ public sealed class BackendTests(ITestOutputHelper output)
                 """);
             await Run(connection, script);
             Assert.Equal("new", await Run(connection, "SELECT STRING_AGG(resource_key, ',') FROM super.coordination;"));
-            await RecordContract.Check(() => new CoordinationServices().Open(provider, connection), Task.Delay, TimeSpan.FromSeconds(1));
+            await RecordContract.Check(() => new CoordinationServices().Open(provider, connection), Task.Delay, TimeSpan.FromSeconds(3));
+            await RecordContract.CheckState(() => new CoordinationServices().Open(provider, connection), Task.Delay, slow: TimeSpan.FromSeconds(9));
         }
         finally { await Run(server, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {name};"); }
     }

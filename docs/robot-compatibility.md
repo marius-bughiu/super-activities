@@ -178,7 +178,7 @@ the lifecycle and fault events on Super Initialize and compiles
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
 **Coordination** references only `M.Super.Coordination.Activities`. It compiles all
-[lock](coordination.md) and [step activities](run-once.md) in a branch that never runs, so it needs no server. The
+[lock](coordination.md), [step](run-once.md), [rate limit and circuit activities](resilience.md) in a branch that never runs, so it needs no server. The
 restore check compares the version and SHA-512 hash of `StackExchange.Redis` with the
 [package lock](../src/Super.Coordination.Activities/packages.lock.json). The
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
@@ -572,7 +572,7 @@ and driver versions with a sanitized result to
 7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
    and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
    driver stays.
-8. **Studio.** Check icons, tooltips, lists and required fields of all nine activities. Create the
+8. **Studio.** Check icons, tooltips, lists and required fields of all thirteen activities. Create the
    variable for **Handle** from the property. Save, close and reopen the workflow.
 9. **Other servers.** Repeat the first two checks with SQL Server on another machine, Azure SQL
    Database, a hosted Redis and a real Azure Storage account. Include a failover of the first three.
@@ -586,6 +586,19 @@ and driver versions with a sanitized result to
     both items and compare it with `Key` and `UniqueKey` in the API.
 12. **Job ID.** Use **Key scope** Job. Note whether the ID stays the same after a suspension and resume and
     whether it changes after a restart. Check that a debug run in Studio reports an ID.
+13. **Rate limit.** Run `CallApi.xaml` in a loop on three robots for five minutes, with a limit of 10 per minute and
+    each supported server. Count `API called` in the job logs. No more than 60 calls may start. Use **Kill** on a
+    waiting job and check that the others keep their start times.
+14. **Circuit.** Let the call in `CallApi.xaml` fail on three robots until one of them logs `opened circuit`. The
+    others must stop calling at once, also those that wait for a permit. After the break exactly one logs
+    `tests circuit`. End its executor process and measure when the next one tests. Let that one succeed and check that
+    all robots call again. Repeat with the Rate Limit Scope in an invoked file and note whether a waiting job still
+    finds the open circuit.
+15. **State of one job.** Set **Shared by** to This job and leave the connection string empty. Check that two jobs on
+    one robot do not share the limit. Repeat with a job that runs directly after another one, and with preloaded
+    execution.
+16. **HTTP Request.** Send a request that returns 503 and one that times out inside a Circuit Breaker Scope, with
+    **Continue on error** False and no retry policy. Note which ones throw and which exception types appear.
 
 ## Check the MCP activities
 

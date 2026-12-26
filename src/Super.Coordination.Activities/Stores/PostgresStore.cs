@@ -44,6 +44,14 @@ internal sealed class PostgresStore : DbStore
         ORDER BY random() LIMIT 1
         """;
 
+    // When all permits of a rate limit are free again after one more was taken. An expired row means now.
+    private const string Full = "greatest(record.expires_at, clock_timestamp()) + CAST(@time AS double precision) * interval '1 millisecond'";
+    private const string Latest = "clock_timestamp() + CAST(@limit AS double precision) * interval '1 millisecond'";
+    private const string Stamp = "CAST(CAST(floor(extract(epoch FROM clock_timestamp()) * 1000) AS bigint) AS text)";
+
+    // Rounded up, so that no job starts too early.
+    private static string Left(string end) => $"CAST(CAST(ceil(extract(epoch FROM {end} - clock_timestamp()) * 1000) AS bigint) AS text)";
+
     private static readonly Dictionary<RecordOperation, string> All = new()
     {
         [RecordOperation.Claim] = WriteOrFind(done: false),
@@ -62,7 +70,26 @@ internal sealed class PostgresStore : DbStore
             SELECT '1' FROM changed
             UNION ALL
             {Find} AND NOT done
-            """
+            """,
+        // The second part reads the row as it was before the wait for other jobs. A refusal can only come from a
+        // row that is too far ahead, so an older one gives no answer and the next statement reads the newest.
+        [RecordOperation.Take] = $"""
+            WITH changed AS (
+                INSERT INTO super.coordination AS record (resource_key, owner, done, expires_at)
+                VALUES (@key, '', false, {Until})
+                ON CONFLICT (resource_key) DO UPDATE SET expires_at = {Full}
+                    WHERE {Full} <= {Latest}
+                RETURNING {Left("record.expires_at")} AS ahead)
+            SELECT '1' || ahead FROM changed
+            UNION ALL
+            SELECT '2' || {Left(Full)} FROM super.coordination AS record
+            WHERE resource_key = @key AND {Full} > {Latest} AND NOT EXISTS (SELECT 1 FROM changed)
+            """,
+        [RecordOperation.Read] = $"""
+            SELECT coalesce('3' || {Stamp} || '|' || (SELECT owner || '|' || coalesce(outputs, '')
+                FROM super.coordination WHERE resource_key = @key AND expires_at > clock_timestamp()), '0' || {Stamp})
+            """,
+        [RecordOperation.Swap] = Write(done: true) + " OR record.owner = @previous RETURNING '1'"
     };
 
     internal static IEnumerable<KeyValuePair<RecordOperation, string>> Statements => All;

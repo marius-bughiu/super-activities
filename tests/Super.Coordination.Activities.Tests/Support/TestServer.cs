@@ -6,6 +6,10 @@ internal sealed class TestServer(Clock? clock = null)
     private readonly Dictionary<string, Dictionary<TestLease, TimeSpan>> _keys = [];
     private int _open;
     private Records? _records;
+    private MemoryStore? _memory;
+
+    /// <summary>State that the activities keep without a server.</summary>
+    internal MemoryStore Memory => _memory ??= new(Clock);
 
     /// <summary>Claims and results of steps. Their claims last as long as the locks here.</summary>
     internal Records Records => _records ??= new(Clock);
@@ -118,10 +122,23 @@ internal sealed class TestServer(Clock? clock = null)
 internal sealed class TestServices(TestServer server) : CoordinationServices
 {
     internal override Clock Clock => server.Clock;
+    internal override ICoordinationStore Memory => server.Memory;
 
     internal override ICoordinationStore Open(CoordinationProvider provider, string connection)
     {
         lock (server.Opened) server.Opened.Add((provider, connection));
         return server.Open();
     }
+}
+
+/// <summary>
+/// A robot with its own services and its own connection to Redis. Several of them share nothing but the server
+/// and the simulated time.
+/// </summary>
+internal sealed class RedisServices(FakeRedis redis, Clock clock) : CoordinationServices
+{
+    private readonly IdleRedisConnections _connections = new(TimeSpan.FromMinutes(1), 4);
+    internal override Clock Clock => clock;
+    internal override ICoordinationStore Open(CoordinationProvider provider, string connection) =>
+        new RedisStore(redis.Connection, _connections);
 }
