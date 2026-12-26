@@ -11,6 +11,8 @@
 - Check the `uip` commands of coding agents with `super guard`, a hook for Claude Code, Codex, Copilot CLI,
   Gemini CLI and Antigravity. A policy allows, asks or denies each command. Unknown commands are denied. Each
   decision writes one audit record without secrets. No agent has run it live yet.
+- Require a recorded review of each file that a coding agent wrote or changed with `super provenance check`. It reads trailers and
+  `.super/provenance.json` from Git and compares the SHA-256 of the committed content. A shallow clone fails.
 - Compare workflows, `project.json` and the Object Repository with `super diff`. Versions are files, folders or Git commits.
   Layout changes are left out, and moved activities are recognized. The report is text, Markdown or JSON with a schema.
   `.github/actions/super-diff` keeps one comment on a pull request up to date.

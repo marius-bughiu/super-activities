@@ -22,6 +22,7 @@ Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other co
 agents. It allows, asks or denies their `uip` commands and records each decision.
 Use [`super access`](access-report.md) to compare the access of robot accounts with the systems that their security
 events name.
+Use [`super provenance check`](provenance.md) in CI to require a recorded review of each file that a coding agent wrote or changed.
 
 Use [`super diff`](diff.md) to compare two versions of workflows, `project.json` and the Object Repository without
 layout changes. The [GitHub action](../.github/actions/super-diff/README.md) comments the result on a pull request.

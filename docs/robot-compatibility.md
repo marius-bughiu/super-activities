@@ -1264,3 +1264,27 @@ Record the Robot build, the operating system and the package versions with each 
 | On a Windows machine without this folder, create it with a `settings.json` as a standard user and run a job. Then follow the steps for an existing folder and use the commands from [SUPER-H010](security/host-hardening.md#super-h010). | The first job runs without extensions and logs `SUPER-D004`. After the change Super attaches again. |
 | Turn on the recorder and failure snapshots in the machine file. Run a failing job whose project settings turn both off. | Both reports are written with the operator's values |
 | Set the permissions from [SUPER-H003](security/host-hardening.md#super-h003), [SUPER-H004](security/host-hardening.md#super-h004) and [SUPER-H013](security/host-hardening.md#super-h013). Run a job in Service Mode and in User Mode. | The job runs and writes its files. Another standard account cannot change them. |
+
+## Verify the guardrail kit
+
+**Every check below is unverified.** The tests of the [guardrail kit](../samples/agent-guardrails/README.md) build a real Git repository and run
+its scripts with a stand-in for `uip`. No service, agent or UiPath program has run them. Use a test repository, a test tenant and
+synthetic data. Record the versions of `uip`, `super` and the agent with each result.
+
+1. **GitHub.** Copy the kit into a test repository, use versions from your own feed and make both jobs required. Open a pull request with a commit of
+   an agent. Expect a failure, then success after a person commits the review, then a failure after the next change. Repeat it with a commit of the Claude
+   GitHub Action. Add a `nuget.config` with another feed to the root and confirm that the pull request waits for the team in `CODEOWNERS` and that the
+   job still uses the pinned `super`.
+2. **Azure Pipelines.** Repeat this with Azure Repos and a build validation policy, and with a repository on GitHub. Confirm that both
+   `System.PullRequest` variables are set and that the target branch exists as `origin/<name>`.
+3. **Analyzer.** Put a made-up password into the workflow and expect the rule `SUPER-SEC-001` in the log, but no password. Remove it and expect success with
+   warnings. Confirm that `uip` works after `npm ci --ignore-scripts` and with `UIPATH_CLI_DISABLE_AUTOINSTALL=true`. Repeat with a Windows project on a
+   Windows runner.
+4. **Hook.** Commit from Git for Windows in PowerShell, Git Bash and Studio, and from macOS and Linux. Stage a change, change the file again and confirm that the
+   hook checks the staged version. Repeat this with a rule in `checks/RuleConfig.json`. Record whether Studio shows the message of the hook.
+5. **Line ends.** Commit a workflow that Studio saved on Windows. Compare the hash of the report on Windows and Linux.
+6. **Agents.** Let Claude Code, Codex, Copilot, Cursor, Gemini CLI and Antigravity make one commit each with their default settings, and one with the
+   rules in `AGENTS.md`. Compare the author and the trailers with [known-agents.json](../src/Super.Cli/Provenance/known-agents.json).
+7. **Registry proxy and telemetry.** Install through a proxy for `@uipath/*` and confirm that no request goes to another registry. Watch the
+   network with `UIPATH_TELEMETRY_DISABLED=1`, then with `UIPATH_AI_CONNECTION_STRING` for a test resource.
+8. **Identity.** Sign in with an External Application for one environment and one scope. Confirm that a command for another environment fails.

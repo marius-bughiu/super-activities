@@ -172,6 +172,9 @@ for affected and patched versions.
   and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
 - [super guard](docs/agent-guard.md) checks the `uip` commands of coding agents from their hooks and writes
   an audit record for each decision. Templates cover Claude Code, Codex, Copilot CLI, Gemini CLI and Antigravity.
+- [super provenance check](docs/provenance.md) fails in CI if a file that a coding agent wrote or changed has no recorded review of
+  its last content. The [guardrail kit](samples/agent-guardrails/README.md) has a pre-commit hook and templates for GitHub Actions and
+  Azure Pipelines, and the [hardening guide](docs/agent-hardening.md) names a source for each recommendation.
 - [Super CLI](docs/project-sbom.md) generates CycloneDX and SPDX inventories
   for UiPath workflows. Use the same command locally, in GitHub Actions or in Azure Pipelines.
 - [M.Super.Json.Activities](src/Super.Json.Activities) adds Validate JSON Schema.

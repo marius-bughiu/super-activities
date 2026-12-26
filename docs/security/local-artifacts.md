@@ -270,7 +270,7 @@ stopped by force can leave it behind.
 
 `super` runs on a build machine or a developer's computer and writes only what the command asks for.
 
-- **Reports.** `super sbom`, `super sarif`, `super diff` and `super digest` write to the path in `--output`, and `super deps audit` to the ones in `--json` and `--sarif`.
+- **Reports.** `super sbom`, `super sarif`, `super diff`, `super digest` and `super provenance check` write to the path in `--output`, and `super deps audit` to the ones in `--json` and `--sarif`.
   They never replace an existing file. A report names packages, activities and files, so treat it like the project.
 - **Advisories.** `super deps snapshot` writes public data to the new folder that you name: `snapshot.json`, `nuget-advisories.json` and
   `osv-nuget.zip`.

@@ -159,6 +159,12 @@ internal static class SafeText
     }
 
     /// <summary>
+    /// The visible text for the log of a pipeline. Azure Pipelines and GitHub run a command that starts with ## anywhere in a
+    /// line, and GitHub also one that starts with :: after spaces.
+    /// </summary>
+    internal static string Log(string text) => Visible(text).Replace("##", @"#\u{23}").Replace("::", @":\u{3A}");
+
+    /// <summary>
     /// Shortens two texts to the place where they first differ. More is set if they also differ behind it. A
     /// harmless edit at the start must not hide a later one.
     /// </summary>

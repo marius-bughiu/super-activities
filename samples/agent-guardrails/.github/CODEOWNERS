@@ -1,0 +1,7 @@
+# Replace the team. It owns every file, because many names can change the checks or their tools: nuget.config, global.json,
+# npm-shrinkwrap.json, CLAUDE.md and others that nobody thinks of. The reviews in .super/ belong to it too.
+* @your-organization/automation-reviewers
+
+# The last match counts, and one without a team needs no approval from it. Free single file types of a project, never its folder.
+/Orders/**/*.xaml
+/Orders/**/*.cs

@@ -446,6 +446,7 @@ jobs:
           echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+          "$RUNNER_TEMP/actionlint" -color samples/*/.github/workflows/*.yml
 
       - name: No expressions in run blocks, every action pinned
         run: |
@@ -495,7 +496,8 @@ jobs:
           fi
 
           # GitHub runs .yml and .yaml workflows; composite actions run steps too.
-          files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml)
+          files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml
+                 samples/*/.github/workflows/*.yml)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::No workflow files found."
             exit 1

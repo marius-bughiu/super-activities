@@ -41,6 +41,11 @@ process used and which access of a robot account no security event used. See the
 [access report guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/access-report.md)
 for exports of Microsoft Sentinel and Splunk, the grants of Orchestrator and the limits of such a report.
 
+Run `super provenance check origin/main HEAD` in CI to require a review of each file that a coding agent wrote or changed. It exits with 1 if
+`.super/provenance.json` has no review of exactly the committed content, and with 2 for a shallow clone. Trailers and reviews are declared and
+prove nothing. The [specification](https://github.com/marius-bughiu/super-activities/blob/main/docs/provenance.md) has the rules, and the
+[guardrail kit](https://github.com/marius-bughiu/super-activities/blob/main/samples/agent-guardrails/README.md) a hook and pipelines to copy.
+
 Compare two versions with `super diff main HEAD`. It leaves out moved boxes and other layout changes and exits with 1 for a
 change and 3 if it found none but could not compare a file. Add `--commits` for a checkout of somebody else's branch. `super digest ./Orders` prints a short outline of all workflows. Both hide values
 that look like a secret and read Git commits without a checkout. See the

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Checks what is staged, not what is in the folder. That includes the script and the rules in checks.
+# Turn it on once per clone with
+#   git config core.hooksPath .githooks
+# git commit --no-verify skips every hook, so the pipeline repeats these checks.
+set -eu
+project=Orders
+
+if git diff --cached --quiet -- "$project" checks; then exit 0; fi
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+# Git for Windows runs this in its own shell. Other programs do not know the paths of that shell.
+if command -v cygpath > /dev/null; then snapshot=$(cygpath -m "$snapshot"); fi
+git checkout-index --all --prefix="$snapshot/repository/"
+
+PATH="$PWD/node_modules/.bin:$PATH"
+if ! command -v uip > /dev/null; then
+  echo 'uip is not installed, so only the pipeline runs the Workflow Analyzer.' >&2
+  export SKIP_ANALYZER=1
+fi
+(cd "$snapshot/repository" && sh checks/check.sh "$project" "$snapshot/reports") || {
+  echo 'The commit was stopped. Fix the problems above and stage the files again.' >&2
+  exit 1
+}
+cat "$snapshot/reports/digest.txt"

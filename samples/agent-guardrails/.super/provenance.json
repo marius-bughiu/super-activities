@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/provenance.schema.json",
+  "version": 1,
+  "files": [
+    {
+      "path": "Orders/Main.xaml",
+      "sha256": "a163cb2c44e87ff070faaf632c08dba417cec672f7f06c628674eef138d3ff90",
+      "agent": "claude-code",
+      "model": "claude-opus-5-6",
+      "reviewer": "employee-1042",
+      "reviewed": "2026-12-24"
+    }
+  ]
+}
