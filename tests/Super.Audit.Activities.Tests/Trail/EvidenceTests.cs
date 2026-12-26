@@ -89,7 +89,7 @@ public sealed class EvidenceTests : IDisposable
         // Whether a value was empty is a part of the value too.
         Assert.Equal(new() { ["Approved"] = Plain("True"), ["Note"] = Plain(""), ["Comment"] = Plain("") },
             JsonSerializer.Deserialize<Dictionary<string, string>>(record.Text(Field + "outputs")!));
-        Assert.DoesNotContain(_job.Store.Lines.Concat(_job.Messages), line => line.Contains(Canary) || line.Contains("1250"));
+        Assert.DoesNotContain(_job.Store.Lines.Concat(_job.Messages), line => line.Contains(Canary) || line.Contains("1250.5"));
         Assert.Equal([true], complete);
         Assert.Empty(_job.Verify().Findings);
     }

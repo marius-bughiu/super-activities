@@ -10,8 +10,9 @@ Service, in Windows and cross-platform projects.
 | **Sign AWS Request** | Get the headers for a request to AWS that another activity sends |
 | **Verify Webhook Signature** | Check that a webhook comes from the sender who has the shared secret |
 
-The automated tests use the published examples of the standards and vendors. Nothing here has run in Studio, on a live
-Robot or against a live service. See the [open checks](robot-compatibility.md#check-the-signature-activities).
+The automated tests use the published examples of the standards and vendors. Stripe and Shopify publish only the format,
+so we made their examples ourselves. Nothing here has run in Studio, on a live Robot or against a live service. See the
+[open checks](robot-compatibility.md#check-the-signature-activities).
 
 To sign in to an identity provider with a certificate, use [Get OAuth Token](oauth.md) with `PrivateKeyJwt` instead of a
 token of your own.

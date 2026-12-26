@@ -17,8 +17,7 @@ public sealed class RunSummarySampleTests
         using var json = JsonDocument.Parse(Run()[^1]);
         var summary = json.RootElement;
         Assert.True(summary.GetProperty("partial"u8).GetBoolean());
-        Assert.Equal(["Wait for the portal", "Wait for the price list"], summary.GetProperty("slowest"u8).EnumerateArray().Take(2)
-            .Select(item => item.GetProperty("displayName"u8).GetString()));
+        Assert.Equal(["Wait for the portal", "Wait for the price list"], Slowest(summary).Where(IsWait));
         var group = Assert.Single(summary.GetProperty("exceptions"u8).GetProperty("groups"u8).EnumerateArray());
         Assert.Equal(("System.TimeoutException", "Call the price service", 1), (group.GetProperty("exceptionType"u8).GetString(),
             group.GetProperty("displayName"u8).GetString(), group.GetProperty("handled"u8).GetInt32()));
@@ -27,8 +26,8 @@ public sealed class RunSummarySampleTests
         // The workflow itself has ended by the time of the final record. It is not one of its own steps.
         using var record = JsonDocument.Parse(Assert.Single(SharedReceiver.For(summary.GetProperty("workflowInstanceId"u8).GetGuid())));
         Assert.False(record.RootElement.GetProperty("partial"u8).GetBoolean());
-        var slowest = record.RootElement.GetProperty("slowest"u8).EnumerateArray().Select(item => item.GetProperty("displayName"u8).GetString()).ToArray();
-        Assert.Equal(["Wait for the portal", "Wait for the price list"], slowest.Take(2));
+        string[] slowest = Slowest(record.RootElement);
+        Assert.Equal(["Wait for the portal", "Wait for the price list"], slowest.Where(IsWait));
         Assert.DoesNotContain("DynamicActivity", slowest);
     }
 
@@ -42,6 +41,17 @@ public sealed class RunSummarySampleTests
         }
         finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
     }
+
+    private static string[] Slowest(JsonElement summary)
+    {
+        var steps = summary.GetProperty("slowest"u8).EnumerateArray().ToArray();
+        double[] durations = [.. steps.Select(step => step.GetProperty("durationMs"u8).GetDouble())];
+        Assert.Equal(durations.OrderDescending(), durations);
+        return [.. steps.Select(step => step.GetProperty("displayName"u8).GetString()!)];
+    }
+
+    // A step that loads code for the first time, such as Attach monitoring, can take longer than both waits on a busy machine.
+    private static bool IsWait(string name) => name.StartsWith("Wait for ", StringComparison.Ordinal);
 
     private static string[] Run()
     {
