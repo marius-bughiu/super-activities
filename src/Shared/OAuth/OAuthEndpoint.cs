@@ -109,19 +109,29 @@ internal sealed class OAuthEndpoint(HttpClient client)
         using var message = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new FormUrlEncodedContent(fields) };
         message.Headers.Authorization = header;
         message.Headers.Accept.Add(new("application/json"));
-        // Keep the timeout active while reading the body. The client is
-        // dedicated to this grant, even when its underlying pool is shared.
-        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellation)
+        // The timeout of the client ends with the headers here, so this one covers the body too.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        limit.CancelAfter(client.Timeout);
+        using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation)
             .ConfigureAwait(false);
         bool transient = response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
         var retryAfter = RetryAfter(response);
         // A busy provider or the proxy in front of it can answer with anything. The status then says more than the body.
         OAuthFailure Unreadable() => transient ? OAuthFailure.Provider(null, transient, retryAfter) : OAuthFailure.Response();
         if (response.Content.Headers.ContentLength > BodyLimit) throw Unreadable();
-        var bytes = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
-        if (bytes.Length > BodyLimit) throw Unreadable();
+        // A body without a length can go on forever.
+        var bytes = new byte[BodyLimit + 1];
+        int length = 0;
+        try
+        {
+            using var stream = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
+            for (int count; length < bytes.Length &&
+                 (count = await stream.ReadAsync(bytes.AsMemory(length), limit.Token).ConfigureAwait(false)) > 0;) length += count;
+        }
+        catch (IOException ex) { throw new HttpRequestException("The answer of the identity endpoint is incomplete.", ex); }
+        if (length > BodyLimit) throw Unreadable();
         JsonDocument parsed;
-        try { parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 }); }
+        try { parsed = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 16 }); }
         catch (JsonException) when (transient) { throw Unreadable(); }
         using var document = parsed;
         var body = document.RootElement;

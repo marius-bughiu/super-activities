@@ -14,9 +14,11 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
 
     /// <summary>Lines or rows that hold no event of a supported version.</summary>
     internal long Unreadable { get; private set; }
-    /// <summary>Files with an error that Azure or Splunk reported, with only a preview or with as many rows as Azure returns, so results can be missing.</summary>
+    /// <summary>Files with an error that Azure or Splunk reported, with only a preview, with a second table or with as many rows as Azure returns, so results can be missing.</summary>
     internal int PartialFiles { get; private set; }
 
+    // A replaced character would make another name out of a damaged one.
+    private static readonly Encoding Strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
     private bool _partial, _preview;
 
     /// <summary>Files of a folder in a fixed order, or the file itself.</summary>
@@ -140,7 +142,8 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
                 return false;
             record = ReadRow(root.EnumerateObject().Select(field => (Field(field.Name), field.Value)));
         }
-        catch (JsonException) { }
+        // The second one is text that is not valid UTF-8.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
         return true;
     }
 
@@ -157,7 +160,7 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
         using var json = await ParseAsync(stream, token);
         bool splunk = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("results", out var results) &&
             results.ValueKind == JsonValueKind.Array;
-        if (splunk) _partial |= HasProblem(json.RootElement);
+        if (splunk) _partial |= Checked(() => HasProblem(json.RootElement));
         if (splunk && json.RootElement.TryGetProperty("preview", out var preview) && preview.ValueKind == JsonValueKind.True)
         {
             _preview = true;
@@ -167,17 +170,28 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
         {
             // az monitor log-analytics query returns one object for each row too.
             foreach (var row in (splunk ? json.RootElement.GetProperty("results") : json.RootElement).EnumerateArray())
-                yield return row.ValueKind == JsonValueKind.Object ? ReadRow(row.EnumerateObject().Select(field => (Field(field.Name), field.Value))) : null;
+                yield return row.ValueKind == JsonValueKind.Object ? Checked(() => ReadRow(row.EnumerateObject().Select(field => (Field(field.Name), field.Value)))) : null;
             yield break;
         }
         // The query API answers with tables, and with an error next to them if the result is not complete.
         _partial |= json.RootElement.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null;
         var table = Table(json.RootElement);
-        var header = Header(table.GetProperty("columns").EnumerateArray().Select(column => column.GetProperty("name").GetString() ?? ""));
+        // Only a query with several results has more tables. Nobody reads those.
+        _partial |= json.RootElement.GetProperty("tables").GetArrayLength() > 1;
+        var header = Checked(() => Header(table.GetProperty("columns").EnumerateArray().Select(column => column.GetProperty("name").GetString() ?? "")));
         foreach (var row in table.GetProperty("rows").EnumerateArray())
             yield return row.ValueKind == JsonValueKind.Array && row.GetArrayLength() == header.Length
-                ? ReadRow(row.EnumerateArray().Select((value, i) => (header[i], value))) : null;
+                ? Checked(() => ReadRow(row.EnumerateArray().Select((value, i) => (header[i], value)))) : null;
     }
+
+    // The parser checks a text only when somebody asks for it.
+    private static T Checked<T>(Func<T> read)
+    {
+        try { return read(); }
+        catch (InvalidOperationException) { throw NotUtf8(); }
+    }
+
+    private static InvalidDataException NotUtf8() => new("The file is not valid UTF-8.");
 
     private static async Task<JsonDocument> ParseAsync(Stream stream, CancellationToken token)
     {
@@ -198,14 +212,20 @@ internal sealed class EventReader(IReadOnlyDictionary<string, string> columns, i
 
     private async IAsyncEnumerable<EventRecord?> CsvAsync(Stream stream, [EnumeratorCancellation] CancellationToken token)
     {
-        using var text = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+        using var text = new StreamReader(stream, Strict, leaveOpen: true);
         var csv = new CsvReader(text);
-        var header = Header(await csv.ReadAsync(token) ?? []);
-        while (await csv.ReadAsync(token) is { } values)
+        var header = Header(await NextAsync() ?? []);
+        while (await NextAsync() is { } values)
         {
             if (values is [""]) continue;
             if (values.Count != header.Length) yield return null;
             else yield return ReadRow(values.Select((value, i) => (header[i], value)));
+        }
+
+        async Task<List<string>?> NextAsync()
+        {
+            try { return await csv.ReadAsync(token); }
+            catch (DecoderFallbackException) { throw NotUtf8(); }
         }
     }
 

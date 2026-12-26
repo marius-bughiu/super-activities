@@ -7,7 +7,7 @@ namespace Super.Cli.Trace;
 
 /// <summary>
 /// The spans of a job from Grafana Tempo or Jaeger. Both return OpenTelemetry JSON. Usually the trace ID is the job key.
-/// A job that continues the trace of its caller has another one, which a search for the attribute finds.
+/// A workflow run that continues the trace of its caller has another one, which a search for the attribute finds. One job can have both kinds.
 /// </summary>
 internal sealed class OtlpTraces(bool jaeger, Uri server, int days, string? service, ServerCredential? credential, HttpClient client, TimeProvider time) : ITraceBackend
 {
@@ -20,38 +20,43 @@ internal sealed class OtlpTraces(bool jaeger, Uri server, int days, string? serv
         string own = job.ToString("N");
         var found = new Collector(job);
         using (var trace = await TraceAsync(own, token)) found.Add(trace);
-        if (!found.Any)
+        bool direct = found.Any;
+        string[] ids;
+        try
         {
-            if (jaeger)
-            {
-                try
-                {
-                    using var traces = await _web.JsonAsync(new(server, "api/v3/traces?" + Search(job)), credential, token);
-                    found.Add(traces);
-                }
-                // Before 2.19 the search had other names for its parameters and no attributes. A storage can also refuse a search without a service.
-                catch (UnavailableException error) when (error.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented) { found.NotSearched(); }
-            }
+            string query = Search(job, found.First);
+            using var search = await _web.JsonAsync(new(server, (jaeger ? "api/v3/traces?" : "api/search?") + query), credential, token);
+            if (jaeger) ids = found.Add(search);
             else
             {
-                using var search = await _web.JsonAsync(new(server, "api/search?" + Search(job)), credential, token);
                 // Tempo leaves out leading zeros here. Take only what can be an ID.
-                var ids = (search?.RootElement ?? default).Items("traces").Select(item => (item.Text("traceID") ?? "").PadLeft(32, '0'))
-                    .Where(id => id != own && id.Length == 32 && id.All(char.IsAsciiHexDigit)).Distinct().ToArray();
-                foreach (string id in ids)
-                    using (var trace = await TraceAsync(id, token)) found.Add(trace);
-                if (ids.Length >= MaxTraces) found.Limited();
+                ids = (search?.RootElement ?? default).Items("traces").Select(item => (item.Text("traceID") ?? "").PadLeft(32, '0'))
+                    .Where(id => id.Length == 32 && id.All(char.IsAsciiHexDigit)).Distinct().ToArray();
+                foreach (string id in ids.Where(id => id != own))
+                    using (var trace = await TraceAsync(id, token))
+                        if (found.Add(trace).Length == 0) found.Partial();
             }
         }
+        // Before 2.19 the search of Jaeger had other names for its parameters and no attributes. A storage can also refuse a search without a service.
+        catch (UnavailableException error) when (direct || jaeger && error.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented)
+        {
+            found.NotSearched(jaeger, direct);
+            return found.Result();
+        }
+        if (ids.Length >= MaxTraces) found.Limited();
+        // A search that misses the trace that is there can miss others too.
+        else if (direct && !ids.Contains(own)) found.NotSearched(jaeger, direct);
         return found.Result();
     }
 
     private Task<JsonDocument?> TraceAsync(string id, CancellationToken token) =>
         _web.JsonAsync(new(server, jaeger ? $"api/v3/traces/{id}" : $"api/v2/traces/{id}?span_pruning=false"), credential, token);
 
-    private string Search(Guid job)
+    private string Search(Guid job, DateTimeOffset? first)
     {
         var end = time.GetUtcNow();
+        // Around an older trace. Tempo limits the length of the time range, so it does not grow.
+        if (first < end.AddDays(-days)) end = first.Value.AddDays(days / 2.0);
         var start = end.AddDays(-days);
         static string Rfc(DateTimeOffset value) => Uri.EscapeDataString(value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
         if (!jaeger)
@@ -71,25 +76,39 @@ internal sealed class OtlpTraces(bool jaeger, Uri server, int days, string? serv
 
         internal bool Any => _spans.Count != 0;
 
-        internal void NotSearched() => _notes.Add("The server has no trace with the ID of the job and rejected the search for the job key. " +
-            "The search needs Jaeger 2.19 or later, and some storages need --service. A job that continued the trace of its caller cannot be found here.");
+        /// <summary>When the job began, as far as it is known.</summary>
+        internal DateTimeOffset? First => _spans.Values.Min(span => span.Start);
+
+        internal void NotSearched(bool jaeger, bool direct) => _notes.Add((direct
+            ? "The trace with the ID of the job was read, but the search for the job key failed or did not find it. Another workflow run of the job can be missing. It can have handled a failure shown here, or have failed itself."
+            : "The server has no trace with the ID of the job and rejected the search for the job key. A job that continued the trace of its caller cannot be found here.") +
+            (jaeger ? " The search needs Jaeger 2.19 or later, and some storages need --service." : ""));
+
+        internal void Partial() => _notes.Add("The server returned a part of the trace only.");
 
         internal void Limited() => _notes.Add($"The search returned its limit of {MaxTraces} traces. The job can have more.");
 
-        internal void Add(JsonDocument? answer)
+        /// <summary>Returns the IDs of the traces in the answer that have spans of the job.</summary>
+        internal string[] Add(JsonDocument? answer)
         {
             var root = answer?.RootElement ?? default;
             // Tempo wraps the trace in "trace" and Jaeger in "result".
             var body = root.Get("trace").ValueKind == JsonValueKind.Object ? root.Get("trace") : root.Get("result");
             // The enumeration can come as its name or its number.
-            if (root.Text("status") is "PARTIAL" or "1") _notes.Add("The server returned a part of the trace only.");
+            if (root.Text("status") is "PARTIAL" or "1") Partial();
+            var ids = new HashSet<string>();
             foreach (var resource in body.Items("resourceSpans"))
             {
                 var shared = Attributes(resource.Get("resource"));
                 if (!Guid.TryParse(shared.GetValueOrDefault(Names.JobKey), out var key) || key != job) continue;
                 foreach (var scope in resource.Items("scopeSpans"))
-                    foreach (var span in scope.Items("spans")) Add(span, shared);
+                    foreach (var span in scope.Items("spans"))
+                    {
+                        Add(span, shared);
+                        ids.Add(span.Text("traceId") ?? "");
+                    }
             }
+            return ids.ToArray();
         }
 
         private void Add(JsonElement span, Dictionary<string, string> shared)

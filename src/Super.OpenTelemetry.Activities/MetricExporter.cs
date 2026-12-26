@@ -73,14 +73,17 @@ internal sealed class MetricExporter : IDisposable
 
     internal void Fault(ActivityFaultEvent fault, ExtensionDispatchTrackingParticipant owner) => For(owner).Fault(fault, owner);
 
-    internal void Record(ExtensionDispatchTrackingParticipant owner, Measurement value)
+    /// <summary>False if the run ignores the value.</summary>
+    internal bool Record(ExtensionDispatchTrackingParticipant owner, Measurement value)
     {
-        if (owner.CurrentRun is not { } context) return;
+        if (owner.CurrentRun is not { } context) return false;
         var run = For(owner);
-        if (!run.Record(value, context, owner) && owner.Configuration?.Health.FirstMetricWarning(noDestination: false) != false)
+        bool taken = run.Record(value, context, owner);
+        if (!taken && owner.Configuration?.Health.FirstMetricWarning(noDestination: false) != false)
             _ignoredLog(CustomMetrics.Explain("Its name already has another instrument or unit in this run, " +
                 $"or the run has more than {MetricStore.MaxInstruments} names."), TraceEventType.Warning);
         Send(run.TryExport(context, owner));
+        return taken;
     }
 
     internal void Finish(ExtensionDispatchTrackingParticipant owner, RunContext context, RunEnd end)
@@ -94,7 +97,7 @@ internal sealed class MetricExporter : IDisposable
 
     private void Send(MetricExport? export, bool last = false)
     {
-        if (export != null) _pipeline.AdmitDeferred(_sink.Wrap(export), reserved: last);
+        if (export != null && !_pipeline.AdmitDeferred(_sink.Wrap(export), reserved: last)) export.Drop();
     }
 
     internal void Flush()
@@ -115,6 +118,13 @@ internal sealed class MetricExporter : IDisposable
     public void Dispose()
     {
         _pipeline.Dispose();
+        // The worker can still be sending when this wait ends. The next run must not get the identity before that.
+        if (_pipeline.Completion.IsCompleted) Release();
+        else _pipeline.Completion.ContinueWith(_ => Release(), TaskScheduler.Default);
+    }
+
+    private void Release()
+    {
         lock (_runs)
         {
             foreach (var run in _finished.Concat(_runs.Values)) run.Dispose();

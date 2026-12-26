@@ -14,7 +14,7 @@ all [commands](../cli.md).
 | `super deps audit` | `https://api.osv.dev`, unless the [policy](../dependency-audit.md#policy) turns it off | IDs and versions of the dependencies. It leaves out the IDs in `advisories.privateIds`. |
 | `super deps snapshot` | `https://osv-vulnerabilities.storage.googleapis.com` and `https://api.nuget.org` | A request for the public list of advisories |
 | `super access grants` | Orchestrator | [Read requests](../access-report.md) for the folders, accounts, roles and assets that you name |
-| `super trace` and `super mcp` | `https://api.applicationinsights.io` or `https://api.loganalytics.azure.com` | One query with the job key, and a token of [Entra ID](../trace-command.md#application-insights-and-log-analytics) |
+| `super trace` and `super mcp` | `https://api.applicationinsights.io` or `https://api.loganalytics.azure.com` | One query with the job key, and a token of [Entra ID](../trace-command.md#application-insights-and-log-analytics). Tokens for Log Analytics name `https://api.loganalytics.io` |
 | `super trace` and `super mcp` | The Tempo or Jaeger server in `--source` | The job key as a trace ID or a search, and the header in `SUPER_TRACE_AUTHORIZATION` |
 | `super trace` and `super mcp` with an Azure source | The sign-in service of the identity: Entra ID, the metadata address of the machine, or the Azure CLI | What the [Azure library](M.Super.AppInsights.Activities.md#destinations) needs for a token |
 | `super scan --repos` | The Git servers in your list | A request of your local `git` for the newest commit, with the sign-in from its credential helper |

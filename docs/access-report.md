@@ -289,7 +289,7 @@ tested. Map the columns in its import settings.
 | Column | Content |
 | --- | --- |
 | `account`, `accountType` | Name in Orchestrator, and its type such as `DirectoryRobot` |
-| `entitlementId` | `type:folder:name`. It stays the same in every report. |
+| `entitlementId` | `type:folder:name`. It stays the same in every report. A name that is withheld or cut ends with `#` and the first 16 hexadecimal digits of its SHA-256 hash |
 | `entitlementType` | `folder-role`, `asset`, `credential` or `secret` |
 | `entitlement`, `folder` | Role or asset, and the path of its folder |
 | `status`, `useCount`, `lastUsed` | [Status](#status-of-an-access), number of events and time of the last one |

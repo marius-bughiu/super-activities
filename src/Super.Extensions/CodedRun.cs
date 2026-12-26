@@ -299,7 +299,7 @@ public sealed class CodedRun : IDisposable
     /// <summary>
     /// Record a value of a metric, such as an amount or the length of a list. Each name has one instrument and unit per run.
     /// Never throws. Returns false if a rule hides the current step, the name, the unit or the value is not valid or no
-    /// destination takes metrics.
+    /// destination takes the value, for example because its name already has another instrument or unit.
     /// </summary>
     /// <param name="name">Fixed name, such as <c>invoice.amount</c>. Put variable data into attributes.</param>
     /// <param name="value">A finite number.</param>
@@ -321,6 +321,7 @@ public sealed class CodedRun : IDisposable
     private bool Record(MetricKind kind, string name, double value, string? unit, IReadOnlyDictionary<string, object?>? attributes)
     {
         string? problem;
+        unit = CustomMetrics.NormalizeUnit(unit);
         lock (_gate)
         {
             if (!Observed) return false;

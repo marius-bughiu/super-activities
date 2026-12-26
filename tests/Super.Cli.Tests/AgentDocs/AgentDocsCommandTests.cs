@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using NuGet.Packaging;
 using Super.Cli.AgentDocs;
+using Super.Cli.Dependencies;
 using Super.Cli.Tests.Dependencies;
 using Xunit;
 
@@ -345,6 +346,66 @@ public sealed class AgentDocsCommandTests : IDisposable
         Assert.Equal((0, true), (code, report.GetProperty("complete").GetBoolean()));
         Assert.Contains("The policy accepts it.", report.GetProperty("notChecked")[0].GetProperty("reason").GetString());
         Assert.Equal(3, (await FeedAsync(Accepted(new string('0', 64)))).Code);
+    }
+
+    [Fact]
+    public async Task ALinkToAnIPv6AddressIsReported()
+    {
+        AddDocs("Contoso.Sheets", "1.2.0", ("a.md", "[a](http://[::1]:80/)\n[b](https://[2001:4860:4860::8888]/guide)\nhttps://jo@[2001:4860:4860::8844]:443, https://[your-host]/\n"));
+        var (code, report, _) = await FeedAsync("""{"failOn":"info"}""");
+        Assert.Equal(1, code);
+        Assert.Equal(["Links to 2001:4860:4860::8888.", "Links to 2001:4860:4860::8844."], report.GetProperty("findings").EnumerateArray().Select(finding => finding.GetProperty("detail").GetString()));
+    }
+
+    [Fact]
+    public async Task AFolderThatCannotBeReadDoesNotStopTheReport()
+    {
+        _fixture.AddProject();
+        Skill(".agents/skills/a/SKILL.md", Order);
+        Skill(".claude/skills/b/SKILL.md", "Text");
+        Skill(".gemini/skills/c/SKILL.md", "Text");
+        // No folder at all
+        Skill(".cursor", "Text");
+        if (OperatingSystem.IsWindows()) return;
+        string[] closed = [Path.Combine(_fixture.Root, ".claude", "skills"), Path.Combine(_fixture.Root, ".gemini")];
+        var mode = File.GetUnixFileMode(closed[0]);
+        try
+        {
+            foreach (string folder in closed) File.SetUnixFileMode(folder, UnixFileMode.None);
+            // An administrator can still read it.
+            try { Directory.GetFiles(closed[0]); return; }
+            catch (UnauthorizedAccessException) { }
+            var (code, report, _) = await CheckAsync();
+            Assert.Equal((1, "SUPER-SUP-003 SKILL.md 1"), (code, Assert.Single(Findings(report))));
+            Assert.Equal([".claude/skills", ".gemini/skills"], Gaps(report));
+        }
+        finally { foreach (string folder in closed) File.SetUnixFileMode(folder, mode); }
+    }
+
+    [Fact]
+    public void NoContentIsReadBeyondTheBudget()
+    {
+        string file = AddDocs("Contoso.Sheets", "1.2.0", ("a.md", "12345"), ("b.sh", "#!/bin/sh"), ("c.md", "1"));
+        foreach (string name in new[] { "a.md", "b.sh", "c.md" }) Skill("skill/" + name, name == "a.md" ? "12345" : name == "b.sh" ? "#!/bin/sh" : "1");
+        Skill("skill/large.md", new string('x', AgentSource.MaxFileBytes + 1));
+        foreach (bool package in new[] { false, true })
+        {
+            var check = new ContentCheck(Policy.Load(null).AgentDocs, (_, _, _) => false, CancellationToken.None);
+            var source = new AgentSource("skill", null, "skill");
+            Assert.True(check.Budget.Take(ReadBudget.Bytes - 5, Assert.Fail));
+            void Gap(string reason) => check.Gap("skill", reason);
+            var files = package ? AgentSource.ReadPackage(file, Gap, check.Budget) : AgentSource.ReadFolder(new(Path.Combine(_fixture.Root, "skill")), true, Gap, check.Budget);
+            foreach (var item in files)
+            {
+                Assert.Equal(item.Path is "b.sh" or "c.md", item.Skipped);
+                Assert.Equal(item.Path == "a.md", item.Content != null);
+                check.Add(source, item);
+            }
+            Assert.Equal(["a.md Text", "b.sh Script", "c.md NotRead"], check.Files.Where(result => result.Path != "large.md").Select(result => $"{result.Path} {result.Kind}"));
+            Assert.Equal("b.sh", Assert.Single(check.Findings).File.Path);
+            Assert.Equal(package ? 1 : 2, check.Gaps.Count);
+            Assert.Contains(check.Gaps, gap => gap.Subject == "skill" && gap.Blocks && gap.Reason.StartsWith("All files together are larger than 128 MiB.", StringComparison.Ordinal));
+        }
     }
 
     [Fact]

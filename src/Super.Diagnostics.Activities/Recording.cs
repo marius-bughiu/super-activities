@@ -130,8 +130,10 @@ internal sealed class Recording(RecorderSettings settings)
         void Serialize(bool details)
         {
             int maxName = details ? 256 : 64, maxId = details ? 128 : 64;
-            // A test finds an activity by one of these two. A cut name can also be the whole name of another activity.
-            _shortened |= activity.Name.Length > maxName || idRef?.Length > maxId;
+            // A test finds an activity by one of these. A cut name can also be the whole name of another activity.
+            string? type = Safe(typeName, maxName);
+            _shortened |= activity.Name.Length > maxName || idRef?.Length > maxId ||
+                typeName.Length > maxName && ActivityIdentity.ShortName(type ?? "") != ActivityIdentity.ShortName(typeName);
             using var writer = new Utf8JsonWriter(buffer);
             writer.WriteStartObject();
             writer.WriteNumber("recordNumber", number);
@@ -140,7 +142,7 @@ internal sealed class Recording(RecorderSettings settings)
             writer.WriteString("instanceId", activity.InstanceId);
             writer.WriteString("definitionId", activity.Id);
             writer.WriteString("displayName", Safe(activity.Name, maxName));
-            writer.WriteString("activityType", Safe(typeName, maxName));
+            writer.WriteString("activityType", type);
             string? file = run.WorkflowFileUnchanged ? FileName(run.WorkflowFilePath) : null;
             writer.WriteString("workflowFile", Safe(file, maxName) == file ? file : null);
             writer.WriteString("idRef", Safe(idRef, maxId) == idRef ? idRef : null);
