@@ -188,11 +188,16 @@ public sealed class BackendTests(ITestOutputHelper output)
             var log = $"{provider}: {calls.Count} calls at {Seconds(calls)}. Tests at {Seconds(tests)}.";
             output.WriteLine(log);
             Assert.True(success >= 0, log);
-            // Every process can have one more call on its way when the fifth failure opens the circuit. Until a test succeeds, there are only tests.
-            Assert.InRange(calls.Count(call => call.Enter < tests[success].Exit) - success - 1, 5, 7);
-            // A failed test starts a whole new break. The clock of a Windows server moves every 16 milliseconds.
-            for (var test = 0; test < success; test++)
-                Assert.True(tests[test + 1].Enter - tests[test].Exit >= At(1.98), $"The break after test {test} was too short. {log}");
+            // Every process can have one more call on its way when the fifth failure opens the circuit.
+            var first = calls.IndexOf(tests[0]);
+            Assert.InRange(first, 5, 7);
+            // Then each test is the only call until one succeeds. A failed one starts a whole new break.
+            // The clock of a Windows server moves every 16 milliseconds.
+            for (var test = 0; test <= success; test++)
+            {
+                Assert.Equal(tests[test], calls[first + test]);
+                Assert.True(calls[first + test + 1].Enter - tests[test].Exit >= (test < success ? At(1.98) : 0), $"Test {test} was not alone. {log}");
+            }
             Assert.All(events, one => Assert.Contains(one, call => call.Time > tests[success].Exit));
         }
         finally { jobs.ForEach(job => job.Dispose()); }
