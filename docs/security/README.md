@@ -121,7 +121,7 @@ flowchart TB
 | 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
 | 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
-| 13 | Spans, metrics or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
+| 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, and signed records | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
 | 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
 

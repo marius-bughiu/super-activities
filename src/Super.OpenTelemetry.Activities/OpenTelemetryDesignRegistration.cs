@@ -17,7 +17,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = Keys.Category,
             Header = "OpenTelemetry",
-            Description = "Traces and metrics for an OTLP/HTTP collector.",
+            Description = "Traces, metrics and logs for an OTLP/HTTP collector.",
         };
         settings.AddCategory(category);
 
@@ -37,7 +37,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         static string AssetOnly(string value) => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
             ? string.Empty : "Enter only asset:Name.";
 
-        Add(Keys.Enabled, "Enabled", "Whether traces and metrics are sent.", true);
+        Add(Keys.Enabled, "Enabled", "Whether traces, metrics and logs are sent.", true);
         settings.AddSetting(category, new SingleValueSelectorDescription
         {
             Key = Keys.Preset,
@@ -48,7 +48,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
             Values = OtlpPreset.All.Select(static preset => preset.Name).ToArray(),
         });
         Add(Keys.Endpoint, "Endpoint",
-            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces and metrics to v1/metrics below it unless the preset has other paths. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
+            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces, metrics to v1/metrics and logs to v1/logs below it unless the preset has other paths. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
             string.Empty);
         Add(Keys.Headers, "Headers asset",
             "Enter only asset:Name. The credential asset holds name=value pairs separated by commas, usually with an API key. OTEL_EXPORTER_OTLP_HEADERS overrides this value.",
@@ -70,7 +70,7 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
         Add(Keys.CaptureExceptionMessages, "Capture exception messages",
             "Add filtered exception messages to failed spans. Messages can contain sensitive data.", false);
         Add(Keys.FlushTimeoutSeconds, "Flush timeout (seconds)",
-            "How long the workflow waits for unsent spans and metrics at completion. Later ones may be lost when the process exits.",
+            "How long the workflow waits for unsent spans, metrics and log messages at completion. Later ones may be lost when the process exits.",
             OtlpSettings.DefaultFlushTimeoutSeconds, value => value is >= 1 and <= 30 ? string.Empty : "Enter 1 to 30 seconds.");
         Add(Keys.Metrics, "Send metrics",
             "Send durations, faults, retries and queue transactions as metrics, and the values of Record Metric and Increment Counter. A preset whose backend takes no metrics turns them off.", true);
@@ -83,5 +83,15 @@ public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
                 ? string.Empty : $"Enter {OtlpSettings.MinSeriesLimit} to {OtlpSettings.MaxSeriesLimit}.");
         Add(Keys.MetricQueues, "Queue names in metrics",
             "Queue names that metrics may contain, separated by commas. Others appear as _OTHER. Blank allows all names.", string.Empty);
+        Add(Keys.Logs, "Send log messages",
+            "Send the messages of Log Message activities with the trace and span they belong to. They pass the redaction rules, but free text can contain personal data.", false);
+        settings.AddSetting(category, new SingleValueSelectorDescription
+        {
+            Key = Keys.MinimumLogLevel,
+            Label = "Minimum log level",
+            Description = "Lowest level of the log messages that are sent. The logging level of the Robot does not change it.",
+            DefaultValue = OtlpSettings.DefaultMinimumSeverity.ToString(),
+            Values = OtlpSettings.LogLevels.Select(static level => level.ToString()).ToArray(),
+        });
     }
 }

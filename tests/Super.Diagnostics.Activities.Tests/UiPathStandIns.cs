@@ -23,6 +23,17 @@ namespace UiPath.Core.Activities
         protected override void Execute(CodeActivityContext context) => TransactionItem.Set(context, Take());
     }
 
+    // Numbers of the robot, where a lower one is more serious.
+    public enum LogLevel { Fatal = 1, Error = 2, Warn = 4, Info = 8, Trace = 16 }
+
+    /// <summary>The activity that writes to the Robot log.</summary>
+    public sealed class LogMessage : CodeActivity
+    {
+        public InArgument<LogLevel>? Level { get; set; }
+        public InArgument<object>? Message { get; set; }
+        protected override void Execute(CodeActivityContext context) { }
+    }
+
     /// <summary>Up to 25.4 the status is a plain property.</summary>
     public sealed class SetTransactionStatus : CodeActivity
     {

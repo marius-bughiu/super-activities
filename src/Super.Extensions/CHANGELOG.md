@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- The dispatcher gives the messages of Log Message activities to M.Super.OpenTelemetry.Activities if a project
+  [turns them on](https://github.com/marius-bughiu/super-activities/blob/main/docs/logs.md). The new code is `SUPER-D057`.
 - `SuperCode.RecordMetric` and `SuperCode.IncrementCounter`, also on `CodedRun`, record [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) in coded
   workflows for M.Super.OpenTelemetry.Activities. The enum `MetricInstrument` and the names of the metrics in
   `TelemetryConventions` are new.

@@ -13,6 +13,9 @@ honor the levels and the type and depth filters. They skip the sampling, the min
 The [run summary](run-summary.md) counts every activity, whatever this policy selects. So do the [metrics](metrics.md), except for
 activities at the level `Off`.
 
+[Log messages](logs.md#which-messages-leave) follow the levels, the type and depth filters and the limits, which count them apart
+from activities. They skip the sampling and the minimum duration.
+
 ## Choose a policy
 
 Open **Project Settings → Super Extensions → Volume policy** and set the JSON in each

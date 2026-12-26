@@ -327,6 +327,19 @@ internal sealed class SpanTree
         return node;
     }
 
+    /// <summary>
+    /// The innermost span around <paramref name="node"/>, or its own, that is in the trace whatever the volume policy
+    /// decides later. Null for the job.
+    /// </summary>
+    internal static Node? Certain(Node? node, Func<Definition, bool> shown)
+    {
+        while (node is { Kept: false } && !(node is { IsExplicit: true, Definition: { } definition } && shown(definition))) node = node.Parent;
+        return node;
+    }
+
+    /// <summary>The run as the trace describes it from now on.</summary>
+    internal RunContext Describe(RunContext run) => _origin ??= run;
+
     /// <summary>Remember what the running activity <paramref name="instance"/> asked for.</summary>
     internal void Request(string instance, SpanRequest request)
     {
@@ -506,7 +519,7 @@ internal sealed class SpanTree
         run.Trace.Use();
         return new(run, node.SpanId, ParentId(node, run), name, start, Later(start, ending.Time))
         {
-            Origin = _origin ??= run,
+            Origin = Describe(run),
             Links = node.Links?.ToArray() ?? [],
             IsConsumer = node.Links != null,
             Kind = node.Links != null ? SpanKind.Consumer : details?.Kind ?? SpanKind.Internal,
@@ -580,7 +593,7 @@ internal sealed class SpanTree
         AddOwn(attributes, own);
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {
-            Origin = _origin ??= run,
+            Origin = Describe(run),
             Links = _jobLinks.ToArray(),
             IsJob = true,
             Kind = SpanKind.Server,

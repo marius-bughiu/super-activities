@@ -40,6 +40,9 @@ for affected and patched versions.
   OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
   values. A run on a Robot is
   [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
+- [Log messages](docs/logs.md) can go to any OTLP backend with the trace and the span that they belong to. M.Super.OpenTelemetry.Activities
+  sends the messages of Log Message activities after redaction. This is off by default. A run on a Robot is
+  [not verified yet](docs/robot-compatibility.md#verify-log-messages).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).

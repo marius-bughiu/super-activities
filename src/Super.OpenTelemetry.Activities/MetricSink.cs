@@ -7,7 +7,7 @@ namespace Super.OpenTelemetry.Activities;
 /// <summary>Sends metrics on the pipeline's worker. Each problem is reported once.</summary>
 internal sealed class MetricSink(OtlpClient client, Action<string, TraceEventType> log) : ISink, IDisposable
 {
-    // Queue items carry text only. See SpanSink.
+    // Queue items carry text only. See RecordSink.
     private readonly ConditionalWeakTable<SinkEvent, MetricExport> _exports = new();
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
 

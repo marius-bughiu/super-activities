@@ -4,8 +4,8 @@
 
 Encode OTLP in **M.Super.OpenTelemetry.Activities** and send it with the runtime's own HTTP client.
 Do not reference the OpenTelemetry SDK or one of its exporters. This decision covers the
-[trace exporter](opentelemetry.md), the metrics and the [logs](https://github.com/marius-bughiu/super-activities/issues/138)
-that will follow in the same package. The [metrics](metrics.md) use the same parts.
+[trace exporter](opentelemetry.md) and the [metrics](metrics.md) and [log messages](logs.md) of the same package, which use
+the same parts.
 
 ## Why the SDK does not fit
 
@@ -48,7 +48,7 @@ so existing field numbers do not change.
 - [ProtoWriter](../src/Super.OpenTelemetry.Activities/ProtoWriter.cs) writes the protobuf format.
   [OtlpRequest](../src/Super.OpenTelemetry.Activities/OtlpRequest.cs) writes the resource, the scope and
   attributes and splits requests by size. Logs and metrics have the same envelope.
-  [SpanEncoder](../src/Super.OpenTelemetry.Activities/SpanEncoder.cs) is the only part for traces, and [MetricEncoder](../src/Super.OpenTelemetry.Activities/MetricEncoder.cs) for metrics.
+  [SpanEncoder](../src/Super.OpenTelemetry.Activities/SpanEncoder.cs) is the only part for traces, [MetricEncoder](../src/Super.OpenTelemetry.Activities/MetricEncoder.cs) for metrics and [LogEncoder](../src/Super.OpenTelemetry.Activities/LogEncoder.cs) for log messages.
 - [MetricStore](../src/Super.OpenTelemetry.Activities/MetricStore.cs) adds up the values of a run. Which run a value
   belongs to in a backend is a [decision of its own](metrics-identity.md).
 - [OtlpTarget](../src/Super.OpenTelemetry.Activities/OtlpTarget.cs) decides for each signal whether a run sends it, to which
