@@ -266,6 +266,8 @@ public sealed class UntrustedFileTests : Folder
     [InlineData("""{"type":"record","name":"R","fields":[{"name":"a","type":"int"},{"name":"a","type":"int"}]}""", "two fields with the same name")]
     [InlineData("""{"type":"record","name":"R","fields":[{"name":"Order.Id","type":"int"}]}""", "a field without a valid name")]
     [InlineData("""{"type":"enum","name":"E"}""", "enum without symbols")]
+    [InlineData("""{"type":"enum","name":"E","symbols":["Open","Open"]}""", "the same symbol twice")]
+    [InlineData("""{"type":"record","name":"Row","namespace":"bad namespace","fields":[]}""", "without a valid namespace")]
     [InlineData("""{"type":"enum","name":"E","symbols":["a.b"]}""", "an invalid symbol")]
     [InlineData("""["int",["int"]]""", "invalid union")]
     [InlineData("""{"type":"array"}""", "without the type of its items")]

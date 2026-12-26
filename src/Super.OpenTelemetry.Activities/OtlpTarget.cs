@@ -126,7 +126,8 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             // Encoded credentials can end in equals signs. Only the first one separates the name.
             var pair = entries[i].Split('=', 2);
             var name = Uri.UnescapeDataString(pair[0].Trim());
-            var value = Uri.UnescapeDataString(pair[^1].Trim());
+            // Spaces around a value mean nothing in HTTP, also if they are encoded here.
+            var value = Uri.UnescapeDataString(pair[^1].Trim()).Trim(' ', '\t');
             // Text of the job can repeat the decoded value, or the part after a scheme such as Bearer.
             run.Protect(value);
             var credential = value[(value.IndexOf(' ') + 1)..];

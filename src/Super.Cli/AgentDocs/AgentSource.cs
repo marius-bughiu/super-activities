@@ -6,9 +6,25 @@ using IOPath = System.IO.Path;
 
 namespace Super.Cli.AgentDocs;
 
-// Content: Null if the file is too large or cannot be read
-// Start: The first bytes of a file that is too large. They can show that it is a program.
-internal sealed record AgentFile(string Path, long Size, byte[]? Content, byte[]? Start = null);
+// Content: Null if the file is too large, beyond the budget or cannot be read
+// Start: The first bytes of a file without content. They can show that it is a program.
+// Skipped: The file is beyond the budget.
+internal sealed record AgentFile(string Path, long Size, byte[]? Content, byte[]? Start = null, bool Skipped = false);
+
+/// <summary>What one report, or one version in a comparison, can still read.</summary>
+// A single package must not keep the tool busy for hours or fill the memory.
+internal sealed class ReadBudget
+{
+    internal const long Bytes = 128L * 1024 * 1024;
+    private long _used;
+
+    internal bool Take(long size, Action<string> gap)
+    {
+        if ((_used += size) <= Bytes) return true;
+        gap($"All files together are larger than {Bytes / 1024 / 1024} MiB. The rest was not read.");
+        return false;
+    }
+}
 
 /// <summary>The documentation of a package, or a folder of the project with skills, hooks or commands.</summary>
 // Name: Package ID, or the folder relative to the root of the report
@@ -18,8 +34,6 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
     internal const string Studio = ".local/docs/packages/";
     internal const int MaxFiles = 10_000;
     internal const int MaxFileBytes = 4 * 1024 * 1024;
-    // The sum for one report. A single package must not keep the tool busy for hours or fill the memory.
-    internal const long MaxTotalBytes = 128L * 1024 * 1024;
     private const int MaxDepth = 16;
     private const int StartBytes = 4096;
 
@@ -49,8 +63,9 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
     ];
 
     /// <summary>The files of a package that Studio copies into a project, from content/docs of the archive.</summary>
-    internal static IEnumerable<AgentFile> ReadPackage(string archiveFile, Action<string> gap)
+    internal static IEnumerable<AgentFile> ReadPackage(string archiveFile, Action<string> gap, ReadBudget? budget = null)
     {
+        budget ??= new();
         ZipArchive archive;
         try
         {
@@ -69,7 +84,6 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
             try { entries = archive.Entries.Count <= PackageArchive.MaxEntries ? [.. archive.Entries] : throw new InvalidDataException(); }
             catch (InvalidDataException) { entries = []; gap("The archive cannot be read."); }
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            long total = 0;
             foreach (var entry in entries)
             {
                 string? path;
@@ -87,15 +101,14 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
                     break;
                 }
                 byte[]? content = null, start = null;
-                bool fits = (total += Math.Min(entry.Length, MaxFileBytes)) <= MaxTotalBytes;
-                if (!fits) gap($"The files are larger than {MaxTotalBytes / 1024 / 1024} MiB. The rest was not read.");
+                bool small = entry.Length <= MaxFileBytes, fits = small && budget.Take(entry.Length, gap);
                 try
                 {
-                    if (fits && entry.Length <= MaxFileBytes) content = PackageArchive.Bytes(entry, MaxFileBytes);
+                    if (fits) content = PackageArchive.Bytes(entry, MaxFileBytes);
                     else using (var stream = entry.Open()) start = Beginning(stream);
                 }
                 catch (Exception error) when (!ExceptionGuard.IsFatal(error)) { gap("The archive has a file that cannot be unpacked."); }
-                yield return new(path, entry.Length, content, start);
+                yield return new(path, entry.Length, content, start, small && !fits);
             }
         }
     }
@@ -127,10 +140,20 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
                 string path = prefix == "." ? name : $"{prefix}/{name}";
                 // The parent, such as .claude, can be a link too.
                 if (Link(folder.Parent!) || Link(folder)) { gap(path, "The folder is a link. It was not read."); continue; }
-                if (!folder.Exists) continue;
                 // Only a skill has a folder of its own.
                 bool skills = name.EndsWith("/skills", StringComparison.Ordinal);
-                foreach (var skill in skills ? folder.GetDirectories("*", All).OrderBy(item => item.Name, StringComparer.Ordinal).ToArray() : [])
+                DirectoryInfo[] found = [];
+                bool exists = false;
+                try
+                {
+                    // Exists would also be false without the permission to look.
+                    if ((File.GetAttributes(folder.FullName) & FileAttributes.Directory) == 0) continue;
+                    exists = true;
+                    if (skills) found = folder.GetDirectories("*", All);
+                }
+                catch (Exception error) when (!exists && error is (FileNotFoundException or DirectoryNotFoundException)) { continue; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { gap(path, Unreadable); }
+                foreach (var skill in found.OrderBy(item => item.Name, StringComparer.Ordinal))
                 {
                     if (!SourceFile.IsLink(skill)) yield return (new($"{path}/{skill.Name}", null, $"{path}/{skill.Name}"), skill, true);
                     else if (!LeadsToSkills(skill, project, root)) gap($"{path}/{skill.Name}", "The skill is a link to a folder that this command does not read.");
@@ -143,6 +166,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
         static bool Link(DirectoryInfo folder) => folder.Exists && SourceFile.IsLink(folder);
     }
 
+    private const string Unreadable = "A folder cannot be read.";
     private static readonly EnumerationOptions All = new() { AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false };
 
     // A tool can install a skill once and link it from the folders of the other agents.
@@ -150,7 +174,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
     {
         string? target;
         try { target = link.ResolveLinkTarget(returnFinalTarget: true)?.FullName; }
-        catch (IOException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
         for (var level = new DirectoryInfo(project); target != null && level != null; level = level.Parent)
         {
             if (ProjectFolders.Any(folder => IOPath.GetDirectoryName(IOPath.TrimEndingDirectorySeparator(target)) == IOPath.GetFullPath(IOPath.Combine(level.FullName, folder.Folder)))) return true;
@@ -161,15 +185,16 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
 
     /// <summary>The files of a folder. Links are never followed.</summary>
     // deep: Whether to read the folders in it too
-    internal static IEnumerable<AgentFile> ReadFolder(DirectoryInfo folder, bool deep, Action<string> gap)
+    internal static IEnumerable<AgentFile> ReadFolder(DirectoryInfo folder, bool deep, Action<string> gap, ReadBudget? budget = null)
     {
+        budget ??= new();
         var pending = new Stack<(DirectoryInfo Folder, string Path, int Depth)>([(folder, "", 0)]);
         int count = 0;
         while (pending.TryPop(out var next))
         {
             FileSystemInfo[] items;
             try { items = next.Folder.GetFileSystemInfos("*", All); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { gap("A folder cannot be read."); continue; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { gap(Unreadable); continue; }
             foreach (var item in items.OrderBy(item => item.Name, StringComparer.Ordinal))
             {
                 string path = next.Path + item.Name;
@@ -185,7 +210,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
                     gap($"The folder has more than {MaxFiles} files. The rest was not read.");
                     yield break;
                 }
-                else yield return Read((FileInfo)item, path, gap);
+                else yield return Read((FileInfo)item, path, gap, budget);
             }
         }
     }
@@ -196,13 +221,14 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
         return bytes[..stream.ReadAtLeast(bytes, StartBytes, throwOnEndOfStream: false)];
     }
 
-    private static AgentFile Read(FileInfo file, string path, Action<string> gap)
+    private static AgentFile Read(FileInfo file, string path, Action<string> gap, ReadBudget budget)
     {
         try
         {
             using var stream = file.OpenRead();
             long size = stream.Length;
-            if (size > MaxFileBytes) return new(path, size, null, Beginning(stream));
+            bool small = size <= MaxFileBytes;
+            if (!small || !budget.Take(size, gap)) return new(path, size, null, Beginning(stream), small);
             byte[] content = new byte[size];
             stream.ReadExactly(content);
             return new(path, size, content);

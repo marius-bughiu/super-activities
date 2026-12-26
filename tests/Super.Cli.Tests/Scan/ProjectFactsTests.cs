@@ -243,6 +243,17 @@ public sealed class ProjectFactsTests : IDisposable
             foreach (string hidden in new[] { "jane", "4821", "customers", "contoso/default", "h9", "john", "tulip" }) Assert.DoesNotContain(hidden, text, StringComparison.OrdinalIgnoreCase);
     }
 
+    // The report counts hosts in small letters, but some keys are known by their capital ones.
+    [Fact]
+    public async Task AKeyIsNoHost()
+    {
+        string key = Synthetic.Get("aws");
+        _fixture.Project("P", content: $"<ui:HttpClient EndPoint=\"https://{key}/orders\" /><ui:FtpScope Host=\"{key}\" />");
+        var scan = await _fixture.ScanAsync(1, _fixture.Estate);
+        Assert.Equal(["(hidden) 1", "https://(hidden) 1"], scan.Hosts("estate/P", "workflows"));
+        Assert.DoesNotContain(key, scan.Json + scan.Csv + scan.Sarif + scan.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task ReadsHostsWithoutADot()
     {

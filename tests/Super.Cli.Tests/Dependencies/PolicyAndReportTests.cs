@@ -142,6 +142,14 @@ public sealed class PolicyAndReportTests
         string hash = new('a', 64);
         Assert.True(schema.Evaluate($$"""{"accepted":[{"rule":"SUPER-SUP-003","package":"A","reason":"x","file":"a.md","sha256":"{{hash}}"}]}"""));
         Assert.False(schema.Evaluate("""{"accepted":[{"rule":"SUPER-SUP-003","package":"A","reason":"x","file":"a.md"}]}"""));
+        // The command refuses the same entries.
+        foreach (string entry in new[] { """{"rule":"SUPER-SUP-003","package":"A","reason":"x"}""", """{"rule":"super-sup-*","package":"A","reason":"x"}""",
+                     $$"""{"rule":"SUPER-SUP-003","package":"A","reason":"x","file":" ","sha256":"{{hash}}"}""" })
+        {
+            string text = $$"""{"accepted":[{{entry}}]}""";
+            Assert.Throws<InvalidDataException>(() => Policy.Parse(text));
+            Assert.False(schema.Evaluate(text), entry);
+        }
         foreach (string wrong in new[] { """{"unknown":1}""", """{"licenses":{"denny":[]}}""", """{"failOn":"severe"}""",
                      """{"accepted":[{"rule":"A","package":"A"}]}""", """{"signatures":{"mode":"always"}}""" })
             Assert.False(schema.Evaluate(wrong), wrong);

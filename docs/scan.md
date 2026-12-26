@@ -183,6 +183,7 @@ one ends with a number such as `-2`. Windows has no file names with a colon, so 
 - One scan reads up to 10,000 processes and 5000 packages, libraries included. A feed server can refuse to list that many. One
   process has up to 20,000 files and 256 MiB of them are read.
 - A workflow has the limits of [`super diff`](diff.md). A configuration file or workbook is read up to 2 MiB, and a `.cs` file up to 250,000 characters.
+  The check for secrets reads up to 250,000 characters of one value. The report names each file with a longer one.
 - A list has up to 1000 hosts or secret findings of one kind.
 - `.local`, `.git`, `.nuget`, `node_modules`, `bin`, `obj` and similar folders are skipped. Links are not followed. A project whose
   `project.json` is a link has a row that says so.

@@ -38,6 +38,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | CMS | Reads the signer of a NuGet package without checking the signature | Set by the signer | Public certificate in the package | `System.Security.Cryptography.Pkcs` parser | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Digests of the process package, its `project.json` and the signer's certificate | None | None | Platform | Robot | [ProvenancePackage.cs](../../src/Super.Audit.Activities/ProvenancePackage.cs) | #112 |
 | SHA-256 | Fingerprint that follows a finding across reports | None | None | Platform | CLI | [SarifWriter.cs](../../src/Super.Cli/Sarif/SarifWriter.cs) | #66 |
+| SHA-256 | Tells entitlements with the same shown name apart | None | None | Platform | CLI | [AccessReview.cs](../../src/Super.Cli/Access/AccessReview.cs) | #65 |
 | SHA-256 | Checksums of packages and DLLs in a report | None | None | Platform | CLI | [PackageArchive.cs](../../src/Super.Cli/Sbom/PackageArchive.cs) | #113 |
 | SHA-256 | ID of a report, derived from its content | None | None | Platform | CLI | [SbomWriter.cs](../../src/Super.Cli/Sbom/SbomWriter.cs) | #113 |
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
