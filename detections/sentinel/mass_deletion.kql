@@ -1,0 +1,11 @@
+// One user deleted at least ten objects of a tenant within ten minutes.
+// The same as sigma/mr_orchestrator_mass_deletion.yml, with fixed periods of ten minutes.
+let Frequency = 1h;
+let Threshold = 10;
+SuperSecurity_CL
+| where EventName == "orchestrator.audit" and OrchestratorAction =~ "Delete" and isnotempty(UserName)
+| extend Arrived = ingestion_time()
+| summarize Deletions = dcount(EventId), Components = make_set(OrchestratorComponent, 20), Objects = make_set(OrchestratorEntityName, 50),
+    TimeGenerated = max(TimeGenerated), Arrived = max(Arrived)
+    by UserName, OrchestratorUrl, Period = bin(EventTime, 10m)
+| where Deletions >= Threshold and Arrived > ago(Frequency)

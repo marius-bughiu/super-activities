@@ -843,6 +843,20 @@ Nobody has run the queries. Use a test subscription and synthetic data. Issue
 | Use Azure Government and Azure operated by 21Vianet | The sign-in and the endpoint of each cloud work |
 | Run an unattended job with Robot 24.10 and 2026.10. Supply the secret through **Credentials**. | **Delivered** is true and the secret is neither in the Robot log at Verbose level nor in the job details |
 
+## Verify the detection rules
+
+**Every check below is unverified.** The tests run the [Sigma rules](../detections/README.md) with an evaluator of this repository. They
+read the KQL and SPL queries but do not run them.
+
+| Check | Expected result |
+| --- | --- |
+| Convert all rules with the Sigma command line tool and the two pipelines | No error, except for the three `mr_` files with the Kusto plugin |
+| Load each file of [samples](../detections/samples) into Sentinel and Splunk with times moved to the present, and run its rule or query | Only the records in `match` give a result, and it is the `expected` one |
+| Deploy `detections/sentinel/rules.bicep` twice, then with `enabled=true` | Eight rules, first off and then on. No rule is there twice. |
+| Install the Splunk add-on and search for events from the HTTP Event Collector and from a file | The same short names on both routes |
+| Change a role, a user, a credential store and a webhook, delete ten assets and start a job from Studio in a test tenant | The names of component, action and source are the ones in the rules. Record how many entries a deletion of several objects writes. |
+| Turn the forwarder off on one robot and run a job | The query for jobs without security events lists the job, and after a day the other one lists the machine |
+
 ## Verify OpenTelemetry traces
 
 **Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was

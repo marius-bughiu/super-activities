@@ -1,0 +1,15 @@
+// A process called a web host that it did not call in the last 14 days.
+// Needs SUPER_SIEM_CAPTURE_INPUTS=true and an activity rule that allows RequestUrl. A process without earlier calls gives no result.
+let Frequency = 1h;
+let Requests = materialize(SuperSecurity_CL
+    | where EventName == "http.request" and isnotempty(ServiceName)
+    | extend WebHost = tolower(tostring(parse_url(tostring(ActivityArguments.RequestUrl)).Host))
+    | where isnotempty(WebHost)
+    | extend IsNew = ingestion_time() > ago(Frequency));
+let Known = Requests | where not(IsNew);
+Requests
+| where IsNew
+| join kind=leftanti (Known) on ServiceName, WebHost
+| join kind=leftsemi (Known) on ServiceName
+| summarize TimeGenerated = max(TimeGenerated), Count = dcount(EventId), Jobs = make_set(JobKey, 20), HostName = take_any(HostName)
+    by ServiceName, WebHost

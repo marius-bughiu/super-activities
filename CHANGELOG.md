@@ -40,6 +40,9 @@ for affected and patched versions.
   OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
   values. A run on a Robot is
   [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
+- [Detection rules](detections/README.md) for the security events of robots and the audit of Orchestrator, in Sigma, for Microsoft
+  Sentinel and for Splunk. They also find jobs and robots that send no events. The Sigma rules are tested with sample events. The
+  queries in KQL and SPL are [not verified yet](docs/robot-compatibility.md#verify-the-detection-rules).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).

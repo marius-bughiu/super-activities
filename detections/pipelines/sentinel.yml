@@ -1,0 +1,131 @@
+# pySigma pipeline for the table SuperSecurity_CL of Microsoft Sentinel. It renames each field of a record to its column.
+name: Super security events in Microsoft Sentinel
+priority: 10
+allowed_backends:
+  - kusto
+transformations:
+  - id: super_columns
+    type: field_name_mapping
+    mapping:
+      io.github.marius_bughiu.super.security.time: EventTime
+      io.github.marius_bughiu.super.security.id: EventId
+      io.github.marius_bughiu.super.security.event: EventName
+      io.github.marius_bughiu.super.security.category_uid: EventCategoryUid
+      io.github.marius_bughiu.super.security.outcome: EventOutcome
+      io.github.marius_bughiu.super.security.version: EventVersion
+      io.github.marius_bughiu.super.schema.version: SchemaVersion
+      io.github.marius_bughiu.super.security.label: EventLabel
+      io.github.marius_bughiu.super.security.omitted_fields: EventOmittedFields
+      io.github.marius_bughiu.super.workflow.instance.id: WorkflowInstanceId
+      io.github.marius_bughiu.super.trace.id: TraceId
+      io.github.marius_bughiu.super.job.key: JobKey
+      service.name: ServiceName
+      service.version: ServiceVersion
+      host.name: HostName
+      user.name: UserName
+      io.github.marius_bughiu.super.executor.pid: ExecutorPid
+      io.github.marius_bughiu.super.executor.creation_time: ExecutorCreationTime
+      io.github.marius_bughiu.super.executor.creation_filetime: ExecutorCreationFiletime
+      io.github.marius_bughiu.super.robot.name: RobotName
+      io.github.marius_bughiu.super.folder.name: FolderName
+      io.github.marius_bughiu.super.tenant.name: TenantName
+      io.github.marius_bughiu.super.organization.id: OrganizationId
+      io.github.marius_bughiu.super.activity.id: ActivityId
+      io.github.marius_bughiu.super.activity.instance.id: ActivityInstanceId
+      io.github.marius_bughiu.super.activity.display_name: ActivityDisplayName
+      io.github.marius_bughiu.super.activity.clr_type: ActivityClrType
+      io.github.marius_bughiu.super.activity.duration_ms: ActivityDurationMs
+      exception.type: ExceptionType
+      io.github.marius_bughiu.super.activity.path: ActivityPath
+      io.github.marius_bughiu.super.activity.id_ref: ActivityIdRef
+      io.github.marius_bughiu.super.agent.name: AgentName
+      io.github.marius_bughiu.super.agent.session.id: AgentSessionId
+      io.github.marius_bughiu.super.agent.tool_call.id: AgentToolCallId
+      io.github.marius_bughiu.super.agent.cwd: AgentCwd
+      io.github.marius_bughiu.super.agent.git.commit: AgentGitCommit
+      io.github.marius_bughiu.super.agent.command: AgentCommand
+      io.github.marius_bughiu.super.agent.command_class: AgentCommandClass
+      io.github.marius_bughiu.super.agent.decision: AgentDecision
+      io.github.marius_bughiu.super.agent.rule: AgentRule
+      io.github.marius_bughiu.super.audit.chain.id: AuditChainId
+      io.github.marius_bughiu.super.audit.chain.sequence: AuditChainSequence
+      io.github.marius_bughiu.super.audit.chain.previous_sha256: AuditChainPreviousSha256
+      io.github.marius_bughiu.super.audit.chain.checkpoint: AuditChainCheckpoint
+      io.github.marius_bughiu.super.run.segment: RunSegment
+      io.github.marius_bughiu.super.audit.child_executor: AuditChildExecutor
+      io.github.marius_bughiu.super.audit.previous_chain_id: AuditPreviousChainId
+      io.github.marius_bughiu.super.audit.lost_records: AuditLostRecords
+      io.github.marius_bughiu.super.audit.checkpoint.end: AuditCheckpointEnd
+      io.github.marius_bughiu.super.audit.provenance_kind: AuditProvenanceKind
+      io.github.marius_bughiu.super.audit.provenance: AuditProvenance
+      io.github.marius_bughiu.super.fault.handled: FaultHandled
+      gen_ai.operation.name: GenAiOperationName
+      gen_ai.provider.name: GenAiProviderName
+      gen_ai.request.model: GenAiRequestModel
+      gen_ai.response.model: GenAiResponseModel
+      gen_ai.response.id: GenAiResponseId
+      gen_ai.conversation.id: GenAiConversationId
+      gen_ai.agent.name: GenAiAgentName
+      gen_ai.tool.name: GenAiToolName
+      gen_ai.usage.input_tokens: GenAiUsageInputTokens
+      gen_ai.usage.output_tokens: GenAiUsageOutputTokens
+      mcp.method.name: McpMethodName
+      io.github.marius_bughiu.super.ai.outcome: AiOutcome
+      io.github.marius_bughiu.super.ai.error_type: AiErrorType
+      io.github.marius_bughiu.super.ai.duration_ms: AiDurationMs
+      io.github.marius_bughiu.super.ai.server: AiServer
+      io.github.marius_bughiu.super.ai.input_hash: AiInputHash
+      io.github.marius_bughiu.super.ai.output_hash: AiOutputHash
+      io.github.marius_bughiu.super.ai.hash_state: AiHashState
+      io.github.marius_bughiu.super.ai.redaction_id: AiRedactionId
+      io.github.marius_bughiu.super.ai.input_preview: AiInputPreview
+      io.github.marius_bughiu.super.ai.output_preview: AiOutputPreview
+      io.github.marius_bughiu.super.ai.cost_amount: AiCostAmount
+      io.github.marius_bughiu.super.ai.cost_currency: AiCostCurrency
+      io.github.marius_bughiu.super.ai.verdict: AiVerdict
+      io.github.marius_bughiu.super.ai.decision: AiDecision
+      io.github.marius_bughiu.super.ai.decision_time: AiDecisionTime
+      io.github.marius_bughiu.super.ai.approver: AiApprover
+      io.github.marius_bughiu.super.ai.argument_sha256: AiArgumentSha256
+      io.github.marius_bughiu.super.ai.output_sha256: AiOutputSha256
+      io.github.marius_bughiu.super.ai.budget_name: AiBudgetName
+      io.github.marius_bughiu.super.ai.budget_limit: AiBudgetLimit
+      io.github.marius_bughiu.super.ai.budget_used: AiBudgetUsed
+      io.github.marius_bughiu.super.ai.budget_action: AiBudgetAction
+      io.github.marius_bughiu.super.run.ai.calls: RunAiCalls
+      io.github.marius_bughiu.super.run.ai.duration_ms: RunAiDurationMs
+      io.github.marius_bughiu.super.run.ai.input_tokens: RunAiInputTokens
+      io.github.marius_bughiu.super.run.ai.output_tokens: RunAiOutputTokens
+      io.github.marius_bughiu.super.run.ai.budget_used_up: RunAiBudgetUsedUp
+      io.github.marius_bughiu.super.policy.id: PolicyId
+      io.github.marius_bughiu.super.policy.version: PolicyVersion
+      io.github.marius_bughiu.super.policy.sha256: PolicySha256
+      io.github.marius_bughiu.super.security.policy_reason: PolicyReason
+      io.github.marius_bughiu.super.security.policy_source: PolicySource
+      io.github.marius_bughiu.super.security.policy_subject: PolicySubject
+      io.github.marius_bughiu.super.security.policy_applied: PolicyApplied
+      io.github.marius_bughiu.super.security.policy_blocked: PolicyBlocked
+      io.github.marius_bughiu.super.orchestrator.source: OrchestratorSource
+      io.github.marius_bughiu.super.orchestrator.url: OrchestratorUrl
+      io.github.marius_bughiu.super.orchestrator.record_id: OrchestratorRecordId
+      io.github.marius_bughiu.super.orchestrator.action: OrchestratorAction
+      io.github.marius_bughiu.super.orchestrator.component: OrchestratorComponent
+      io.github.marius_bughiu.super.orchestrator.service: OrchestratorService
+      io.github.marius_bughiu.super.orchestrator.entity_id: OrchestratorEntityId
+      io.github.marius_bughiu.super.orchestrator.entity_name: OrchestratorEntityName
+      io.github.marius_bughiu.super.orchestrator.message: OrchestratorMessage
+      io.github.marius_bughiu.super.orchestrator.user_email: OrchestratorUserEmail
+      io.github.marius_bughiu.super.orchestrator.client_ip: OrchestratorClientIp
+      io.github.marius_bughiu.super.orchestrator.job_state: OrchestratorJobState
+      io.github.marius_bughiu.super.orchestrator.job_source: OrchestratorJobSource
+      io.github.marius_bughiu.super.orchestrator.raw: OrchestratorRaw
+      io.github.marius_bughiu.super.orchestrator.raw_omitted: OrchestratorRawOmitted
+    rule_conditions:
+      - type: logsource
+        product: super_activities
+postprocessing:
+  - type: embed
+    prefix: "SuperSecurity_CL\n| where "
+    rule_conditions:
+      - type: logsource
+        product: super_activities

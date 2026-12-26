@@ -353,7 +353,7 @@ vimAuditEventSuperActivities(starttime=starttime, endtime=endtime, srcipaddr_has
 vimAgentEventSuperActivities(starttime=starttime, endtime=endtime, agentid_has_any=agentid_has_any, agentname_has_any=agentname_has_any, username_has_any=username_has_any, disabled=false, pack=pack)
 ```
 
-Detection rules are planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22).
+The [detection rules](../detections/README.md) contain queries for this table and a template that installs them.
 
 ## Delivery
 

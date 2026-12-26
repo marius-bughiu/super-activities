@@ -108,6 +108,8 @@ an isolated project with `dotnet list package --deprecated`.
   [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
   The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
   image. A warning fails it.
+  It also runs the [detection rules](detections/README.md) against their samples and compiles their template. When you add an event
+  or a field to the security record, check whether a rule should use it.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build. Its two parts together run every suite. The `suites` jobs set `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
