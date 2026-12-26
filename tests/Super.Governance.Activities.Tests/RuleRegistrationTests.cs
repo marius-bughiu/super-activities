@@ -14,7 +14,7 @@ public sealed class RuleRegistrationTests
     public void EveryRuleHasTheTextThatStudioShows()
     {
         var rules = RuleRunner.Rules();
-        Assert.Equal(10, rules.Count);
+        Assert.Equal(15, rules.Count);
         Assert.All(rules, rule =>
         {
             Assert.Contains(rule.DefaultErrorLevel, new[] { TraceLevel.Warning, TraceLevel.Info });
@@ -223,12 +223,17 @@ public sealed class RuleRegistrationTests
     internal static string[] Messages(string id, IWorkflowModel workflow, params (string, string?)[] parameters) =>
         RuleRunner.Run(id, workflow, parameters).InspectionMessages.Select(message => message.Message).ToArray();
 
-    internal static IWorkflowModel Workflow(string activities, string? folder = null, bool csharp = false) =>
-        new XamlModel(RuleRunner.Project(folder, csharp)).Workflow(System.Xml.Linq.XElement.Parse($"""
+    internal static IWorkflowModel Workflow(string activities, string? folder = null, bool csharp = false, bool annotations = true)
+    {
+        var document = System.Xml.Linq.XElement.Parse($"""
             <Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
                 xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
                 xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
               <Sequence DisplayName="Main">{activities}</Sequence>
             </Activity>
-            """), "Main.xaml");
+            """);
+        if (folder is not null)
+            XamlModel.Save(document, folder, "Main.xaml");
+        return new XamlModel(RuleRunner.Project(folder, csharp), annotations: annotations).Workflow(document, "Main.xaml");
+    }
 }

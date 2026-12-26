@@ -5,6 +5,8 @@ using Super.Extensions;
 using Super.Json.Activities;
 using UiPath.Studio.Activities.Api;
 using UiPath.Studio.Activities.Api.Analyzer;
+using UiPath.Studio.Activities.Api.Analyzer.Rules;
+using UiPath.Studio.Analyzer.Models;
 using Xunit;
 using static Super.Extensions.Tests.AnalyzerProxy;
 
@@ -93,9 +95,19 @@ public sealed class AiCatalogTests
         var assembly = context.LoadFromAssemblyPath(typeof(SecurityAnalyzerRules).Assembly.Location);
         Assert.Throws<FileNotFoundException>(() => assembly.GetType(typeof(AiUsageExtension).FullName!, throwOnError: true));
         var rules = (IRegisterAnalyzerConfiguration)Activator.CreateInstance(assembly.GetType(typeof(SecurityAnalyzerRules).FullName!, throwOnError: true)!)!;
-        int added = 0;
-        rules.Initialize(For<IAnalyzerConfigurationService>((_, _) => { added++; return null; }));
-        Assert.Equal(RuleRunner.Rules().Count, added);
+        var added = new List<Rule>();
+        rules.Initialize(For<IAnalyzerConfigurationService>((_, args) => { added.Add((Rule)args![0]!); return null; }));
+        Assert.Equal(RuleRunner.Rules().Count, added.Count);
+        // The rules for AI steps read the lists of this package and the format of the MCP package.
+        foreach (string id in new[] { "SUPER-AI-003", "SUPER-AI-004", "SUPER-AI-005", "SUPER-AI-006", "SUPER-AI-007" })
+        {
+            var rule = (Rule<IWorkflowModel>)added.Single(rule => rule.Id == id);
+            if (rule.Parameters.TryGetValue("AllowedMcpServers", out var servers))
+                servers.Value = """{"servers":[]}""";
+            var result = rule.Inspect(new XamlModel(RuleRunner.Project()).Workflow(RuleFixtureTests.Fixture(id, "VisualBasic"), "Main.xaml"), rule);
+            Assert.True(result.HasErrors);
+            Assert.All(result.InspectionMessages, message => Assert.DoesNotContain("could not finish", message.Message));
+        }
         Assert.DoesNotContain(context.Assemblies, item => item.GetName().Name!.StartsWith("Super.Extensions", StringComparison.Ordinal));
         context.Unload();
     }

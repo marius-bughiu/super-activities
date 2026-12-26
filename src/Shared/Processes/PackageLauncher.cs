@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Super.Mcp.Activities;
+namespace Super.Shared;
 
 /// <summary>Why a launcher could run something else than its author reviewed.</summary>
 internal enum PackageProblem
@@ -81,6 +81,33 @@ internal static class PackageLauncher
         // Windows ignores spaces and dots at the end of a file name.
         var name = command.Split('/', '\\')[^1].TrimEnd(' ', '.');
         return Regex.Replace(name, @"\.(?:exe|cmd|bat|com)\z", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    /// <summary>
+    /// The package or the command that a program such as npx starts, with the arguments that it gets. Null for a program that is
+    /// no such launcher. Empty if it starts nothing, or if an unknown option could have the next word as its value.
+    /// </summary>
+    internal static List<string>? NpmCommand(List<string> line)
+    {
+        string program = NameOf(line[0]).ToLowerInvariant();
+        var launchers = Launchers.Where(launcher => launcher.Family == Npm && launcher.Program == program).ToList();
+        if (launchers.Count == 0) return null;
+        // npm keeps every option in front of "--" for itself. The others pass on all words behind the package.
+        int own = program != "npm" ? 0 : line.IndexOf("--") is > 0 and var end ? end : line.Count;
+        int found = 0;
+        for (int i = 1; i < line.Count; i++)
+        {
+            if (!line[i].StartsWith('-'))
+            {
+                if (launchers.Any(launcher => launcher.Words.Length == found))
+                    return line.Where((word, index) => index >= i && (index > own || !word.StartsWith('-'))).ToList();
+                launchers.RemoveAll(launcher => launcher.Words[found] != line[i]);
+                found++;
+            }
+            else if (Npm.Main.Contains(line[i]) || Npm.Valued.Contains(line[i])) i++;
+            else if (line[i] != "--" && !line[i].Contains('=') && !Npm.Flags.Contains(line[i])) break;
+        }
+        return [];
     }
 
     /// <summary>Why the command could run whatever version is the newest, or null if it does not.</summary>

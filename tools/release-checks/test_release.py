@@ -1,6 +1,7 @@
 """Rehearse release selection, packaging order and the handoff to the publisher."""
 
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -226,6 +227,13 @@ class TrainTests(unittest.TestCase):
         self.assertIn("src/Shared/Cloud/AwsSignature.cs", release.source_paths(release.HTTP))
         self.assertNotIn(":(glob)src/Shared/Cloud/*.cs", release.source_paths(release.HTTP))
         self.assertIn(":(glob)src/Shared/Cloud/*.cs", release.source_paths(release.AUDIT))
+
+    def test_each_linked_source_file_previews_its_package(self):
+        for project in (release.ROOT / "src").glob("*/*.csproj"):
+            paths = release.source_paths("M." + project.stem)
+            for source in re.findall(r'\.\./(Shared/[^;"]+)', project.read_text(encoding="utf-8")):
+                with self.subTest(project=project.stem, source=source):
+                    self.assertTrue({f"src/{source}", f":(glob)src/{source.rpartition('/')[0]}/*.cs"} & set(paths))
 
     def test_linked_folders_preview_every_package_that_compiles_them(self):
         packages = {**PACKAGES, **{package: [] for users in release.SHARED.values() for package in users}}

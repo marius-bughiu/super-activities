@@ -14,6 +14,7 @@ internal sealed class RuleSettings
     internal const string AllowedHosts = "AllowedHosts";
     internal const string FeedsParameter = "ApprovedFeeds";
     internal const string ProductionParameter = "ProductionProjects";
+    internal const string McpServers = "AllowedMcpServers";
     internal const string Suppressions = "Suppressions";
 
     private readonly (string Path, string? Item)[] _suppressions;
@@ -22,6 +23,8 @@ internal sealed class RuleSettings
     internal IReadOnlyList<string> Hosts { get; }
     internal IReadOnlyList<string> ApprovedFeeds { get; }
     internal IReadOnlyList<string> ProductionProjects { get; }
+    // JSON in the format of the MCP package, or null.
+    internal string? AllowedMcpServers { get; }
 
     internal RuleSettings(Rule rule)
     {
@@ -29,6 +32,7 @@ internal sealed class RuleSettings
         Hosts = Items(Value(rule, AllowedHosts));
         ApprovedFeeds = Items(Value(rule, FeedsParameter));
         ProductionProjects = Items(Value(rule, ProductionParameter));
+        AllowedMcpServers = Value(rule, McpServers);
         _suppressions = Items(Value(rule, Suppressions)).Select(entry =>
         {
             var parts = entry.Split('|', 2, StringSplitOptions.TrimEntries);
@@ -46,6 +50,7 @@ internal sealed class RuleSettings
             AllowedHosts => "Allowed hosts",
             FeedsParameter => "Approved feeds",
             ProductionParameter => "Production projects",
+            McpServers => "Allowed MCP servers",
             _ => "Suppressions",
         },
         DefaultValue = key switch

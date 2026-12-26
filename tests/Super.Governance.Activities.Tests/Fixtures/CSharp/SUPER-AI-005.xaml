@@ -1,0 +1,55 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:mcp="clr-namespace:Super.Mcp.Activities;assembly=Super.Mcp.Activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Package" Type="InArgument(x:String)" />
+    <x:Property Name="in_Command" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <mcp:McpClientScope DisplayName="Review: newest version" Command="npx" >
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"-y", "@modelcontextprotocol/server-everything", "stdio"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Review: version unknown at run time" Command="uvx" >
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"--with", in_Package, "orders-server"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Review: tag of an image" Command="docker" >
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"run", "-i", "--rm", "contoso/orders:latest"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Review: any version of any server" AllowUnpinnedPackage="True">
+      <mcp:McpClientScope.Command>
+        <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">in_Command</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Command>
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"-y"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Exact version" Command="npx" >
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"-y", "@modelcontextprotocol/server-everything@2.5.0", "stdio"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Version from the caller" Command="npx" >
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"-y", in_Package}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Installed program" Command="C:\Tools\OrderServer.exe"  />
+    <mcp:McpClientScope DisplayName="Program from the caller">
+      <mcp:McpClientScope.Command>
+        <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">in_Command</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Command>
+      <mcp:McpClientScope.Arguments>
+        <InArgument x:TypeArguments="x:Object"><mca:CSharpValue x:TypeArguments="x:Object">new string[] {"-y"}</mca:CSharpValue></InArgument>
+      </mcp:McpClientScope.Arguments>
+    </mcp:McpClientScope>
+    <mcp:McpClientScope DisplayName="Remote server" Transport="StreamableHttp" Url="https://mcp.contoso.com/mcp" />
+  </Sequence>
+</Activity>

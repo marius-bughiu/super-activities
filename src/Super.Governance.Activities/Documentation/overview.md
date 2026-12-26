@@ -1,4 +1,4 @@
-This package adds ten Workflow Analyzer rules. It also counts the AI calls of a job, limits them with a
+This package adds fifteen Workflow Analyzer rules. It also counts the AI calls of a job, limits them with a
 budget and has an activity that reads the counts.
 
 ## AI usage
@@ -23,6 +23,11 @@ read Visual Basic and C# workflows. They never change or run a project.
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
+| SUPER-AI-003 | Warning | Output of an AI step that becomes a command, a script or a SQL query without a check. |
+| SUPER-AI-004 | Warning | Text from a mail, a document or a web page that an AI step receives without a guardrail. |
+| SUPER-AI-005 | Warning | An MCP server without an exact version, or one that your policy does not list. |
+| SUPER-AI-006 | Warning | A coding agent that starts without its permission checks and without a stated reason. |
+| SUPER-AI-007 | Warning | An AI step in a loop that has no limit. |
 | SUPER-SEC-001 | Warning | A credential written into a workflow. |
 | SUPER-SEC-002 | Warning | A credential written into `project.json` or a configuration file. |
 | SUPER-SEC-003 | Warning | An `http://` address, or a certificate check that is turned off. |
@@ -39,7 +44,7 @@ and the kind of credential. It never shows the value.
 
 Set the parameters in **Workflow Analyzer Settings** and enter text without quotes. `Suppressions` takes
 workflows and activities, such as `Tests/*` or `Main.xaml|Call test service`. `AllowedHosts` approves
-hosts for SUPER-SEC-003. `SensitiveNames` and `EntropyThreshold` tune how the rules recognize a credential. SUPER-SUP-001 reports
+hosts for SUPER-SEC-003. `AllowedMcpServers` lists the MCP servers that SUPER-AI-005 accepts. `SensitiveNames` and `EntropyThreshold` tune how the rules recognize a credential. SUPER-SUP-001 reports
 nothing until you list feeds in `ApprovedFeeds`, and SUPER-SUP-002 nothing until you name projects in `ProductionProjects`.
 
 A clean result does not prove that a project holds no credentials. The rules read one workflow at a

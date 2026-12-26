@@ -7,11 +7,13 @@ namespace Super.Governance.Activities.Tests;
 
 // Turns XAML into the analyzer model that Studio and the CLI pass to a rule. Labels and types of
 // the known members come from the metadata of the UiPath packages in docs/security-rules.md.
-// tools/robot-checks runs the main cases through the UiPath CLI, because its model can differ.
-internal sealed class XamlModel(IProjectModel project, bool nested = false)
+// tools/robot-checks runs the main cases through the UiPath CLI, because its model can differ. For a cross-platform
+// project on Linux that model has no annotations.
+internal sealed class XamlModel(IProjectModel project, bool nested = false, bool annotations = true)
 {
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace View = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation";
+    private static readonly XName IdRef = View + "WorkflowViewState.IdRef";
     private const string Statements = "http://schemas.microsoft.com/netfx/2009/xaml/activities";
 
     // The shared UiPath namespace spans several assemblies. Other types count as System activities.
@@ -33,6 +35,9 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
     {
         ["LogMessage.Message"] = new(Type: "System.Object"),
         ["WriteLine.Text"] = new(),
+        // Assign without a type argument declares both as plain arguments.
+        ["Assign.To"] = new(Type: "System.Activities.OutArgument", Direction: ArgumentDirection.Out),
+        ["Assign.Value"] = new(Type: "System.Activities.InArgument"),
         ["HttpClient.EndPoint"] = new("Request URL"),
         ["HttpClient.Body"] = new(),
         ["HttpClient.Password"] = new(),
@@ -86,6 +91,14 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         ["GetCredential.Password"] = new(Direction: ArgumentDirection.Out),
         ["GetUsernamePasswordX.Credential"] = new(null, "UiPath.Core.Activities.PasswordCredentials", ArgumentDirection.Out),
         ["AddCredential.Password"] = new(),
+        ["McpClientScope.Command"] = new(),
+        ["McpClientScope.Arguments"] = new(Type: "System.String[]"),
+        ["McpClientScope.Url"] = new("URL"),
+        ["McpClientScope.AllowUnpinnedPackage"] = new("Allow unpinned package", Flag, ArgumentDirection.Property),
+        ["ReadPDFText.FileName"] = new(),
+        ["ReadPDFText.Text"] = new(Direction: ArgumentDirection.Out),
+        ["InterruptibleWhile.MaxIterations"] = new("Max iterations", "System.Int32"),
+        ["InterruptibleDoWhile.MaxIterations"] = new("Max iterations", "System.Int32"),
     };
 
     // These hold activities instead of data.
@@ -103,6 +116,15 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         // Samples come from other people.
         using var reader = XmlReader.Create(file, new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         return XElement.Load(reader);
+    }
+
+    // Studio saves each activity with an ID, and the model has the same one.
+    internal static void Save(XElement document, string folder, string path)
+    {
+        int number = 0;
+        foreach (var element in document.DescendantsAndSelf().Where(element => element.Attribute("DisplayName") is not null && element.Attribute(IdRef) is null))
+            element.SetAttributeValue(IdRef, $"{element.Name.LocalName}_{++number}");
+        document.Save(Path.Combine(folder, path));
     }
 
     internal IWorkflowModel Workflow(XElement document, string path)
@@ -154,7 +176,7 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
 
         string type = Clr(element.Name.LocalName, element.Name.NamespaceName, element);
         string name = (string?)element.Attribute("DisplayName") ?? element.Name.LocalName;
-        string? note = (string?)element.Attribute(View + "Annotation.AnnotationText"), id = (string?)element.Attribute(View + "WorkflowViewState.IdRef");
+        string? note = annotations ? (string?)element.Attribute(View + "Annotation.AnnotationText") : null, id = (string?)element.Attribute(IdRef);
         object? Get(string member) => member switch
         {
             "get_Type" => type,
@@ -188,6 +210,11 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
     private static void Attribute(XElement element, XAttribute attribute, Parts parts)
     {
         string value = attribute.Value;
+        if (IsLoopCondition(element, attribute.Name.LocalName))
+        {
+            parts.Properties.Add(LoopCondition(IsExpression(value) ? "VisualBasicValue" : "Literal"));
+            return;
+        }
         Members.TryGetValue($"{element.Name.LocalName}.{attribute.Name.LocalName}", out var known);
         string label = known?.Label ?? attribute.Name.LocalName, type = known?.Type ?? "System.Object";
         if (known is { Direction: not ArgumentDirection.Property } || known is null && IsExpression(value))
@@ -208,6 +235,8 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
             items = only.Elements().ToArray();
         if (slot == "Variables")
             parts.Variables.AddRange(items.Select(Variable));
+        else if (IsLoopCondition(owner, slot) && items is [{ } condition])
+            parts.Properties.Add(LoopCondition(condition.Name.LocalName));
         // We do not know which form Studio uses for a row. An activity is the other one.
         else if (slot == "AssignOperations" && nested)
             parts.Properties.Add(Property(label, null, items.Select(row => Property(row.Name.LocalName, null, arguments: row.Elements()
@@ -221,7 +250,8 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
                 parts.Arguments.AddRange(entries);
         }
         else if (items is [{ Name.LocalName: "InArgument" or "OutArgument" or "InOutArgument" } argument])
-            parts.Arguments.Add(Argument(argument, label));
+            parts.Arguments.Add(Argument(argument, label, owner.Name.LocalName == "Assign" && owner.Attribute(X + "TypeArguments") is null
+                ? Members.GetValueOrDefault($"Assign.{slot}")?.Type : null));
         else if (Slots.Contains(slot) || items.Any(item => Wrappers.Contains(item.Name.LocalName)))
             foreach (var item in items)
                 Child(item, parts);
@@ -235,6 +265,13 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         else
             parts.Properties.Add(Property(label, null, items.Take(50).Select(item => Nested(item, 1)).ToArray()));
     }
+
+    // The property is an activity, and the model has only its name. An If has an argument with the expression instead.
+    private static bool IsLoopCondition(XElement owner, string member) => member == "Condition"
+        && owner.Name.LocalName is "While" or "DoWhile" or "InterruptibleWhile" or "InterruptibleDoWhile";
+
+    private static IPropertyModel LoopCondition(string activity) =>
+        Property("Condition", $": {activity}<Boolean>", type: "System.Activities.Activity`1[[System.Boolean, System.Private.CoreLib]], System.Activities");
 
     // Data of an activity, such as the target of a click.
     private static IPropertyModel Nested(XElement item, int depth) => Property(item.Name.LocalName, item.HasElements ? null : item.Value,
@@ -285,10 +322,10 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         });
     }
 
-    private static IArgumentModel Argument(XElement item, string label)
+    private static IArgumentModel Argument(XElement item, string label, string? type = null)
     {
         var (expression, literal) = Content(item);
-        return Argument(label, Clr((string?)item.Attribute(X + "TypeArguments") ?? "x:Object", item), item.Name.LocalName switch
+        return Argument(label, type ?? Clr((string?)item.Attribute(X + "TypeArguments") ?? "x:Object", item), item.Name.LocalName switch
         {
             "OutArgument" => ArgumentDirection.Out, "InOutArgument" => ArgumentDirection.InOut, _ => ArgumentDirection.In,
         }, expression, literal);
@@ -306,11 +343,12 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
             _ => throw new NotSupportedException(member)
         });
 
-    private static IPropertyModel Property(string label, string? value, IPropertyModel[]? properties = null, IArgumentModel[]? arguments = null) =>
+    private static IPropertyModel Property(string label, string? value, IPropertyModel[]? properties = null, IArgumentModel[]? arguments = null,
+        string type = "System.String, System.Private.CoreLib") =>
         For<IPropertyModel>((member, _) => member switch
         {
             "get_DisplayName" => label,
-            "get_Type" => "System.String, System.Private.CoreLib",
+            "get_Type" => type,
             "get_DefinedExpression" => value,
             "get_HasLiteralExpression" => null,
             "get_Properties" => properties ?? [],

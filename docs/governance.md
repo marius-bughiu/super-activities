@@ -7,7 +7,8 @@ UiPath project of a team. Two packages supply the rules. The second one brings t
   project uses Super.
 - `M.Super.Governance.Activities` supplies the [security rules](security-rules.md)
   SUPER-SEC-001 to SUPER-SEC-008, SUPER-SUP-001 and SUPER-SUP-002. They look for exposed credentials,
-  unsafe calls, unapproved package feeds and prerelease packages.
+  unsafe calls, unapproved package feeds and prerelease packages. SUPER-AI-003 to SUPER-AI-007 look for
+  risky use of AI steps, coding agents and MCP servers.
 
 Two errors in the sample protect different steps of Super coverage.
 [ST-USG-027](https://docs.uipath.com/studio/standalone/latest/user-guide/st-usg-027)

@@ -1,11 +1,16 @@
 # Find credentials and unsafe calls before publishing
 
-**M.Super.Governance.Activities** adds ten rules to Workflow Analyzer in Studio and in the
+**M.Super.Governance.Activities** adds fifteen rules to Workflow Analyzer in Studio and in the
 UiPath CLI. They read Visual Basic and C# workflows. The rules change nothing at
 run time. The [AI budgets](ai-usage.md) in the same package need Super Initialize. The rules do not. We have [not verified](#limits) the rules in Studio yet.
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
+| [SUPER-AI-003](#super-ai-003) | Warning | Output of an AI step that becomes a command, a script or a SQL query without a check. |
+| [SUPER-AI-004](#super-ai-004) | Warning | Text from a mail, a document or a web page that an AI step receives without a guardrail. |
+| [SUPER-AI-005](#super-ai-005) | Warning | An MCP server without an exact version, or one that your policy does not list. |
+| [SUPER-AI-006](#super-ai-006) | Warning | A coding agent that starts without its permission checks and without a stated reason. |
+| [SUPER-AI-007](#super-ai-007) | Warning | An AI step in a loop that has no limit. |
 | [SUPER-SEC-001](#super-sec-001) | Warning | A credential written into a workflow. |
 | [SUPER-SEC-002](#super-sec-002) | Warning | A credential written into `project.json` or a configuration file. |
 | [SUPER-SEC-003](#super-sec-003) | Warning | An `http://` address, or a certificate check that is turned off. |
@@ -35,6 +40,110 @@ The rules need no activity from this package in a workflow. UiPath's [ST-USG-010
 can therefore report the dependency as unused, and [Remove Unused](https://docs.uipath.com/studio/standalone/2026.10/user-guide/managing-dependencies)
 can delete it together with the rules. To keep the package in every project, add
 `M.Super.Governance.Activities` to the `RequiredPackages` of ST-USG-027 in your policy.
+
+## SUPER-AI-003
+
+The rule follows the output of an AI step through the variables of the workflow. It reports the output when it becomes part of
+
+- **Command text** of Invoke PowerShell,
+- **File name** and **Arguments** of Start Process and Open Application,
+- **Code** of the Python script activities,
+- **SQL query** or **SQL command** of Execute Query and Execute Non Query,
+- a value that starts a program in **Invoke Code**, in the places that [SUPER-SEC-005](#super-sec-005) lists.
+
+An AI step is an activity, a connector or an HTTP request to a host from the [lists for AI usage](ai-usage.md#what-counts-as-an-ai-call) that
+calls a model or an agent. Document Understanding does not count here, because it returns fields. The rule names the variable and the AI step.
+
+The rule is silent if the workflow checks the variable, or a copy of it, in any place. These count as a check:
+
+- a condition, also the one of a loop, or an assignment to a Boolean, unless it only asks whether the text is empty,
+- **Check Output Policy**, **Validate JSON Schema**, **Validate Arguments**, **Validate Data Table**, **Is Match** and **Switch**,
+- **Invoke Workflow File** and **Invoke Code** that receive the variable, because they can contain a check.
+
+An expression can also check the value that it passes on, as in `If(allowed.Contains(answer), answer, "report")`. This counts for the place that
+receives the result. For **Validate Arguments**, the name in **Rules** counts, not the text of the rule.
+
+Code that starts a program itself does not count for other activities. The rule gives no finding for that code if it checks or changes the value,
+and it follows the value only [in simple cases](#limits).
+
+The rule does not judge how good a check is. It also stays silent for a length, a number, a comparison, the key of a lookup and text that is
+encoded for a URL.
+
+Compare the output with a fixed list, or let the model choose between names that your workflow maps to commands. Pass a value to a query through
+**Parameters**. For example, `If(answer = "export", "export.exe", "convert.exe")` gives no finding.
+
+## SUPER-AI-004
+
+A mail or a web page can contain instructions for the model. The rule reports a variable with such text in an input of an AI step when
+no **Screen Prompt Injection** or **Wrap Untrusted Text** receives that variable or a copy of it. **Invoke Workflow File** and **Invoke Code** that
+receive it also count. See [the guardrails](guardrails.md) and what they can miss. The text comes from
+
+- **mail**: the activities of UiPath's Mail, Microsoft 365 and Google Workspace packages that read messages,
+- **a document**: the activities that read the text of a PDF, XPS or Word file or of a Google document,
+- **a web page**: the activities that read text or tables of a window, inside **Open Browser**, **Attach Browser** or **Use Application/Browser** with a URL.
+
+The rule gives one finding for each AI step. It does not know messages that a connector of Integration Service reads, queue items, or files
+from **Read Text File**. A wrapped text is in the output of **Wrap Untrusted Text**, so send that variable to the AI step.
+
+## SUPER-AI-005
+
+The rule reads each [MCP Client Scope](mcp.md). Without a parameter it reports a server that a package launcher such as `npx`, `uvx` or `docker`
+downloads without an exact version. The scope refuses such a server at run time too, unless **Allow unpinned package** is on. If
+the command or the arguments are only known at run time, the rule reports the scope only when **Allow unpinned package** is on.
+
+Set `AllowedMcpServers` to also compare each server with your list. It has the
+[format of the MCP setting](mcp.md#allow-servers-and-tools), so you can use the same text for both.
+
+```json
+{"servers":[{"command":"npx","arguments":["-y","@contoso/orders-server@1.2.3"]},{"url":"https://mcp.contoso.com/mcp"}]}
+```
+
+The rule compares commands, arguments and addresses. An argument that is only known at run time counts as equal. The rule does not compare
+environment variables or tools. A list that it cannot read gives a finding for each scope. An address in a finding shows the host only.
+
+The parameter does not change what runs. Use the MCP setting or a [signed policy](signed-policy.md) to stop a server on a Robot.
+
+## SUPER-AI-006
+
+The rule reports a coding agent that starts with an option that removes its questions. It reads **Invoke PowerShell**, **Start Process** and
+**Open Application**. In **Invoke Code** it reads `Process.Start`, `Shell` and `AddScript` [in simple cases](#limits).
+
+Only a program that starts counts. A text, a comment or an argument that names an agent gives no finding, and neither does a prompt in quotes
+that names an option. The rule also reads the command behind `/c` or `/k` of `cmd`, `-Command` or `-c` of PowerShell and `-c` of `bash`, `sh` and
+`zsh`, and the package or command that `npx`, `npm exec` or a similar launcher starts. An option of a launcher that the rule does not know ends the
+search, because the next word could be its value. The rule does not see an agent that another program such as `Start-Process` starts, or one in
+Python code or in a script file.
+
+The program and its arguments can both have several values, for example from two branches of an **If**. Then the rule gives no finding, because it
+does not know which of them belong together.
+
+| Agent | Options |
+| --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) | `--dangerously-skip-permissions`, `--permission-mode bypassPermissions` |
+| [Codex](https://developers.openai.com/codex/cli/reference) | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--sandbox danger-full-access` |
+| [Gemini CLI](https://geminicli.com/docs/cli/cli-reference/) | `--yolo`, `-y`, `--approval-mode yolo` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) | `--allow-all`, `--allow-all-tools`, `--yolo` |
+| [Cursor CLI](https://cursor.com/docs/cli/reference/parameters) | `--force`, `-f`, `--yolo` |
+
+Allow only the tools that the task needs. If the agent must run without questions, for example in a container without a network, add an
+**annotation** with the reason to the activity. Any annotation on the activity itself silences the rule. Options that come from
+a file or an argument of the workflow are not visible to the rule.
+
+## SUPER-AI-007
+
+The rule reports an AI step inside **While** or **Do While** if nothing in the workflow limits the loop. Here
+[Document Understanding](ai-usage.md#what-counts-as-an-ai-call) counts as an AI step too. A loop has a limit if one of these is true:
+
+- **Max iterations** has a value. Blank, 0 and -1 count as no limit.
+- A **Timeout Scope** is around the loop.
+- **Get AI Usage Summary** is in the loop.
+- A condition or a Boolean value in the loop reads a number, a count or a time, such as `attempts < 3` or `Now < deadline`. The condition
+  of a loop inside does not count, because it starts again in each round. Activities in **Comment Out** do not count either.
+
+If the rule cannot read the condition of the loop, the finding says so. See the [limits](#limits).
+
+The rule does not check whether the limit works. **For Each** ends with its list and gives no finding. The rule does not see a loop
+that a flowchart or state machine draws with arrows.
 
 ## SUPER-SEC-001
 
@@ -247,6 +356,7 @@ So does a list without a usable name.
 | `AllowedHosts` | 003 | blank | Hosts that may use `http://`, such as `intranet, *.corp.contoso.com`. |
 | `ApprovedFeeds` | SUP-001 | blank | Addresses of feeds, such as `https://api.nuget.org/v3/index.json, https://packages.contoso.com/*`. |
 | `ProductionProjects` | SUP-002 | blank | Names of projects, such as `Orders, Billing.*`. Use `*` for all. |
+| `AllowedMcpServers` | AI-005 | blank | [Servers in JSON](#super-ai-005). An invalid value gives a finding and does not use the default. |
 | `Suppressions` | all | blank | See below. |
 
 ### Suppress a finding
@@ -275,12 +385,27 @@ count or list what you suppress, so record the reason with the change. To turn a
 - Labels and types were read from the metadata of these packages: WebAPI 1.21.1 to 2.6.0-preview, System 24.10.11 and 26.12.0,
   Database 1.10.2 and 3.1.0, Credentials 2.1.0 and 4.0.0, Python 1.10.0 and 3.1.0, FTP 2.4.0 and 4.1.0,
   UI Automation 24.10.20 and 26.10.11. Other versions can differ.
+- The SUPER-AI rules read the lists of the package. They do not know the activities, connectors and hosts that a project adds in its
+  [AI usage settings](ai-usage.md), and they do not count **Run Job**, which can start any process.
+- SUPER-AI-003 and SUPER-AI-004 follow a value only from an earlier step to a later step of the same sequence, or from an activity to the steps inside it.
+  They follow nothing between the steps of a flowchart or a state machine, because the model hides the conditions there. So they miss findings and
+  a clean result is no proof.
+- SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value does not count if a later
+  step or another branch of **If**, **Else If** or **Switch** stores it, or if another step or both branches of an **If** always replace it before.
+- SUPER-AI-003 and SUPER-AI-006 follow values in **Invoke Code** only in simple cases. They read the call that starts the program. They follow
+  a variable only if it gets its value in its declaration and is used once. The program or the arguments of a `ProcessStartInfo` in a variable count
+  only if the whole code sets them once and then starts the same variable in the same block, with `Process.Start(info)` or `process.Start()`.
+  Before the start, the code must not copy the variable or pass it on. No `Else`, `Case`, `End If` or statement such as `Return` may stand between
+  the value and the start, and no `Then` in front of the value on the same line. All other cases give no finding. The rules do not read
+  `ArgumentList`, and SUPER-AI-006 does not read named arguments.
 - The model does not show the conditions of flow decisions, switches and transitions.
+- In our checks with the UiPath CLI the model did not show the condition of a loop, and for a cross-platform project on Linux it had
+  no annotations. The rules read both from the saved workflow file, so save the workflow before you analyze it.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a
   credential or a query in a row.
-- The rules follow values within one workflow. They do not follow them through invoked workflows or
-  the arguments of Invoke Code.
+- The rules follow values within one workflow. They do not follow them through invoked workflows. Only SUPER-AI-003 follows a
+  value into **Invoke Code** through its arguments.
 - Coded workflows and coded test cases are not read. [`super scan`](scan.md) looks for secrets in `.cs` files.
 - A rule reads the first 250,000 characters of a value. An unexpected error or a timeout becomes a finding
   that says the rule could not finish.
@@ -364,6 +489,8 @@ Read these numbers with care.
 - Most samples are Visual Basic and Windows - Legacy projects. Few use C#. Samples can be cleaner or worse than your processes.
 - The findings were judged once, without a second review.
 - The numbers say little about missed credentials. SUPER-SEC-002 and 008 had nothing to report, so only our own tests show that they work.
+
+The SUPER-AI rules are newer than this run. Their share of false findings is not measured yet.
 
 Repeat the measurement after you change a rule. The [script](../tools/rule-samples/measure.sh) downloads the listed commits as data and
 runs nothing from them.
