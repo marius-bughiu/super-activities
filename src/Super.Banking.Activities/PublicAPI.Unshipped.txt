@@ -1,0 +1,133 @@
+#nullable enable
+Super.Banking.Activities.BankingActivity
+Super.Banking.Activities.CreatePaymentFile
+Super.Banking.Activities.CreatePaymentFile.Count.get -> System.Activities.OutArgument<int>!
+Super.Banking.Activities.CreatePaymentFile.Count.set -> void
+Super.Banking.Activities.CreatePaymentFile.CreatePaymentFile() -> void
+Super.Banking.Activities.CreatePaymentFile.DebtorBic.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.DebtorBic.set -> void
+Super.Banking.Activities.CreatePaymentFile.DebtorCountry.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.DebtorCountry.set -> void
+Super.Banking.Activities.CreatePaymentFile.DebtorIban.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.DebtorIban.set -> void
+Super.Banking.Activities.CreatePaymentFile.DebtorName.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.DebtorName.set -> void
+Super.Banking.Activities.CreatePaymentFile.DebtorTown.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.DebtorTown.set -> void
+Super.Banking.Activities.CreatePaymentFile.ExecutionDate.get -> System.Activities.InArgument<System.DateTime>!
+Super.Banking.Activities.CreatePaymentFile.ExecutionDate.set -> void
+Super.Banking.Activities.CreatePaymentFile.ExpectedCount.get -> System.Activities.InArgument<int?>!
+Super.Banking.Activities.CreatePaymentFile.ExpectedCount.set -> void
+Super.Banking.Activities.CreatePaymentFile.ExpectedTotal.get -> System.Activities.InArgument<decimal?>!
+Super.Banking.Activities.CreatePaymentFile.ExpectedTotal.set -> void
+Super.Banking.Activities.CreatePaymentFile.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.FilePath.set -> void
+Super.Banking.Activities.CreatePaymentFile.MessageId.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.MessageId.set -> void
+Super.Banking.Activities.CreatePaymentFile.Payments.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Banking.Activities.CreatePaymentFile.Payments.set -> void
+Super.Banking.Activities.CreatePaymentFile.SchemaFile.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.CreatePaymentFile.SchemaFile.set -> void
+Super.Banking.Activities.CreatePaymentFile.SingleBooking.get -> System.Activities.InArgument<bool>!
+Super.Banking.Activities.CreatePaymentFile.SingleBooking.set -> void
+Super.Banking.Activities.CreatePaymentFile.Total.get -> System.Activities.OutArgument<decimal>!
+Super.Banking.Activities.CreatePaymentFile.Total.set -> void
+Super.Banking.Activities.CreatePaymentFile.Version.get -> Super.Banking.Activities.PainVersion
+Super.Banking.Activities.CreatePaymentFile.Version.set -> void
+Super.Banking.Activities.PainVersion
+Super.Banking.Activities.PainVersion.V03 = 1 -> Super.Banking.Activities.PainVersion
+Super.Banking.Activities.PainVersion.V09 = 0 -> Super.Banking.Activities.PainVersion
+Super.Banking.Activities.ReadBankStatement
+Super.Banking.Activities.ReadBankStatement.Balances.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ReadBankStatement.Balances.set -> void
+Super.Banking.Activities.ReadBankStatement.DefaultCurrency.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.ReadBankStatement.DefaultCurrency.set -> void
+Super.Banking.Activities.ReadBankStatement.Details.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ReadBankStatement.Details.set -> void
+Super.Banking.Activities.ReadBankStatement.Encoding.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.ReadBankStatement.Encoding.set -> void
+Super.Banking.Activities.ReadBankStatement.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.ReadBankStatement.FilePath.set -> void
+Super.Banking.Activities.ReadBankStatement.Format.get -> System.Activities.OutArgument<string!>!
+Super.Banking.Activities.ReadBankStatement.Format.set -> void
+Super.Banking.Activities.ReadBankStatement.ReadBankStatement() -> void
+Super.Banking.Activities.ReadBankStatement.Statements.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ReadBankStatement.Statements.set -> void
+Super.Banking.Activities.ReadBankStatement.Transactions.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ReadBankStatement.Transactions.set -> void
+Super.Banking.Activities.ReadPaymentStatusReport
+Super.Banking.Activities.ReadPaymentStatusReport.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Banking.Activities.ReadPaymentStatusReport.FilePath.set -> void
+Super.Banking.Activities.ReadPaymentStatusReport.GroupStatus.get -> System.Activities.OutArgument<string!>!
+Super.Banking.Activities.ReadPaymentStatusReport.GroupStatus.set -> void
+Super.Banking.Activities.ReadPaymentStatusReport.HasRejections.get -> System.Activities.OutArgument<bool>!
+Super.Banking.Activities.ReadPaymentStatusReport.HasRejections.set -> void
+Super.Banking.Activities.ReadPaymentStatusReport.OriginalMessageId.get -> System.Activities.OutArgument<string!>!
+Super.Banking.Activities.ReadPaymentStatusReport.OriginalMessageId.set -> void
+Super.Banking.Activities.ReadPaymentStatusReport.ReadPaymentStatusReport() -> void
+Super.Banking.Activities.ReadPaymentStatusReport.Statuses.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ReadPaymentStatusReport.Statuses.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Count.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Count.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.CreatePaymentFileViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorBic.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorBic.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorCountry.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorCountry.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorIban.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorIban.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorName.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorTown.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.DebtorTown.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExecutionDate.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExecutionDate.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExpectedCount.get -> System.Activities.DesignViewModels.DesignInArgument<int?>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExpectedCount.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExpectedTotal.get -> System.Activities.DesignViewModels.DesignInArgument<decimal?>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.ExpectedTotal.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.FilePath.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.MessageId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.MessageId.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Payments.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Payments.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.SchemaFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.SchemaFile.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.SingleBooking.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.SingleBooking.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Total.get -> System.Activities.DesignViewModels.DesignOutArgument<decimal>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Total.set -> void
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Version.get -> System.Activities.DesignViewModels.DesignProperty<Super.Banking.Activities.PainVersion>!
+Super.Banking.Activities.ViewModels.CreatePaymentFileViewModel.Version.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Balances.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Balances.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.DefaultCurrency.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.DefaultCurrency.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Details.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Details.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Encoding.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Encoding.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.FilePath.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Format.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Format.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.ReadBankStatementViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Statements.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Statements.set -> void
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Transactions.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.ReadBankStatementViewModel.Transactions.set -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.FilePath.set -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.GroupStatus.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.GroupStatus.set -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.HasRejections.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.HasRejections.set -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.OriginalMessageId.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.OriginalMessageId.set -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.ReadPaymentStatusReportViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.Statuses.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Banking.Activities.ViewModels.ReadPaymentStatusReportViewModel.Statuses.set -> void

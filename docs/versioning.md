@@ -21,6 +21,10 @@ use the [record schema](telemetry/security/1.2.0.md#compatibility) of the securi
 [audit trail](audit-trail.md#formats) depend on the canonical form and the signature line, so `super audit verify` must
 keep reading every released format.
 
+The standalone [bank file activities](bank-files.md) use `M.Super.Banking.Activities-v` tags and start at `1.0` without a
+validation baseline. They need no other Super package. Treat a renamed column, another sign and a changed meaning of a
+column as a breaking change. A check that refuses more files belongs in the changelog.
+
 The [business calendar](business-calendar.md) uses `M.Super.Calendar.Activities-v` tags and
 starts at `1.0` without a validation baseline. It needs no other Super package. Treat a
 different result for the same calendar and input as a breaking change. This includes the

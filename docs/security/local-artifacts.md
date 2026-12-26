@@ -286,6 +286,7 @@ No step deletes it later.
 | Step | File | Temporary file |
 | --- | --- | --- |
 | **Write JSON Lines** | The path in the step | `.super-json-<GUID>.tmp` |
+| **Create Payment File**, which never replaces a file | The path in the step | `.super-banking-<GUID>.tmp` |
 | **Write Parquet**, **Write Avro**, **Write YAML** and the converters | The path in the step | `.super-data-<GUID>.tmp` |
 | **Verify Snapshot** | Below `Snapshots` in the project, only with **Update snapshots** in Studio or in a test host without a Robot | `<file>.<GUID>.tmp` |
 

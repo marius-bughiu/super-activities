@@ -27,6 +27,7 @@ ask for it.
 | [M.Super.Extensions](M.Super.Extensions.md) | Orchestrator or your telemetry destination, on request | A copy of the operator's signed policy, on request | The job continues without extensions |
 | [M.Super.AppInsights.Activities](M.Super.AppInsights.Activities.md) | **Application Insights**, its sign-in service, and Microsoft's usage statistics | Unsent events, on request | The job continues |
 | [M.Super.Audit.Activities](M.Super.Audit.Activities.md) | Your key service, storage and time-stamping authority, on request | Signed records and copies of attached files, on request | The job continues |
+| [M.Super.Banking.Activities](M.Super.Banking.Activities.md) | Nothing | The payment file of a step | The step fails |
 | [M.Super.Calendar.Activities](M.Super.Calendar.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Guardrails.Activities](M.Super.Guardrails.Activities.md) | Nothing | Nothing | The text is rejected or flagged |
 | [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails |
