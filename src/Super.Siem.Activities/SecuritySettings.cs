@@ -71,6 +71,7 @@ internal sealed class SecuritySettings
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
             if (SplunkSettings.Open(settings, flush) is { } splunk) destinations.Add(splunk);
             if (SentinelSettings.Open(settings, flush) is { } sentinel) destinations.Add(sentinel);
+            if (SyslogSettings.Open(settings, flush) is { } syslog) destinations.Add(syslog);
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

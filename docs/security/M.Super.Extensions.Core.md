@@ -20,7 +20,8 @@ calls the sign-in address. It accepts only HTTPS, follows no redirects and keeps
 
 ### Proxy
 
-This applies to the requests of all Super packages. If you set nothing, [.NET takes the proxy](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.defaultproxy)
+This applies to the HTTP requests of all Super packages. [Syslog](../syslog.md) and
+[Get Server Certificate](../certificates.md) always connect directly. If you set nothing, [.NET takes the proxy](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclient.defaultproxy)
 from `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`, or else from the proxy settings of the Windows account or of macOS. Hosts in
 `NO_PROXY` are reached directly. With `proxyMode` in the [network settings](../outbound-http.md#route-through-a-proxy) you can
 name another proxy (`explicit`) or use none (`none`).

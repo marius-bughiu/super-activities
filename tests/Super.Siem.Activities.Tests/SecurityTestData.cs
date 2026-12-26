@@ -26,6 +26,7 @@ internal static class SecurityTestData
         "Splunk.Url", "Splunk.Token", "Splunk.Index", "Splunk.SourceType", "Splunk.Source", "Splunk.Host", "Splunk.Compress", "Splunk.Acknowledge",
         "Sentinel.Endpoint", "Sentinel.RuleId", "Sentinel.Stream", "Sentinel.TenantId", "Sentinel.ClientId", "Sentinel.ClientSecret",
         "Sentinel.CertificateThumbprint", "Sentinel.MachineStore", "Sentinel.CertificatePath", "Sentinel.CertificatePassword", "Sentinel.TokenFile",
+        "Syslog.Address", "Syslog.Format", "Syslog.Framing", "Syslog.Facility", "Syslog.MaxBytes",
         "FlushTimeoutSeconds", "RegisteredSinks", "CaptureInputs", "ActivityMap", "Properties"];
     private static readonly JsonObject Declared = JsonNode.Parse(Schema)!["properties"]!.AsObject();
     private static readonly DateTime Created = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
