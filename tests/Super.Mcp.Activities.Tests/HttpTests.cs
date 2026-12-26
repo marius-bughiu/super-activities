@@ -317,10 +317,10 @@ public sealed class HttpTests : IDisposable
     }
 
     // The server keeps the connection open, so the answer must not wait for what follows its last line break.
-    [Theory, InlineData("\r"), InlineData("\n"), InlineData("\r\n")]
-    public async Task AStreamCanUseEveryLineBreak(string end)
+    [Theory, InlineData("\r"), InlineData("\n"), InlineData("\r\n"), InlineData("\n", "\uFEFF")]
+    public async Task AStreamCanUseEveryLineBreak(string end, string? mark = null)
     {
-        string events = $": hello{end}data: {{\"jsonrpc\":\"2.0\",\"id\":2,{end}data: \"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"a\"}}]}}}}{end}{end}";
+        string events = $"{mark ?? ": hello" + end}data: {{\"jsonrpc\":\"2.0\",\"id\":2,{end}data: \"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"a\"}}]}}}}{end}{end}";
         int requests = 0;
         await using var server = new OutboundTestServer { Reply = async (stream, headers, token) =>
         {
