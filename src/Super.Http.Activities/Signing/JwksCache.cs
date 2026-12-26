@@ -23,8 +23,15 @@ internal sealed class JwksCache
     private sealed class Entry
     {
         internal SemaphoreSlim Gate { get; } = new(1);
-        internal JwtKeySet? Keys;
-        internal DateTimeOffset Loaded, Tried;
+        // Replaced as a whole, because a job reads it without the gate.
+        internal volatile Download? Last;
+        internal volatile SignatureSettingsException? Failure;
+        internal DateTimeOffset Tried;
+    }
+
+    private sealed record Download(JwtKeySet Keys, DateTimeOffset At)
+    {
+        internal bool IsFresh(DateTimeOffset now) => now >= At && now - At < Lifetime;
     }
 
     internal void Clear()
@@ -57,16 +64,27 @@ internal sealed class JwksCache
                 _entries.Add(key, entry = new Entry());
             }
         }
+        var before = entry.Failure;
+        // A job with a known key does not wait for the download that another job needs.
+        if (entry.Last is { } ready && ready.Keys != outdated && ready.IsFresh(UtcNow())) return ready.Keys;
         await entry.Gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
             var now = UtcNow();
-            bool fresh = entry.Keys != null && now >= entry.Loaded && now - entry.Loaded < Lifetime;
-            if (fresh && (entry.Keys != outdated || now >= entry.Tried && now - entry.Tried < RefreshInterval)) return entry.Keys!;
+            var last = entry.Last is { } download && download.IsFresh(now) ? download.Keys : null;
+            if (last != null && last != outdated) return last;
+            // The download failed while this job waited for it. Another try would add its time to the wait.
+            // A job that comes later starts a new one, so that a retry in the workflow can succeed.
+            if (entry.Failure is { } failure && failure != before) throw new SignatureSettingsException(failure.Message);
+            if (last != null && now >= entry.Tried && now - entry.Tried < RefreshInterval) return last;
+            try { entry.Last = new(await DownloadAsync(address, profile, cancellation).ConfigureAwait(false), now); }
+            catch (SignatureSettingsException ex)
+            {
+                (entry.Failure, entry.Tried) = (ex, now);
+                throw;
+            }
             entry.Tried = now;
-            var keys = await DownloadAsync(address, profile, cancellation).ConfigureAwait(false);
-            entry.Loaded = now;
-            return entry.Keys = keys;
+            return entry.Last.Keys;
         }
         finally { entry.Gate.Release(); }
     }

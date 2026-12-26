@@ -53,7 +53,7 @@ Set all of these. None of them has a default that accepts more than you expect.
 - **Allowed algorithms**: the names that you accept, such as `RS256` or `RS256, ES256`. The token cannot add one. The name
   `none` does not exist here. One list cannot have HS algorithms together with others.
 - **Issuer** and **Audience**: compared exactly, with upper and lower case. A token without one of them is not valid.
-- One source of [keys](#keys).
+- One source of [keys](#keys). A **Public key** that fits none of the allowed algorithms is an error of the settings.
 
 The token must have an expiry time. **Clock tolerance in seconds** is 60 by default and 600 at most. It applies to `exp` and
 `nbf`. A token with the `crit` header is refused, because it asks for an extension that this step does not have. Addresses and
@@ -71,7 +71,7 @@ not check them here.
   `/.well-known/openid-configuration` document of the issuer. Put it into the reviewed configuration and never take it from
   the token. The step does not read that document itself.
 - **Public key** needs no network. It takes a PEM public key or the JSON of a key set.
-- **Shared secret** is only for HS algorithms. A PEM or JSON key is refused as a shared secret, so nobody can sign with your public key.
+- **Shared secret** is only for HS algorithms. A PEM text or a JSON Web Key is refused as a shared secret, so nobody can sign with your public key.
 
 The download uses the [network settings](outbound-http.md) of Super Extensions. It follows no redirect, stops at 256 KB and needs a
 trusted certificate. With `SUPER_DISABLED=true` the step fails if it needs the download. The other key sources and activities
@@ -79,6 +79,8 @@ continue to work.
 
 The executor process keeps a key set in memory for one hour. If the token names an unknown key, the step downloads the set
 once more, but at most once a minute for each address. A key that the issuer removes stays valid here for up to one hour.
+
+Steps that wait for the same download share its result, also when it fails. A step that starts later tries again.
 
 Keys for encryption, RSA keys below 2048 bits and other key types are ignored.
 
@@ -103,6 +105,10 @@ The signature covers the address, the body and the signed headers. If one of the
 - Leave out a header that the client can change, such as `Content-Type` or `User-Agent`. Whether HTTP Request changes a signed
   header is [not checked yet](robot-compatibility.md#check-the-signature-activities).
 - Amazon S3 reads the encoded path once and the other services read it twice. The step follows the name of the service.
+- S3 and OpenSearch Serverless (`aoss`) need the hash of the body in `x-amz-content-sha256`. The step adds this header for them. For
+  another service that needs it, put it into **Headers** with the SHA-256 hash of the body in lower case.
+- With the value `UNSIGNED-PAYLOAD` in `x-amz-content-sha256`, the signature does not cover the body. Use it only where the service asks for
+  it, as [VPC Lattice](https://docs.aws.amazon.com/vpc-lattice/latest/ug/sigv4-authenticated-requests.html) (`vpc-lattice-svcs`) does.
 - **Signed headers** contains the session token and a valid signature. Keep it in the smallest scope and out of logs.
 
 Signature Version 4a, presigned addresses, S3 Express session tokens and bodies in chunks are not supported.

@@ -22,7 +22,8 @@ activity can also run without Super Initialize.
 
 The algorithm must be in **Allowed algorithms**. The issuer and the audience
 must match exactly, and the token must have an expiry time. Set one source of
-keys: **Key set URL**, **Public key**, or **Shared secret** for HS algorithms.
+keys: **Key set URL**, **Public key**, or **Shared secret** for HS algorithms. A
+public key that fits none of the allowed algorithms is an error.
 
 An invalid token stops the workflow with an error. Turn off **Throw on invalid**
 to branch on **Is valid**. **Failure reason** then says what is wrong. Wrong

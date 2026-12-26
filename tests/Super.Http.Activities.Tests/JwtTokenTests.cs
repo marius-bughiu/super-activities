@@ -135,15 +135,19 @@ public sealed class JwtTokenTests
 
     private static string Claims(string more) => $$"""{"iss":"{{Issuer}}","aud":"{{Audience}}"{{more}}}""";
 
-    private static void Check(string claims, double late = 0) =>
-        JwtToken.Read(Raw("""{"alg":"RS256"}""", claims), [RS256]).CheckClaims(Rules(), Now.AddSeconds(late));
+    private static DateTimeOffset Check(string claims, double late = 0)
+    {
+        var token = JwtToken.Read(Raw("""{"alg":"RS256"}""", claims), [RS256]);
+        token.CheckClaims(Rules(), Now.AddSeconds(late));
+        return token.ExpiresAt;
+    }
 
     [Fact]
     public void ChecksTheLifetimeWithTheTolerance()
     {
         long now = Now.ToUnixTimeSeconds();
         string claims = Claims($",\"exp\":{now}.5,\"nbf\":{now}");
-        Check(claims);
+        Assert.Equal(Now.AddSeconds(0.5), Check(claims));
         Check(claims, late: 60);
         Check(claims, late: -60);
         Assert.Equal("The token has expired.", Refusal(() => Check(claims, late: 61)));
@@ -191,7 +195,16 @@ public sealed class JwtTokenTests
     {
         using var rsa = RSA.Create(2048);
         foreach (string key in new[] { rsa.ExportSubjectPublicKeyInfoPem(), rsa.ExportRSAPublicKeyPem(), RfcRsaKey })
-            Assert.Contains("RSA or EC key", Assert.Throws<SignatureSettingsException>(() => JwtAlgorithms.Secret(HS256, key, SecretEncoding.Utf8)).Message);
+            Assert.Contains("key document", Assert.Throws<SignatureSettingsException>(() => JwtAlgorithms.Secret(HS256, key, SecretEncoding.Utf8)).Message);
+    }
+
+    [Fact]
+    public void ASharedSecretCanStartLikeJson()
+    {
+        foreach (string secret in new[] { "{k9#Vt\"7!pQ-x2&mZ_r4:Lw8+Hc6@Nf0", """{"a":"synthetic","b":"synthetic-text"}""", "{}" + new string('x', 30) })
+            Assert.Equal(Encoding.UTF8.GetBytes(secret), JwtAlgorithms.Secret(HS256, secret, SecretEncoding.Utf8));
+        foreach (string key in new[] { $$"""{"keys":[{{RfcRsaKey}}]}""", " " + RfcEcKey, $$"""{"keys":[{{RfcRsaKey}},],} // key""" })
+            Assert.Throws<SignatureSettingsException>(() => JwtAlgorithms.Secret(HS256, key, SecretEncoding.Utf8));
     }
 
     [Theory]

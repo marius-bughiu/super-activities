@@ -17,7 +17,7 @@ There is no built-in address. Redirects are refused, so the credentials reach on
 request that later uses the token is made by another activity, such as UiPath's **HTTP Request**.
 
 The key set address never comes from a token. An unknown key causes at most one download a minute for each address, and an
-answer above 256 KB is refused.
+answer above 256 KB is refused. Steps that wait for a download share its result.
 
 ## Data
 
@@ -59,7 +59,7 @@ SHA-1 thumbprint only finds a certificate in its store. SHA-256 names cache entr
 cache file.
 
 The signature activities use RSA and ECDSA with SHA-256, SHA-384 or SHA-512, and HMAC-SHA-256, HMAC-SHA-384 or HMAC-SHA-512. The author lists the algorithms that a token can
-have. `none` does not exist, and an RSA or EC key is refused as a shared secret. HMAC values are compared in constant time.
+have. `none` does not exist, and a PEM text or a JSON Web Key is refused as a shared secret. HMAC values are compared in constant time.
 See the [inventory](cryptography.md#inventory).
 
 ## When it fails

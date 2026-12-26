@@ -11,7 +11,8 @@ public sealed class WebhookVerifierTests
     }
 
     // GitHub, Slack and Standard Webhooks publish these examples: docs.github.com (validating webhook deliveries),
-    // docs.slack.dev (verifying requests from Slack) and the README of the Standard Webhooks libraries.
+    // docs.slack.dev (verifying requests from Slack) and tests/test_webhooks.py of the Python library in
+    // github.com/standard-webhooks/standard-webhooks.
     // Stripe and Shopify publish the format only. Python's hmac module made these two signatures.
     private static readonly Sample[] Samples =
     [

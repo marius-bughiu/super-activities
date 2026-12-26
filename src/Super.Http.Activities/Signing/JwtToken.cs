@@ -76,7 +76,7 @@ internal sealed class JwtToken
         if (seconds >= expires + rules.ToleranceSeconds) throw new SignatureRejectedException("The token has expired.");
         if (Time(claims, "nbf") is { } start && seconds < start - rules.ToleranceSeconds)
             throw new SignatureRejectedException("The token is not valid yet.");
-        ExpiresAt = DateTimeOffset.UnixEpoch.AddSeconds(Math.Floor(expires));
+        ExpiresAt = DateTimeOffset.UnixEpoch.AddSeconds(expires);
     }
 
     /// <summary>Create a token. The caller signs the text that this method passes.</summary>

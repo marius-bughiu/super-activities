@@ -59,7 +59,15 @@ internal sealed class JwtPublicKey(RSAParameters? rsa, ECParameters? curve, stri
 {
     internal string? Id { get; } = id;
 
-    internal bool Verify(JwtAlgorithm wanted, byte[] data, byte[] signature)
+    internal bool Verify(JwtAlgorithm wanted, byte[] data, byte[] signature) => Check(wanted,
+        key => key.VerifyData(data, signature, wanted.Hash(), wanted.Padding()),
+        // The default of .NET is the form with two numbers of a fixed length that RFC 7518 asks for.
+        key => signature.Length == (key.KeySize + 7) / 8 * 2 && key.VerifyData(data, signature, wanted.Hash()));
+
+    /// <summary>Whether the key can check this algorithm at all, by its kind, size, curve and own algorithm.</summary>
+    internal bool Fits(JwtAlgorithm wanted) => Check(wanted, _ => true, _ => true);
+
+    private bool Check(JwtAlgorithm wanted, Func<RSA, bool> withRsa, Func<ECDsa, bool> withCurve)
     {
         if (algorithm != null && algorithm != wanted.ToString()) return false;
         try
@@ -67,12 +75,10 @@ internal sealed class JwtPublicKey(RSAParameters? rsa, ECParameters? curve, stri
             if (rsa is { } modulus)
             {
                 using var key = RSA.Create(modulus);
-                return wanted.Fits(key) && key.VerifyData(data, signature, wanted.Hash(), wanted.Padding());
+                return wanted.Fits(key) && withRsa(key);
             }
-            // The default of .NET is the form with two numbers of a fixed length that RFC 7518 asks for.
             using var point = ECDsa.Create(curve!.Value);
-            return wanted.Fits(point) && signature.Length == (point.KeySize + 7) / 8 * 2 &&
-                point.VerifyData(data, signature, wanted.Hash());
+            return wanted.Fits(point) && withCurve(point);
         }
         catch (CryptographicException) { return false; }
     }

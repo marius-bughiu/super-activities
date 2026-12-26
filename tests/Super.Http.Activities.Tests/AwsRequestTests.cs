@@ -58,6 +58,43 @@ public sealed class AwsRequestTests
         Assert.EndsWith("Signature=a702c66adc964d462b1f3e61b52c25559bc668fa8846ea516431b02670366e6d",
             Sign("GET", "https://example.amazonaws.com" + path, "execute-api", Suite, SuiteTime)["Authorization"]);
 
+    // An own calculation in Python made these two signatures of a request with a body.
+    private const string Document = "{\"title\":\"a\"}", DocumentHash = "c66a6f9e3a6339f6c80c5fb40a9c15c11878e8aae519469861478ff8643b0f4f";
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(DocumentHash)]
+    public void OpenSearchServerlessGetsTheHashOfTheBody(string? given)
+    {
+        var result = Sign("POST", "https://id.us-east-1.aoss.amazonaws.com/index/_doc", "aoss", Suite, SuiteTime, Document,
+            given == null ? [] : [("X-Amz-Content-Sha256", given)]);
+        Assert.Equal(DocumentHash, result["x-amz-content-sha256"]);
+        Assert.EndsWith("SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=1e5705d1cbc28e5f56ee2488c331318f483ecfa36aef9e6a94c98fef2ac229b7",
+            result["Authorization"]);
+    }
+
+    [Fact]
+    public void TheAuthorCanLeaveTheBodyOutOfTheSignature()
+    {
+        Dictionary<string, string> Unsigned(string body) => Sign("POST", "https://service.vpc-lattice-svcs.us-east-1.on.aws/index/_doc",
+            "vpc-lattice-svcs", Suite, SuiteTime, body, ("x-amz-content-sha256", "UNSIGNED-PAYLOAD"));
+        var result = Unsigned(Document);
+        Assert.Equal("UNSIGNED-PAYLOAD", result["x-amz-content-sha256"]);
+        Assert.EndsWith("Signature=794b0a10eba44ada2bbcc4901d1db4d65eb2c06eaadb915778ea46fdfef6393e", result["Authorization"]);
+        Assert.Equal(result["Authorization"], Unsigned("other")["Authorization"]);
+    }
+
+    [Theory]
+    [InlineData("service")]
+    [InlineData("s3")]
+    [InlineData("aoss")]
+    public void RefusesTheHashOfAnotherBody(string service)
+    {
+        foreach (string value in new[] { "", "unsigned-payload", DocumentHash.ToUpperInvariant(), "STREAMING-AWS4-HMAC-SHA256-PAYLOAD", new string('0', 64) })
+            Assert.Contains("must be the SHA-256 hash of the body", Assert.Throws<SignatureSettingsException>(() =>
+                Sign("POST", Bucket + "/a", service, Storage, StorageTime, Document, ("X-Amz-Content-Sha256", value))).Message);
+    }
+
     [Fact]
     public void ASessionTokenIsSentAndSigned()
     {

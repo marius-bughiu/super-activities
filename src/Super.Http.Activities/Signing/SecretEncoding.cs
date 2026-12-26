@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace Super.Http.Activities;
 
@@ -35,8 +36,20 @@ internal static class SecretText
     // RFC 8725, section 2.1 describes the attack that starts with a public key as an HMAC secret.
     internal static void RefuseKeyDocument(string text)
     {
-        if (text.Contains("-----BEGIN", StringComparison.Ordinal) || text.TrimStart().StartsWith('{'))
-            throw new SignatureSettingsException("The shared secret is an RSA or EC key. Use it with an algorithm for such keys.");
+        if (text.Contains("-----BEGIN", StringComparison.Ordinal) || IsJsonWebKey(text))
+            throw new SignatureSettingsException("The shared secret is a PEM or JSON key document. Pass the secret itself, or use an algorithm for RSA or EC keys.");
+    }
+
+    // Random text can start with the same character, so only a whole key or key set counts.
+    private static bool IsJsonWebKey(string text)
+    {
+        if (!text.TrimStart().StartsWith('{')) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            return document.RootElement.TryGetProperty("kty", out _) || document.RootElement.TryGetProperty("keys", out _);
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return false; }
     }
 
     /// <summary>Strict: no white space, no missing padding and no unused bits.</summary>

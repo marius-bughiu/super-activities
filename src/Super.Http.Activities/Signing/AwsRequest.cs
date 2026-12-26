@@ -9,7 +9,14 @@ internal static class AwsRequest
 {
     // These services read the path once. Every other service reads it twice.
     private static readonly string[] Storage = ["s3", "s3-object-lambda", "s3-outposts"];
-    private static readonly string[] Reserved = ["host", "authorization", "x-amz-date", "x-amz-security-token", AwsSignature.ContentHash];
+    private static readonly string[] Reserved = ["host", "authorization", "x-amz-date", "x-amz-security-token"];
+
+    // The hash of the body as a header is a requirement of S3 and of OpenSearch Serverless.
+    // https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-clients.html#serverless-signing
+    private const string Search = "aoss";
+    // VPC Lattice accepts only this text instead of the hash.
+    // https://docs.aws.amazon.com/vpc-lattice/latest/ug/sigv4-authenticated-requests.html
+    private const string Unsigned = "UNSIGNED-PAYLOAD";
 
     /// <summary>The given headers together with the new ones.</summary>
     internal static Dictionary<string, string> Sign(string? method, string? address, string? region, string? service,
@@ -36,7 +43,13 @@ internal static class AwsRequest
         }
         bool storage = Storage.Contains(service);
         string payload = AwsSignature.Hex(SHA256.HashData(body));
-        if (storage) result.Add(AwsSignature.ContentHash, payload);
+        if (result.TryGetValue(AwsSignature.ContentHash, out string? given))
+        {
+            if (given != payload && given != Unsigned)
+                throw Invalid($"The header {AwsSignature.ContentHash} must be the SHA-256 hash of the body in lower case or {Unsigned}.");
+            payload = given;
+        }
+        else if (storage || service == Search) result.Add(AwsSignature.ContentHash, payload);
         foreach (var (name, value) in AwsSignature.Headers(method!, url, storage ? AwsSignature.Path(url) : AwsSignature.PathTwice(url),
                      result.ToArray(), payload, keys, region!, service!, now.UtcDateTime))
             result.Add(name, value);

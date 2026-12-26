@@ -46,13 +46,16 @@ public sealed partial class ValidateJwt
         // The longest hash in the list decides.
         if (secret != null) return new() { Secret = JwtAlgorithms.Secret(algorithms.Max(), secret, SecretEncoding) };
         if (local)
-            return new()
-            {
-                Keys = key!.TrimStart().StartsWith('{')
-                    ? JwtKeySet.Parse(System.Text.Encoding.UTF8.GetBytes(key)) ??
-                        throw new SignatureSettingsException("The JSON has no usable public signature key.")
-                    : new([JwtPublicKey.FromPem(key)])
-            };
+        {
+            var keys = key!.TrimStart().StartsWith('{')
+                ? JwtKeySet.Parse(System.Text.Encoding.UTF8.GetBytes(key)) ??
+                    throw new SignatureSettingsException("The JSON has no usable public signature key.")
+                : new([JwtPublicKey.FromPem(key)]);
+            // Such a key can never accept a token. That is an error of the workflow and not of the token.
+            if (!keys.Keys.Any(item => algorithms.Any(item.Fits)))
+                throw new SignatureSettingsException("The public key does not match the allowed algorithms. RSA needs 2048 to 8192 bits, and each ES algorithm its own curve.");
+            return new() { Keys = keys };
+        }
         try { return new() { Address = OAuthEndpoint.Https(address), Profile = SigningInput.Profile(context) }; }
         catch (OAuthFailure) { throw new SignatureSettingsException("The key set URL is not an HTTPS address, or it contains a space, a user name or a fragment."); }
     }

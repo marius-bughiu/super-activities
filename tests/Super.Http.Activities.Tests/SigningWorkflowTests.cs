@@ -182,6 +182,14 @@ public sealed class SigningWorkflowTests : IDisposable
         Refuse(step => step.ClockToleranceSeconds = 601);
         Refuse(step => step.ClockToleranceSeconds = -1);
         Refuse(step => step.PublicKey = "{}");
+        // A key that fits none of the allowed algorithms.
+        Refuse(step => step.AllowedAlgorithms = "ES256");
+        Refuse(step => { step.PublicKey = Set(("one", _key)); step.AllowedAlgorithms = "ES256, ES384"; });
+        Refuse(step => step.PublicKey = Set(("one", _key)).Replace("\"kid\"", "\"alg\":\"PS256\",\"kid\""));
+        using var small = RSA.Create(1024);
+        Refuse(step => step.PublicKey = small.ExportSubjectPublicKeyInfoPem());
+        using var curve = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        Refuse(step => { step.PublicKey = curve.ExportSubjectPublicKeyInfoPem(); step.AllowedAlgorithms = "ES256"; });
         Refuse(step => { step.PublicKey = null; step.JwksUrl = "http://example.invalid/keys"; });
         Refuse(step => { step.PublicKey = null; step.JwksUrl = "https://user:password@example.invalid/keys"; });
         // The classic attack: the public key as the shared secret.
@@ -265,6 +273,81 @@ public sealed class SigningWorkflowTests : IDisposable
         var sets = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => cache.GetAsync(server.Endpoint, profile, null, CancellationToken.None))));
         Assert.Single(replies.Requests);
         Assert.All(sets, set => Assert.Same(sets[0], set));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConcurrentJobsShareOneFailure(bool expired)
+    {
+        var replies = new OutboundTestServer.Replies([.. expired ? [(200, Set(("one", _key)))] : Array.Empty<(int, string)>(), (503, "{}"), (200, Set(("two", _other)))]);
+        var (started, answer) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource());
+        if (expired) answer.SetResult();
+        await using var server = new OutboundTestServer
+        {
+            Reply = async (stream, headers, token) =>
+            {
+                started.TrySetResult();
+                await answer.Task.WaitAsync(token);
+                await replies.Send(stream, headers, token);
+            }
+        };
+        var profile = Profile(server);
+        var now = DateTimeOffset.UtcNow;
+        var cache = new JwksCache { UtcNow = () => now };
+        Task<JwtKeySet> Get(CancellationToken cancellation = default) => cache.GetAsync(server.Endpoint, profile, null, cancellation);
+        if (expired)
+        {
+            Assert.True((await Get()).Knows("one"));
+            now += JwksCache.Lifetime;
+            (started, answer) = (new(TaskCreationOptions.RunContinuationsAsynchronously), new());
+        }
+
+        // Each call runs up to the wait for the first download before it returns its task.
+        var jobs = Enumerable.Range(0, 20).Select(_ => Get()).ToArray();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        answer.SetResult();
+        foreach (var job in jobs)
+            Assert.Contains("HTTP status 503", (await Assert.ThrowsAsync<SignatureSettingsException>(() => job)).Message);
+        Assert.Equal(expired ? 2 : 1, replies.Requests.Count);
+        // A later job tries again at once.
+        Assert.True((await Get()).Knows("two"));
+    }
+
+    [Fact]
+    public async Task AKnownKeyDoesNotWaitForTheDownloadOfAnother()
+    {
+        var replies = new OutboundTestServer.Replies((200, Set(("one", _key))), (200, Set(("two", _other))), (200, Set(("two", _other))));
+        var (started, answer) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource());
+        await using var server = new OutboundTestServer
+        {
+            Reply = async (stream, headers, token) =>
+            {
+                if (replies.Requests.Count == 1)
+                {
+                    started.TrySetResult();
+                    await answer.Task.WaitAsync(token);
+                }
+                await replies.Send(stream, headers, token);
+            }
+        };
+        var profile = Profile(server);
+        var now = DateTimeOffset.UtcNow;
+        var cache = new JwksCache { UtcNow = () => now };
+        Task<JwtKeySet> Get(JwtKeySet? outdated = null, CancellationToken cancellation = default) => cache.GetAsync(server.Endpoint, profile, outdated, cancellation);
+        var first = await Get();
+        now += JwksCache.RefreshInterval;
+        using var stop = new CancellationTokenSource();
+        var refresh = Get(first, stop.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Same(first, await Get().WaitAsync(TimeSpan.FromSeconds(20)));
+        // A canceled download is no attempt, so the next job does not lose the new key.
+        var next = Get(first);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
+        answer.SetResult();
+        var second = await next;
+        Assert.NotSame(first, second);
     }
 
     public static TheoryData<int, string, string> BadAnswers => new()
