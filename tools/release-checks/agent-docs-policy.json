@@ -1,0 +1,7 @@
+{
+  "$schema": "../../docs/dependency-policy.schema.json",
+  "failOn": "info",
+  "agentDocs": {
+    "approvedHosts": ["docs.uipath.com", "github.com", "www.pcisecuritystandards.org"]
+  }
+}

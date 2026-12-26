@@ -377,7 +377,7 @@ public sealed class SignatureTests : IDisposable
     /// <summary>Audits packages that came from the private feed without a restore, because NuGet cannot reach the recorded feeds.</summary>
     private async Task<AuditReport> ConfusionAsync(string mode, string everyone, string trust = "", params string[] ids)
     {
-        var set = new PackageSet(_fixture.Root, null!, null!);
+        var set = new PackageSet(_fixture.Root, null!);
         foreach (string id in ids.DefaultIfEmpty("Sample.Mirrored")) set.Packages.Add(new(new(id, "1.0.0", null, "signed", "MIT", null, [], []) { ArchiveFile = Path.Combine(_fixture.Feed, id + ".1.0.0.nupkg") })
             { Feed = _fixture.Feed });
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);

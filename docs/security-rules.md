@@ -231,6 +231,9 @@ policy that applies only to production teams. Without the parameter it reports n
 
 [`super deps audit`](dependency-audit.md) also covers the dependencies of dependencies.
 
+The IDs from SUPER-SUP-003 to SUPER-SUP-009 belong to [`super deps agent-docs`](agent-docs.md#what-each-finding-means). They are no
+Workflow Analyzer rules.
+
 ## Parameters
 
 Set these in **Workflow Analyzer Settings** in Studio, in Automation Ops or in

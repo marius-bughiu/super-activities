@@ -17,7 +17,7 @@ internal static class Program
         super jobs --help    List jobs in one Orchestrator folder as JSON.
         super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
         super sarif --help   Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0.
-        super deps --help    Audit the packages of an automation or a feed against a policy.
+        super deps --help    Audit the packages of an automation or a feed, and what they tell coding agents.
         super diff --help    Compare two versions of workflows without layout changes.
         super digest --help  Print a compact outline of a workflow or a project.
         super provenance --help  Check that files of a coding agent have a recorded review.

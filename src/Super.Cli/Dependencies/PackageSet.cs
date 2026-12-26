@@ -39,8 +39,12 @@ internal sealed record AuditPackage(InventoryPackage Package)
 // Blocks: The audit is incomplete because of it
 internal sealed record NotChecked(string Check, string Subject, string Reason, bool Blocks = true);
 
+/// <summary>Where a restore takes packages from.</summary>
+// Configuration: Null for a restore without the network. Only the folder is then read.
+internal sealed record RestoreOptions(NuGetConfiguration? Configuration, string? Folder, string? Cache, string? Runtime);
+
 // Collects the packages to audit. Every archive stays in the workspace until the audit is done.
-internal sealed class PackageSet(string workspace, AuditCommand options, NuGetConfiguration configuration)
+internal sealed class PackageSet(string workspace, RestoreOptions source)
 {
     private const int MaxArchives = 5000;
     private readonly Dictionary<(string, string, string?), int> _seen = [];
@@ -57,14 +61,14 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
     // The origin is where a report points to: project.json or the archive in the feed.
     internal async Task<string> AddProjectAsync(string target, string origin, CancellationToken token)
     {
-        var automation = Automation.Load(target, options.Runtime);
+        var automation = Automation.Load(target, source.Runtime);
         string folder = Directory.CreateDirectory(IOPath.Combine(workspace, $"restore-{_restores++}")).FullName;
         // Without a local feed the restore would use the network.
-        if (options.Snapshot != null && options.Packages == null) throw new InvalidDataException("An offline audit needs --packages.");
+        if (source.Configuration == null && source.Folder == null) throw new InvalidDataException("An offline audit needs --packages.");
         // The processes of one feed share most packages. NuGet requires an empty cache for a local feed.
-        string? cache = options.Snapshot == null ? options.Cache ?? IOPath.Combine(workspace, "packages") : null;
+        string? cache = source.Configuration != null ? source.Cache ?? IOPath.Combine(workspace, "packages") : null;
         var restore = new NuGetRestore(folder, new SbomCommand(target, BomFormat.CycloneDx16, null, default,
-            options.Snapshot == null ? configuration.ForRestore(folder) : null, options.Packages, cache, options.Runtime, false)
+            source.Configuration?.ForRestore(folder), source.Folder, cache, source.Runtime, false)
             { ForAudit = true }, SpdxSha1.Hash);
         var inventory = await restore.ResolveAsync(automation, token);
 
@@ -187,8 +191,8 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
     private string? FeedOf(InventoryPackage package)
     {
         string id = package.Name.ToLowerInvariant(), version = package.Version.ToLowerInvariant();
-        string archive = options.Packages == null ? package.ArchiveFile!
-            : IOPath.Combine(options.Packages, id, version, $"{id}.{version}.nupkg");
+        string archive = source.Folder == null ? package.ArchiveFile!
+            : IOPath.Combine(source.Folder, id, version, $"{id}.{version}.nupkg");
         foreach (string file in NuGetRestore.SourceFiles(archive))
         {
             try

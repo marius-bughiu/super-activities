@@ -133,7 +133,7 @@ internal static class AuditWriter
         return new(line, column, column + match.Length);
     }
 
-    private static string Name(Severity severity) => severity.ToString().ToLowerInvariant();
+    internal static string Name(Severity severity) => severity.ToString().ToLowerInvariant();
     private static string Package(AuditPackage package) => Printable.Clean($"{package.Id} {package.Version}", 200);
 
     private static string Details(Finding finding)
@@ -145,7 +145,7 @@ internal static class AuditWriter
         return text;
     }
 
-    private static string Reason(AcceptedFinding entry) =>
+    internal static string Reason(AcceptedFinding entry) =>
         Printable.Clean(entry.Reason) + (entry.Until is { } until ? $" (until {until:yyyy-MM-dd})" : "");
 
     private static string License(InventoryPackage package) =>
@@ -175,15 +175,15 @@ internal static class AuditWriter
         gaps.GroupBy(gap => (gap.Check, gap.Reason)).Select(group => (group.Key.Check, Printable.Clean(group.Key.Reason),
             group.Select(gap => Printable.Clean(gap.Subject, 200)).ToArray()));
 
-    private static string Level(Severity severity) => severity switch { >= Severity.High => "error", Severity.Medium => "warning", _ => "note" };
+    internal static string Level(Severity severity) => severity switch { >= Severity.High => "error", Severity.Medium => "warning", _ => "note" };
 
     // GitHub derives critical, high, medium and low from this number.
-    private static string Score(Severity severity) => severity switch
+    internal static string Score(Severity severity) => severity switch
     {
         Severity.Critical => "9.5", Severity.High => "8.0", Severity.Medium => "5.5", _ => "2.0"
     };
 
-    private static void Rows(TextWriter output, string title, string[] header, IEnumerable<string[]> rows)
+    internal static void Rows(TextWriter output, string title, string[] header, IEnumerable<string[]> rows)
     {
         var all = rows.Prepend(header).ToArray();
         if (all.Length == 1) return;

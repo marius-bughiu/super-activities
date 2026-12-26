@@ -270,7 +270,7 @@ stopped by force can leave it behind.
 
 `super` runs on a build machine or a developer's computer and writes only what the command asks for.
 
-- **Reports.** `super sbom`, `super sarif`, `super diff`, `super digest` and `super provenance check` write to the path in `--output`, and `super deps audit` to the ones in `--json` and `--sarif`.
+- **Reports.** `super sbom`, `super sarif`, `super diff`, `super digest` and `super provenance check` write to the path in `--output`, and `super deps audit` and `super deps agent-docs` to the ones in `--json` and `--sarif`.
   They never replace an existing file. A report names packages, activities and files, so treat it like the project.
 - **Advisories.** `super deps snapshot` writes public data to the new folder that you name: `snapshot.json`, `nuget-advisories.json` and
   `osv-nuget.zip`.
@@ -280,7 +280,7 @@ stopped by force can leave it behind.
 - **Scan reports.** `super scan` writes the files that you name for `--json`, `--csv` and `--sarif`. They say where secrets are and which
   versions are old. On Linux and macOS only your account can read them. On Windows choose a private folder.
 - **Project files.** `super inject` changes workflows and `project.json` in place. Use `--dry-run` to see the changes first.
-- **Packages.** `super sbom` unpacks packages in a temporary folder `super-sbom-*`, and `super deps audit` in `super-deps-*`. They delete it
+- **Packages.** `super sbom` unpacks packages in a temporary folder `super-sbom-*`, `super deps audit` in `super-deps-*` and `super deps agent-docs` in `super-agent-docs-*`. They delete it
   at the end. So does `super scan` with `super-scan-*`, which holds clones, packages and copies of projects. The folder of `super deps audit`
   can have a [copy of the NuGet settings](M.Super.Cli.md#local-files) with the sign-ins in them. With `--cache` the packages stay in the folder that you name.
 - **Temporary files.** Names such as `.super-<GUID>.tmp` or `<file>.<GUID>.tmp` exist while a file is written.

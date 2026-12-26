@@ -13,7 +13,7 @@ internal static class PackageArchive
 {
     private const int MaxManifestBytes = 32 * 1024 * 1024;
     private const int MaxAssemblyBytes = 512 * 1024 * 1024;
-    private const int MaxEntries = 100_000;
+    internal const int MaxEntries = 100_000;
     // Assemblies compress well. A small archive must not keep the tool busy for hours.
     private const long MaxTotalBytes = 4L * 1024 * 1024 * 1024;
 
@@ -136,6 +136,7 @@ internal static class PackageArchive
             throw new InvalidDataException();
     }
 
+    /// <summary>The content of an entry. An entry that is larger than the limit or than it claims is refused.</summary>
     internal static byte[] Bytes(ZipArchiveEntry entry, int limit)
     {
         if (entry.Length > limit) throw new InvalidDataException();
