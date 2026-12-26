@@ -2,16 +2,20 @@
 // Needs the job events of Forward Orchestrator Events and the events of the Security Event Forwarder in this table.
 let Silence = 24h;
 let MinimumJobs = 3;
-let LastRuns = SuperSecurity_CL
-    | where EventName in ("run.started", "run.completed", "run.faulted") and isnotempty(HostName)
-    // Windows shortens a machine name to 15 characters, and Orchestrator can show the long one.
-    | extend Machine = substring(tolower(tostring(split(HostName, ".")[0])), 0, 15)
-    | summarize LastRun = max(EventTime) by Machine;
+// Only events from a workflow have the ID of an instance. Orchestrator events never do.
+let LastEvents = SuperSecurity_CL
+    | where isnotempty(WorkflowInstanceId) and isnotempty(HostName)
+    | extend Machine = tolower(tostring(split(HostName, ".")[0]))
+    | summarize LastEvent = max(EventTime) by Machine;
 SuperSecurity_CL
 | where EventName == "job.started" and isnotempty(HostName) and EventTime > ago(Silence)
-| extend Machine = substring(tolower(tostring(split(HostName, ".")[0])), 0, 15)
-| summarize Jobs = dcount(JobKey), Processes = make_set(ServiceName, 20), TimeGenerated = max(TimeGenerated) by Machine
+| extend Machine = tolower(tostring(split(HostName, ".")[0]))
+| summarize Jobs = dcount(JobKey), Processes = make_set(ServiceName, 20), TimeGenerated = max(TimeGenerated), HostName = take_any(HostName) by Machine
 | where Jobs >= MinimumJobs
-| join kind=inner (LastRuns) on Machine
-| where LastRun < ago(Silence)
-| project TimeGenerated, HostName = Machine, Jobs, Processes, LastRun
+| lookup kind=leftouter (LastEvents) on Machine
+// Windows shortens a machine name to 15 characters, and Orchestrator can show the long one.
+| extend ShortName = substring(Machine, 0, 15)
+| lookup kind=leftouter (LastEvents | where strlen(Machine) == 15 | project ShortName = Machine, ShortEvent = LastEvent) on ShortName
+| extend LastEvent = coalesce(LastEvent, ShortEvent)
+| where LastEvent < ago(Silence)
+| project TimeGenerated, HostName, Jobs, Processes, LastEvent

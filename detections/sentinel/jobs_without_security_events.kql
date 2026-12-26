@@ -3,16 +3,21 @@
 let Frequency = 1h;
 // The events of a job can arrive a little later than the news from Orchestrator that it has ended.
 let Delay = 10m;
-let Runs = SuperSecurity_CL
-    | where EventName in ("run.started", "run.completed", "run.faulted") and isnotempty(JobKey)
+// One day less than the period of the rule. Orchestrator events that arrive days later get a new TimeGenerated, and the
+// events of the robot keep theirs. The start of the job must be inside the period, so that its events are inside too.
+let Lookback = 13d;
+// Only events from a workflow have the ID of an instance. Orchestrator events never do.
+let Covered = SuperSecurity_CL
+    | where isnotempty(WorkflowInstanceId) and isnotempty(JobKey)
     | distinct JobKey;
 // A job that was stopped in the queue never had a run.
 let Started = SuperSecurity_CL
     | where EventName == "job.started" and isnotempty(JobKey)
-    | distinct JobKey;
+    | summarize FirstStart = min(EventTime) by JobKey
+    | where FirstStart > ago(Lookback);
 SuperSecurity_CL
 | where EventName in ("job.completed", "job.faulted", "job.stopped")
 | where ingestion_time() between (ago(Frequency + Delay) .. ago(Delay))
 | join kind=leftsemi (Started) on JobKey
-| join kind=leftanti (Runs) on JobKey
+| join kind=leftanti (Covered) on JobKey
 | summarize arg_max(TimeGenerated, HostName, OrchestratorJobSource, OrchestratorJobState) by JobKey, ServiceName, FolderName

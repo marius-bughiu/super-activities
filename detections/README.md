@@ -15,7 +15,8 @@ send no events. The folder is not part of a NuGet package. The rules need versio
 | [samples](samples) | Records that each rule must find and records that it must not find |
 
 **What was checked.** Tests run each Sigma rule against its samples with [a small evaluator](../tools/siem/sigma.py) and compare
-every field, event and column with the record format and the table. CI compiles the Azure template. **No KQL and no SPL query has been
+every field, event and column with the record format and the table. Short copies of the logic of four queries check that their samples have the
+expected result. CI compiles the Azure template. **No KQL and no SPL query has been
 run**, because that needs Microsoft Sentinel or Splunk. The rules have not been converted with the Sigma tools, and nobody has used one with a
 real tenant. The status of each rule is therefore `experimental`. The [open checks](../docs/robot-compatibility.md#verify-the-detection-rules)
 are listed.
@@ -63,7 +64,7 @@ sigma convert -t kusto -p detections/pipelines/sentinel.yml detections/sigma/orc
 ```
 
 - The three files that start with `mr_` count events. The Kusto plugin has no conversion for them, so [sentinel](sentinel) has
-  a query for each. The Splunk plugin counts them in fixed periods, so it can miss events on both sides of a border.
+  a query for each. The pipeline also changes the comparison of booleans, because the plugin writes the one for text. The Splunk plugin counts them in fixed periods, so it can miss events on both sides of a border.
 - The rules for the audit trail and the coding agent need files that Super does not send to a SIEM. Collect them first.
 - The rules contain the full field names of the records. For another SIEM, map them to its field names as
   [sentinel.yml](pipelines/sentinel.yml) does.
@@ -75,22 +76,28 @@ Sigma cannot say that an event is missing or that a value is new. These queries 
 ### Jobs without security events
 
 [jobs_without_security_events.kql](sentinel/jobs_without_security_events.kql) lists jobs that Orchestrator reports as started and ended and that have
-no `run.started`, `run.completed` or `run.faulted` with the same job key.
+no event of the Security Event Forwarder with the same job key.
 
 - **Needs** the job events of [Forward Orchestrator Events](../docs/orchestrator-events.md) for each folder, and the forwarder on every robot.
 - **False positives:** processes without **Super Initialize**, agents, API workflows and other jobs without an executor of yours, and jobs of
-  machines that you left out on purpose.
-- **Not found:** jobs that ran for more than two days, and jobs of a folder without job events.
-- **What to do:** Check that the process starts with **Super Initialize** and that the forwarder is on. The
+  machines that you left out on purpose. Also jobs without any recorded action, if **Super Initialize** does not request **Run lifecycle**
+  under **Additional events**.
+- **Not found:** jobs that started more than 13 days before the query runs, and jobs of a folder without job events. If the forwarding from
+  Orchestrator was away for longer than that, the older jobs are not checked. A job with only some of its events counts as covered.
+- **What to do:** Check that the process starts with **Super Initialize**, that it requests **Run lifecycle** and that the forwarder is on. The
   [analyzer rules](../docs/governance.md) find such projects before they are published. Leave out folders that are not covered.
 
 ### Robots that went quiet
 
 [silent_robot.kql](sentinel/silent_robot.kql) lists machines that sent events in the last 14 days and sent none in the last 24 hours, although
-at least three jobs started there. It compares the first 15 characters of the machine names.
+at least three jobs started there. Windows shortens a machine name to 15 characters in the events of the robot. The query uses the short name
+only if it finds no events under the full one.
 
 - **Needs** the same two sources.
-- **False positives:** a machine that now runs only processes without **Super Initialize**, and an outage between the machine and the SIEM.
+- **False positives:** a machine that now runs only processes without **Super Initialize**, or without **Run lifecycle** and any recorded action,
+  and an outage between the machine and the SIEM.
+- **Not found:** one of several Windows machines whose names have the same first 15 characters, while another one sends events. Also a
+  machine that sent no event in the last 14 days.
 - **What to do:** Compare the settings of the machine with another one, and read the Robot log for `SUPER-D009` and `SUPER-D014`. If somebody
   turned the forwarder off, find out who, and take the records from the [local files](../docs/security-events.md#read-the-files).
 
@@ -146,14 +153,23 @@ the action. An event that arrives twice can cause a second alert.
 
 ### Install them in Splunk
 
+For Splunk Enterprise:
+
 1. If your index is not `rpa_security`, create `splunk/local/macros.conf` with your own definition of `super_security`.
 2. Copy the folder `splunk` to `$SPLUNK_HOME/etc/apps/super_activities_detections` on the search head and restart Splunk. If a universal
    forwarder reads the files, the indexers or heavy forwarders need the folder too, because they read the time of an event.
-   For Splunk Cloud, pack the folder as an app and upload it.
-3. The searches are off. Run each one for the last 14 days under **Searches, reports, and alerts**, then turn it on.
+
+For Splunk Cloud:
+
+1. Copy the folder `splunk` to a new folder `super_activities_detections`. This is the ID in `app.conf`. If your index is not `rpa_security`,
+   change the definition in its file `default/macros.conf`. Splunk
+   [refuses an app with a folder `local`](https://dev.splunk.com/enterprise/reference/appinspect/appinspectcheck/), so do not create one.
+2. Pack it with `tar -czf super_activities_detections.tar.gz super_activities_detections` and upload the archive as a private app.
+
+In both, the searches are off. Run each one for the last 14 days under **Searches, reports, and alerts**, then turn it on.
 
 [props.conf](splunk/default/props.conf) gives the records the [short names](../docs/splunk.md#field-names) of the HTTP Event
-Collector on every route, and more names for the audit and the inputs. The searches use the source type `super:security`.
+Collector on every route, also `src` and `dest`, and more names for the audit and the inputs. The searches use the source type `super:security`.
 An alert appears under **Triggered Alerts**. Add an action if you want a message.
 
 ## Not included
@@ -168,7 +184,7 @@ An alert appears under **Triggered Alerts**. Add an action if you want a message
 
 ## Change a rule
 
-1. Edit the rule and its file in [samples](samples). A sample has complete records in `match` and `no_match`. For the queries, `now` is the
+1. Edit the rule and its file in [samples](samples). A sample has complete records in `match` and `no_match`. For the native queries, `now` is the
    time at which the query runs, each record arrives at its own time, and `expected` is the job, machine, host or asset in the result.
 2. Run the tests from the root of the repository. They need Python 3 and [yq](https://github.com/mikefarah/yq) version 4.
 

@@ -3,7 +3,7 @@
 let Frequency = 1h;
 let Requests = materialize(SuperSecurity_CL
     | where EventName == "http.request" and isnotempty(ServiceName)
-    | extend WebHost = tolower(tostring(parse_url(tostring(ActivityArguments.RequestUrl)).Host))
+    | extend WebHost = tolower(extract(@"^[A-Za-z]+://(?:[^/?#]*@)?(\[[^\]]+\]|[^/:?#]+)", 1, tostring(ActivityArguments.RequestUrl)))
     | where isnotempty(WebHost)
     | extend IsNew = ingestion_time() > ago(Frequency));
 let Known = Requests | where not(IsNew);

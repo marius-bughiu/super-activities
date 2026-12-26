@@ -18,25 +18,32 @@ def load(path):
     return json.loads(result.stdout)
 
 
-def value_matches(expected, actual):
-    if isinstance(expected, bool) or isinstance(actual, bool):
-        return expected is actual
-    if isinstance(expected, str):
-        if re.search(r"[\\\[]", expected):
-            raise ValueError(f"The evaluator does not support this text: {expected}")
-        # Sigma compares text without case. * and ? are wildcards.
-        return isinstance(actual, str) and fnmatch.fnmatchcase(actual.lower(), expected.lower())
-    if isinstance(expected, int):
-        return expected == actual
-    raise ValueError(f"The evaluator does not support this value: {expected!r}")
-
-
-def selection_matches(selection, event):
+def check(selection):
+    """Refuse a selection that the evaluator does not support, whether an event reaches that part or not."""
     if not isinstance(selection, dict) or not selection:
         raise ValueError("A selection must be a map of fields.")
     for field, expected in selection.items():
         if "|" in field:
             raise ValueError(f"The evaluator does not support modifiers: {field}")
+        choices = expected if isinstance(expected, list) else [expected]
+        if not choices or not all(isinstance(choice, (str, int)) for choice in choices):
+            raise ValueError(f"The evaluator does not support this value: {expected!r}")
+        for choice in choices:
+            if isinstance(choice, str) and re.search(r"[\\\[]", choice):
+                raise ValueError(f"The evaluator does not support this text: {choice}")
+
+
+def value_matches(expected, actual):
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return expected is actual
+    if isinstance(expected, str):
+        # Sigma compares text without case. * and ? are wildcards.
+        return isinstance(actual, str) and fnmatch.fnmatchcase(actual.lower(), expected.lower())
+    return expected == actual
+
+
+def selection_matches(selection, event):
+    for field, expected in selection.items():
         choices = expected if isinstance(expected, list) else [expected]
         if field not in event or not any(value_matches(choice, event[field]) for choice in choices):
             return False
@@ -47,6 +54,8 @@ def matches(rule, event):
     """Whether one event matches a rule without a correlation."""
     detection = dict(rule["detection"])
     condition = detection.pop("condition")
+    for selection in detection.values():
+        check(selection)
     results = {name: selection_matches(selection, event) for name, selection in detection.items()}
     tokens = re.findall(r"[()]|[\w*]+", condition)
     if "".join(tokens) != re.sub(r"\s", "", condition):

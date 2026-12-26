@@ -124,6 +124,13 @@ transformations:
       - type: logsource
         product: super_activities
 postprocessing:
+  # The Kusto plugin compares a boolean with =~, which works only for text.
+  - type: replace
+    pattern: '\b(AuditChildExecutor|FaultHandled|RunAiBudgetUsedUp|PolicyBlocked|OrchestratorRawOmitted) =~ (true|false)\b'
+    replacement: '\1 == \2'
+    rule_conditions:
+      - type: logsource
+        product: super_activities
   - type: embed
     prefix: "SuperSecurity_CL\n| where "
     rule_conditions:

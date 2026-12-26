@@ -99,9 +99,13 @@ class EvaluatorTests(unittest.TestCase):
         for condition in ("a and", "a b", "(a", "missing", "1 of missing*", "a | count() > 5"):
             with self.assertRaises(ValueError, msg=condition):
                 sigma.matches(self.rule(condition, a={"x": 1}), {"x": 1})
-        for selection in ({"x|contains": "a"}, {"x": None}, {"x": "a\\*"}, ["text"], {}):
-            with self.assertRaises(ValueError, msg=str(selection)):
-                sigma.matches(self.rule("a", a=selection), {"x": "a"})
+        for selection in ({"x|contains": "a"}, {"x": None}, {"x": "a\\*"}, {"x": []}, {"x": ["a", None]}, ["text"], {}):
+            # The first event has the field, and the second one never reaches it.
+            for event in ({"x": "a"}, {}):
+                with self.assertRaises(ValueError, msg=str(selection)):
+                    sigma.matches(self.rule("a", a=selection), event)
+        with self.assertRaises(ValueError):
+            sigma.matches(self.rule("a and not b", a={"x": "a"}, b={"x": "b", "y": None}), {"x": "a"})
 
     def test_a_correlation_counts_different_values_in_a_moving_period(self):
         def event(second, value, user="u"):
@@ -193,7 +197,7 @@ class RuleTests(unittest.TestCase):
 
 class SampleTests(unittest.TestCase):
     def test_each_rule_and_query_has_a_sample(self):
-        copies = {"mass_deletion", "many_credentials_in_one_job", "repeated_credential_failures"}
+        copies = {"mass_deletion", "repeated_credential_failures"}
         self.assertLessEqual(copies, set(QUERIES))
         for name in copies:
             self.assertTrue({"mr_orchestrator_" + name, "mr_robot_" + name} & set(RULES))
@@ -217,7 +221,81 @@ class SampleTests(unittest.TestCase):
             self.assertTrue(problems({**event, **change}), change)
 
 
+class QueryResultTests(unittest.TestCase):
+    """The native queries cannot run here. These short copies of their logic check that each sample has the expected result."""
+
+    def rows(self, name, part):
+        short = {"security.event": "event", "security.time": "time", "workflow.instance.id": "own", "job.key": "job",
+                 "activity.argument.AssetName": "asset", "activity.argument.RequestUrl": "url"}
+        names = {**{PREFIX + key: value for key, value in short.items()}, "host.name": "host"}
+        return [{value: event.get(key) for key, value in names.items()} for event in SAMPLES[name][part]]
+
+    def check(self, name, result):
+        self.assertEqual(sorted(SAMPLES[name]["expected"]), sorted(result(self.rows(name, "match"))))
+        self.assertEqual([], sorted(result(self.rows(name, "no_match"))))
+
+    def test_jobs_without_security_events(self):
+        self.check("jobs_without_security_events", lambda rows: {row["job"] for row in rows if row["event"] == "job.started"}
+                   - {row["job"] for row in rows if row["own"]})
+
+    def test_silent_robot(self):
+        def result(rows):
+            last, jobs = {}, {}
+            for row in rows:
+                machine = row["host"].split(".")[0].lower()
+                if row["own"]:
+                    last[machine] = max(last.get(machine, ""), row["time"])
+                elif row["event"] == "job.started" and row["time"] > "2026-03-18T12":
+                    jobs.setdefault(machine, []).append(row["host"])
+            return [hosts[0] for machine, hosts in jobs.items()
+                    if len(hosts) >= 3 and last.get(machine, last.get(machine[:15], "9")) < "2026-03-18T12"]
+        self.check("silent_robot", result)
+
+    def test_many_credentials_in_one_job(self):
+        def result(rows):
+            jobs = {}
+            for row in rows:
+                if row["asset"]:
+                    jobs.setdefault(row["job"], set()).add(row["asset"])
+            return [job for job, assets in jobs.items() if len(assets) >= 10]
+        self.check("many_credentials_in_one_job", result)
+
+    def test_new_web_host_for_process(self):
+        expressions = [re.search(r'extract\(@"([^"]+)"', QUERIES["new_web_host_for_process"]).group(1),
+                       re.search(r'rex field=request_url "([^"]+)"', stanzas("savedsearches.conf")["UiPath process called a new web host"]["search"])
+                       .group(1).replace("?<web_host>", "")]
+        self.assertEqual(expressions[0], expressions[1])
+
+        def result(rows):
+            hosts = {recent: {re.search(expressions[0], row["url"]).group(1).lower() for row in rows if (row["time"] > "2026-03-19T11") == recent}
+                     for recent in (True, False)}
+            return hosts[True] - hosts[False]
+        self.check("new_web_host_for_process", result)
+        for url, host in (("https://user:secret@example.com:8080/a", "example.com"), ("https://example.com?a=https://other.example", "example.com"),
+                          ("http://[2001:db8::1]:80", "[2001:db8::1]")):
+            self.assertEqual(host, re.search(expressions[0], url).group(1))
+
+
 class SentinelTests(unittest.TestCase):
+    def test_any_event_of_the_forwarder_is_a_sign_of_life(self):
+        # The run events are missing if Super Initialize does not request them.
+        searches = stanzas("savedsearches.conf")
+        for query in (QUERIES["jobs_without_security_events"], QUERIES["silent_robot"]):
+            self.assertIn("isnotempty(WorkflowInstanceId)", query)
+            self.assertFalse(any(name.startswith("run.") for name in event_names(query)))
+        for title in ("UiPath jobs without security events", "UiPath robot stopped sending security events"):
+            self.assertIn("OR workflow_instance=*)", searches[title]["search"])
+            self.assertNotIn("run.", searches[title]["search"])
+
+    def test_the_period_covers_orchestrator_events_that_arrive_late(self):
+        # Azure Monitor replaces a TimeGenerated of more than two days ago. An event up to that age keeps it.
+        template = (FOLDER / "sentinel/rules.bicep").read_text(encoding="utf-8")
+        periods = {name: int(days) for name, days in re.findall(r"file: '(\w+)'.*?period: 'P(\d+)D'", template, re.S)}
+        for name, query in QUERIES.items():
+            if {"orchestrator.audit", "job.started"} & event_names(query):
+                self.assertGreater(periods[name], 2, name)
+        self.assertIn(f"let Lookback = {periods['jobs_without_security_events'] - 1}d;", QUERIES["jobs_without_security_events"])
+
     def test_each_query_uses_columns_of_the_table(self):
         columns = {column["name"] for column in COLUMNS} | {"TimeGenerated"}
         for name, query in QUERIES.items():
@@ -230,10 +308,10 @@ class SentinelTests(unittest.TestCase):
                 for opening, closing in ("()", "[]", "{}"):
                     self.assertEqual(text.count(opening), text.count(closing))
                 own = set(re.findall(r"\b([A-Z]\w*) =(?!=)", text))
-                # A name after a dot is a part of ActivityArguments, or of the result of parse_url.
+                # A name after a dot is a part of ActivityArguments.
                 used = set(re.findall(r"(?<![\w.])([A-Z]\w*)", text))
                 self.assertEqual(set(), used - own - columns - {"SuperSecurity_CL"})
-                self.assertLessEqual(set(re.findall(r"\.([A-Z]\w*)", text)), {"AssetName", "FolderPath", "OrchestratorFolderPath", "RequestUrl", "Host"})
+                self.assertLessEqual(set(re.findall(r"\.([A-Z]\w*)", text)), {"AssetName", "FolderPath", "OrchestratorFolderPath", "RequestUrl"})
 
     def test_the_template_deploys_each_query(self):
         template = (FOLDER / "sentinel/rules.bicep").read_text(encoding="utf-8")
@@ -252,7 +330,13 @@ class SentinelTests(unittest.TestCase):
             if "correlation" not in documents[0]:
                 fields = {field for key, selection in documents[0]["detection"].items() if key != "condition" for field in selection}
                 self.assertLessEqual(fields, set(mapping), name)
-        self.assertEqual("SuperSecurity_CL\n| where ", pipeline["postprocessing"][0]["prefix"])
+        replace, embed = pipeline["postprocessing"]
+        self.assertEqual("SuperSecurity_CL\n| where ", embed["prefix"])
+        # The Kusto plugin writes =~ for text and for booleans.
+        for column in COLUMNS:
+            for value in ("true", "false"):
+                expected = "==" if column["type"] == "boolean" else "=~"
+                self.assertEqual(f"{column['name']} {expected} {value}", re.sub(replace["pattern"], replace["replacement"], f"{column['name']} =~ {value}"))
 
 
 class SplunkTests(unittest.TestCase):
@@ -265,14 +349,23 @@ class SplunkTests(unittest.TestCase):
 
     def test_the_short_names_mean_the_same_as_in_the_collector(self):
         props = stanzas("props.conf")["super:security"]
-        rows = re.findall(r"(?m)^\| `(\w+)` \| `([a-z_.]+)`(?:, the process name)? \|", (ROOT / "docs/splunk.md").read_text(encoding="utf-8"))
+        guide = (ROOT / "docs/splunk.md").read_text(encoding="utf-8")
+        rows = re.findall(r"(?m)^\| `(\w+)` \| `([a-z_.]+)`(?:, the process name)? \|", guide)
         self.assertEqual(6, len(rows))
         for name, field in rows:
             self.assertIn(props["EVAL-" + name], (f"'{field}'", f"'{PREFIX}{field}'"))
+        encoder = (ROOT / "src/Super.Siem.Activities/HecEvent.cs").read_text(encoding="utf-8")
+        remote = re.findall(r'"(\w+)"', re.search(r"string\[\] Remote = \[(.*?)\]", encoder).group(1))
+        other = f"""match('{PREFIX}security.event', "^({'|'.join(remote)})[.]")"""
+        self.assertEqual(f"if({other}, 'host.name', null())", props["EVAL-src"])
+        self.assertEqual(f"if({other}, null(), 'host.name')", props["EVAL-dest"])
+        listed = re.findall(r"(?m)^\| `(\w+)` \| (?:`host\.name`|Always)", guide)
+        self.assertEqual({"dest", "src", "vendor_product"}, set(listed))
+        self.assertLessEqual(set(listed), {name[5:] for name in props if name.startswith("EVAL-")})
 
     def test_each_search_uses_known_fields_and_events(self):
         names = {key[5:] for key in stanzas("props.conf")["super:security"] if key.startswith("EVAL-")}
-        words = set("""search IN AND OR AS by if null like stats eventstats eval where table max min count dc values rex field lower substr split mvindex
+        words = set("""search IN AND OR AS by if null like stats eventstats eval where table max min count dc values rex field lower substr len coalesce split mvindex
             convert ctime fillnull value isnotnull relative_time now _time _indextime super_security""".split())
         searches = stanzas("savedsearches.conf")
         self.assertEqual(5, len(searches))
@@ -282,7 +375,7 @@ class SplunkTests(unittest.TestCase):
                 self.assertEqual("1", search["enableSched"])
                 self.assertTrue(search["description"])
                 query = search["search"]
-                self.assertTrue(query.startswith("`super_security` event_name"))
+                self.assertTrue(query.startswith("`super_security` "))
                 self.assertTrue(event_names(query))
                 self.assertLessEqual(event_names(query), EVENTS)
                 text = re.sub(r'"[^"]*"', '""', query)

@@ -58,7 +58,7 @@ To add a field to the security record, change the [schema](../../docs/telemetry/
 
 [test_detections.py](test_detections.py) checks the [detection rules](../../detections/README.md). [sigma.py](sigma.py) runs each Sigma rule against
 its samples. It knows only the part of Sigma that the rules use and fails on anything else. The KQL and SPL queries are read
-and not run. Their events, columns and field names must exist.
+and not run. Their events, columns and field names must exist. For four of them the tests repeat the logic in Python to check their samples.
 
 ```sh
 python3 -B -m unittest discover tools/siem

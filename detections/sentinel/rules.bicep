@@ -15,7 +15,7 @@ var rules = [
     description: 'A job ran on a robot, but the Security Event Forwarder sent no event for it. Check that the process starts with Super Initialize and that the forwarder is on.'
     severity: 'Medium'
     frequency: 'PT1H'
-    period: 'P2D'
+    period: 'P14D'
     tactics: []
     techniques: []
   }
@@ -70,7 +70,8 @@ var rules = [
     description: 'One user deleted at least ten objects of a tenant within ten minutes. Ask the user and restore the objects if the deletion was not planned.'
     severity: 'High'
     frequency: 'PT1H'
-    period: 'P1D'
+    // Azure Monitor changes the time only of events that arrive more than two days late.
+    period: 'P3D'
     tactics: ['Impact']
     techniques: ['T1485']
   }
