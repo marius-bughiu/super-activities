@@ -8,7 +8,6 @@ namespace Super.Cli.Dependencies;
 internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? credential)
 {
     private const int PageSize = 100;
-    private const int MaxPackages = 1000;
     private const long MaxArchive = 1024L * 1024 * 1024;
     private Task<Dictionary<string, Uri>>? _resources;
 
@@ -72,7 +71,8 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
 
     /// <summary>Lists the newest version of each package.</summary>
     /// <returns>The packages, and whether the feed has more than these</returns>
-    internal async Task<(IReadOnlyList<(string Id, string Version)> Packages, bool More)> ListAsync(CancellationToken token)
+    // limit: The most packages to list
+    internal async Task<(IReadOnlyList<(string Id, string Version)> Packages, bool More)> ListAsync(CancellationToken token, int limit = 1000)
     {
         var search = await ResourceAsync("SearchQueryService/3.5.0", token) ?? await ResourceAsync("SearchQueryService/3.0.0-rc", token)
             ?? await ResourceAsync("SearchQueryService/3.0.0-beta", token) ?? await ResourceAsync("SearchQueryService", token)
@@ -84,21 +84,26 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
         {
             string query = $"q=&skip={seen}&take={PageSize}&prerelease=true&semVerLevel=2.0.0";
             var page = new UriBuilder(search) { Query = search.Query.Length > 1 ? search.Query[1..] + "&" + query : query }.Uri;
-            using var result = await web.JsonAsync(page, credential, token) ?? throw Invalid();
             int before = packages.Count;
             try
             {
+                using var result = await web.JsonAsync(page, credential, token) ?? throw Invalid();
                 if (result.RootElement.TryGetProperty("totalHits", out var hits)) total = hits.GetInt32();
                 foreach (var item in result.RootElement.GetProperty("data").EnumerateArray())
                 {
                     seen++;
                     string id = item.GetProperty("id").GetString()!, version = item.GetProperty("version").GetString()!;
-                    if (packages.Count == MaxPackages && !packages.ContainsKey(id)) return (Sorted(), true);
+                    if (packages.Count == limit && !packages.ContainsKey(id)) return (Sorted(), true);
                     if (!Automation.PackageId(id) || !NuGetVersion.TryParse(version, out var number)) throw Invalid();
                     packages.TryAdd(id, number.ToNormalizedString());
                 }
             }
-            catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException or ArgumentNullException or FormatException) { throw Invalid(); }
+            // A server can refuse to skip many results. The packages up to there still count.
+            catch (UnavailableException) when (before > 0) { return (Sorted(), true); }
+            catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException or ArgumentNullException or FormatException)
+            {
+                return before > 0 ? (Sorted(), true) : throw Invalid();
+            }
             // A static feed answers every page with the same full list.
             if (packages.Count == before) return (Sorted(), packages.Count < total);
         }

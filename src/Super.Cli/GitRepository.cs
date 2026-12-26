@@ -172,6 +172,21 @@ internal static class GitRepository
         return found.Count == pairs.Count ? found : throw new InvalidDataException("Git returned an unexpected answer.");
     }
 
+    /// <summary>Copies the newest commit of the default branch into a new folder, without a working tree and without hooks.</summary>
+    internal static async Task CloneAsync(string address, string folder, CancellationToken token)
+    {
+        string parent = Path.GetDirectoryName(folder)!;
+        var start = Command(parent, "-c", "core.hooksPath=" + Path.Combine(parent, "no-hooks"), "clone", "--quiet", "--bare", "--depth", "1",
+            "--single-branch", "--no-tags", "--template=", "--", address, folder);
+        // Any other protocol, such as ext::, can start a program.
+        start.Environment["GIT_ALLOW_PROTOCOL"] = "https:ssh:file";
+        start.Environment["GCM_INTERACTIVE"] = "never";
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromMinutes(10));
+        try { await RunAsync(start, "Git cannot clone the repository. Check the address and sign in to the host first.", limit.Token); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new InvalidDataException("The clone took more than 10 minutes."); }
+    }
+
     // noResult: Another exit code that is no failure.
     internal static async Task<string> RunAsync(ProcessStartInfo start, string failure, CancellationToken token, string input = "", int noResult = 0, int limit = MaxText)
     {
@@ -219,9 +234,14 @@ internal static class GitRepository
         }
     }
 
-    private static void Stop(Process git)
+    /// <summary>Ends a program and its children. Windows deletes no folder that a program still uses, and Kill does not wait for the end.</summary>
+    internal static void Stop(Process program)
     {
-        try { git.Kill(entireProcessTree: true); }
+        try
+        {
+            program.Kill(entireProcessTree: true);
+            program.WaitForExit(5000);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
     }
 

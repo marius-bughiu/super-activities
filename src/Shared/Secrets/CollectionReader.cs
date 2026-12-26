@@ -1,8 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Super.Shared;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // How a text file is read line by line. In a Plain file, such as .ini, "#" and brackets are part of a value.
 internal enum LineFormat { Plain, Common, Toml, Yaml }

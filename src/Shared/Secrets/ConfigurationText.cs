@@ -2,9 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
-using Super.Shared;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Location is the key path, cell or line that finds the value again. Name is what the file calls it.
 internal readonly record struct FileEntry(string Location, string? Name, string Value);

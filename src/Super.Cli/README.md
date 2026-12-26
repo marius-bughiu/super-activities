@@ -59,6 +59,11 @@ See why a job failed with `super trace failure --job-key <GUID>`. It names the e
 Log Analytics, Tempo, Jaeger or a folder of failure snapshots. `super mcp --tools trace` offers this to coding agents through a read-only MCP server.
 The [trace guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-command.md) has the setup and the limits.
 
+List all processes of an estate with `super scan ./automations --json estate.json --csv estate.csv`. It reads folders, a list of
+Git repositories, packages or a feed, and reports the compatibility, .NET, Minimum Robot version, packages, Super Initialize, hosts and
+hardcoded secrets without their values. The report is confidential. The
+[scan guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/scan.md) has queries for common questions.
+
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

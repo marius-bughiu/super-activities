@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/scan.schema.json",
+  "title": "Super CLI estate scan",
+  "description": "The output of super scan --json, version 1. A new optional property does not change the version, so accept unknown properties. The report is confidential.",
+  "type": "object",
+  "required": ["schemaVersion", "complete", "processes", "otherProjects", "otherPackages", "problems"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "complete": { "type": "boolean", "description": "False if an input, a process or a file could not be read. See problems." },
+    "processes": { "type": "array", "items": { "$ref": "#/$defs/process" } },
+    "otherProjects": { "type": "integer", "minimum": 0, "description": "Files called project.json that do not come from UiPath Studio." },
+    "otherPackages": { "type": "integer", "minimum": 0, "description": "Packages without a project, such as libraries and activities." },
+    "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" }, "description": "Inputs that could not be read. A process has its own list." }
+  },
+  "$defs": {
+    "process": {
+      "type": "object",
+      "required": [
+        "id", "kind", "sources", "complete", "name", "version", "type", "compatibility", "dotNet", "minimumRobotVersion", "studioVersion", "expressionLanguage",
+        "dependencies", "entryPoints", "superInitializeFirst", "superPackages", "superSettings", "hosts", "secrets", "analysis", "problems"
+      ],
+      "properties": {
+        "id": { "type": "string", "description": "The name of the input and the path in it, unique in the report." },
+        "kind": { "enum": ["project", "package"] },
+        "sources": { "enum": ["project", "included", "none"], "description": "none is a compiled package. included is a Windows - Legacy package, or one that also has workflows." },
+        "complete": { "type": "boolean" },
+        "name": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" },
+        "type": { "$ref": "#/$defs/text", "description": "designOptions.outputType in project.json, such as Process, Library or Tests." },
+        "compatibility": {
+          "$ref": "#/$defs/fact",
+          "properties": { "value": { "enum": ["windows-legacy", "windows", "cross-platform"] } }
+        },
+        "dotNet": { "$ref": "#/$defs/text", "description": "A target framework such as net8.0, or net461 for a Windows - Legacy project." },
+        "minimumRobotVersion": { "$ref": "#/$defs/text", "description": "The oldest Robot that has this .NET, such as 24.10. Absent for a Windows - Legacy project." },
+        "studioVersion": { "$ref": "#/$defs/text" },
+        "expressionLanguage": { "$ref": "#/$defs/text" },
+        "dependencies": { "$ref": "#/$defs/packages" },
+        "entryPoints": {
+          "$ref": "#/$defs/fact",
+          "description": "Absent for a library.",
+          "properties": {
+            "value": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "superInitialize"],
+                "properties": {
+                  "file": { "type": "string" },
+                  "superInitialize": {
+                    "enum": ["first", "notFirst", "coded", "missing", "unreadable", "unavailable"],
+                    "description": "coded is a coded workflow, which this check does not read. unavailable is an entry point of a compiled package, or a test case that the package does not have. missing is any other entry point without its file. unreadable is a file that cannot be read."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "superInitializeFirst": {
+          "$ref": "#/$defs/fact",
+          "description": "True if Super Initialize is first in every entry point, by the rule of super verify. Test cases that a package does not have do not count.",
+          "properties": { "value": { "type": "boolean" } }
+        },
+        "superPackages": { "$ref": "#/$defs/packages" },
+        "superSettings": {
+          "$ref": "#/$defs/fact",
+          "description": "Absent if Studio saved no project settings. Unknown if a saved file cannot be read.",
+          "properties": {
+            "value": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["configuration", "key", "hidden"],
+                "properties": {
+                  "configuration": { "type": "string", "description": "The folder in .settings, such as Debug or Release." },
+                  "key": { "type": "string" },
+                  "value": { "type": "string", "description": "An address has only its scheme, host and port." },
+                  "hidden": { "type": "boolean", "description": "True without a value, because it could be private." }
+                }
+              }
+            }
+          }
+        },
+        "hosts": {
+          "type": "object",
+          "required": ["workflows", "configuration"],
+          "properties": { "workflows": { "$ref": "#/$defs/hosts" }, "configuration": { "$ref": "#/$defs/hosts" } }
+        },
+        "secrets": {
+          "type": "object",
+          "required": ["workflows", "configuration"],
+          "properties": { "workflows": { "$ref": "#/$defs/secrets" }, "configuration": { "$ref": "#/$defs/secrets" } }
+        },
+        "analysis": {
+          "$ref": "#/$defs/fact",
+          "description": "Absent without a report for this process. Unknown if the report cannot be read.",
+          "properties": {
+            "value": {
+              "type": "object",
+              "required": ["tool", "version", "policy", "errors", "warnings", "notes", "findings"],
+              "properties": {
+                "tool": { "type": "string" },
+                "version": { "$ref": "#/$defs/text" },
+                "policy": { "$ref": "#/$defs/text" },
+                "errors": { "type": "integer", "minimum": 0 },
+                "warnings": { "type": "integer", "minimum": 0 },
+                "notes": { "type": "integer", "minimum": 0 },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["rule", "name", "level", "file", "count"],
+                    "properties": {
+                      "rule": { "type": "string" },
+                      "name": { "type": "string" },
+                      "level": { "enum": ["error", "warning", "note", "none"] },
+                      "file": { "type": "string", "description": "Empty for the project itself." },
+                      "count": { "type": "integer", "minimum": 1 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "problems": { "type": "array", "items": { "$ref": "#/$defs/problem" } }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "description": "known has a value. unknown is a value that the scan cannot tell. absent is not set or does not apply. unavailable cannot be seen in this kind of input.",
+      "required": ["state"],
+      "properties": {
+        "state": { "enum": ["known", "unknown", "absent", "unavailable"] },
+        "raw": { "type": "string", "description": "What the input says instead of a known value." }
+      },
+      "if": { "properties": { "state": { "const": "known" } } },
+      "then": { "required": ["value"] },
+      "else": { "properties": { "value": false } }
+    },
+    "text": { "$ref": "#/$defs/fact", "properties": { "value": { "type": "string" } } },
+    "packages": {
+      "$ref": "#/$defs/fact",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "version"],
+            "properties": {
+              "id": { "type": "string" },
+              "version": { "type": "string", "description": "An exact version, or a range in the notation of NuGet." }
+            }
+          }
+        }
+      }
+    },
+    "hosts": {
+      "$ref": "#/$defs/fact",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["host", "count"],
+            "properties": {
+              "host": { "type": "string", "description": "With the scheme and the port, if the project has them. (hidden) is a host that could be private." },
+              "count": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "secrets": {
+      "$ref": "#/$defs/fact",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rule", "file", "location", "kind"],
+            "properties": {
+              "rule": { "enum": ["SUPER-SEC-001", "SUPER-SEC-002"] },
+              "file": { "type": "string" },
+              "location": { "type": "string", "description": "The line, the name of the value, or the sheet and cell." },
+              "kind": { "type": "string", "description": "What the detector recognized, such as password. The value is never in the report." }
+            }
+          }
+        }
+      }
+    },
+    "problem": {
+      "type": "object",
+      "required": ["subject", "reason"],
+      "properties": {
+        "subject": { "type": "string", "description": "An input or a file. Empty for the whole process." },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

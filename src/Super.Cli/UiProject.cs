@@ -91,24 +91,31 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         return result;
     }
 
-    internal static IReadOnlyList<string> Find(string directory, bool singleRepository = false)
+    // unreadable: Gets each folder that cannot be read. Without it, such a folder or an empty result is an error.
+    internal static IReadOnlyList<string> Find(string directory, bool singleRepository = false, Action<string>? unreadable = null)
     {
         var found = new List<string>();
         var folders = new Stack<string>();
-        folders.Push(Path.GetFullPath(directory));
+        string root = Path.GetFullPath(directory);
+        folders.Push(root);
         while (folders.TryPop(out string? folder))
         {
-            SourceFile.RequireOrdinaryPath(folder);
-            if (File.Exists(Path.Combine(folder, "project.json"))) found.Add(folder);
-            foreach (var child in Directory.EnumerateDirectories(folder))
+            try
             {
-                if (Path.GetFileName(child) is ".git" or ".local" or ".settings" or ".nuget" or "node_modules" or "bin" or "obj") continue;
-                if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0) continue;
-                if (singleRepository && Path.Exists(Path.Combine(child, ".git"))) continue;
-                folders.Push(child);
+                if (folder == root) SourceFile.RequireOrdinaryPath(folder);
+                else if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                // File.Exists is also false if the user may list the folder and not open its files.
+                if (File.Exists(Path.Combine(folder, "project.json")) || unreadable != null && Directory.GetFiles(folder, "project.json").Length > 0) found.Add(folder);
+                foreach (var child in Directory.GetDirectories(folder))
+                {
+                    if (Path.GetFileName(child) is ".git" or ".local" or ".settings" or ".nuget" or "node_modules" or "bin" or "obj") continue;
+                    if (singleRepository && Path.Exists(Path.Combine(child, ".git"))) continue;
+                    folders.Push(child);
+                }
             }
+            catch (Exception ex) when (unreadable != null && ex is IOException or UnauthorizedAccessException) { unreadable!(folder); }
         }
-        if (found.Count == 0) throw new InvalidDataException("No project.json found under the selected folder.");
+        if (found.Count == 0 && unreadable == null) throw new InvalidDataException("No project.json found under the selected folder.");
         return found.Order(StringComparer.Ordinal).ToArray();
     }
 }
