@@ -25,7 +25,7 @@ dotnet test -c Release --no-build -m:2 -p:TestTfmsInParallel=false
 The test command runs up to two projects at once and tests their target
 frameworks in sequence to reduce contention in timing and shutdown tests.
 
-The activity libraries, Core and Abstractions target `net6.0`. CI tests them on .NET 8
+The activity libraries, Core and Abstractions target [`net6.0`](docs/target-frameworks.md). CI tests them on .NET 8
 and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests target
 `net10.0`. After building, try
 `dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
@@ -58,6 +58,7 @@ fresh Windows and Linux checkouts.
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), [rate limits and circuit breakers](docs/resilience.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling, [run summary](docs/run-summary.md), [Set Capture Level](docs/capture-level.md) and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
 | [Super.Governance.Activities](src/Super.Governance.Activities) | [Security and package rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md), with [rule and workflow tests](tests/Super.Governance.Activities.Tests) |
+| [Super.Data.Activities](src/Super.Data.Activities) | [Parquet, Avro, YAML and CSV files](docs/data-files.md) with own format code, [limits for untrusted files](docs/data-files.md#files-from-others) and [tests against other implementations](tests/Super.Data.Activities.Tests). It shares [YAML code](src/Shared/Yaml) with Config |
 | [Super.DataProtection.Activities](src/Super.DataProtection.Activities) | [Redaction, masking and tokens](docs/data-protection.md), the [token format](docs/token-format.md) and [workflow tests](tests/Super.DataProtection.Activities.Tests). It shares [redaction code](src/Shared/Redaction) with Extensions |
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |

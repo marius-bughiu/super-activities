@@ -184,6 +184,9 @@ def verify_archive(path, projects):
                     # The recording is text, so the recorder package stays a choice of the project.
                     "m.super.testing.activities": common | {"m.super.json.activities"},
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
+                    # Managed code only. See docs/target-frameworks.md.
+                    "m.super.data.activities": {"system.activities.viewmodels", "newtonsoft.json", "snappier",
+                                                "yamldotnet", "zstdsharp.port"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},

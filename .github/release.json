@@ -11,6 +11,7 @@
     "M.Super.Guardrails.Activities": ["M.Super.Extensions"],
     "M.Super.Config.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
     "M.Super.Coordination.Activities": [],
+    "M.Super.Data.Activities": [],
     "M.Super.DataProtection.Activities": ["M.Super.Extensions.Abstractions"],
     "M.Super.Diagnostics.Activities": ["M.Super.Extensions"],
     "M.Super.Http.Activities": ["M.Super.Extensions"],

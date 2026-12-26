@@ -1,0 +1,104 @@
+{
+  "AssemblyRelativePath": "Super.Data.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Data.Activities.ReadParquet",
+      "ShortName": "ReadParquet",
+      "DisplayNameKey": "Read Parquet",
+      "DescriptionKey": "Reads a Parquet file into a DataTable.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ReadParquet.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ReadParquetViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.WriteParquet",
+      "ShortName": "WriteParquet",
+      "DisplayNameKey": "Write Parquet",
+      "DescriptionKey": "Writes a DataTable to a Parquet file. If a value does not fit, the previous file stays.",
+      "CategoryKey": "Data Files",
+      "IconKey": "WriteParquet.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.WriteParquetViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.GetParquetSchema",
+      "ShortName": "GetParquetSchema",
+      "DisplayNameKey": "Get Parquet Schema",
+      "DescriptionKey": "Reads the columns, types and number of rows of a Parquet file without its data.",
+      "CategoryKey": "Data Files",
+      "IconKey": "GetParquetSchema.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.GetParquetSchemaViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ReadAvro",
+      "ShortName": "ReadAvro",
+      "DisplayNameKey": "Read Avro",
+      "DescriptionKey": "Reads an Avro object container file into a DataTable.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ReadAvro.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ReadAvroViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.WriteAvro",
+      "ShortName": "WriteAvro",
+      "DisplayNameKey": "Write Avro",
+      "DescriptionKey": "Writes a DataTable to an Avro object container file. If a value does not fit, the previous file stays.",
+      "CategoryKey": "Data Files",
+      "IconKey": "WriteAvro.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.WriteAvroViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ForEachDataBatch",
+      "ShortName": "ForEachDataBatch",
+      "DisplayNameKey": "For Each Data Batch",
+      "DescriptionKey": "Reads a Parquet or Avro file in batches and runs the contained activities for each batch.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ForEachDataBatch.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ForEachDataBatchViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ConvertCsvToParquet",
+      "ShortName": "ConvertCsvToParquet",
+      "DisplayNameKey": "Convert CSV to Parquet",
+      "DescriptionKey": "Converts a CSV file to a Parquet file row by row, without loading it.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ConvertCsvToParquet.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ConvertCsvToParquetViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ConvertParquetToCsv",
+      "ShortName": "ConvertParquetToCsv",
+      "DisplayNameKey": "Convert Parquet to CSV",
+      "DescriptionKey": "Converts a Parquet file to a CSV file row by row, without loading it.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ConvertParquetToCsv.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ConvertParquetToCsvViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ReadYaml",
+      "ShortName": "ReadYaml",
+      "DisplayNameKey": "Read YAML",
+      "DescriptionKey": "Reads YAML as a JToken. Custom type tags are rejected and never create an object.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ReadYaml.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ReadYamlViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.WriteYaml",
+      "ShortName": "WriteYaml",
+      "DisplayNameKey": "Write YAML",
+      "DescriptionKey": "Writes a JToken, dictionary, list or JSON text as YAML.",
+      "CategoryKey": "Data Files",
+      "IconKey": "WriteYaml.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.WriteYamlViewModel"
+    },
+    {
+      "FullName": "Super.Data.Activities.ConvertYamlToJson",
+      "ShortName": "ConvertYamlToJson",
+      "DisplayNameKey": "Convert YAML to JSON",
+      "DescriptionKey": "Converts YAML to JSON text and keeps every digit of its numbers. Custom type tags are rejected.",
+      "CategoryKey": "Data Files",
+      "IconKey": "ConvertYamlToJson.svg",
+      "ViewModelType": "Super.Data.Activities.ViewModels.ConvertYamlToJsonViewModel"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using Super.Shared;
 
 namespace Super.Json.Activities;
 
@@ -8,24 +9,8 @@ namespace Super.Json.Activities;
 internal static class JsonLinesWriter
 {
     /// <summary>Replaces the file after all records were written to a temporary file next to it.</summary>
-    internal static long Replace(string path, IEnumerable records)
-    {
-        var target = Path.GetFullPath(path);
-        var temporary = Path.Combine(Path.GetDirectoryName(target)!, $".super-json-{Guid.NewGuid():N}.tmp");
-        try
-        {
-            long count;
-            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0))
-                count = Write(file, records);
-            File.Move(temporary, target, overwrite: true);
-            return count;
-        }
-        catch
-        {
-            File.Delete(temporary);
-            throw;
-        }
-    }
+    internal static long Replace(string path, IEnumerable records) =>
+        ReplacedFile.Write(path, "super-json", file => Write(file, records));
 
     /// <summary>Adds records to the end and cuts the file back to its previous length if one fails.</summary>
     internal static long Append(string path, IEnumerable records)

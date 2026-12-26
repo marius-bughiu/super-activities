@@ -83,6 +83,11 @@ with different versions share locks, finished steps, limits and circuits, so kee
 and their meaning. Record the [open Robot checks](robot-compatibility.md#check-the-coordination-activities)
 before the first release.
 
+The standalone [data file activities](data-files.md) use `M.Super.Data.Activities-v` tags and start at
+`1.0` without a validation baseline. They need no other Super package. Files outlive versions, so every
+version must read the files and the `super.data.types` property of older ones. A different stored type
+for the same DataTable column is a breaking change, because it changes the schema for other programs.
+
 The [data protection activities](data-protection.md) use `M.Super.DataProtection.Activities-v` tags and
 start at `1.0` without a validation baseline. Release the matching Abstractions package first.
 Stored [tokens](token-format.md) and hashes depend on the code, so an existing test vector must

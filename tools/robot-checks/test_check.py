@@ -34,7 +34,8 @@ def restore_assets(folder, feed, version):
             key = f"{package}/{pin['resolved']}"
             resolved[f"{owner}/{version}"]["dependencies"][package] = pin["resolved"]
             libraries[key] = {"sha512": pin["contentHash"]}
-            resolved[key] = {"runtime": {f"lib/netstandard2.0/{package}.dll": {}}}
+            assembly = "ZstdSharp" if package == "ZstdSharp.Port" else package
+            resolved[key] = {"runtime": {f"lib/netstandard2.0/{assembly}.dll": {}}}
     path = folder / ".local/AllDependencies.json"
     path.parent.mkdir()
     runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
@@ -569,6 +570,31 @@ class RobotCheckTests(unittest.TestCase):
         path.write_text(json.dumps(assets))
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "DataProtection", hashes)
+
+    def test_data_compiles_every_activity_with_the_reviewed_libraries(self):
+        package, version = check.FEATURES["Data"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Data", "net8.0", "Portable", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        catalog = json.loads((check.ROOT / "src/Super.Data.Activities/Resources/ActivitiesMetadata.json").read_text())
+        used = {step.tag.partition("}")[2] for step in main.iter() if "Super.Data.Activities" in step.tag}
+        self.assertEqual({name for name in used if "." not in name}, {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Data", hashes)
+        original = path.read_text()
+        for library in ("Snappier", "YamlDotNet", "ZstdSharp.Port", "Newtonsoft.Json"):
+            with self.subTest(library=library):
+                assets = json.loads(original)
+                entries = assets["targets"]["net8.0"]
+                key, = [name for name in entries if name.startswith(library + "/")]
+                del entries[key]["runtime"]
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, library):
+                    check.check_restore(folder, "Data", hashes)
+
     def test_secops_is_an_independent_package_that_compiles_every_activity(self):
         package, version = check.FEATURES["SecOps"], "2.0.0-probe.5"
         folder = check.project(self.root, "SecOps", "net8.0", "Windows", version)
@@ -760,7 +786,7 @@ class RobotCheckTests(unittest.TestCase):
             else:
                 self.assertNotIn("--ignored-rules", options)
                 for kind, calls in others[target].items():
-                    if folder.name.startswith(f"Super{kind}"):
+                    if folder.name.removeprefix(f"Super{kind}").startswith(("Windows", "Portable")):
                         calls.append((verb, options))
                 main = ET.parse(folder / "Main.xaml") if (folder / "Main.xaml").exists() else None
                 if folder.name.startswith("SuperDiagnostics"):

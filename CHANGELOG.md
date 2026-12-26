@@ -77,6 +77,11 @@ for affected and patched versions.
   **Tokenize Value**, **Detokenize Value** and **Hash for Join**. The [token
   format](docs/token-format.md) is documented with test vectors. Try the
   [sample](samples/data-protection/README.md).
+- [M.Super.Data.Activities](docs/data-files.md) reads and writes Parquet, Avro and YAML files
+  without native libraries. DataTables keep their column types and missing values, **For Each
+  Data Batch** processes large files with bounded memory, and CSV files convert to and from
+  Parquet. Try the [sample](samples/data-files/README.md). The page about
+  [target frameworks](docs/target-frameworks.md) explains why packages stay on .NET 6.
 - [M.Super.SecOps.Activities](docs/ioc-toolkit.md) works with indicators of compromise
   without a network connection. **Extract IOCs** finds addresses, domains, URLs, email
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more

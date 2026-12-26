@@ -185,6 +185,10 @@ For `M.Super.Coordination.Activities`, verify the [lock](coordination.md),
 [step](run-once.md), [rate limit and circuit activities](resilience.md) with two jobs on two robots and a test server. Check the designer, the messages for a busy resource
 and the database drivers in a new project. Explain that the user provides the server.
 
+For `M.Super.Data.Activities`, run the [sample](../samples/data-files/README.md) in a Windows and in a
+cross-platform project. Check the eleven designers, a file from another program and a YAML file with a
+custom tag. State the [unsupported formats](data-files.md#files-of-other-programs).
+
 For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
 detectors miss, and that the package is not FIPS validated.

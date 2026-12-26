@@ -69,6 +69,15 @@ public sealed class StructuredLayerTests
         Assert.Equal("[]", settings["Other"]);
     }
 
+    [Fact]
+    public void YamlHasThreeSpellingsForTrueAndFalse()
+    {
+        var settings = Read("A: [true, True, TRUE, tRuE]\nB: [false, False, FALSE, fAlSe]\nC: nUlL", yaml: true);
+        Assert.Equal("""[true,true,true,"tRuE"]""", settings["A"]);
+        Assert.Equal("""[false,false,false,"fAlSe"]""", settings["B"]);
+        Assert.Equal("nUlL", settings["C"]);
+    }
+
     [Theory]
     [InlineData(false, """{"Name":"München"}""")]
     [InlineData(true, "Name: München")]
@@ -126,6 +135,7 @@ public sealed class StructuredLayerTests
     [InlineData("Key: null")]
     [InlineData("Key: [other, ~]")]
     [InlineData("Key: NULL")]
+    [InlineData("Key: Null")]
     [InlineData("true: unexpected")]
     [InlineData("Private key: private-canary")]
     [InlineData("Key: \"private-canary")]
@@ -153,6 +163,10 @@ public sealed class StructuredLayerTests
         Invalid(Keys(1025), yaml);
         Assert.Single(Read(ArrayOf(4094), yaml));
         Invalid(ArrayOf(4095), yaml);
+        // The document, 1,023 settings with three levels each and one array.
+        string Branches(int items) => "{" + string.Concat(Enumerable.Range(1, 1023).Select(i => $"\"Name{i}\": {{\"A\": {{\"B\": {{\"C\": 1}}}}}},")) + ArrayOf(items)[1..];
+        Assert.Equal(1024, Read(Branches(2), yaml).Count);
+        Invalid(Branches(3), yaml);
         Invalid("{\"A\": {\"" + new string('b', 159) + "\": 1}}", yaml);
     }
 

@@ -257,6 +257,7 @@ M.Super.Calendar.Activities
 M.Super.Cli
 M.Super.Config.Activities
 M.Super.Coordination.Activities
+M.Super.Data.Activities
 M.Super.DataProtection.Activities
 M.Super.Diagnostics.Activities
 M.Super.Extensions
