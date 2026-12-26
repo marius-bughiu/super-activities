@@ -16,6 +16,11 @@
   rows. Messages contain rejected values only if you turn on Include rejected values.
 - Retry With Backoff and Poll Until also stop at the exception that the validation
   activities raise in a project without UiPath.System.Activities.
+- Render Template and Render Template File fill a text or HTML template with values from a
+  dictionary, JSON object, data row, data table or list. Values are encoded for HTML by default,
+  and an unknown name raises an error with its line and column. The same input gives the same text on every
+  machine. Files can include other files of the project. Validate Template finds every
+  mistake in a template.
 - Run the Windows and cross-platform Robot checks before adopting any of these activities.
 - Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Activities.md)
   that lists the connections, data, local files, secrets and permissions of this package.

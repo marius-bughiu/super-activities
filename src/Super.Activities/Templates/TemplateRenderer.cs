@@ -1,0 +1,154 @@
+using System.Globalization;
+using System.Text;
+
+namespace Super.Activities;
+
+/// <summary>
+/// Writes the text of a parsed template. The limits count steps and characters instead of seconds,
+/// so a template that works on one machine works on every other.
+/// </summary>
+internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bool strict, bool encode)
+{
+    internal const int DefaultSteps = 10_000_000;
+    internal const int DefaultOutput = 20_000_000;
+    private readonly StringBuilder _output = new();
+    private TemplatePlace _at = new(null, 1, 1);
+    private int _steps;
+
+    internal int MaxSteps { get; init; } = DefaultSteps;
+    internal int MaxOutput { get; init; } = DefaultOutput;
+
+    /// <summary>The data of a place in the template. Inside of an #each block it is one item of the list.</summary>
+    private sealed record Scope(object? Value, Scope? Outer = null, object? Key = null, int Index = 0, bool Last = false, bool IsItem = false);
+
+    internal string Render(IReadOnlyList<TemplateNode> nodes, object? data)
+    {
+        Write(nodes, new(TemplateValue.Unwrap(data)));
+        return _output.ToString();
+    }
+
+    private void Write(IReadOnlyList<TemplateNode> nodes, Scope scope)
+    {
+        foreach (var node in nodes)
+        {
+            Count();
+            switch (node)
+            {
+                case TextNode text: Append(text.Text, encoded: text.Encoded && encode); break;
+                case ValueNode value: Write(value, scope); break;
+                case IncludeNode include: Write(include.Body, scope); break;
+                case EachNode each: Write(each, scope); break;
+                case ChoiceNode choice:
+                    var chosen = choice.Otherwise;
+                    foreach (var branch in choice.Branches)
+                    {
+                        _at = branch.At;
+                        if (TemplateValue.IsTrue(Find(branch.Path, scope)) == branch.Negated) continue;
+                        chosen = branch.Body;
+                        break;
+                    }
+                    Write(chosen, scope);
+                    break;
+            }
+        }
+    }
+
+    private void Write(ValueNode node, Scope scope)
+    {
+        _at = node.At;
+        if (Find(node.Path, scope) is not { } value) return;
+        if (!TemplateValue.IsSimple(value))
+        {
+            throw Failure(TemplateValue.List(value) != null || TemplateMap.Of(value) != null
+                ? $"{Name(node.Path)} has several values. Use {{{{#each}}}} or the name of one of them." : Unreadable(node.Path, value));
+        }
+        var text = TemplateValue.Write(value, node.Format, culture, out var mistake);
+        if (mistake != null) throw Failure(mistake);
+        Append(text, encoded: encode && !node.Raw);
+    }
+
+    private void Write(EachNode node, Scope scope)
+    {
+        _at = node.At;
+        var value = Find(node.Path, scope);
+        IEnumerable<(object? Key, object? Value)> entries = [];
+        if (value != null)
+        {
+            if (TemplateValue.List(value) is { } list) entries = list.Cast<object?>().Select(item => ((object?)null, item));
+            else if (TemplateMap.Of(value) is { } map) entries = map.Entries.Select(entry => ((object?)entry.Key, entry.Value));
+            else throw Failure(TemplateValue.IsSimple(value) ? $"{Name(node.Path)} is a single value and not a list." : Unreadable(node.Path, value));
+        }
+        using var reader = entries.GetEnumerator();
+        var more = reader.MoveNext();
+        if (!more) Write(node.Otherwise, scope);
+        for (int index = 0; more; index++)
+        {
+            var (key, item) = reader.Current;
+            more = reader.MoveNext();
+            Count();
+            Write(node.Body, new(TemplateValue.Unwrap(item), scope, TemplateValue.Unwrap(key), index, !more, IsItem: true));
+        }
+    }
+
+    private object? Find(TemplatePath path, Scope scope)
+    {
+        for (int i = 0; i < path.Up; i++)
+            scope = scope.Outer ?? throw Failure($"{Name(path)} leads out of the data. Only #each adds a level.");
+        if (path.Special != null)
+        {
+            if (!scope.IsItem) throw Failure($"{Name(path)} exists only inside of an #each block.");
+            if (path.Special == "key") return scope.Key ?? throw Failure("\"@key\" exists only for the names of a dictionary, a JSON object or a data row.");
+            return path.Special switch
+            {
+                "index" => scope.Index,
+                "number" => scope.Index + 1,
+                "first" => scope.Index == 0,
+                _ => scope.Last
+            };
+        }
+        var value = scope.Value;
+        foreach (var name in path.Names)
+        {
+            object? next = null;
+            var found = false;
+            if (value != null)
+            {
+                if (TemplateMap.Of(value) is { } map) found = map.TryGet(name, out next);
+                else if (TemplateValue.List(value) is { } list)
+                {
+                    if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+                        (found, next) = list.Cast<object?>().Skip(index).Take(1).Select(item => (true, item)).FirstOrDefault();
+                }
+                else if (!TemplateValue.IsSimple(value)) throw Failure(Unreadable(path, value));
+            }
+            if (!found && strict)
+                throw Failure($"{ValueText.Describe(name)}{(path.Names.Count > 1 ? $" in {Name(path)}" : "")} is not in the data. Names are case-sensitive.");
+            value = TemplateValue.Unwrap(next);
+        }
+        return value;
+    }
+
+    private void Append(string text, bool encoded)
+    {
+        // Check first, because a long value could need more memory than there is.
+        if (text.Length <= MaxOutput - _output.Length)
+        {
+            if (encoded) TemplateValue.Encode(_output, text);
+            else _output.Append(text);
+            if (_output.Length <= MaxOutput) return;
+        }
+        throw Failure(FormattableString.Invariant($"The result has more than {MaxOutput:N0} characters."));
+    }
+
+    private void Count()
+    {
+        if (++_steps > MaxSteps) throw Failure(FormattableString.Invariant($"The template needs more than {MaxSteps:N0} steps."));
+    }
+
+    private static string Name(TemplatePath path) => ValueText.Describe(path.Text);
+
+    private static string Unreadable(TemplatePath path, object value) => $"{Name(path)} reads a value of type {value.GetType()}. " +
+        "A template reads only text, numbers, dates, Booleans, lists, dictionaries, JSON objects, data rows and data tables.";
+
+    private TemplateException Failure(string message) => new(activity, [_at.Error(message)]);
+}

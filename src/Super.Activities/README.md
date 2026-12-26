@@ -9,6 +9,9 @@ reaches the state you need or a time limit ends the wait. **Validate Arguments**
 them work independently of Super Initialize and the telemetry packages. They are new in
 the 2.0 development line.
 
+**Render Template** and **Render Template File** build an email, a ticket or another text from
+a template and the data of the workflow. **Validate Template** finds mistakes in a template.
+
 ## Retry a file read
 
 1. In a Windows or cross-platform project, add **Retry With Backoff** and place a
@@ -70,6 +73,23 @@ and [tables](https://github.com/marius-bughiu/super-activities/blob/main/src/Sup
 
 To check the content of a queue item, use a [JSON schema for the queue](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-queues-and-transactions)
 or **Validate JSON Schema** from `M.Super.Json.Activities`.
+
+## Build text and HTML from a template
+
+1. Add **Render Template** and set **Template** to a text such as
+   `Dear {{Customer}}`. A name in double braces is replaced by its value.
+2. Set **Data** to a dictionary, a JSON object, a data row or a data table. `{{#each Orders}}`
+   repeats a part for each row and `{{#if Late}}` shows a part only sometimes.
+   `{{Amount:N2}}` writes a number or date in a .NET format.
+3. For a longer template, save a file in the project and use **Render Template File**. It can
+   include other files of the project.
+
+Values are encoded for HTML unless you write three braces or turn **Encode HTML** off. A name that is
+not in the data raises an error with its line and column. The result does not depend on the
+regional settings of the Robot. A template reads only data and never the properties or methods of other objects.
+The [HTML report](https://github.com/marius-bughiu/super-activities/tree/main/samples/html-report)
+writes a table from a data table. The [activity guide](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RenderTemplate.md)
+lists all tags and limits.
 
 ## Migrating from 1.0.1
 

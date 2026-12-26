@@ -37,6 +37,33 @@
       "CategoryKey": "Building Blocks",
       "IconKey": "ValidateDataTable.svg",
       "ViewModelType": "Super.Activities.ViewModels.ValidateDataTableViewModel"
+    },
+    {
+      "FullName": "Super.Activities.RenderTemplate",
+      "ShortName": "RenderTemplate",
+      "DisplayNameKey": "Render Template",
+      "DescriptionKey": "Fills a text or HTML template with values, rows and conditions. The same input always gives the same result.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "RenderTemplate.svg",
+      "ViewModelType": "Super.Activities.ViewModels.RenderTemplateViewModel"
+    },
+    {
+      "FullName": "Super.Activities.RenderTemplateFile",
+      "ShortName": "RenderTemplateFile",
+      "DisplayNameKey": "Render Template File",
+      "DescriptionKey": "Fills a template file with values, rows and conditions. The file can include other files of the project.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "RenderTemplateFile.svg",
+      "ViewModelType": "Super.Activities.ViewModels.RenderTemplateFileViewModel"
+    },
+    {
+      "FullName": "Super.Activities.ValidateTemplate",
+      "ShortName": "ValidateTemplate",
+      "DisplayNameKey": "Validate Template",
+      "DescriptionKey": "Finds the syntax errors of a template with their line and column. Also checks every included file.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "ValidateTemplate.svg",
+      "ViewModelType": "Super.Activities.ViewModels.ValidateTemplateViewModel"
     }
   ]
 }

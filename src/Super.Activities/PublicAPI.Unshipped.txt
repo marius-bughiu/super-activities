@@ -57,6 +57,34 @@ Super.Activities.PollUntil<T>.Timeout.get -> System.Activities.InArgument<System
 Super.Activities.PollUntil<T>.Timeout.set -> void
 Super.Activities.PollUntil<T>.Value.get -> System.Activities.Activity<T>?
 Super.Activities.PollUntil<T>.Value.set -> void
+Super.Activities.RenderTemplate
+Super.Activities.RenderTemplate.Culture.get -> System.Activities.InArgument<string!>!
+Super.Activities.RenderTemplate.Culture.set -> void
+Super.Activities.RenderTemplate.Data.get -> System.Activities.InArgument<object!>!
+Super.Activities.RenderTemplate.Data.set -> void
+Super.Activities.RenderTemplate.EncodeHtml.get -> System.Activities.InArgument<bool>!
+Super.Activities.RenderTemplate.EncodeHtml.set -> void
+Super.Activities.RenderTemplate.RenderTemplate() -> void
+Super.Activities.RenderTemplate.Result.get -> System.Activities.OutArgument<string!>!
+Super.Activities.RenderTemplate.Result.set -> void
+Super.Activities.RenderTemplate.Strict.get -> System.Activities.InArgument<bool>!
+Super.Activities.RenderTemplate.Strict.set -> void
+Super.Activities.RenderTemplate.Template.get -> System.Activities.InArgument<string!>!
+Super.Activities.RenderTemplate.Template.set -> void
+Super.Activities.RenderTemplateFile
+Super.Activities.RenderTemplateFile.Culture.get -> System.Activities.InArgument<string!>!
+Super.Activities.RenderTemplateFile.Culture.set -> void
+Super.Activities.RenderTemplateFile.Data.get -> System.Activities.InArgument<object!>!
+Super.Activities.RenderTemplateFile.Data.set -> void
+Super.Activities.RenderTemplateFile.EncodeHtml.get -> System.Activities.InArgument<bool>!
+Super.Activities.RenderTemplateFile.EncodeHtml.set -> void
+Super.Activities.RenderTemplateFile.RenderTemplateFile() -> void
+Super.Activities.RenderTemplateFile.Result.get -> System.Activities.OutArgument<string!>!
+Super.Activities.RenderTemplateFile.Result.set -> void
+Super.Activities.RenderTemplateFile.Strict.get -> System.Activities.InArgument<bool>!
+Super.Activities.RenderTemplateFile.Strict.set -> void
+Super.Activities.RenderTemplateFile.TemplateFile.get -> System.Activities.InArgument<string!>!
+Super.Activities.RenderTemplateFile.TemplateFile.set -> void
 Super.Activities.RetryWithBackoff
 Super.Activities.RetryWithBackoff.Attempts.get -> System.Activities.OutArgument<int>!
 Super.Activities.RetryWithBackoff.Attempts.set -> void
@@ -87,6 +115,21 @@ Super.Activities.RetryWithBackoff.StopOnBusinessException.get -> System.Activiti
 Super.Activities.RetryWithBackoff.StopOnBusinessException.set -> void
 Super.Activities.RetryWithBackoff.Strategy.get -> Super.Activities.BackoffStrategy
 Super.Activities.RetryWithBackoff.Strategy.set -> void
+Super.Activities.TemplateError
+Super.Activities.TemplateError.<Clone>$() -> Super.Activities.TemplateError!
+Super.Activities.TemplateError.Column.get -> int
+Super.Activities.TemplateError.Column.init -> void
+Super.Activities.TemplateError.Deconstruct(out string? File, out int Line, out int Column, out string! Message) -> void
+Super.Activities.TemplateError.Equals(Super.Activities.TemplateError? other) -> bool
+Super.Activities.TemplateError.File.get -> string?
+Super.Activities.TemplateError.File.init -> void
+Super.Activities.TemplateError.Line.get -> int
+Super.Activities.TemplateError.Line.init -> void
+Super.Activities.TemplateError.Message.get -> string!
+Super.Activities.TemplateError.Message.init -> void
+Super.Activities.TemplateError.TemplateError(string? File, int Line, int Column, string! Message) -> void
+Super.Activities.TemplateException
+Super.Activities.TemplateException.Errors.get -> System.Collections.Generic.IReadOnlyList<Super.Activities.TemplateError!>!
 Super.Activities.ValidateArguments
 Super.Activities.ValidateArguments.Culture.get -> System.Activities.InArgument<string!>!
 Super.Activities.ValidateArguments.Culture.set -> void
@@ -123,6 +166,16 @@ Super.Activities.ValidateDataTable.ThrowOnInvalid.set -> void
 Super.Activities.ValidateDataTable.ValidRows.get -> System.Activities.OutArgument<System.Data.DataTable!>!
 Super.Activities.ValidateDataTable.ValidRows.set -> void
 Super.Activities.ValidateDataTable.ValidateDataTable() -> void
+Super.Activities.ValidateTemplate
+Super.Activities.ValidateTemplate.Errors.get -> System.Activities.OutArgument<Super.Activities.TemplateError![]!>!
+Super.Activities.ValidateTemplate.Errors.set -> void
+Super.Activities.ValidateTemplate.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.Activities.ValidateTemplate.IsValid.set -> void
+Super.Activities.ValidateTemplate.Template.get -> System.Activities.InArgument<string!>!
+Super.Activities.ValidateTemplate.Template.set -> void
+Super.Activities.ValidateTemplate.TemplateFile.get -> System.Activities.InArgument<string!>!
+Super.Activities.ValidateTemplate.TemplateFile.set -> void
+Super.Activities.ValidateTemplate.ValidateTemplate() -> void
 Super.Activities.ViewModels.PollUntilViewModel<T>
 Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
 Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.set -> void
@@ -153,6 +206,34 @@ Super.Activities.ViewModels.PollUntilViewModel<T>.Timeout.get -> System.Activiti
 Super.Activities.ViewModels.PollUntilViewModel<T>.Timeout.set -> void
 Super.Activities.ViewModels.PollUntilViewModel<T>.Value.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.Activity<T>!>!
 Super.Activities.ViewModels.PollUntilViewModel<T>.Value.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Culture.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Culture.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Data.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Data.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.EncodeHtml.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.EncodeHtml.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.RenderTemplateFileViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Result.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Strict.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.Strict.set -> void
+Super.Activities.ViewModels.RenderTemplateFileViewModel.TemplateFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateFileViewModel.TemplateFile.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel
+Super.Activities.ViewModels.RenderTemplateViewModel.Culture.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateViewModel.Culture.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.Data.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Activities.ViewModels.RenderTemplateViewModel.Data.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.EncodeHtml.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RenderTemplateViewModel.EncodeHtml.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.RenderTemplateViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateViewModel.Result.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.Strict.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RenderTemplateViewModel.Strict.set -> void
+Super.Activities.ViewModels.RenderTemplateViewModel.Template.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RenderTemplateViewModel.Template.set -> void
 Super.Activities.ViewModels.RetryWithBackoffViewModel
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.set -> void
@@ -219,9 +300,25 @@ Super.Activities.ViewModels.ValidateDataTableViewModel.ThrowOnInvalid.set -> voi
 Super.Activities.ViewModels.ValidateDataTableViewModel.ValidRows.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
 Super.Activities.ViewModels.ValidateDataTableViewModel.ValidRows.set -> void
 Super.Activities.ViewModels.ValidateDataTableViewModel.ValidateDataTableViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.ValidateTemplateViewModel
+Super.Activities.ViewModels.ValidateTemplateViewModel.Errors.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Activities.TemplateError![]!>!
+Super.Activities.ViewModels.ValidateTemplateViewModel.Errors.set -> void
+Super.Activities.ViewModels.ValidateTemplateViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Activities.ViewModels.ValidateTemplateViewModel.IsValid.set -> void
+Super.Activities.ViewModels.ValidateTemplateViewModel.Template.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.ValidateTemplateViewModel.Template.set -> void
+Super.Activities.ViewModels.ValidateTemplateViewModel.TemplateFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.ValidateTemplateViewModel.TemplateFile.set -> void
+Super.Activities.ViewModels.ValidateTemplateViewModel.ValidateTemplateViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 override Super.Activities.DataValidationError.Equals(object? obj) -> bool
 override Super.Activities.DataValidationError.GetHashCode() -> int
 override Super.Activities.DataValidationError.ToString() -> string!
 override Super.Activities.DataValidationException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
+override Super.Activities.TemplateError.Equals(object? obj) -> bool
+override Super.Activities.TemplateError.GetHashCode() -> int
+override Super.Activities.TemplateError.ToString() -> string!
+override Super.Activities.TemplateException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
 static Super.Activities.DataValidationError.operator !=(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool
 static Super.Activities.DataValidationError.operator ==(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool
+static Super.Activities.TemplateError.operator !=(Super.Activities.TemplateError? left, Super.Activities.TemplateError? right) -> bool
+static Super.Activities.TemplateError.operator ==(Super.Activities.TemplateError? left, Super.Activities.TemplateError? right) -> bool

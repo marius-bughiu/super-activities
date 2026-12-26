@@ -7,8 +7,8 @@ Accept a building block when it fills a gap in
 works across business domains and runs in both Windows and cross-platform projects.
 Its behavior must be the same with or without Super Initialize. Document the closest
 UiPath activity and the specific capability missing from it. The
-[building blocks roadmap](../ROADMAP.md#building-blocks-in-msuperactivities) proposes
-deterministic templating.
+[building blocks roadmap](../ROADMAP.md#building-blocks-in-msuperactivities) lists the
+proposals.
 
 ## Retry With Backoff
 
@@ -108,6 +108,46 @@ do that and raise one business exception.
 
 Check the [validation workflow and a real REFramework run](../tools/robot-checks/validate/README.md)
 before release.
+
+## Render Template, Render Template File and Validate Template
+
+[Create HTML Content](https://docs.uipath.com/activities/other/latest/productivity/create-html-content)
+inserts values into HTML from a visual editor. Its documentation describes no loops, conditions
+or encoding. [Render Template](../src/Super.Activities/Documentation/activities/RenderTemplate.md) writes
+one part for each row, encodes values and gives the same text on every machine.
+
+**The engine is part of this package.** On 2026-12-26 the libraries compared as follows. The dependencies
+are those of their .NET Standard 2.0 build, which this `net6.0` package would use.
+
+| Library | License | Dependencies | Reason against it |
+| --- | --- | --- | --- |
+| [Fluid.Core 3.0.1](https://www.nuget.org/packages/Fluid.Core) | MIT | Nine, among them Parlot, System.Text.Json 8 and three Microsoft packages of version 10 or 11 | Most dependencies. [Encoding is off and the limits are open](https://github.com/sebastienros/fluid) until the caller sets them. |
+| [Handlebars.Net 2.5.0](https://www.nuget.org/packages/Handlebars.Net) | MIT | Microsoft.CSharp and System.Text.Json 8 | [Compiles templates to IL](https://github.com/Handlebars-Net/Handlebars.Net) and reads .NET properties by reflection. Its guide names no limit for time, recursion or output. |
+| [Stubble.Core 1.10.8](https://www.nuget.org/packages/Stubble.Core) | MIT | Microsoft.CSharp and two more | Last release in August 2022. Mustache has no format for numbers and dates. |
+| [Scriban 7.7.0](https://www.nuget.org/packages/Scriban) | BSD-2-Clause | Microsoft.CSharp, System.Text.Json 10 and one more | Several advisories in 2026, one about [members that its filter should hide](https://osv.dev/vulnerability/GHSA-5wr9-m6jw-xx44) and is fixed in 7.0.0. Studio [brings its own version](https://docs.uipath.com/studio/standalone/2025.10/release-notes/2025-10-16). |
+
+Each of them would add an assembly that can conflict with another version in Studio or in the
+project. The needed part of the language is small, so the package has a parser and a renderer of its own and
+no new dependency.
+
+- **The tags look like Handlebars, but this is no Handlebars engine.** There are no helpers, no
+  recursion and no compatibility promise. `{{Amount:N2}}` uses the format of .NET that workflow authors
+  know from expressions.
+- **A template reads data only.** Other engines read the properties of any object. Here an object
+  that is not a value, list, dictionary, JSON object, data row or data table raises an error. A
+  JSON value is recognized by the name of its type, because a reference would tie each project to one
+  version of Newtonsoft.Json.
+- **The defaults are the safe ones.** Values are encoded and unknown names are errors. A cleared
+  field in Studio keeps these defaults.
+- **Limits count steps and characters.** A time limit would let a template pass on one Robot
+  and fail on another.
+- **Nothing depends on the computer.** Without a culture the text is the same everywhere, and dates are
+  written with the year first. A `DateTime` cannot show a time zone, because .NET would use the one of
+  the Robot.
+- **Files stay in the project folder.** Paths are resolved as text, so a template means the same on
+  Windows and Linux. Links are refused, as for the [snapshots](testing-activities.md) of the testing package.
+
+Check the [template workflow](../tools/robot-checks/template/README.md) before release.
 
 ## What belongs elsewhere
 

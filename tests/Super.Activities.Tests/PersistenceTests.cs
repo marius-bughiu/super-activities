@@ -45,16 +45,33 @@ public sealed class PersistenceTests
     public async Task InvalidDataKeepsItsProblemsWhileACatchWaits()
     {
         DataValidationError[] errors = [new("in_Amount", null, "number", "The value must be a number."), new("Amount", 2, "required", "The value is missing.")];
-        var original = new DataValidationException("Two problems", errors);
-        var caught = new DelegateInArgument<DataValidationException>();
-        var seen = new List<DataValidationException>();
-        Capture<DataValidationException> Read() => new() { Value = caught, Keep = seen.Add };
+        var (original, loaded) = await Reload(new DataValidationException("Two problems", errors));
+        Assert.NotSame(original, loaded);
+        Assert.Equal("Two problems", loaded.Message);
+        Assert.Equal(errors, loaded.Errors);
+    }
+
+    [Fact]
+    public async Task ATemplateErrorKeepsItsPlacesWhileACatchWaits()
+    {
+        TemplateError[] errors = [new("Templates/a.html", 2, 5, "The tag is empty."), new(null, 1, 1, "The tag is not closed.")];
+        var (original, loaded) = await Reload(new TemplateException("Render Template File", errors));
+        Assert.NotSame(original, loaded);
+        Assert.Equal(original.Message, loaded.Message);
+        Assert.Equal(errors, loaded.Errors);
+    }
+
+    private static async Task<(T Original, T Loaded)> Reload<T>(T original) where T : Exception
+    {
+        var caught = new DelegateInArgument<T>();
+        var seen = new List<T>();
+        Capture<T> Read() => new() { Value = caught, Keep = seen.Add };
         var workflow = new TryCatch
         {
             Try = new Step(() => throw original),
             Catches =
             {
-                new Catch<DataValidationException>
+                new Catch<T>
                 {
                     Action = new() { Argument = caught, Handler = new Sequence { Activities = { Read(), new WaitForSignal(), Read() } } }
                 }
@@ -72,9 +89,7 @@ public sealed class PersistenceTests
         second.Resume(new Bookmark(WaitForSignal.BookmarkName));
         Assert.Equal(ActivityInstanceState.Closed, (await second.Completed).CompletionState);
         Assert.Same(original, seen[0]);
-        Assert.NotSame(original, seen[1]);
-        Assert.Equal("Two problems", seen[1].Message);
-        Assert.Equal(errors, seen[1].Errors);
+        return (seen[0], seen[1]);
     }
 
     private static ActivityAction FailOnce()

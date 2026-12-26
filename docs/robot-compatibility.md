@@ -136,7 +136,7 @@ dependencies. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
 target. The check requires the selected .NET framework and a matching target for each
 runtime identifier in the restored project. A Windows project must resolve Windows assets.
-Control restores no Super packages. Retry, Poll and Validate restore only `M.Super.Activities`.
+Control restores no Super packages. Retry, Poll, Validate and Template restore only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 
@@ -324,6 +324,17 @@ leaves Validate out.
 | Rules table in Studio 2024.10, 2025.10 and 2026.10 | Unverified |
 | Validation workflow on a Robot, with and without `UiPath.System.Activities` | Unverified |
 | Invalid queue item in a REFramework process is a business exception and is not retried | Unverified |
+
+**Template** depends only on M.Super.Activities. The [Robot procedure](../tools/robot-checks/template/README.md)
+renders a data table, checks an incomplete template and refuses a file outside of the project. The
+[workflow tests](../tests/Super.Activities.Tests/TemplateWorkflowTests.cs) run the same XAML file and the
+[HTML report](../samples/html-report/README.md) in process. The nightly Robot check leaves Template out.
+
+| Needs a live check | Result |
+| --- | --- |
+| Template text with several lines in Studio 2024.10, 2025.10 and 2026.10 | Unverified |
+| Template checks on a Windows and a cross-platform Robot with the same output | Unverified |
+| HTML report of a published process that reads its template files | Unverified |
 
 ## Nightly Robot check
 

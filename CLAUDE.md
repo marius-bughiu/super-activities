@@ -11,7 +11,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
-| `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table and future [standalone activities](docs/activities-charter.md). |
+| `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table, Render Template and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Json.Activities` | `src/Super.Json.Activities` | [JSON queries, edits, comparison, JSON Lines](docs/json-activities.md) and Validate JSON Schema without a dependency on another Super package. |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
@@ -79,6 +79,7 @@ Keep [Write Message and its designer](tests/Super.TestFixtures) in tests. Run th
 [Retry With Backoff](tools/robot-checks/retry/README.md),
 [Poll Until](tools/robot-checks/poll/README.md) and
 [validation](tools/robot-checks/validate/README.md) checks before releasing 2.0.0.
+Run the [template](tools/robot-checks/template/README.md) check too.
 Compare the IBAN lengths with the [current registry](docs/activities-charter.md#validate-arguments-and-validate-data-table).
 The release tool reads the packed assembly without loading it. CI rejects the sample, a fixture
 DLL and references to other Super packages. For every publication, the additional `--publish` check
