@@ -227,8 +227,8 @@ class QueryResultTests(unittest.TestCase):
     def rows(self, name, part):
         short = {"security.event": "event", "security.time": "time", "workflow.instance.id": "own", "job.key": "job",
                  "activity.argument.AssetName": "asset", "activity.argument.RequestUrl": "url"}
-        names = {**{PREFIX + key: value for key, value in short.items()}, "host.name": "host"}
-        return [{value: event.get(key) for key, value in names.items()} for event in SAMPLES[name][part]]
+        names = {**{PREFIX + key: value for key, value in short.items()}, "host.name": "host", "service.name": "app"}
+        return [{**event, **{value: event.get(key) for key, value in names.items()}} for event in SAMPLES[name][part]]
 
     def check(self, name, result):
         self.assertEqual(sorted(SAMPLES[name]["expected"]), sorted(result(self.rows(name, "match"))))
@@ -251,14 +251,30 @@ class QueryResultTests(unittest.TestCase):
                     if len(hosts) >= 3 and last.get(machine, last.get(machine[:15], "9")) < "2026-03-18T12"]
         self.check("silent_robot", result)
 
+    def assets(self, name, rows):
+        """The reads with a name, each with the folder and the name of its asset. The query says which fields hold the folder."""
+        columns = {column["name"]: column["field"] for column in COLUMNS}
+        fields = [PREFIX + "activity.argument." + argument if argument else columns[column] for argument, column in
+                  re.findall(r"tostring\(ActivityArguments\.(\w+)\)|(\w+)", re.search(r"Folder = coalesce\((.+)\)\n", QUERIES[name]).group(1))]
+        self.assertEqual(fields, re.findall(r"'([^']+)'", stanzas("props.conf")["super:security"]["EVAL-asset_folder"]))
+        return [(next((row[field] for field in fields if field in row), ""), row["asset"], row) for row in rows if row["asset"]]
+
     def test_many_credentials_in_one_job(self):
         def result(rows):
             jobs = {}
-            for row in rows:
-                if row["asset"]:
-                    jobs.setdefault(row["job"], set()).add(row["asset"])
+            for folder, asset, row in self.assets("many_credentials_in_one_job", rows):
+                jobs.setdefault(row["job"], set()).add((folder, asset))
             return [job for job, assets in jobs.items() if len(assets) >= 10]
+        self.assertIn('Assets = dcount(strcat(Folder, "/", Asset))', QUERIES["many_credentials_in_one_job"])
         self.check("many_credentials_in_one_job", result)
+
+    def test_new_credential_for_process(self):
+        def result(rows):
+            reads = [(row["app"], folder, asset, row["time"] > "2026-03-19T11") for folder, asset, row in self.assets("new_credential_for_process", rows)]
+            known = {read[:3] for read in reads if not read[3]}
+            return {read[2] for read in reads if read[3] and read[:3] not in known and read[0] in {item[0] for item in known}}
+        self.assertIn("on ServiceName, Asset, Folder", QUERIES["new_credential_for_process"])
+        self.check("new_credential_for_process", result)
 
     def test_new_web_host_for_process(self):
         expressions = [re.search(r'extract\(@"([^"]+)"', QUERIES["new_web_host_for_process"]).group(1),

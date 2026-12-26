@@ -15,7 +15,7 @@ send no events. The folder is not part of a NuGet package. The rules need versio
 | [samples](samples) | Records that each rule must find and records that it must not find |
 
 **What was checked.** Tests run each Sigma rule against its samples with [a small evaluator](../tools/siem/sigma.py) and compare
-every field, event and column with the record format and the table. Short copies of the logic of four queries check that their samples have the
+every field, event and column with the record format and the table. Short copies of the logic of five queries check that their samples have the
 expected result. CI compiles the Azure template. **No KQL and no SPL query has been
 run**, because that needs Microsoft Sentinel or Splunk. The rules have not been converted with the Sigma tools, and nobody has used one with a
 real tenant. The status of each rule is therefore `experimental`. The [open checks](../docs/robot-compatibility.md#verify-the-detection-rules)
@@ -104,11 +104,13 @@ only if it finds no events under the full one.
 ### A credential for the first time
 
 [new_credential_for_process.kql](sentinel/new_credential_for_process.kql) lists a credential, an asset or a secret that a process did not read
-in the last 14 days. ATT&CK T1555.006.
+in the last 14 days. The same name in another folder is another asset. ATT&CK T1555.006.
 
 - **Needs** `SUPER_SIEM_CAPTURE_INPUTS=true`, because the name is otherwise not in the record.
-- **False positives:** a new version of the process, and a process that runs less often than every 14 days. A process without earlier
-  reads gives no result.
+- **False positives:** a new version of the process, a process that was added to another folder, and a process that runs less often than every
+  14 days. A process without earlier reads gives no result.
+- **Not found:** a name that the process has read before in another folder, if neither the step nor **Folder name** of **Super Initialize**
+  names the folder.
 - **What to do:** Compare the time with the last release. If there was none, look at the job and at who started it.
 
 ### A web host for the first time
@@ -130,8 +132,9 @@ although it started at least five times elsewhere.
 - **What to do:** Check who changed the folder, the machine template or the trigger.
 
 Sentinel also has the counting rules, with the false positives and steps of their Sigma files:
-[mass_deletion.kql](sentinel/mass_deletion.kql), [many_credentials_in_one_job.kql](sentinel/many_credentials_in_one_job.kql) for
-one day instead of one hour, and [repeated_credential_failures.kql](sentinel/repeated_credential_failures.kql).
+[mass_deletion.kql](sentinel/mass_deletion.kql), [many_credentials_in_one_job.kql](sentinel/many_credentials_in_one_job.kql) and
+[repeated_credential_failures.kql](sentinel/repeated_credential_failures.kql). The second one looks at one day instead of one hour, and the same name
+in two folders counts twice.
 
 ### Install them in Microsoft Sentinel
 
