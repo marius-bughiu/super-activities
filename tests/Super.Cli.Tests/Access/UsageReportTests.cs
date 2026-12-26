@@ -192,6 +192,7 @@ public sealed class UsageReportTests : IDisposable
     [Theory]
     [InlineData("""{"tables":[{"name":"PrimaryResult","columns":[{"name":"RawData","type":"string"}],"rows":[["EVENT"]]}],"error":{"code":"PartialError","message":"SECRET"}}""")]
     [InlineData("""{"error":{"code":"PartialError","message":"SECRET"},"tables":[{"name":"PrimaryResult","columns":[{"name":"RawData","type":"string"}],"rows":[["EVENT"]]}]}""")]
+    [InlineData("""{"tables":[{"name":"PrimaryResult","columns":[{"name":"RawData","type":"string"}],"rows":[["EVENT"]]},{"name":"Second","columns":[{"name":"RawData","type":"string"}],"rows":[["SECRET"]]}]}""")]
     [InlineData("""{"preview":false,"offset":0,"result":{"_raw":"EVENT"}}LINE{"messages":[{"type":"ERROR","text":"SECRET"}]}""")]
     [InlineData("""{"preview":false,"init_offset":0,"messages":[{"type":"WARN","text":"SECRET"}],"results":[{"_raw":"EVENT"}]}""")]
     public async Task APartialQueryResultMakesTheReportIncomplete(string text)
@@ -200,6 +201,22 @@ public sealed class UsageReportTests : IDisposable
         Assert.Equal(3, result.Code);
         Assert.Equal((1, 1), (result.Input("events"), result.Input("partialFiles")));
         Assert.DoesNotContain("SECRET", result.Output + result.Text("report.json"));
+    }
+
+    [Theory]
+    [InlineData("events.csv", "RawData\n\"QUOTED\"\n", 2)]
+    [InlineData("events.json", "[EVENT]", 2)]
+    [InlineData("events.jsonl", "EVENT\nOTHER", 3)]
+    public async Task ADamagedCharacterMakesNoOtherName(string file, string text, int code)
+    {
+        // As Latin-1 this sign is one byte that cannot stand alone in UTF-8.
+        string damaged = Event(asset: "Limit0").Replace("Limit0", "Limit§");
+        string path = Path.Combine(_folder, file);
+        File.WriteAllBytes(path, Encoding.Latin1.GetBytes(text.Replace("EVENT", damaged).Replace("QUOTED", damaged.Replace("\"", "\"\"")).Replace("OTHER", Event())));
+        var result = await Report([path, "--as-of", "2026-03-31", "--days", "31"]);
+        Assert.Equal(code, result.Code);
+        if (code == 2) Assert.Contains("is not valid UTF-8", result.Error);
+        else Assert.Equal((1, 1), (result.Input("events"), result.Input("unreadable")));
     }
 
     [Theory]
@@ -546,6 +563,22 @@ public sealed class UsageReportTests : IDisposable
         Assert.Equal(["folder  Shared 1", "credential.read 1"], again.Inventory());
         foreach (var result in new[] { read, queue, folder })
             foreach (string file in Directory.GetFiles(result.Folder)) Assert.DoesNotContain(Password, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task NamesThatAreNotShownInFullKeepTheirOwnIds()
+    {
+        string secret = "password=" + Password, name = new('n', 1100);
+        string Asset(string text) => $$"""{"name":"{{text}}","type":"Credential"}""";
+        string grants = GrantsFile(Folder("Shared", string.Join(',', new[] { secret, secret + "2", name + "1", name + "2", "Portal" }.Select(Asset))));
+        var result = await March(Event("credential.read", asset: "Portal"), grants);
+        string Ids(Result report) => string.Join('\n', report.Text("entitlements.csv").Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split("\",\"")[2]));
+        string[] ids = Ids(result).Split('\n');
+        Assert.Equal(6, ids.Distinct().Count());
+        Assert.Contains("credential:Shared:Portal", ids);
+        Assert.Equal(4, ids.Count(id => System.Text.RegularExpressions.Regex.IsMatch(id, "#[0-9a-f]{16}\\z")));
+        Assert.DoesNotContain(Password, Ids(result));
+        Assert.Equal(Ids(result), Ids(await March(Event("credential.read", asset: "Portal"), grants, name: "again.jsonl")));
     }
 
     [Fact]

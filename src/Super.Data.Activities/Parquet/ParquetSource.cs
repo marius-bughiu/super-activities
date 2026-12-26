@@ -65,7 +65,8 @@ internal sealed class ParquetSource : RowSource
                     File.Cancellation.ThrowIfCancellationRequested();
                     using var json = new JsonText();
                     Assemble(node, json);
-                    value = json.Finish() is "null" ? null : json.Finish();
+                    string text = json.Finish();
+                    value = text == "null" ? null : text;
                 }
                 else
                 {

@@ -1,15 +1,16 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Super.Cli.Access;
 
 /// <summary>One access of one account, and whether the events show that it was used. The names are ready for a report.</summary>
-internal sealed record Entitlement(string Account, string? AccountType, string Folder, string Type, string? Name, string Status, Usage? Used)
+/// <param name="Id">Stays the same in every report, so that a governance tool can follow it.</param>
+internal sealed record Entitlement(string Id, string Account, string? AccountType, string Folder, string Type, string? Name, string Status, Usage? Used)
 {
     internal const string InUse = "used", Possible = "possibly-used", Unused = "unused", NoEvents = "account-not-observed";
 
     internal bool IsFinding => Status is Unused or NoEvents;
-    /// <summary>Stays the same in every report, so that a governance tool can follow it.</summary>
-    internal string Id => $"{Type}:{Folder}:{Name}";
 }
 
 /// <summary>
@@ -128,12 +129,16 @@ internal sealed class AccessReview
                     foreach (var (sure, usage) in evidence(_anonymous)) Take(sure, usage, false);
                     if (found == null && certain.Count + possible.Count == 0)
                         foreach (var usage in reads) possible.Add(usage);
-                    Entitlements.Add(new(text.Clean(name), account.Type == null ? null : text.Clean(account.Type), text.Clean(path), type,
+                    Entitlements.Add(new($"{type}:{Key(path)}:{Key(item)}", text.Clean(name), account.Type == null ? null : text.Clean(account.Type), text.Clean(path), type,
                         item == null ? null : text.Clean(item),
                         certain.Count > 0 ? Entitlement.InUse : possible.Count > 0 ? Entitlement.Possible
                             // Records of runs show that the account worked, but not what it used.
                             : log.ActiveAccounts.Contains(name) ? Entitlement.Unused : Entitlement.NoEvents,
                         certain.Count > 0 ? certain : possible.Count > 0 ? possible : null));
+
+                    // Several names can look the same after they are withheld or cut. The start of the hash tells them apart.
+                    string? Key(string? whole) => whole == null || text.Clean(whole) is var clean && clean == whole ? whole
+                        : $"{clean}#{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole)).AsSpan(0, 8))}";
 
                     void Take(bool? sure, Usage usage, bool clear)
                     {
