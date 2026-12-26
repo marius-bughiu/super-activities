@@ -373,6 +373,7 @@ Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
+Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as

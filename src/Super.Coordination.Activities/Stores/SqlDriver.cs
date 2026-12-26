@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Reflection;
 using System.Runtime.Loader;
+using Super.Shared;
 
 namespace Super.Coordination.Activities;
 
@@ -10,8 +11,17 @@ namespace Super.Coordination.Activities;
 /// </summary>
 internal static class SqlDriver
 {
-    internal static DbProviderFactory LoadSqlServer(string package = "Microsoft.Data.SqlClient") => Load("SQL Server",
-        package, "SqlClientFactory", "version 6.1, or 5.2 if the project targets .NET 6");
+    // The part of the SQL Server driver that Windows uses for the network. It is in a package of its own.
+    private const string Network = "Microsoft.Data.SqlClient.SNI", NetworkFile = Network + ".dll";
+    internal const string NetworkPackage = Network + ".runtime";
+
+    internal static DbProviderFactory LoadSqlServer(string package = "Microsoft.Data.SqlClient")
+    {
+        var factory = Load("SQL Server", package, "SqlClientFactory", "version 6.1, or 5.2 if the project targets .NET 6");
+        // The driver looks for this part once, and a failure lasts until the process ends. So this comes before the first connection.
+        NativePackage.Attach(factory.GetType().Assembly, NetworkPackage, static name => name is Network or NetworkFile ? NetworkFile : null);
+        return factory;
+    }
 
     internal static DbProviderFactory LoadPostgreSql(string package = "Npgsql") => Load("PostgreSQL",
         package, "NpgsqlFactory", "version 8.0");

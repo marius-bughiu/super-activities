@@ -18,7 +18,8 @@ topic, adds the reason and leaves the original in its topic until Kafka deletes 
 
 ## Local files
 
-None.
+None. If .NET does not find the native library `librdkafka`, the package looks for `librdkafka.redist` in the NuGet folder of the
+client, then in `NUGET_PACKAGES` and in the profile of the user. [Protect these folders](host-hardening.md#super-h004).
 
 ## Secrets
 

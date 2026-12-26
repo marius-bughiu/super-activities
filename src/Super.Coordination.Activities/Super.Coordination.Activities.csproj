@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="../Shared/Scopes/*.cs" LinkBase="Scopes" />
+    <Compile Include="../Shared/Native/*.cs" LinkBase="Stores" />
     <Compile Include="../Shared/Business/ExceptionNames.cs" Link="ExceptionNames.cs" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
