@@ -123,8 +123,10 @@ public sealed class ServerCertificateTests : IDisposable
             await using var server = new TlsServer(certificate);
             var info = Check(CertificateProblems.IncompleteChain, Make.Run(Step(server)));
             Assert.Equal(["CN=shop.example"], info.Chain);
-            // macOS can open the URL when .NET asks it for the certificates of the server. CertificateTests checks the chain on every system.
-            if (!OperatingSystem.IsMacOS()) Assert.False(web.Pending());
+            // macOS can open the URL when .NET asks it for the certificates of the server. Before .NET 10.0.16, Windows opens it for
+            // the server of this test, which loads its own certificate. CertificateTests checks the chain on every system.
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows() && Environment.Version >= new Version(10, 0, 16))
+                Assert.False(web.Pending());
         }
         finally { web.Stop(); }
     }
