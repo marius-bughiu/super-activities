@@ -65,9 +65,10 @@ internal sealed class SpanTree
     /// <summary>
     /// The filtered content of a terminal record, or the last known state without one.
     /// An absent name takes the text that the current settings allow when the span leaves.
+    /// Secrets is the number of credentials that the filter knew.
     /// </summary>
     internal sealed record Ending(DateTime Time, string State, string? Name = null, string? Milestone = null,
-        IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false);
+        IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false, int Secrets = 0);
 
     /// <summary>
     /// An activity that was open when the job was suspended. The next part gets no record that names its parent.
@@ -474,6 +475,16 @@ internal sealed class SpanTree
     {
         var activity = node.Definition!.Value.Activity;
         var ending = node.End!;
+        // By default a span waits for the end of the run. The workflow can have learned a credential since.
+        if (ending.Name is { } known && ending.Secrets != _secrets())
+        {
+            ending = ending with
+            {
+                Name = _scrub(known), Milestone = ending.Milestone is { } point ? _scrub(point) : null,
+                Arguments = ending.Arguments?.ToDictionary(static pair => pair.Key, pair => pair.Value is string text ? _scrub(text) : pair.Value)
+            };
+            if (node.Fault is { Message: { } message } raised) node.Fault = raised with { Message = _scrub(message) };
+        }
         var (label, milestone) = ending.Name == null ? _label(node.Definition.Value) : (ending.Name, ending.Milestone);
         var type = activity.GetType();
         string typeName = type.FullName ?? type.Name, shortName = ActivityIdentity.ShortName(typeName);

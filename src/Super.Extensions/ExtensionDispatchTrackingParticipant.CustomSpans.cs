@@ -37,7 +37,17 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     // What the redaction of a text from the workflow looks for.
     private int SecretCount => Configuration is not { } settings ? 0 : CapturingFailures ? settings.SensitiveValueCount : settings.CredentialCount;
-    private string Scrub(string text) => Configuration?.Scrub(text, credentialsOnly: !CapturingFailures) ?? text;
+    internal string Scrub(string text) => Configuration?.Scrub(text, credentialsOnly: !CapturingFailures) ?? text;
+
+    /// <summary>
+    /// Check a text again that waited while the run could learn a credential. The rest of a text that the rules change now
+    /// could hold a part of the next one, so nothing of it stays.
+    /// </summary>
+    private string Recheck(string text)
+    {
+        string whole = Scrub(text);
+        return Policy.Redaction.RedactEventName(whole) == whole ? whole : ValueRedaction.RedactedValue;
+    }
 
     // A hidden activity can still give a span its kind and an exception its type, like the span of a failed activity.
     private SpanRequest? Filter(SpanInput input, bool hidden, List<string> changed)
@@ -96,17 +106,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             int secrets = SecretCount;
             // Another version or another policy can have written this text.
             _spans.Resume(open.Where(static item => item.Value is { Activity: not null } && Enum.IsDefined(item.Value.Kind))
-                .ToDictionary(static item => item.Key, item => Check(item.Value), StringComparer.Ordinal), secrets);
+                .ToDictionary(static item => item.Key, item => item.Value.Name is { } name ? item.Value with { Name = Recheck(name) } : item.Value,
+                    StringComparer.Ordinal), secrets);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or NullReferenceException) { }
-
-        SpanTree.Suspended Check(SpanTree.Suspended activity)
-        {
-            if (activity.Name is not { } name) return activity;
-            // This part can know a credential that the one before it did not.
-            string whole = Scrub(name);
-            var safe = Policy.Redaction.RedactEventName(whole);
-            return activity with { Name = safe == null || safe == whole ? safe : ValueRedaction.RedactedValue };
-        }
     }
 }

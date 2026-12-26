@@ -61,10 +61,10 @@ public sealed partial class FlightRecorderExtension
         string reason, DateTime time, Dictionary<string, object>? variables, string? screenshot)
     {
         var policy = owner.Policy.Redaction;
-        if (evidence != null && evidence.Key.SensitiveValueCount != (owner.Configuration?.SensitiveValueCount ?? 0))
+        if (evidence is { Truncated: true } && evidence.Key.SensitiveValueCount != (owner.Configuration?.SensitiveValueCount ?? 0))
         {
-            // A Catch can resolve another secret. Keep the occurrence key for
-            // deduplication but withhold all text captured under the old set.
+            // A Catch can read another secret. Keep the occurrence key for deduplication
+            // but withhold all text. A part that was cut under the old set shows nothing below.
             evidence = new(evidence.Key, evidence.Time, "unavailable", [], [], true);
         }
         string? Safe(string? value) => value != null && owner.Configuration != null ? owner.Configuration.Scrub(value) : value;

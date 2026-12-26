@@ -378,6 +378,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
         string? safeName = null;
+        // An extension can learn a credential while it handles this record. The span then has to check its text again.
+        int secrets = started || _spans == null ? 0 : SecretCount;
 
         // Filter this record's text once, for the first listener that needs it.
         void Prepare(bool capture)
@@ -466,7 +468,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 {
                     Prepare(capture: _spanArguments);
                     // Another extension can have captured them. They would only count towards the volume limits.
-                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null);
+                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null, secrets);
                 }
             }
             catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }

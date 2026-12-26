@@ -293,14 +293,13 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             }
             if (result == null) return null;
             Remember(result.GetValue(), credential: true);
-            Secrets.Add(result.GetValue());
             CheckPolicy(key, result);
             Report(key, result.Source);
             return result.GetValue();
         }
     }
 
-    // Diagnostics withhold every text that repeats a remembered value.
+    // Diagnostics withhold every text that repeats a remembered value. Every text masks the credentials among them.
     private void Remember(string value, bool credential)
     {
         if (value.Length == 0) return;
@@ -309,6 +308,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             _sensitive.Add(value);
             if (credential) _secrets.Add(value);
         }
+        if (credential) Secrets.Add(value);
     }
 
     // An administrator's limit. The environment outranks the machine file elsewhere, so a limit never reads it.
@@ -541,7 +541,6 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
         if (credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel)
             Remember(result.GetValue(), credential);
-        if (credential) Secrets.Add(result.GetValue());
         return result;
     }
 
@@ -732,17 +731,17 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     /// <summary>The secret values of this workflow. All its bindings share them, and no other workflow does.</summary>
     internal SecretFingerprints Secrets => _state.Secrets;
 
-    // Bindings of one workflow share these append-only sets. Their size lets
-    // diagnostics discard text clipped before a new value became known.
+    // Bindings of one workflow share these append-only sets. A larger number tells whoever keeps a filtered
+    // text to check it again, and to discard it if it was cut before a new value became known.
     internal int SensitiveValueCount
     {
-        get { lock (_sensitive) return _sensitive.Count + _secrets.Count; }
+        get { lock (_sensitive) return _sensitive.Count + _secrets.Count + Secrets.Generation; }
     }
 
     /// <summary>As <see cref="SensitiveValueCount"/>, without the values of ordinary settings.</summary>
     internal int CredentialCount
     {
-        get { lock (_sensitive) return _secrets.Count; }
+        get { lock (_sensitive) return _secrets.Count + Secrets.Generation; }
     }
 
     // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only

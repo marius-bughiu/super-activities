@@ -6,6 +6,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security;
+using System.Text.Json;
 using UiPath.Robot.Activities.Api;
 using Xunit;
 
@@ -28,7 +29,7 @@ public sealed class SecretMaskingTests
     {
         var known = new SecretFingerprints();
         known.Add(secret);
-        string json = System.Text.Json.JsonSerializer.Serialize(new { a = secret, b = 1 });
+        string json = JsonSerializer.Serialize(new { a = secret, b = 1 });
         Assert.Equal($"x{Marker}y", known.Mask($"x{secret}y"));
         Assert.Equal(Marker + Marker, known.Mask(secret + secret));
         Assert.Equal($"https://host/?q={Marker}&n=1", known.Mask($"https://host/?q={Uri.EscapeDataString(secret)}&n=1"));
@@ -155,6 +156,51 @@ public sealed class SecretMaskingTests
         Assert.True(policy.Counts[SecretFingerprints.Detector] >= 8);
     }
 
+    // JSON can spell each character as an escape, and a JSON text can hold another one. Everything around the value stays.
+    [Theory]
+    [InlineData("""failed {"url":"\u0061bcdefgh","path":"C:\\temp"}""", """failed {"url":"[redacted:secret]","path":"C:\\temp"}""")]
+    [InlineData("""sent {"body":"{\"url\":\"x\\u0061bc\\u0064efgh\"}"} twice""", """sent {"body":"{\"url\":\"x[redacted:secret]\"}"} twice""")]
+    [InlineData(@"C:\exports\abcdefgh\", @"C:\exports\[redacted:secret]\")]
+    [InlineData(@"cut to \u0061bcdefgh", "cut to [redacted:secret]")]
+    [InlineData(@"C:\exports\", @"C:\exports\")]
+    public void AValueIsFoundBehindTheEscapesOfJson(string text, string expected)
+    {
+        var (policy, run) = Known(null, "abcdefgh");
+        Assert.Equal(expected, policy.Redact(text));
+        Assert.Equal(expected, run.Scrub(text));
+    }
+
+    // Every level of escapes can hide another one. The text is shorter than the value, so only the levels take time.
+    [Fact]
+    public void TheTimeEndsInsideManyLevelsOfEscapes()
+    {
+        var (policy, _) = Known(null, new string('s', 5000));
+        long now = 0;
+        policy.Clock = () => now += System.Diagnostics.Stopwatch.Frequency / 100;
+        Assert.Equal(ValueRedaction.RedactedValue, policy.Redact('\\' + string.Concat(Enumerable.Repeat("u005c", 500))));
+    }
+
+    // The rules for names would change a part of such a value, and nothing would recognize the rest.
+    [Theory]
+    [InlineData("mask")]
+    [InlineData("drop")]
+    public void AValueThatIsAJsonTextLeavesNoPart(string mode)
+    {
+        const string json = """{"password":"synthetic-pass","note":"vault-canary-value"}""";
+        var (policy, _) = Known($$"""{"id":"j","mode":"{{mode}}"}""", json);
+        string? expected = mode == "mask" ? Marker : null;
+        foreach (var text in new[] { json, $$"""{"reply":{{json}},"status":200}""", JsonSerializer.Serialize(json), JsonSerializer.Serialize(new { reply = json }) })
+        {
+            Assert.Equal(expected, policy.Redact(text));
+            Assert.Equal(expected, policy.RedactEventName(text));
+        }
+        using var document = JsonDocument.Parse(json);
+        foreach (var value in new object[] { document.RootElement, new { Reply = json }, new Dictionary<string, int> { [json] = 1 }, new InvalidOperationException(json) })
+            Assert.DoesNotContain("canary", policy.Serialize(value));
+        // The same names in another text are no secret.
+        Assert.Contains("other", policy.Format("""{"password":"x","note":"other"}"""));
+    }
+
     [Fact]
     public void AValueIsMaskedBeforeTheTextIsCut()
     {
@@ -238,22 +284,38 @@ public sealed class SecretMaskingTests
         run.Secrets.Add(Special);
         var item = policy.Prepare(new SinkEvent("late", new Dictionary<string, string> { ["Text"] = first, ["Json"] = json, ["Record"] = record }))!;
         Assert.Equal(first.Replace(Secret, Marker), item.Properties["Text"]);
-        using var parsed = System.Text.Json.JsonDocument.Parse(item.Properties["Json"]);
+        using var parsed = JsonDocument.Parse(item.Properties["Json"]);
         Assert.Equal((Marker, Marker), (parsed.RootElement.GetProperty("a").GetString(), parsed.RootElement.GetProperty("b").GetString()));
         Assert.StartsWith("[hmac:", parsed.RootElement.GetProperty("c").GetString());
         // It repeats no secret, so nothing in it changes.
         Assert.Same(record, item.Properties["Record"]);
     }
 
+    // The limit can leave the beginning of a value that nobody knew then.
+    [Theory]
+    [InlineData("mask", ValueRedaction.RedactedValue)]
+    [InlineData("drop", null)]
+    public void ATextThatWasCutBeforeASecretWasKnownIsWithheld(string mode, string? expected)
+    {
+        var (policy, run) = Known($$"""{"id":"c","mode":"{{mode}}"}""", "first-secret");
+        string text = new string('a', ValueRedaction.DefaultMaxLength - 5) + Secret;
+        string cut = policy.Format(text), json = policy.Serialize(new { Url = text[8..] });
+        Assert.All(new[] { cut, json }, item => Assert.Contains("a" + Secret[..5] + "...[truncated", item));
+        Assert.Equal((cut, json), (policy.Redact(cut), policy.Redact(json)));
+        run.Secrets.Add("another-secret");
+        Assert.Equal((expected, expected), (policy.Redact(cut), policy.Redact(json)));
+    }
+
     [Fact]
     public void AValueThatRepeatsASecretHasNoFingerprint()
     {
         var (policy, _) = WithKey("abcdefgh");
+        Assert.NotNull(policy.FingerprintValue(@"C:\exports\"));
         Assert.NotNull(policy.FingerprintValue("""{"url":"other","path":"C:\\temp"}"""));
         Assert.Null(policy.FingerprintValue("x abcdefgh"));
         Assert.Null(policy.FingerprintValue("""{"url":"\u0061bcdefgh"}"""));
         string inner = """{"url":"\u0061bcdefgh"}""";
-        Assert.Null(policy.FingerprintValue(System.Text.Json.JsonSerializer.Serialize(new { body = inner })));
+        Assert.Null(policy.FingerprintValue(JsonSerializer.Serialize(new { body = inner })));
 
         // A text over the limit is not searched at all. Each search reads the clock.
         policy.Clock = () => throw new InvalidOperationException();
@@ -284,6 +346,12 @@ public sealed class SecretMaskingTests
         Assert.Equal(Secret, run.ResolveOperatorSecret("Super.Test.Probe"));
         Assert.Equal(Marker, policy.Redact(Secret));
         Assert.Equal(Secret, ValueRedaction.Default.Redact(Secret));
+        // A list of headers spells its values in another way than the text of the workflow.
+        int known = run.CredentialCount;
+        run.Protect("My&key!long");
+        run.Protect("My&key");
+        Assert.True(run.CredentialCount > known);
+        Assert.Equal($"?q={Marker}&r=My%26key", policy.Redact("?q=My%26key%21long&r=My%26key"));
     }
 
     // Texts of a run without secrets take the same path as before. The search must not even allocate.
@@ -482,6 +550,80 @@ public sealed class SecretMaskingTests
         Assert.Equal(2, observer.Seen.Count(text => text == "rejected " + Marker));
         Assert.True(pipeline.Flush());
         Assert.Equal(["https://host/?p=" + Marker, "https://host/?p=" + Marker], sink.Events.Select(item => item.Properties["Address"]));
+    }
+
+    // By default an event waits for the end of the run. Whoever sent it still finds the instance that the sink receives.
+    [Fact]
+    public void AnEventThatWaitsIsCheckedAgain()
+    {
+        using var sender = new Sender();
+        string cut = new string('a', ValueRedaction.DefaultMaxLength - 5) + Secret;
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new CallService { Url = "https://host/?p=" + Secret }, new CallService { Url = "https://host/orders" }, new CallService { Url = cut },
+                Workflow(fail: true)
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [sender], true, Settings(Inputs(AsCredential)));
+        Assert.Throws<InvalidOperationException>(() => invoker.Invoke());
+        Assert.Equal(["https://host/?p=" + Marker, "https://host/orders", ValueRedaction.RedactedValue], sender.Received.Events.Take(3).Select(item => item.Properties["Address"]));
+        Assert.Equal(sender.Sent, sender.Received.Events.Count);
+        Assert.All(sender.Received.Events, item => Assert.Contains(sender.Prepared, prepared => ReferenceEquals(prepared, item)));
+    }
+
+    private sealed class Sender : IActivityExtension, IDisposable
+    {
+        private readonly SinkPipeline _pipeline;
+        internal Sink Received { get; } = new();
+        internal List<SinkEvent> Prepared { get; } = [];
+        internal int Sent { get; private set; }
+        internal Sender() => _pipeline = new(Received, new SinkOptions { DiagnosticName = "SecretSender" });
+        public string Name => "Sender";
+        public bool CapturesArguments => true;
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityClosed(ExtensionExecutionContext context)
+        {
+            if (context.IsRoot) context.FlushOnCompletion(() => _pipeline.Flush());
+            if (!context.Arguments.TryGetValue("Url", out var url)) return;
+            _pipeline.Submit(new SinkEvent("call", new Dictionary<string, string> { ["Address"] = (string)url! }), Prepared.Add);
+            Sent++;
+        }
+        public void Dispose() => _pipeline.Dispose();
+    }
+
+    // An exporter can read its own key while it handles a step. The name of this step was filtered before.
+    [Fact]
+    public void ASpanIsCheckedAgainForASecretThatItsOwnRecordBrought()
+    {
+        var spans = new SpanTreeTests.SpanRecorder();
+        var root = new Sequence { DisplayName = "Main", Activities = { new CallService { DisplayName = "Use " + Secret }, new CallService { DisplayName = "Next" } } };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [new KeyReader(), spans], false, Settings()).Invoke();
+        Assert.Equal(["Configuration details withheld.", "Main", "Next"], spans.Spans.Where(span => !span.IsJob).Select(span => span.Name).Order());
+    }
+
+    private sealed class KeyReader : IActivityExtension
+    {
+        public string Name => "Key reader";
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityClosed(ExtensionExecutionContext context) => ((RunConfiguration)RuntimeScope.Settings!).Protect(Secret);
+    }
+
+    // A handler often reads the password of a mail server before anything reports the exception.
+    [Theory]
+    [InlineData("rejected " + Secret, "rejected " + Marker)]
+    [InlineData("order 12 rejected", "order 12 rejected")]
+    public void AMessageIsCheckedAgainAfterItsHandler(string message, string expected)
+    {
+        var observer = new Observer();
+        Run(new TryCatch
+        {
+            Try = new CallService { Failure = message },
+            Catches = { new Catch<InvalidOperationException> { Action = new ActivityAction<InvalidOperationException> { Handler = new ReadVault() } } }
+        }, observer, Settings(Inputs(AsCredential)));
+        Assert.Contains(expected, observer.Seen);
+        Assert.DoesNotContain("none", observer.Seen);
     }
 
     [Fact]

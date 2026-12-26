@@ -134,8 +134,10 @@ public sealed class OAuthWorkflowTests : IDisposable
     }
 
     // Super knows the outputs of its own activity as secrets. The scopes are ordinary data.
-    [Fact]
-    public async Task TheTokenIsMaskedInLaterTelemetry()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheTokenIsMaskedInLaterTelemetry(bool secure)
     {
         var replies = new OutboundTestServer.Replies((200, Success.Replace("\"read\"", "\"orders.read.all\"")));
         await using var server = new OutboundTestServer { Reply = replies.Send };
@@ -143,6 +145,7 @@ public sealed class OAuthWorkflowTests : IDisposable
         Variable<string> token = new(), scopes = new();
         var request = Request(server, expose: true);
         (request.BearerToken, request.GrantedScopes) = (token, scopes);
+        if (!secure) request.AccessToken = null;
         var root = new Sequence
         {
             Variables = { token, scopes },
@@ -150,6 +153,8 @@ public sealed class OAuthWorkflowTests : IDisposable
         };
         var texts = new Texts();
         new WorkflowInvoker(root).UseSuperExtensions(root, [texts], captureArguments: true).Invoke(TimeSpan.FromSeconds(15));
+        // The runtime creates an output that the workflow leaves out. So the secure form, which Super looks for, always exists.
+        Assert.NotNull(request.AccessToken);
         Assert.Contains("?access=[redacted:secret]&scope=orders.read.all", texts.Seen);
         Assert.DoesNotContain(texts.Seen, text => text.Contains("synthetic-access"));
     }

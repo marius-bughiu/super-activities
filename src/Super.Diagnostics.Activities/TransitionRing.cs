@@ -85,6 +85,12 @@ internal sealed class TransitionRing
     /// <summary>Count a transition that must not be kept.</summary>
     internal void Skip() => Dropped++;
 
+    /// <summary>Put back a transition that DiscardHistory counted as lost, or a shorter form of it.</summary>
+    internal void Restore(ReadOnlySpan<byte> json)
+    {
+        if (Append(json)) Dropped--;
+    }
+
     internal void DiscardHistory()
     {
         long lost = Dropped + Count;

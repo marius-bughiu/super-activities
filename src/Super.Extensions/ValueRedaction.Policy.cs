@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using System.Text;
 using Super.Shared;
 using UiPath.Activities.Api.Base;
 
@@ -99,9 +97,10 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         if (!ReferenceEquals(stamp.Policy, _stamp.Policy)) return false;
         int known = _secrets?.Generation ?? 0;
         if (stamp.Known == known) return true;
-        // The workflow has read another secret since. A text that repeats it is filtered again as a whole.
+        // The workflow has read another secret since. A text that repeats it is filtered again as a whole. The length limit
+        // can have left only the beginning of it.
         using var time = new SearchTime(this);
-        if (RepeatsSecret(text)) return false;
+        if (OriginalLength(text) != null || RepeatsSecret(text)) return false;
         Prepared.AddOrUpdate(text, StampFor(known));
         return true;
     }
@@ -112,41 +111,15 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         return output;
     }
 
-    // JSON can spell any character as an escape, also inside a text that holds JSON itself. A text that is too long or that
-    // cannot be checked in time counts as one with a secret.
-    private bool RepeatsSecret(string text)
-    {
-        if (_secrets is not { IsEmpty: false } secrets) return false;
-        for (int nesting = 0; ; nesting++)
-        {
-            if (text.Length > SecretFingerprints.MaxTextLength || SearchTime.FindSecrets(this, secrets, text) is not { Count: 0 }) return true;
-            if (!text.Contains('\\')) return false;
-            if (nesting > MaxNestedJson) return true;
-            text = Unescape(text);
-        }
-    }
+    // A text that is too long or that cannot be checked in time counts as one with a secret.
+    private bool RepeatsSecret(string text) => _secrets is { IsEmpty: false } secrets &&
+        (text.Length > SecretFingerprints.MaxTextLength || SearchTime.FindSecrets(this, secrets, text) is not { Count: 0 });
 
-    private static string Unescape(string text)
-    {
-        var result = new StringBuilder(text.Length);
-        for (int i = 0; i < text.Length; i++)
-        {
-            char c = text[i];
-            if (c == '\\' && i + 1 < text.Length)
-            {
-                c = text[++i];
-                if (c == 'u' && i + 4 < text.Length &&
-                    ushort.TryParse(text.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ushort code))
-                {
-                    c = (char)code;
-                    i += 4;
-                }
-                else c = c switch { 'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', _ => c };
-            }
-            result.Append(c);
-        }
-        return result.ToString();
-    }
+    // A secret can be a JSON document itself, such as the key of a service account. The rules for names would change a part
+    // of it, and nothing would recognize the rest. Returns the document as the text spells it. Every caller filters the
+    // result like any other text, so in the end one marker stands for the whole text.
+    private string? FindJsonSecret(string text) => _secrets is not { IsEmpty: false } secrets ? null :
+        SearchTime.FindSecrets(this, secrets, text)?.Select(match => text.Substring(match.Index, match.Length)).FirstOrDefault(LooksLikeJson);
 
     // Called only for a freshly serialized, typed companion record whose variable
     // text was already filtered by this policy. Running detectors on the entire
@@ -247,6 +220,8 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         // names. Check before masking or clipping can split a credential.
         text = ScrubResolvedValue(text);
         if (AlreadyPrepared(text)) return text;
+        // Cut by another policy or before the last secret was known. Its end can be the beginning of one.
+        if (KnowsSecrets && OriginalLength(text) != null) return Rules.Mode == "drop" ? null : RedactedValue;
         IReadOnlyList<RedactionMatch>? repeated = null;
         // The detectors withhold a longer text as a whole.
         if (_secrets is { IsEmpty: false } secrets && text.Length <= SecretFingerprints.MaxTextLength)

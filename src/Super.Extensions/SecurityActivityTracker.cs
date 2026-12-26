@@ -15,7 +15,7 @@ internal sealed class SecurityActivityTracker(ExtensionDispatchTrackingParticipa
     private (SecurityRecord Record, string Instance)? _fault;
     private string? _unhandled;
 
-    private int Secrets => owner.Configuration is { } run ? run.SensitiveValueCount + run.Secrets.Generation : 0;
+    private int Secrets => owner.Configuration?.SensitiveValueCount ?? 0;
 
     internal static bool Applies(SecurityActivityMap map, Activity activity) => RuntimeScope.Dispatcher is { } owner &&
         map.Classify(SecurityActivityMap.TypeName(activity.GetType()), owner.Policy.Rules.For(activity).SecurityEvent) != null;

@@ -21,7 +21,7 @@ Super. In the `drop` mode of the redaction policy, Super leaves out the whole te
 | A step with `secret.read`, such as **Get Secret** | All outputs of these three types |
 | A step with `asset.read`, such as **Get Asset** | Outputs of type SecureString or NetworkCredential. The text of an asset is often an address or a queue name, so Super does not mask it. |
 | **Get OAuth Token** and the secret of **Get Config Value** in Super | The same two types. The plain **BearerToken** holds the same token, so it is masked too. |
-| Credentials that Super itself reads for its settings | The whole value |
+| Credentials that Super itself reads for its settings | The whole value and the parts that Super uses, such as the decoded value of each [header](opentelemetry.md#private-data) and the key after `Bearer` |
 
 Super reads the password of a NetworkCredential and not its user name. The outputs are read when the step ends, also
 if argument capture is off. They reach no extension.
@@ -47,13 +47,20 @@ the masking for an activity that Super knows as a credential read.
 - A longer value that is also an ordinary word or name disappears wherever it occurs.
 - Super finds the exact value, its URL-encoded form and its form in JSON text. It does not find a part of the value,
   another case, Base64, XML escapes or a hash. A Basic authorization header is Base64, for example.
+- A secret can be a JSON document, such as the key file of a service account. Super finds the whole document. It does not
+  find one field of it or the same data with other spaces. A JSON text that contains the document becomes
+  `[redacted:secret]` as a whole.
 - Super remembers the last 256 values of a workflow. After that it forgets the one that the workflow has not read for the
   longest time and writes `SUPER-D054`.
 - A text with more than 1,000,000 characters is not searched. Super withholds it as a whole, and an
   audit trail with the `hmac` mode writes no fingerprint of it.
 - A step that ends before Super attaches is not seen. Put **Super Initialize** first.
-- Text that an extension received before the value was read stays as it was. If the extension sends it in an event
-  later, Super checks the event again.
+- When the workflow reads another secret, Super checks again what it still holds: waiting events, spans and metrics, the
+  run summary, the flight recorder and the details of a failure. A text that was shortened before could end with a part
+  of the new secret, so it is withheld as a whole. What was already written to a log or a file, or handed to a
+  destination, stays as it was. By default the events and spans of activities
+  [wait until the end of the run](volume-control.md). In a run of more than a minute, earlier ones can leave before the
+  secret is read.
 - Each workflow with its own Super Initialize has its own list. Super does not know a value that the workflow got as an
   argument. A job that [suspends](workflow-attachment.md) starts with an empty list after it resumes.
 - [Coded workflows](coded-workflows.md) can read credentials without an activity. Super does not see these reads.

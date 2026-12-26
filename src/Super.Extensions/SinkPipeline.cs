@@ -153,7 +153,7 @@ public sealed class SinkPipeline : IDisposable
         if (Prepare(item) is not { } safe) return false;
         onPrepared?.Invoke(safe.Item);
         if (RuntimeScope.Terminal is { } terminal && !IsClosing)
-            return RuntimeScope.Dispatcher!.Stage(terminal, this, safe.Item);
+            return RuntimeScope.Dispatcher!.Stage(terminal, this, safe.Item, onPrepared);
         return AdmitPrepared(safe);
     }
 
@@ -217,6 +217,14 @@ public sealed class SinkPipeline : IDisposable
             RunHealth.Warn("SUPER-D008",
                 "Selected activity telemetry could not enter a full or closed sink queue.", TraceEventType.Warning);
         return false;
+    }
+
+    // Filter it once more under the settings of its run. The result can be another instance.
+    internal void FilterAndAdmitDeferred(SinkEvent item, Action<SinkEvent>? onPrepared)
+    {
+        if (Prepare(item) is not { } safe) return;
+        onPrepared?.Invoke(safe.Item);
+        AdmitDeferred(safe.Item);
     }
 
     private SinkDiagnostics.Counters? CurrentCounters() =>

@@ -550,6 +550,37 @@ public sealed class CustomSpanTests
         Assert.Equal(message, received.Events[1].Attributes["exception.message"]);
     }
 
+    // By default a span waits for the end of the run. A workflow often reads a password after it built an address.
+    [Fact]
+    public void APasswordThatTheWorkflowReadsLaterStaysOutOfTheSpansThatWait()
+    {
+        const string password = "vault-canary-value", address = "https://host/?p=" + password;
+        string cut = new string('a', ValueRedaction.DefaultMaxLength - 5) + password;
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings.Remove(SuperExtensionsSettingKeys.VolumePolicy);
+        job.Settings[Keys.CaptureArguments] = job.Settings[Keys.CaptureExceptionMessages] = true;
+        job.Settings[SecurityActivityMap.SettingKey] = $$"""{"{{SecurityActivityMap.TypeName(typeof(ReadPassword))}}":"credential.read"}""";
+        job.Run(Workflow(Work("Open", address), Work("Count", "3 invoices"), Work("Long", cut), Work("Use " + password),
+            Span("Request", Set("address", address), Set("count", "3 invoices"), Set("long", cut)),
+            Catch<Exception>(new Fail(new InvalidOperationException("Refused " + password)) { DisplayName = "Fail" }, _ => new Sequence()),
+            new ReadPassword { DisplayName = "Read", Value = password }, Work("Later", address)));
+
+        Assert.All(receiver.Requests, request => Assert.DoesNotContain("vault", Encoding.UTF8.GetString(request.Body)));
+        object? Message(string name) => One(receiver, name).Attributes[Names.ArgumentPrefix + "Message"];
+        Assert.Equal([Unsure, "3 invoices", Unsure, "https://host/?p=[redacted:secret]"], new[] { "Open", "Count", "Long", "Later" }.Select(Message));
+        One(receiver, Unsure);
+        Assert.Equal(Unsure, One(receiver, "Fail").StatusMessage);
+        var span = One(receiver, "Request");
+        Assert.Equal([Unsure, "3 invoices", Unsure], new[] { "address", "count", "long" }.Select(name => span.Attributes[name]));
+    }
+
+    private sealed class ReadPassword : CodeActivity<System.Security.SecureString>
+    {
+        internal required string Value { get; init; }
+        protected override System.Security.SecureString Execute(CodeActivityContext context) => new System.Net.NetworkCredential("", Value).SecurePassword;
+    }
+
     [Fact]
     public void AnAllowListAndDropModeApply()
     {
@@ -760,11 +791,15 @@ public sealed class CustomSpanTests
         }
     }
 
-    /// <summary>Runs test code with the value of an exception variable.</summary>
-    internal sealed class Learn(string credential) : CodeActivity
+    /// <summary>The run learns a credential of its settings, or a secret that the workflow has read.</summary>
+    internal sealed class Learn(string credential, bool read = false) : CodeActivity
     {
-        protected override void Execute(CodeActivityContext context) =>
-            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(credential);
+        protected override void Execute(CodeActivityContext context)
+        {
+            var run = (RunConfiguration)SuperExtensions.SettingsForRun(context);
+            if (read) run.Secrets.Add(credential);
+            else run.Protect(credential);
+        }
     }
 
     private sealed class Note(Action<Exception> action) : CodeActivity

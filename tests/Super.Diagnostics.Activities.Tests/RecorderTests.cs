@@ -511,16 +511,99 @@ public sealed class RecorderTests
             Variables = { token },
             Activities = { new ReadToken { Value = secret, Token = token }, new Step { Input = new(context => "Bearer:" + token.Get(context)) } }
         };
-        var settings = new RunConfiguration(inputs: new()
-        {
-            [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"ReadToken","securityEvent":"secret.read"},{"displayName":"*","arguments":["Input"]}]"""
-        });
         new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true)],
-            captureArguments: true, settings).Invoke(Limit);
+            captureArguments: true, Rules(ValueRedaction.DefaultMaxLength)).Invoke(Limit);
         string report = Assert.Single(reports);
         Assert.Contains("Bearer:[redacted:secret]", report);
         Assert.DoesNotContain(secret, report);
     }
+
+    // A workflow often reads a password after the steps that show what went wrong.
+    [Theory]
+    [InlineData(ValueRedaction.DefaultMaxLength, false)]
+    [InlineData(40, false)]
+    // A name that was cut can hold a part of the value. Nothing tells which of the shortened steps has one.
+    [InlineData(ValueRedaction.DefaultMaxLength, true)]
+    public void TheHistoryIsCheckedAgainAfterAStepReadASecret(int limit, bool longName)
+    {
+        const string secret = "vault-canary-value";
+        var reports = new List<string>();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new Step { DisplayName = "Count", Input = "3 invoices" }, new Step { DisplayName = "Use " + secret },
+                new Step { DisplayName = "Open", Input = "\"" + secret + "\"" }, new Step { DisplayName = "Long", Input = new string('a', Math.Min(limit, 512) - 5) + secret },
+                new Step { DisplayName = longName ? new string('a', 250) + secret : "Next" }, new ReadToken { Value = secret }, new Step { DisplayName = "Later", Input = "Bearer:" + secret }
+            }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true)],
+            captureArguments: true, Rules(limit)).Invoke(Limit);
+        using var report = JsonDocument.Parse(Assert.Single(reports));
+        Assert.DoesNotContain("vault", report.RootElement.GetRawText());
+        Assert.Equal(longName ? 6 : 2, report.RootElement.GetProperty("dropped"u8).GetInt64());
+        Assert.False(report.RootElement.GetProperty("complete"u8).GetBoolean());
+        var steps = report.RootElement.GetProperty("transitions"u8).EnumerateArray().Where(step => step.GetProperty("state"u8).GetString() == "Closed")
+            .ToDictionary(step => step.GetProperty("displayName"u8).GetString()!);
+        Assert.Equal(longName ? ["Count", "Open", "ReadToken", "Later", "Sequence"] : ["Count", "Open", "Long", "Next", "ReadToken", "Later", "Sequence"], steps.Keys);
+        Assert.Equal("3 invoices", steps["Count"].GetProperty("arguments"u8).GetProperty("Input"u8).GetString());
+        Assert.Equal("Bearer:[redacted:secret]", steps["Later"].GetProperty("arguments"u8).GetProperty("Input"u8).GetString());
+        foreach (var step in new[] { "Open", "Long" }.Where(steps.ContainsKey).Select(name => steps[name]))
+        {
+            Assert.Empty(step.GetProperty("arguments"u8).EnumerateObject());
+            Assert.True(step.GetProperty("reduced"u8).GetBoolean());
+        }
+        Assert.False(steps["Count"].GetProperty("reduced"u8).GetBoolean());
+    }
+
+    // The report ends with the failed step, also if a check in between removed it from the history.
+    [Theory]
+    [InlineData("Check fee", "Check fee")]
+    [InlineData("Check vault-canary-value", "Check [redacted:secret]")]
+    public void TheFailedStepIsInTheReportOnce(string name, string expected)
+    {
+        var reports = new List<string>();
+        var root = new Fail(new InvalidOperationException()) { DisplayName = name };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add), new LateReader()]);
+        Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Limit));
+        using var report = JsonDocument.Parse(Assert.Single(reports));
+        Assert.DoesNotContain("canary", report.RootElement.GetRawText());
+        var steps = report.RootElement.GetProperty("transitions"u8).EnumerateArray().ToArray();
+        Assert.Equal("Faulted", steps[^1].GetProperty("state"u8).GetString());
+        Assert.Equal(expected, steps[^1].GetProperty("displayName"u8).GetString());
+        Assert.Single(steps, step => step.GetProperty("state"u8).GetString() == "Faulted");
+    }
+
+    // Reads a password as soon as a step has failed.
+    private sealed class LateReader : IActivityExtension
+    {
+        public string Name => "Late reader";
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityClosed(ExtensionExecutionContext context) => RuntimeScope.Dispatcher!.Configuration!.Secrets.Add("vault-canary-value");
+    }
+
+    // A test that needs every step would otherwise fail in each workflow that reads a password.
+    [Fact]
+    public void ASecretThatNoStepRepeatsLeavesTheRecordingComplete()
+    {
+        var reports = new List<string>();
+        var root = new Sequence
+        {
+            Activities = { new Step { Input = "3 invoices" }, new ReadToken { Value = "vault-canary-value" }, new Step { Input = "4 invoices" }, new ReadToken { Value = "another-canary" } }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true)],
+            captureArguments: true, Rules(ValueRedaction.DefaultMaxLength)).Invoke(Limit);
+        using var report = JsonDocument.Parse(Assert.Single(reports));
+        Assert.True(report.RootElement.GetProperty("complete"u8).GetBoolean());
+        Assert.Equal((10, 0L), (report.RootElement.GetProperty("count"u8).GetInt32(), report.RootElement.GetProperty("dropped"u8).GetInt64()));
+        Assert.DoesNotContain("canary", report.RootElement.GetRawText());
+    }
+
+    private static RunConfiguration Rules(int limit) => new(inputs: new()
+    {
+        [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"ReadToken","securityEvent":"secret.read"},{"displayName":"*","arguments":["Input"]}]""",
+        [SuperExtensionsSettingKeys.MaxValueLength] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    });
 
     private sealed class ReadToken : CodeActivity
     {

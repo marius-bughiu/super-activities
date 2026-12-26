@@ -1,8 +1,10 @@
 using System.Activities;
+using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
@@ -134,18 +136,50 @@ internal sealed class SecretFingerprints
     }
 
     /// <summary>
-    /// The places that repeat a known value, in order and without overlaps. Null if the time ended before all of the text
-    /// was checked.
+    /// The places that repeat a known value, in order and without overlaps. JSON can spell any character as an escape, also
+    /// inside a text that holds JSON itself, so each level of escapes is read and searched too. Null if the time ended
+    /// before all of the text was checked.
     /// </summary>
     internal IReadOnlyList<RedactionMatch>? Find(string text, Func<bool> expired)
     {
         var groups = _groups;
-        List<RedactionMatch>? found = null;
-        foreach (var group in groups)
+        var found = new List<RedactionMatch>();
+        int[]? places = null;
+        while (true)
         {
-            if (group.Length <= text.Length && !Search(text, group, expired, ref found)) return null;
+            foreach (var group in groups)
+                if (group.Length <= text.Length && !Search(text, places, group, expired, found)) return null;
+            if (!Unescape(ref text, ref places)) return Merge(found);
+            if (expired()) return null;
         }
-        return found == null ? Array.Empty<RedactionMatch>() : Merge(found);
+    }
+
+    // Read one level of escapes. A place is where a character of the text begins in the original one. Returns false if the
+    // text has no escape.
+    private static bool Unescape(ref string text, ref int[]? places)
+    {
+        if (!text.Contains('\\')) return false;
+        var plain = new StringBuilder(text.Length);
+        var from = new int[text.Length + 1];
+        for (int i = 0; i < text.Length; i++)
+        {
+            from[plain.Length] = places?[i] ?? i;
+            char c = text[i];
+            if (c == '\\' && i + 1 < text.Length)
+            {
+                // Another character after a backslash is no escape. A path of Windows keeps its own backslashes.
+                int simple = "\"\\/'bfnrt".IndexOf(text[i + 1]);
+                if (simple >= 0) (c, i) = ("\"\\/'\b\f\n\r\t"[simple], i + 1);
+                else if (text[i + 1] == 'u' && i + 5 < text.Length &&
+                    ushort.TryParse(text.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ushort code))
+                    (c, i) = ((char)code, i + 5);
+            }
+            plain.Append(c);
+        }
+        if (plain.Length == text.Length) return false;
+        from[plain.Length] = places?[text.Length] ?? text.Length;
+        (text, places) = (plain.ToString(), from);
+        return true;
     }
 
     /// <summary>
@@ -164,7 +198,7 @@ internal sealed class SecretFingerprints
     }
 
     // Returns false if the time ended.
-    private bool Search(string text, Group group, Func<bool> expired, ref List<RedactionMatch>? found)
+    private bool Search(string text, int[]? places, Group group, Func<bool> expired, List<RedactionMatch> found)
     {
         ulong rolling = 0;
         // The current match. Values of one length can overlap each other or themselves.
@@ -184,15 +218,17 @@ internal sealed class SecretFingerprints
                 if (!Matches(entry, text.AsSpan(start, group.Length))) continue;
                 if (start >= to)
                 {
-                    if (to > 0) (found ??= []).Add(new(Detector, from, to - from));
+                    if (to > 0) found.Add(Match());
                     from = start;
                 }
                 to = i + 1;
                 break;
             }
         }
-        if (to > 0) (found ??= []).Add(new(Detector, from, to - from));
+        if (to > 0) found.Add(Match());
         return true;
+
+        RedactionMatch Match() => places == null ? new(Detector, from, to - from) : new(Detector, places[from], places[to] - places[from]);
     }
 
     private uint Hint(string text)

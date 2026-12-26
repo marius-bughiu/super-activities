@@ -101,7 +101,7 @@ internal sealed class RunMetrics : IDisposable
         if (!string.IsNullOrWhiteSpace(queue))
         {
             var name = _settings.Queues is { } allowed && !allowed.Contains(queue) ? Other
-                : owner.Policy.Redaction.Redact(owner.Protection.Scrub(queue)) ?? ValueRedaction.RedactedValue;
+                : owner.Policy.Redaction.Redact(owner.Scrub(queue)) ?? ValueRedaction.RedactedValue;
             if (name != queue && name != Other) changed = [name];
             attributes.Add(new(Names.MessagingDestinationName, name));
         }

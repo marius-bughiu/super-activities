@@ -1549,6 +1549,11 @@ public sealed partial class ValueRedaction
             // the rules that need it read: withheld.
             return Unformattable(strictFor ?? typeof(string));
         }
+        if (FindJsonSecret(text) is { } secret)
+        {
+            filtered = true;
+            return secret;
+        }
 
         JsonNode? node;
         try

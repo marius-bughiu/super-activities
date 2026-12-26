@@ -283,6 +283,44 @@ public sealed class FailureDetailTests : IDisposable
         finally { Environment.SetEnvironmentVariable(variable, previous); }
     }
 
+    // A handler often reads the password of a mail server before it reports the failure.
+    [Theory]
+    [InlineData(ValueRedaction.DefaultMaxLength, true)]
+    // The limit leaves "Refused vault-canary-", which nobody recognizes later.
+    [InlineData(21, false)]
+    public void ASecretThatAHandlerReadsHidesNoMoreThanItself(int limit, bool whole)
+    {
+        var error = new InvalidOperationException("Refused vault-canary-value", new Exception("Order 12"));
+        var root = new TryCatch
+        {
+            Try = new Fail(error) { DisplayName = "Check fee", Input = "Invoice 4" },
+            Catches =
+            {
+                new Catch<Exception>
+                {
+                    Action = new ActivityAction<Exception> { Handler = new Sequence { Activities = { new ReadSecret(), new Rethrow() } } }
+                }
+            }
+        };
+        var snapshot = Run(root, error, new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.MaxValueLength] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        }));
+        Assert.DoesNotContain("vault", snapshot.GetRawText());
+        Assert.Equal(whole ? "available" : "unavailable", snapshot.GetProperty("sourceStatus"u8).GetString());
+        Assert.Equal(!whole, snapshot.GetProperty("truncated"u8).GetBoolean());
+        Assert.Equal(whole ? ["Refused [redacted:secret]", "Order 12"] : [],
+            snapshot.GetProperty("exceptions"u8).EnumerateArray().Select(cause => cause.GetProperty("message"u8).GetString()!));
+        Assert.Equal(whole, snapshot.GetProperty("activityPath"u8).GetRawText().Contains("Check fee"));
+        Assert.Equal(whole, snapshot.GetProperty("arguments"u8).TryGetProperty("Input"u8, out var input) && input.GetString() == "Invoice 4");
+    }
+
+    private sealed class ReadSecret : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Secrets.Add("vault-canary-value");
+    }
+
     [Fact]
     public void EarlierObserverCanResolveACredentialDuringTheSameRecord()
     {

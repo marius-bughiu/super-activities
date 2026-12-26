@@ -58,7 +58,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     internal bool IsOff(string id) => !EnsureMap().TryGetValue(id, out var item) || SettingsFor(item).Level == ActivityTelemetryLevel.Off;
 
     /// <summary>How many credentials the run knows, and the filter for one of its texts.</summary>
-    internal (int Secrets, Func<string, string> Scrub) Protection => (SecretCount, Scrub);
+    internal (int Secrets, Func<string, string> Scrub) Protection => (SecretCount, Recheck);
 
     private void FinishMetrics(RunOutcome? outcome)
     {

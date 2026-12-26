@@ -765,8 +765,10 @@ public sealed class MetricTests
         Assert.Empty(receiver.Spans);
     }
 
-    [Fact]
-    public void NoCredentialLeavesWithAMetric()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoCredentialLeavesWithAMetric(bool read)
     {
         const string secret = "Pq7-synthetic-Zk9";
         using var receiver = new Receiver();
@@ -775,7 +777,7 @@ public sealed class MetricTests
         var root = Workflow(Count("orders", 1, ("password", "hunter"), ("place", "north")), Record("amount", 1, ("note", "token " + secret)),
             Transaction("Queue " + secret, ProcessingStatus.Successful));
         // The attributes above were recorded before the workflow learned the credential.
-        root.Activities.Add(new CustomSpanTests.Learn(secret));
+        root.Activities.Add(new CustomSpanTests.Learn(secret, read));
         root.Activities.Add(Count("orders", 1, ("place", secret)));
         job.Run(root);
 

@@ -29,7 +29,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             RunHealth.Warn(TraceContextSource.DiagnosticCode,
                 "The caller does not record this trace, so Super sends no spans.", System.Diagnostics.TraceEventType.Information);
         _spans = _spanSinks.Length == 0 || !sampled ? null : _spans ??
-            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan, () => SecretCount, Scrub);
+            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan, () => SecretCount, Recheck);
     }
 
     /// <summary>The context for a request or message that leaves the job.</summary>
@@ -64,7 +64,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private bool Shown(Definition item) => SettingsFor(item).ShouldEmit(ActivityStates.Closed);
 
     private void EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
-        bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
+        bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments, int secrets)
     {
         var node = _spans!.Observe(record.Activity, time);
         ApplyLink(record.Activity.InstanceId, node);
@@ -79,7 +79,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
         var run = ContextFor(record.InstanceId);
         // The runtime reports a default value for an input that it did not evaluate.
-        var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan);
+        var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan, secrets);
         var item = new Completed(record.Activity.TypeName, SelectionState(record.Activity.InstanceId, record.State),
             ReferenceEquals(definition.Activity, _root), duration, settings, run);
         // An input that fails also stops its activity from running. The next fault record tells it apart
