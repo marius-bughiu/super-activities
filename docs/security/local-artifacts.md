@@ -17,6 +17,7 @@ This page lists every kind.
 | [Private key](#oauth-token-cache) for mutual TLS | **Mutual TLS** with a PFX file on Windows | Profile of the Robot account | Until the call ends | Super deletes it. After a crash, delete it by hand. |
 | [Unsent events](#application-insights-offline-events) `*.blob` | **Allow offline storage** | Profile of the Robot account | 48 hours, 50 MiB | Turn it off, stop the jobs, then delete the folder |
 | [OpenTelemetry log](#opentelemetry-diagnostics-log) `*.log` | A file `OTEL_DIAGNOSTICS.json` | Folder named in that file | Forever, fixed size | Delete both files |
+| [Metric slots](#metric-slots) `00` to `63` | An address for OpenTelemetry, unless metrics are off | Local data folder of the Robot account | Forever, up to 64 small files | Delete the folder when no job runs |
 | [Reports and packages](#command-line-tool) of `super` | The command | Path that you pass | Forever | Delete them |
 | [Agent audit files](#agent-audit-files) `super-agent-*.jsonl` | `super guard` | Local data folder of the user, or `--audit` | Forever | Delete them |
 
@@ -253,6 +254,15 @@ the working folder of the job or the folder of its program contains a file `OTEL
 The log goes to the `LogDirectory` in that file. Its name is the program and process ID with the ending `.log`. A test with Super's sender
 showed the instrumentation key and technical messages, but no event. The size is fixed and nothing deletes old logs. Delete the log and
 `OTEL_DIAGNOSTICS.json` when you have finished.
+
+## Metric slots
+
+A run that sends [metrics](../metrics.md) opens one of up to 64 files `00` to `63` in `SuperActivities/MetricSlots` in the local application
+data of the Robot account and locks it. Runs that follow each other use the same file. It [names the source of the metrics](../metrics-identity.md),
+so that a backend does not store new series for each job.
+
+A file holds a random number and a time, and no data of a job. Nothing deletes it. You can delete the folder when no job runs. The next run
+then looks like a new source. `Super.OpenTelemetry.Metrics=false` turns off the metrics and creates no files.
 
 ## Output of a workflow
 

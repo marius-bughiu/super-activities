@@ -40,12 +40,12 @@ ask for it.
 | [M.Super.Messaging.Kafka.Activities](M.Super.Messaging.Kafka.Activities.md) | Your Kafka brokers | Nothing | The step fails |
 | [M.Super.Messaging.RabbitMQ.Activities](M.Super.Messaging.RabbitMQ.Activities.md) | Your RabbitMQ server | Nothing | The step fails |
 | [M.Super.Messaging.ServiceBus.Activities](M.Super.Messaging.ServiceBus.Activities.md) | Your Service Bus namespace | Nothing | The step fails |
-| [M.Super.OpenTelemetry.Activities](M.Super.OpenTelemetry.Activities.md) | **Your OpenTelemetry collector or backend** | Nothing | The job continues |
+| [M.Super.OpenTelemetry.Activities](M.Super.OpenTelemetry.Activities.md) | **Your OpenTelemetry collector or backend** | Small files that name the source of metrics | The job continues |
 | [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Siem.Activities](M.Super.Siem.Activities.md) | Splunk, Microsoft Sentinel and Orchestrator, on request | Security events, on request | The job continues |
 | [M.Super.Testing.Activities](M.Super.Testing.Activities.md) | Nothing | Snapshots of tests, on request | The step reports it |
 | [M.Super.Governance.Activities](M.Super.Governance.Activities.md) | Nothing | AI usage of a process, on request | AI calls stop at a budget |
-| [M.Super.Cli](M.Super.Cli.md) | Orchestrator, package feeds, public advisories or a trace store | Reports and edited projects | The command fails |
+| [M.Super.Cli](M.Super.Cli.md) | Orchestrator, package feeds, Git servers, public advisories or a trace store | Reports and edited projects | The command fails |
 
 The same facts from another angle:
 
@@ -86,7 +86,7 @@ flowchart TB
     telemetry["Your OpenTelemetry collector, Splunk or Microsoft Sentinel"]
     evidence["Your key service and audit storage"]
     shared["Your message broker, lock server or MCP server"]
-    advisories["Public advisories and trace stores"]
+    advisories["Public advisories, trace stores and Git servers"]
 
     feeds -->|"1"| packageFolder
     packageFolder -->|"2"| superPackages
@@ -120,8 +120,8 @@ flowchart TB
 | 8 | Read requests for jobs, assets, queues and bucket files of one folder, such as the operator's [signed policy](../signed-policy.md). The forwarder of [Orchestrator events](../orchestrator-events.md) also reads the audit and changes one asset. The Robot also sends its own log there. | [Orchestrator](M.Super.Extensions.Core.md#destinations) |
 | 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
-| 12 | Package names and versions, or a read request for jobs, access rights or a trace | [The super command](M.Super.Cli.md#destinations) |
-| 13 | Spans or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
+| 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
+| 13 | Spans, metrics or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, and signed records | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
 | 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
 

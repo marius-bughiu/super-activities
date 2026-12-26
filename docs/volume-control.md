@@ -10,7 +10,8 @@ uses the same decision for its spans, and
 is sent even if the type, depth, duration or sampling rules leave it out, but it counts towards the limits. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
-The [run summary](run-summary.md) and the [metrics](metrics.md) count every activity, whatever this policy selects.
+The [run summary](run-summary.md) counts every activity, whatever this policy selects. So do the [metrics](metrics.md), except for
+activities at the level `Off`.
 
 ## Choose a policy
 

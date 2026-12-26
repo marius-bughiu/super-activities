@@ -186,8 +186,8 @@ They win over the machine file. Treat the right to edit them like the right to c
 setting in this guide.
 
 Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map,
-the property list and the settings for Splunk, a Super setting that refers to a missing asset stops
-all Super extensions for the run and logs `SUPER-D004`. Set
+the property list and the settings for Splunk and Sentinel, a Super setting that refers to a missing
+asset stops all Super extensions for the run and logs `SUPER-D004`. Set
 `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
 Compare the jobs in Orchestrator with the records to find the others.
 

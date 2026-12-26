@@ -330,14 +330,14 @@ Check **Test Security Sink** and one classified [security event](docs/security-e
 that nothing is written while the forwarder is disabled. On a Windows machine, run the packed
 `tools/Register-SuperEventLog.ps1`, check one [event](docs/event-log.md) and remove the log again.
 Before announcing the Splunk destination, run the [checks with a real instance](docs/robot-compatibility.md#verify-the-splunk-destination).
+Before announcing the Microsoft Sentinel destination, deploy the packed `tools/sentinel/main.bicep` into an empty resource group
+and run the [checks with a real workspace](docs/robot-compatibility.md#verify-the-microsoft-sentinel-destination).
 Before announcing the Orchestrator forwarder, run its [live checks](docs/robot-compatibility.md#verify-the-orchestrator-forwarder).
 
 Release **M.Super.Testing.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Check that **Inject Fault** does nothing with the default settings, run the [test cases](samples/test-cases/README.md)
 and record the [open checks](docs/robot-compatibility.md#check-the-testing-activities). The archive must
 not depend on M.Super.Diagnostics.Activities or UiPath.Testing.Activities.
-Before announcing the Microsoft Sentinel destination, deploy the packed `tools/sentinel/main.bicep` into an empty resource group
-and run the [checks with a real workspace](docs/robot-compatibility.md#verify-the-microsoft-sentinel-destination).
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same

@@ -281,8 +281,7 @@ count or list what you suppress, so record the reason with the change. To turn a
   credential or a query in a row.
 - The rules follow values within one workflow. They do not follow them through invoked workflows or
   the arguments of Invoke Code.
-- Coded workflows and coded test cases are not read. The planned [project scan](https://github.com/marius-bughiu/super-activities/issues/67)
-  covers C# files.
+- Coded workflows and coded test cases are not read. [`super scan`](scan.md) looks for secrets in `.cs` files.
 - A rule reads the first 250,000 characters of a value. An unexpected error or a timeout becomes a finding
   that says the rule could not finish.
 - Studio and the CLI store findings in the project and can add them to the published package. File names, keys
