@@ -63,6 +63,44 @@ public sealed class DesignerTests
             Errors = Output<string[]>("errors")
         }, "Validate Configuration", ["Configuration", "IsValid"]);
 
+    [Fact]
+    public Task FlagRequiresTheKeyAndShowsTheTypeAndTheDefaultValue() =>
+        Verify<GetFeatureFlagViewModel>(new GetFeatureFlag
+        {
+            Key = Input<string>("name"),
+            ValueType = FlagValueType.Number,
+            DefaultValue = Input<string>("fallback"),
+            Flags = Input<string>("flags"),
+            Refresh = Input<bool>("refresh"),
+            TargetingKey = Input<string>("customer"),
+            Attributes = Input<Dictionary<string, object>>("attributes"),
+            BooleanValue = Output<bool>("enabled"),
+            StringValue = Output<string>("text"),
+            NumberValue = Output<decimal>("amount"),
+            JsonValue = Output<string>("json"),
+            Variant = Output<string>("variant"),
+            Reason = Output<string>("reason"),
+            Source = Output<string>("source")
+        }, "Get Feature Flag", ["Key", "ValueType", "DefaultValue"]);
+
+    [Fact]
+    public Task IfFeatureEnabledShowsBothGroupsOfSteps() =>
+        Verify<IfFeatureEnabledViewModel>(new IfFeatureEnabled
+        {
+            Key = Input<string>("name"),
+            DefaultValue = Input<bool>("fallback"),
+            Flags = Input<string>("flags"),
+            Refresh = Input<bool>("refresh"),
+            TargetingKey = Input<string>("customer"),
+            Attributes = Input<Dictionary<string, object>>("attributes"),
+            Then = new ActivityAction(),
+            Else = new ActivityAction(),
+            Enabled = Output<bool>("enabled"),
+            Variant = Output<string>("variant"),
+            Reason = Output<string>("reason"),
+            Source = Output<string>("source")
+        }, "If Feature Enabled", ["Key", "Then", "Else"]);
+
     private static InArgument<T> Input<T>(string name) => new(new Variable<T>(name));
     private static OutArgument<T> Output<T>(string name) => new(new Variable<T>(name));
 
@@ -102,7 +140,8 @@ public sealed class DesignerTests
             Assert.Equal(field.IsDefined(typeof(RequiredArgumentAttribute)), control.IsRequired);
             Assert.Equal(field.Name == nameof(GetConfigValue.Key), control.IsRequired);
             Assert.Equal(principal.Contains(field.Name), control.IsPrincipal);
-            Assert.Same(field.GetValue(activity), control.Value);
+            if (field.PropertyType.IsEnum) Assert.Equal(field.GetValue(activity), control.Value);
+            else Assert.Same(field.GetValue(activity), control.Value);
             if (field.GetValue(activity) is InArgument) Assert.True(control.SupportsExpressions);
         }
     }

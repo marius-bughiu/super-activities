@@ -20,7 +20,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md) with [evidence of controls](docs/audit-evidence.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Banking.Activities` | `src/Super.Banking.Activities` | [Bank statements and SEPA payment files](docs/bank-files.md) without a dependency on another Super package. |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
-| `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
+| `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md), validation and [feature flags](docs/feature-flags.md). **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
 | `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
@@ -281,7 +281,8 @@ Release **M.Super.Calendar.Activities** at any time. It depends on no other Supe
 
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)
-with the restored YAML parser and JSON Schema evaluator.
+with the restored YAML parser and JSON Schema evaluator. Check one [feature flag](docs/feature-flags.md) from a file and
+one with a broken source.
 
 Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
 Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](docs/run-once.md),
