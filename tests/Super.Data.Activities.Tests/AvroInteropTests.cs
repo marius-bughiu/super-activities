@@ -189,12 +189,26 @@ public sealed class AvroInteropTests : Folder
         Assert.Equal(numbers.Select(number => (BigInteger?)number).Append(null), ReadWithTheApacheLibrary().Select(value => ((AvroDecimal?)value)?.UnscaledValue));
     }
 
+    // One byte holds 127, so three digits do not always fit. Such an annotation has no meaning.
+    [Theory]
+    [InlineData(1, 2, true)]
+    [InlineData(1, 3, false)]
+    [InlineData(16, 38, true)]
+    [InlineData(16, 39, false)]
+    public void ADecimalHasToFitIntoItsFixedSize(int size, int precision, bool fits)
+    {
+        string schema = $$"""{"type":"fixed","name":"Amount","size":{{size}},"logicalType":"decimal","precision":{{precision}}}""";
+        byte[] bytes = [.. new byte[size - 1], 5];
+        TableWriter.ToAvro(At("a.avro"), fits ? Make.Column<decimal>("Value", 5m) : Make.Column<byte[]>("Value", bytes), One(schema), null, default, default);
+        Assert.Equal(fits ? 5m : bytes, Read()[0]);
+    }
+
     [Fact]
     public void AnUnsignedNumberCanBeTooLargeForAFixedSchema()
     {
-        const string schema = """{"type":"fixed","name":"Id","size":8,"logicalType":"decimal","precision":20,"scale":0}""";
+        const string schema = """{"type":"fixed","name":"Id","size":8,"logicalType":"decimal","precision":18,"scale":0}""";
         var error = Assert.Throws<ArgumentException>(() => TableWriter.ToAvro(At("a.avro"), Make.Column<ulong>("Value", 1ul << 63), One(schema), null, default, default));
-        Assert.Equal("Row 1, column 'Value': the value does not fit into the fixed size in the schema.", error.Message);
+        Assert.Equal("Row 1, column 'Value': the value is outside the range of decimal(18,0).", error.Message);
         Assert.Empty(Names);
     }
 

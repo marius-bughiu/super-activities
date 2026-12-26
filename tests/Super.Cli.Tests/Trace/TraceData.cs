@@ -34,7 +34,7 @@ internal static class TraceData
     }
 
     /// <summary>The trace of the failing job as OpenTelemetry JSON. Tempo and Jaeger wrap it differently.</summary>
-    internal static object[] ResourceSpans(string job = Job, bool faults = true) =>
+    internal static object[] ResourceSpans(string job = Job, bool faults = true, string? trace = null) =>
     [
         new
         {
@@ -43,7 +43,7 @@ internal static class TraceData
             {
                 new
                 {
-                    spans = new object[]
+                    spans = InTrace(trace ?? Trace, new object[]
                     {
                         Span("a1", "", "InvoiceRobot", 0, 5520, true, null, (Names.WorkflowInstance, "0f8fad5b-d9cb-469f-a165-70867728950e"),
                             (Names.WorkflowFile, "Main.xaml"), (Names.RunOutcome, "Faulted"), (Names.RunExecuted, 4L)),
@@ -51,7 +51,7 @@ internal static class TraceData
                         Span("a3", "a2", "Delay", 10, 2000, false, null, Activity("System.Activities.Statements.Delay", "Closed")),
                         Span("a4", "a2", "Check invoice total", 2020, 3480, true, faults ? "The total does not match." : null,
                             [.. Activity(Throw, "Faulted"), (Names.FaultKind, "Unhandled"), (Names.FaultHandled, false), (Names.Argument + "in_ApiPassword", "synthetic-password-2")])
-                    }
+                    })
                 }
             }
         },
@@ -62,13 +62,23 @@ internal static class TraceData
         }
     ];
 
+    internal static readonly string Trace = JobKey.ToString("N");
+
     /// <summary>A trace with only these spans in one resource of the job.</summary>
     internal static object[] Resource(params object[] spans) =>
         [new { resource = new { attributes = Attributes(("service.name", "InvoiceRobot"), (Names.JobKey, Job)) }, scopeSpans = new[] { new { spans } } }];
 
+    /// <summary>The same spans in this trace.</summary>
+    internal static object[] InTrace(string trace, params object[] spans) => spans.Select(span =>
+    {
+        var copy = JsonSerializer.SerializeToNode(span)!.AsObject();
+        copy["traceId"] = trace;
+        return (object)copy;
+    }).ToArray();
+
     /// <summary>A part of a workflow run.</summary>
-    internal static object JobSpan(string id, string instance, int start, int duration, string? outcome, string parent = "") =>
-        Span(id, parent, "InvoiceRobot", start, duration, outcome is "Faulted" or "Terminated" or "Aborted", null,
+    internal static object JobSpan(string id, string instance, int start, int duration, string? outcome, string parent = "", bool failed = false) =>
+        Span(id, parent, "InvoiceRobot", start, duration, failed || outcome is "Faulted" or "Terminated" or "Aborted", null,
             [(Names.WorkflowInstance, instance), .. outcome == null ? Array.Empty<(string, object)>() : [(Names.RunOutcome, outcome)]]);
 
     private static (string, object)[] Activity(string type, string state) => [(Names.ActivityClrType, type), (Names.ActivityState, state)];
