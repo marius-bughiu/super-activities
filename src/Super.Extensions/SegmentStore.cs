@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Super.Extensions;
 
 /// <summary>
@@ -76,12 +78,20 @@ internal sealed class Segment : IDisposable
 {
     private readonly FileStream _file;
     private readonly string _path;
+    // Behind the last line. A line of JSON never starts with this sign.
+    private string _marks = "";
 
     internal Segment(FileStream file, string path)
     {
         (_file, _path) = (file, path);
-        // A process that died while writing leaves a part of its last line.
-        Length = file.Length == 0 ? 0 : Array.LastIndexOf(ReadTo(file.Length), (byte)'\n') + 1;
+        // A process that died while writing leaves a part of its last line. Its start is rarely far from the end, and
+        // a long outage can leave thousands of files that every run looks at.
+        long start = Math.Max(0, file.Length - 4096);
+        byte[] content = Read(start, file.Length);
+        if (start > 0 && Array.IndexOf(content, (byte)'\n') < 0) (start, content) = (0, Read(0, file.Length));
+        int end = Array.LastIndexOf(content, (byte)'\n') + 1;
+        Length = start + end;
+        if (end < content.Length && content[end] == '#') _marks = Encoding.ASCII.GetString(content, end, content.Length - end);
     }
 
     /// <summary>Bytes in complete lines.</summary>
@@ -91,19 +101,37 @@ internal sealed class Segment : IDisposable
     internal void Append(ReadOnlySpan<byte> lines)
     {
         if (lines.Length == 0 || lines[^1] != '\n') throw new ArgumentException("Append complete lines.", nameof(lines));
-        _file.SetLength(Length);
-        _file.Position = Length;
-        _file.Write(lines);
+        _marks = "";
+        Write(lines);
         _file.Flush(flushToDisk: true);
         Length += lines.Length;
     }
 
-    internal byte[] Read() => ReadTo(Length);
-
-    private byte[] ReadTo(long length)
+    private void Write(ReadOnlySpan<byte> text)
     {
-        var bytes = new byte[length];
-        _file.Position = 0;
+        _file.SetLength(Length);
+        _file.Position = Length;
+        _file.Write(text);
+    }
+
+    /// <summary>
+    /// Remember a word about these lines for whoever takes the file over. It is no part of the content, and other lines remove it.
+    /// This does not wait for the disk, so a machine that loses its power can forget the word.
+    /// </summary>
+    internal void Mark(string word)
+    {
+        _marks += "#" + word;
+        Write(Encoding.ASCII.GetBytes(_marks));
+    }
+
+    internal bool HasMark(string word) => _marks.Split('#').Contains(word);
+
+    internal byte[] Read() => Read(0, Length);
+
+    private byte[] Read(long start, long end)
+    {
+        var bytes = new byte[end - start];
+        _file.Position = start;
         for (int at = 0, count; at < bytes.Length; at += count)
             if ((count = _file.Read(bytes, at, bytes.Length - at)) == 0) throw new EndOfStreamException();
         return bytes;

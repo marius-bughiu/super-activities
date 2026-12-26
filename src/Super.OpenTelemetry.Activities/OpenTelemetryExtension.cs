@@ -115,7 +115,7 @@ public sealed class OpenTelemetryExtension : ISpanSink, IMetricSink, IStaticActi
 
     bool IMetricSink.AcceptsMetrics => _metrics != null;
 
-    void IMetricSink.OnMetric(ExtensionDispatchTrackingParticipant owner, Measurement value) => _metrics?.Record(owner, value);
+    bool IMetricSink.OnMetric(ExtensionDispatchTrackingParticipant owner, Measurement value) => _metrics?.Record(owner, value) == true;
 
     void IMetricSink.FinishMetrics(ExtensionDispatchTrackingParticipant owner, RunContext run, RunEnd end) => _metrics?.Finish(owner, run, end);
 

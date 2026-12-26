@@ -119,6 +119,7 @@ internal sealed class YamlJson
     {
         var open = new Stack<int>();
         var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
+        int count = 0;
         while (parser.MoveNext())
         {
             cancellation.ThrowIfCancellationRequested();
@@ -130,7 +131,7 @@ internal sealed class YamlJson
                     _documents.Add(_nodes.Count);
                     break;
                 case NodeEvent or AnchorAlias:
-                    if (_nodes.Count >= _limits.MaxNodes) throw Fail($"has more than {_limits.MaxNodes} keys and values", item.Start);
+                    if (++count > _limits.MaxNodes) throw Fail($"has more than {_limits.MaxNodes} keys and values", item.Start);
                     int index = _nodes.Count, target = -1;
                     if (item is AnchorAlias alias)
                     {
@@ -155,7 +156,7 @@ internal sealed class YamlJson
                     Deeper(item, open.Count);
                     break;
                 case MappingEnd or SequenceEnd:
-                    // The end takes a slot too, so that the index after it starts the next node.
+                    // The end takes a slot too, so that the index after it starts the next node. It is no key or value.
                     _nodes.Add(new(item, _nodes.Count + 1, -1));
                     int start = open.Pop();
                     _nodes[start] = _nodes[start] with { End = _nodes.Count };
@@ -229,6 +230,7 @@ internal sealed class YamlJson
     {
         string tag = scalar.Tag.IsEmpty ? "" : scalar.Tag.Value;
         if (tag is "!" or Core + "str" || tag.Length == 0 && scalar.Style != ScalarStyle.Plain) return JsonValueKind.String;
+        // The core schema of YAML 1.2 allows these spellings only, so tRuE is text.
         // Text such as 007, 0x1F, 1_000 or .5 would change as a JSON number. It stays text.
         var kind = scalar.Value switch
         {
@@ -242,6 +244,7 @@ internal sealed class YamlJson
         {
             "null" => kind == JsonValueKind.Null,
             "bool" => kind is JsonValueKind.True or JsonValueKind.False,
+            "int" => kind == JsonValueKind.Number && scalar.Value.AsSpan().IndexOfAny('.', 'e', 'E') < 0,
             _ => kind == JsonValueKind.Number
         };
         return matches ? kind : throw Fail("has a value that does not match its tag", scalar.Start);

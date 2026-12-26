@@ -22,7 +22,27 @@ public sealed class SuperPolicyTests
     [InlineData(E + "CaptureOutputArguments", "false", null, "false", false)]
     [InlineData(E + "CaptureOutputArguments", "false", "True", "false", true)]
     [InlineData(E + "CaptureOutputArguments", "false", "False", "False", false)]
-    [InlineData(E + "CaptureOutputArguments", "false", "perhaps", "false", true)]
+    // A text that turns a feature off or stops the run keeps doing that.
+    [InlineData(E + "CaptureOutputArguments", "false", "perhaps", "perhaps", false)]
+    [InlineData("Super.Siem.CaptureInputs", "false", "", "", false)]
+    [InlineData(E + "CaptureLevelRequired", "true", "perhaps", "perhaps", false)]
+    [InlineData(E + "CaptureLevelRequired", "true", "false", "true", true)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "none", "none", false)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "", "", false)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "+3", "+3", false)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "0", "0", false)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "5000", "5000", false)]
+    [InlineData("Super.Diagnostics.FlightRecorder.RetentionDays", "5", "30", "5", true)]
+    [InlineData("Super.Siem.File.RetentionDays", "90", "none", "none", false)]
+    [InlineData("Super.Siem.File.RetentionDays", "90", "5000", "5000", false)]
+    [InlineData("Super.Audit.Trail.CheckpointRecords", "50", "many", "many", false)]
+    // For the trail an empty text is no value.
+    [InlineData("Super.Audit.Trail.CheckpointRecords", "50", " ", "50", false)]
+    [InlineData("Super.Audit.Trail.CheckpointRecords", "500", "", "200", false)]
+    [InlineData(E + "CaptureLevelLimit", "\"Errors\"", "", "", false)]
+    // These only turn on what the policy requires.
+    [InlineData("Super.Siem.Enabled", "true", "perhaps", "true", true)]
+    [InlineData(E + "FailJobOnAttachFailure", "true", "perhaps", "true", true)]
     [InlineData("Super.Siem.Enabled", "true", "false", "true", true)]
     [InlineData("Super.Siem.Enabled", "true", "true", "true", false)]
     [InlineData(E + "MaxValueLength", "100", null, "100", false)]
@@ -83,6 +103,18 @@ public sealed class SuperPolicyTests
     public void AServerNeedsBothLists(string rule, string? current, string? expected, bool overrides) =>
         Assert.Equal(new(expected, overrides), Apply("Super.Mcp.AllowedServers", rule, current));
 
+    [Fact]
+    public void LongServerListsNeitherStallTheRunNorAllowMore()
+    {
+        string Many(string tool, int count) => $$"""{"servers":[{{string.Join(',', Enumerable.Repeat($$"""{"url":"https://a.example/mcp","tools":["{{tool}}"]}""", count))}}]}""";
+        string Tools(int count) => Many(string.Join("\",\"", Enumerable.Range(0, count).Select(i => "tool" + i)), 1);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(new(Many("read_*", 1), true), Apply("Super.Mcp.AllowedServers", Many("read_*", 2000), Many("*", 2000)));
+        Assert.Equal(new(Tools(1500), false), Apply("Super.Mcp.AllowedServers", Tools(2000), Tools(1500)));
+        Assert.Equal(new("""{"servers":[]}""", true), Apply("Super.Mcp.AllowedServers", Tools(3000), Tools(3000)));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
+    }
+
     [Theory]
     [InlineData("""{"mode":"drop"}""", null, """{"mode":"drop"}""", false)]
     [InlineData("""{"mode":"drop"}""", """{"id":"own","mode":"mask"}""", """{"id":"own","mode":"drop"}""", true)]
@@ -96,6 +128,14 @@ public sealed class SuperPolicyTests
     [InlineData("""{"allowListOnly":true,"properties":["A"]}""", """{"allowListOnly":false}""", """{"allowListOnly":true,"properties":["A"]}""", true)]
     [InlineData("""{"mode":"drop"}""", "no JSON", "no JSON", false)]
     [InlineData("""{"patterns":["b"]}""", """{"patterns":"a"}""", """{"patterns":"a"}""", false)]
+    [InlineData("""{"mode":"drop"}""", """{"mode":"allow"}""", """{"mode":"allow"}""", false)]
+    [InlineData("""{"mode":"drop"}""", """{"unknown":true}""", """{"unknown":true}""", false)]
+    [InlineData("""{"mode":"drop"}""", """{"mode":"mask","mode":"mask"}""", """{"mode":"mask","mode":"mask"}""", false)]
+    [InlineData("""{"mode":"drop"}""", """{"id":"1a"}""", """{"id":"1a"}""", false)]
+    [InlineData("""{"mode":"drop"}""", """{"patterns":["("]}""", """{"patterns":["("]}""", false)]
+    [InlineData("""{"allowListOnly":true}""", """{"allowListOnly":"yes"}""", """{"allowListOnly":"yes"}""", false)]
+    [InlineData("""{"patterns":["b"]}""", """{"patterns":null}""", """{"patterns":null}""", false)]
+    [InlineData("""{"properties":["A"]}""", """{"properties":["A","A"]}""", """{"properties":["A","A"]}""", false)]
     public void TheRedactionPolicyTightensEachMember(string rule, string? current, string expected, bool overrides) =>
         Assert.Equal(new(expected, overrides), Apply(E + "RedactionPolicy", rule, current));
 

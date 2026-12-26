@@ -1,15 +1,16 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Super.Cli.Access;
 
-/// <summary>One access of one account, and whether the events show that it was used.</summary>
-internal sealed record Entitlement(string Account, string? AccountType, string Folder, string Type, string? Name, string Status, Usage? Used)
+/// <summary>One access of one account, and whether the events show that it was used. The names are ready for a report.</summary>
+/// <param name="Id">Stays the same in every report, so that a governance tool can follow it.</param>
+internal sealed record Entitlement(string Id, string Account, string? AccountType, string Folder, string Type, string? Name, string Status, Usage? Used)
 {
     internal const string InUse = "used", Possible = "possibly-used", Unused = "unused", NoEvents = "account-not-observed";
 
     internal bool IsFinding => Status is Unused or NoEvents;
-    /// <summary>Stays the same in every report, so that a governance tool can follow it.</summary>
-    internal string Id => $"{Type}:{Folder}:{Name}";
 }
 
 /// <summary>
@@ -23,7 +24,7 @@ internal sealed class AccessReview
     internal List<Entitlement> Entitlements { get; } = [];
     /// <summary>People and groups without an event. The report is about robot accounts.</summary>
     internal int SkippedAccounts { get; private set; }
-    /// <summary>Names in the events that the grants do not have. Most of them need an entry in the mapping.</summary>
+    /// <summary>Names in the events that the grants do not have. Most of them need an entry in the mapping. They are not cleaned.</summary>
     internal SortedSet<string> UnknownAccounts { get; } = new(StringComparer.Ordinal);
     internal SortedSet<string> UnknownFolders { get; } = new(StringComparer.Ordinal);
 
@@ -33,27 +34,30 @@ internal sealed class AccessReview
     private readonly Activity _anonymous = new();
 
     // A place that an event names. FromStep is false if the step can have worked in another folder than the job.
-    private readonly record struct Place(HashSet<string> Folders, bool FromStep, Usage Usage)
+    private readonly record struct Place(HashSet<string> Folders, bool FromStep, bool AnyKind, Usage Usage)
     {
         // True for this folder, null for another one and false if the event leaves it open.
         internal bool? In(string path) => Folders.Count == 0 ? false : Folders.Contains(path) ? Folders.Count == 1 : null;
 
         // A read from a folder that the event does not name can also belong to any other folder.
-        internal bool? Reads(string path) => In(path) ?? (FromStep ? null : false);
+        // One that does not say what kind of asset it means is never certain.
+        internal bool? Reads(string path) => In(path) is { } certain ? certain && !AnyKind : FromStep ? null : false;
     }
 
     // What one account did, ready for lookups.
     private sealed class Activity
     {
-        internal List<Place> Work { get; } = [];
+        /// <summary>The folder of the step, if the event has one, and the folder of the job.</summary>
+        internal List<(Place? Step, Place Job)> Work { get; } = [];
+        /// <summary>By kind and name, because a credential and a text can have the same name.</summary>
         internal Dictionary<string, List<Place>> Assets { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal List<(string Kind, Place Place)> Unnamed { get; } = [];
     }
 
     internal AccessReview(UsageLog log, Grants grants, int limit = MaxEntitlements)
     {
-        var text = new SafeText();
-        var folders = grants.Folders.Select(folder => (Folder: folder, Path: text.Clean(folder.Path), Members: Members(folder)))
+        var text = log.Text;
+        var folders = grants.Folders.Select(folder => (Folder: folder, folder.Path, Members: Members(folder)))
             .OrderBy(entry => entry.Path, StringComparer.Ordinal).ToArray();
         foreach (var (_, path, _) in folders)
         {
@@ -84,24 +88,25 @@ internal sealed class AccessReview
         foreach (var (folder, path, members) in folders)
             foreach (var account in members)
             {
-                string name = text.Clean(account.Name);
+                string name = account.Name;
                 known.Add(name);
                 if (!account.IsRobot && !_accounts.ContainsKey(name))
                 {
                     skipped.Add(name);
                     continue;
                 }
-                // Two different names can both be withheld.
-                bool exact = name != SafeText.Withheld && path != SafeText.Withheld && !shared.Contains(account.Name);
+                bool exact = !shared.Contains(name);
                 _accounts.TryGetValue(name, out var own);
                 // Reads that can belong to this folder also need a role in it.
                 var reads = new HashSet<Usage>();
                 foreach (var asset in Assets(folder, account))
                 {
-                    string kind = Kind(asset), id = text.Clean(asset.Name);
-                    Add(kind, id, activity => (id != SafeText.Withheld && activity.Assets.TryGetValue(id, out var named) ? named : [])
-                        .Select(place => (place.Reads(path), place.Usage))
-                        .Concat(Unnamed(activity, kind)), reads);
+                    string[] kinds = Kinds(asset);
+                    Add(kinds[0], asset.Name, activity => kinds.SelectMany(kind =>
+                            (activity.Assets.TryGetValue(Identity(kind, asset.Name), out var named) ? named : [])
+                            .Select(place => (place.Reads(path) is { } sure ? sure && kind == kinds[0] : (bool?)null, place.Usage)))
+                        // Evidence of any kind is listed under each of them.
+                        .Distinct().Concat(Unnamed(activity, kinds)), reads);
                 }
                 // The missing entries of a list could be the target of every read that leaves its folder open.
                 if (folder.Unread.Any(list => list is not (Grants.AccountList or Grants.TypeList)))
@@ -109,10 +114,10 @@ internal sealed class AccessReview
                         reads.UnionWith(activity.Assets.Values.SelectMany(places => places).Concat(activity.Unnamed.Select(read => read.Place))
                             .Where(place => place.Reads(path) != null).Select(place => place.Usage));
                 foreach (string? role in account.Roles.Cast<string?>().DefaultIfEmpty())
-                    Add("folder-role", role == null ? null : text.Clean(role), activity => activity.Work.Select(place => (place.In(path), place.Usage)));
+                    Add("folder-role", role, activity => activity.Work.Select(work => (Either(work.Step?.In(path), work.Job.In(path)), work.Job.Usage)));
 
-                IEnumerable<(bool?, Usage)> Unnamed(Activity activity, string kind) => activity.Unnamed
-                    .Where(read => read.Kind == kind && read.Place.Reads(path) != null).Select(read => ((bool?)false, read.Place.Usage));
+                IEnumerable<(bool?, Usage)> Unnamed(Activity activity, string[] kinds) => activity.Unnamed
+                    .Where(read => (read.Place.AnyKind || kinds.Contains(read.Kind)) && read.Place.Reads(path) != null).Select(read => ((bool?)false, read.Place.Usage));
 
                 // An asset adds its evidence to found. A role without any other evidence uses what the assets found.
                 void Add(string type, string? item, Func<Activity, IEnumerable<(bool? Certain, Usage Usage)>> evidence, HashSet<Usage>? found = null)
@@ -124,11 +129,16 @@ internal sealed class AccessReview
                     foreach (var (sure, usage) in evidence(_anonymous)) Take(sure, usage, false);
                     if (found == null && certain.Count + possible.Count == 0)
                         foreach (var usage in reads) possible.Add(usage);
-                    Entitlements.Add(new(name, account.Type == null ? null : text.Clean(account.Type), path, type, item,
+                    Entitlements.Add(new($"{type}:{Key(path)}:{Key(item)}", text.Clean(name), account.Type == null ? null : text.Clean(account.Type), text.Clean(path), type,
+                        item == null ? null : text.Clean(item),
                         certain.Count > 0 ? Entitlement.InUse : possible.Count > 0 ? Entitlement.Possible
                             // Records of runs show that the account worked, but not what it used.
                             : log.ActiveAccounts.Contains(name) ? Entitlement.Unused : Entitlement.NoEvents,
                         certain.Count > 0 ? certain : possible.Count > 0 ? possible : null));
+
+                    // Several names can look the same after they are withheld or cut. The start of the hash tells them apart.
+                    string? Key(string? whole) => whole == null || text.Clean(whole) is var clean && clean == whole ? whole
+                        : $"{clean}#{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(whole)).AsSpan(0, 8))}";
 
                     void Take(bool? sure, Usage usage, bool clear)
                     {
@@ -161,29 +171,52 @@ internal sealed class AccessReview
 
     private static IEnumerable<GrantedAsset> Assets(GrantedFolder folder, GrantedAccount account) => folder.Assets
         .Where(asset => asset.Accounts == null || asset.Accounts.Contains(account.Name, StringComparer.OrdinalIgnoreCase))
-        .DistinctBy(asset => (Kind(asset), asset.Name.ToUpperInvariant()));
+        .OrderByDescending(asset => Kinds(asset).Length).DistinctBy(asset => (Kinds(asset)[0], asset.Name.ToUpperInvariant()));
 
-    private static string Kind(GrantedAsset asset) => asset.Type switch { "Credential" => "credential", "Secret" => "secret", _ => "asset" };
+    // An asset without a known type can be of each kind. The report lists it as the first one.
+    private static string[] Kinds(GrantedAsset asset) => asset.Type?.ToUpperInvariant() switch
+    {
+        "CREDENTIAL" => ["credential"],
+        "SECRET" => ["secret"],
+        "TEXT" or "BOOL" or "INTEGER" => ["asset"],
+        _ => AnyKind
+    };
+
+    private static readonly string[] AnyKind = ["asset", "credential", "secret"];
+
+    private static string Identity(string kind, string name) => kind + ":" + name;
+
+    // An event can show both folders. A certain one wins, then one that it leaves open.
+    private static bool? Either(bool? step, bool? job) => step == true || job == true ? true : step ?? job;
 
     private void Index(UsageKey key, Usage usage)
     {
         var activity = _anonymous;
         if (key.Account != null && !_accounts.TryGetValue(key.Account, out activity)) _accounts.Add(key.Account, activity = new());
-        HashSet<string> folders = [];
-        if (key.Folder != null && !Find(key.Folder, key.FromStep, out folders!))
+        if (key.Kind == "folder")
         {
-            UnknownFolders.Add(key.Folder);
-            folders = [];
+            // The name of the job folder can be a short one, so both stay, even if they have the same text.
+            activity.Work.Add((key.FromStep ? Locate(key.Target, true) : null, Locate(key.Folder, false)));
+            return;
         }
-        var place = new Place(folders, key.FromStep, usage);
-        if (key.Kind == "folder") activity.Work.Add(place);
-        else if (key.Kind is "asset" or "credential" or "secret" && key.Target != SafeText.Withheld)
+        string kind = key.Kind.Split('.')[0];
+        if (kind is not ("asset" or "credential" or "secret") || key.Kind == TargetReader.WindowsCredential) return;
+        var place = Locate(key.Folder, key.FromStep);
+        if (key.Target == null) activity.Unnamed.Add((kind, place));
+        else
+            foreach (string possible in key.AnyKind ? AnyKind : [kind])
+            {
+                string id = Identity(possible, key.Target);
+                if (!activity.Assets.TryGetValue(id, out var reads)) activity.Assets.Add(id, reads = []);
+                reads.Add(place);
+            }
+
+        Place Locate(string? folder, bool fromStep)
         {
-            if (!activity.Assets.TryGetValue(key.Target!, out var reads)) activity.Assets.Add(key.Target!, reads = []);
-            reads.Add(place);
+            HashSet<string>? folders = null;
+            if (folder != null && !Find(folder, fromStep, out folders)) UnknownFolders.Add(folder);
+            return new(folders ?? [], fromStep, key.AnyKind, usage);
         }
-        else if (key.Kind is "asset" or "credential" or "secret" or "asset.read" or "credential.read" or "secret.read")
-            activity.Unnamed.Add((key.Kind.Split('.')[0], place));
     }
 
     // The path of a step is exact. One that starts with / or . depends on the folder of the job, so it stays open.

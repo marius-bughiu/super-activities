@@ -115,6 +115,21 @@ public sealed class MessageTests
         Assert.Equal([("TraceParent", forwarded)], message.Headers.Select(pair => (pair.Key, pair.Value)));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("vendor=1")]
+    public void AStateWithoutItsTraceIsNotMixedWithTheCurrentOne(string? state)
+    {
+        using var trace = new Trace("dispatch").SetIdFormat(TraceFormat.W3C);
+        trace.TraceStateString = state;
+        trace.Start();
+        var headers = new Dictionary<string, string> { ["TraceState"] = "other=1", ["tracestate"] = "other=2", ["id"] = "7" };
+        var sent = Publish(() => "a", step => step.Headers = new InArgument<Dictionary<string, string>>(_ => headers)).Message.Headers;
+        Assert.Equal(state, sent.GetValueOrDefault("tracestate"));
+        Assert.Equal(state == null ? ["id", "traceparent"] : ["id", "traceparent", "tracestate"], sent.Keys.Order());
+        Assert.Equal(3, headers.Count);
+    }
+
     [Fact]
     public void ATraceInTheOlderFormatIsNotSentAsW3C()
     {

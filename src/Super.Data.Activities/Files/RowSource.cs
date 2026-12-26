@@ -34,14 +34,17 @@ internal abstract class RowSource : IDisposable
     /// Reads up to the given number of rows into a new table, or returns null at the end of the file.
     /// A batch also ends when its text and binary values reach the byte limit, or at the limit for all values.
     /// </summary>
-    internal DataTable? ReadBatch(int rows, long bytes, CancellationToken cancellation, int values = Limits.TableValues)
+    internal DataTable? ReadBatch(int rows, long bytes, CancellationToken cancellation, int values = Limits.TableValues) =>
+        ReadBatch(rows, bytes, cancellation, values, out _);
+
+    private DataTable? ReadBatch(int rows, long bytes, CancellationToken cancellation, int values, out long size)
     {
         rows = Math.Min(rows, MostRows(values));
         File.Reopen();
         var table = NewTable();
         table.BeginLoadData();
         var row = new object?[Fields.Length];
-        long size = 0;
+        size = 0;
         while (table.Rows.Count < rows && size < bytes)
         {
             long read = Read(row, cancellation);
@@ -55,11 +58,13 @@ internal abstract class RowSource : IDisposable
     }
 
     /// <summary>Reads all rows. A file with more rows than the limit fails instead of returning a part.</summary>
-    internal DataTable ReadAll(int limit, CancellationToken cancellation, int values = Limits.TableValues)
+    internal DataTable ReadAll(int limit, CancellationToken cancellation, int values = Limits.TableValues, long bytes = Limits.TableBytes)
     {
-        var table = ReadBatch(limit, Limits.TableBytes, cancellation, values) ?? NewTable();
+        var table = ReadBatch(limit, bytes, cancellation, values, out long size) ?? NewTable();
         int count = table.Rows.Count;
-        if (Read(new object?[Fields.Length], cancellation) < 0) return table;
+        // The last row of a batch can go beyond the limit. A whole table cannot.
+        if (size > bytes) count--;
+        else if (Read(new object?[Fields.Length], cancellation) < 0) return table;
         string reason = count == limit ? "the limit of MaxRows"
             : count == MostRows(values) ? $"and a table can have {values} values. Read fewer columns"
             : "and they have 1 GiB of text and binary data, the limit of a table. Read fewer columns";

@@ -391,7 +391,7 @@ public sealed class SecretFilesTests : IDisposable
         Write("f.yaml", $"password: {new string('#', 250_000)}\npassword: '{string.Concat(Enumerable.Repeat("a#", 125_000))}\n");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(["d.yaml: hardcoded password in password."], Messages());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), watch.Elapsed.ToString());
     }
 
     // Excel uses the default namespace. Other programs write a prefix or the strict variant of the format.

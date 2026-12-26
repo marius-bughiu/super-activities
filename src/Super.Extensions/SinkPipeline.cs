@@ -208,13 +208,15 @@ public sealed class SinkPipeline : IDisposable
 
     /// <param name="item">A filtered event.</param>
     /// <param name="reserved">Whether it can use a place that other events cannot take.</param>
-    internal void AdmitDeferred(SinkEvent item, bool reserved = false)
+    /// <returns>False if the queue is full or closed. The run has a warning then.</returns>
+    internal bool AdmitDeferred(SinkEvent item, bool reserved = false)
     {
         var counters = CurrentCounters();
-        if (AdmitPrepared(new Submission(item, counters), reserved)) return;
+        if (AdmitPrepared(new Submission(item, counters), reserved)) return true;
         if (counters?.FirstDeferredDrop() ?? Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
             RunHealth.Warn("SUPER-D008",
                 "Selected activity telemetry could not enter a full or closed sink queue.", TraceEventType.Warning);
+        return false;
     }
 
     private SinkDiagnostics.Counters? CurrentCounters() =>

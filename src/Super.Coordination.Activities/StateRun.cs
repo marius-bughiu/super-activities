@@ -4,6 +4,7 @@ namespace Super.Coordination.Activities;
 internal abstract class StateRun(SharedState state)
 {
     private readonly TimeSpan _started = state.Clock.Now;
+    private int _left;
 
     internal LeaseTarget Target => state.Target;
     internal Clock Clock => state.Clock;
@@ -25,8 +26,13 @@ internal abstract class StateRun(SharedState state)
     /// <summary>Asks the server once. Sets <see cref="Failure"/> or throws when the body must not run.</summary>
     private protected abstract Task EnterAsync(CancellationToken cancellation);
 
-    /// <summary>Tells the server how the body ended. It never throws.</summary>
-    internal virtual Task LeaveAsync() => Task.CompletedTask;
+    /// <summary>
+    /// Tells the server how the body ended. It never throws. The closing step and an abort can both call it, and only
+    /// the first call reports.
+    /// </summary>
+    internal Task LeaveAsync() => Interlocked.Exchange(ref _left, 1) == 0 ? ReportEndAsync() : Task.CompletedTask;
+
+    private protected virtual Task ReportEndAsync() => Task.CompletedTask;
 
     /// <summary>Shortens a running <see cref="LeaveAsync"/>, because the job was canceled after its body had ended.</summary>
     internal virtual void Hurry() { }

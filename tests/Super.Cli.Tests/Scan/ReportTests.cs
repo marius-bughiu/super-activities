@@ -124,14 +124,35 @@ public sealed class ReportTests : IDisposable
         _fixture.Write("P/Data/large.json", "\"" + new string('a', 3 * 1024 * 1024) + "\"");
         _fixture.Write("P/Data/Config.xlsx", new byte[3 * 1024 * 1024]);
         _fixture.Write("P/Long.cs", new string(' ', 250_001));
+        string text = new('a', 250_001);
+        _fixture.Write("P/Data/value.json", $$"""{ "Note": "{{text}}", "Other": "{{text}}" }""");
+        _fixture.Write("P/Text.xaml", ScanFixture.Workflow($"<WriteLine Text=\"{text}\" />"));
         var scan = await _fixture.ScanAsync(3, _fixture.Estate);
         Assert.Equal(ProcessScanner.MaxList, scan.Items("estate/P", "hosts/workflows").Length);
         Assert.Equal([
             ": The process has more than 1000 hosts or secret findings of one kind. The report has the first 1000.",
             "Data/Config.xlsx: The workbook is larger than 2 MiB. It was not read.",
+            "Data/large.json: A value is longer than 250000 characters. The rest of it was not checked for secrets.",
             "Data/large.json: The file is larger than 2 MiB. The rest was not read.",
-            "Long.cs: The code is longer than 250000 characters. The rest was not read."
+            "Data/value.json: A value is longer than 250000 characters. The rest of it was not checked for secrets.",
+            "Long.cs: The code is longer than 250000 characters. The rest was not read.",
+            "Text.xaml: A value is longer than 250000 characters. The rest of it was not checked for secrets."
         ], Scan.Texts(scan.Process("estate/P")));
+    }
+
+    // Azure Pipelines and GitHub Actions run commands that a program prints. The files keep the real names.
+    [Fact]
+    public async Task ANameIsNoCommandInTheLogOfAPipeline()
+    {
+        const string name = "##vso[task.setvariable variable=a]b";
+        _fixture.Write(name + "/project.json", "{ \"studioVersion\": \"26.10.1.0\", \"targetFramework\": \"::warning::Later\", ");
+        _fixture.Project("P", ScanFixture.Manifest("::warning::Later"));
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Contains("estate/" + name, scan.Ids);
+        Assert.Contains("task.setvariable", scan.Output, StringComparison.Ordinal);
+        Assert.Contains("warning", scan.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("##", scan.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("::", scan.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -214,6 +235,47 @@ public sealed class ReportTests : IDisposable
         }) Assert.Equal((2, "", message + "\n"), await _fixture.RunAsync(args));
         Assert.Equal("mine", File.ReadAllText(file));
         Assert.Equal((0, ScanCommand.Usage + "\n", ""), await _fixture.RunAsync("--help"));
+    }
+
+    /// <summary>The name of a folder that is a synthetic GitHub token.</summary>
+    internal static string Secret(string key) => "ghp_" + string.Concat(Enumerable.Repeat("a8Kx9", 7)) + key;
+
+    // Both folders look the same without the secret in their names.
+    [Fact]
+    public async Task EachProcessHasItsOwnId()
+    {
+        foreach (string key in new[] { "a", "b" }) _fixture.Project(Secret(key), ScanFixture.Manifest().Replace("Orders", "Orders " + key, StringComparison.Ordinal));
+        _fixture.Project(Secret("a") + "/Below");
+        _fixture.Project(Secret("b") + "/Below");
+        var scan = await _fixture.ScanAsync(0, _fixture.Estate);
+        Assert.Equal(["(hidden: GitHub token)", "(hidden: GitHub token)-2", "(hidden: GitHub token)/Below", "(hidden: GitHub token)/Below-2"],
+            scan.Ids.Select(id => id["estate/".Length..]).Order(StringComparer.Ordinal));
+        Assert.Equal(["Orders a", "Orders b"], [scan.Fact("estate/(hidden: GitHub token)", "name"), scan.Fact("estate/(hidden: GitHub token)-2", "name")]);
+        Assert.Equal(scan.Json, (await _fixture.ScanAsync(0, _fixture.Estate)).Json);
+
+        // As inputs of their own, they also differ in the problems.
+        string empty = Directory.CreateDirectory(Path.Combine(_fixture.Root, Secret("c"))).FullName;
+        scan = await _fixture.ScanAsync(3, Path.Combine(_fixture.Estate, Secret("a")), Path.Combine(_fixture.Estate, Secret("b")), empty);
+        Assert.Equal(["(hidden: GitHub token)", "(hidden: GitHub token)-2", "(hidden: GitHub token)-2/Below", "(hidden: GitHub token)/Below"], scan.Ids.Order(StringComparer.Ordinal));
+        Assert.Equal(["(hidden: GitHub token)-3: The folder has no project.json."], scan.Problems);
+    }
+
+    [Fact]
+    public void SaysWhenTheLimitLeavesFilesOut()
+    {
+        _fixture.Write("P/project.json", ScanFixture.Manifest());
+        _fixture.Write("P/a.txt", "");
+        Directory.CreateDirectory(Path.Combine(_fixture.Estate, "P", "b"));
+        ProcessFiles Files(int limit) => new FolderFiles(Path.Combine(_fixture.Estate, "P"), new HashSet<string>(), default, limit);
+        // An empty folder hides nothing.
+        Assert.Empty(Files(2).Problems);
+        Assert.False(Files(2).MayHide("b/c.txt"));
+
+        _fixture.Write("P/b/c.txt", "");
+        Assert.Equal([new Problem("", "The project has more than 2 files. The rest was not read.")], Files(2).Problems);
+        Assert.True(Files(2).MayHide("b/c.txt"));
+        Assert.Equal(["a.txt", "b/c.txt", "project.json"], Files(3).Paths);
+        Assert.Empty(Files(3).Problems);
     }
 
     [Fact]

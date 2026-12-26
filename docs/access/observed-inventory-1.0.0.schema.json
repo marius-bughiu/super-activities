@@ -127,7 +127,7 @@
           }
         },
         "withoutTarget": {
-          "description": "Events that did not say everything that they reached. The targets can be incomplete if this list has entries.",
+          "description": "Events that did not say everything that they reached, by the name of the event. Each event counts once. A target whose name is hidden or withheld counts here too. The targets can be incomplete if this list has entries.",
           "type": "array",
           "items": {
             "type": "object",
@@ -183,7 +183,7 @@
           "$ref": "#/$defs/name"
         },
         "folder": {
-          "description": "Orchestrator folder of an asset, a credential, a secret, a queue or a bucket, if known.",
+          "description": "Orchestrator folder of an asset, a credential, a secret, a queue or a bucket. Null if it is not known or withheld.",
           "type": [
             "string",
             "null"

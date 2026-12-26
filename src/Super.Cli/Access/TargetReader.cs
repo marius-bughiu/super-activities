@@ -3,8 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace Super.Cli.Access;
 
-/// <summary>One thing that a process reached. Without a name, Kind is the event that did not say what it reached.</summary>
-internal readonly record struct Target(string Kind, string? Name);
+/// <summary>
+/// One thing that a process reached. Without a name, Kind is the event that did not say what it reached. AnyKind is true
+/// for an asset if nothing says whether it is a credential, a secret or another asset.
+/// </summary>
+internal readonly record struct Target(string Kind, string? Name, bool AnyKind = false);
 
 /// <summary>
 /// Finds the systems in the recorded inputs. Only the parts that name a system are copied, such as the host of a URL.
@@ -29,40 +32,61 @@ internal static partial class TargetReader
         }
 
         var targets = new List<Target>();
-        // An input that should name something, but does not.
-        bool unclear = false;
+        // True if a field should name something, but does not.
+        bool open = false;
+        // Inputs that say where this action went.
+        int places = 0;
         if (kind == "ai.call")
         {
-            string? provider = record.AiProvider is { } name && !SafeText.IsHidden(name) ? name : null;
+            string? provider = Shown(record.AiProvider);
             if (record.AiServer is { } server) Add(new("ai", SafeText.IsHidden(server) ? null : Host(server) ?? (Plain().IsMatch(server) && !HasArguments(server) ? server : null)));
-            else if (provider != null) targets.Add(new("ai", provider));
-            if (record.AiModel is { } model && !SafeText.IsHidden(model)) targets.Add(new("model", provider != null ? $"{provider}/{model}" : model));
+            else if (provider != null) Add(new("ai", provider));
+            // A model alone does not say where it runs.
+            if (targets.Count != 0) places++;
+            if (Shown(record.AiModel) is { } model) targets.Add(new("model", provider != null ? $"{provider}/{model}" : model));
         }
         bool file = kind.StartsWith("file.", StringComparison.Ordinal);
-        int places = 0;
         foreach (var (input, text) in record.Values)
         {
             string value = text.Trim();
-            var target = Read(kind, input, value);
+            var target = Read(kind, input, value, out bool partly);
             if (target != null) Add(target.Value);
-            if (!file) continue;
-            if (target?.Name != null || IsPath(input) && IsLocal(value)) places++;
-            else if (IsPath(input) || value.StartsWith(@"\\", StringComparison.Ordinal)) unclear = true;
+            open |= partly;
+            // A share that nobody can read.
+            if (value.StartsWith(@"\\", StringComparison.Ordinal) && !DrivePath().IsMatch(value) && target?.Kind != "share") open = true;
+            // A local path is no other system, so a file operation needs no target if all its places are known.
+            if (Leads(kind, input, target?.Kind) && (target?.Name != null || file && IsLocal(value))) places++;
+            else if (file && IsPath(input)) open = true;
         }
-        // A local path is no other system, so a file operation needs no target if all its places are known.
-        unclear |= file ? places < (HasTwoPlaces(kind, record.ClrType) ? 2 : 1) : targets.Count == 0;
-        // Only an action has to name something.
-        if (unclear && EventRecord.IsAction(kind)) targets.Add(new(kind, null));
+        // Only an action has to name something. A field that is there and hidden counts for every event.
+        if (open || EventRecord.IsAction(kind) && places < (file && HasTwoPlaces(kind, record.ClrType) ? 2 : 1)) targets.Add(new(kind, null));
         return targets.Distinct().ToArray();
 
         void Add(Target target)
         {
-            // Without the class of the step, a hidden name can be the one of any kind of asset.
-            if (target.Kind == "asset.read") targets.AddRange([target, new("credential.read", null), new("secret.read", null)]);
-            else if (string.IsNullOrWhiteSpace(target.Name)) unclear = true;
+            if (target.Kind == "asset.read") targets.Add(target);
+            else if (string.IsNullOrWhiteSpace(target.Name)) open = true;
             else targets.Add(target);
         }
+
+        string? Shown(string? text)
+        {
+            if (text == null || !SafeText.IsHidden(text)) return text;
+            open = true;
+            return null;
+        }
     }
+
+    // Whether this input can say where an action went. A URL in the text for a file or in a mail does not.
+    private static bool Leads(string kind, string input, string? target) => kind switch
+    {
+        _ when kind.StartsWith("file.", StringComparison.Ordinal) => IsPath(input),
+        _ when kind == "mcp.invoke" || kind.StartsWith("ai.", StringComparison.Ordinal) => target == "ai",
+        "database.execute" => target == "database",
+        "process.start" => Is(input, "FileName") || Is(input, "Application"),
+        "mail.send" => Is(input, "Server") || Is(input, "Host"),
+        _ => true
+    };
 
     // The default map of M.Super.Extensions has the same classes.
     private static string? ReadOf(string? type) => type switch
@@ -76,7 +100,7 @@ internal static partial class TargetReader
 
     // The inputs of the file activities of UiPath.
     private static bool IsPath(string name) => Is(name, "FileName") || Is(name, "FilePath") || Is(name, "Path") || Is(name, "Destination") ||
-        Is(name, "From") || Is(name, "To");
+        Is(name, "From") || Is(name, "To") || Is(name, "Target");
 
     // A new name stays in the folder of the file.
     private static bool HasTwoPlaces(string kind, string? type) =>
@@ -85,23 +109,25 @@ internal static partial class TargetReader
     // A marker behind a drive does not hide the place. In any other path it can stand for a server.
     private static bool IsLocal(string path) => DrivePath().IsMatch(path) || LocalUrl().IsMatch(path) || LocalPath().IsMatch(path) && !SafeText.IsHidden(path);
 
-    private static Target? Read(string kind, string name, string value)
+    // Partly is true if the value names something else that nobody can read.
+    private static Target? Read(string kind, string name, string value, out bool partly)
     {
-        // Super replaced the name. An unnamed read keeps every asset possible, and other steps count as without target.
-        if (SafeText.IsHidden(value) && IsName(name)) return Is(name, "AssetName") ? new("asset.read", null) : null;
+        partly = false;
+        // Super replaced the name. An unnamed read keeps every asset possible.
+        if (SafeText.IsHidden(value) && IsName(name)) return Is(name, "AssetName") ? new("asset.read", null, AnyKind: true) : new(kind, null);
         if (Share(value) is { } share) return new("share", share);
         bool database = kind == "database.execute";
-        if (Is(name, "ConnectionString")) return new("database", Database(value));
+        if (Is(name, "ConnectionString")) return new("database", Database(value, out partly));
         if (Is(name, "QueueName") || Is(name, "QueueType")) return new("queue", value);
         if (Is(name, "BucketName") || Is(name, "StorageBucketName")) return new("bucket", value);
-        if (Is(name, "AssetName")) return new("asset", value);
+        if (Is(name, "AssetName")) return new("asset", value, AnyKind: true);
         if (Is(name, "Application")) return new("application", ApplicationName().IsMatch(value) && !HasArguments(value) ? value : Program(value));
         // file:/// has no server. With a fourth slash it can have one.
         if (LocalUrl().IsMatch(value)) return null;
         if (Scheme().IsMatch(value)) return new(kind.StartsWith("ai.", StringComparison.Ordinal) || kind == "mcp.invoke" ? "ai" : database ? "database" : "host", Host(value));
         if (kind == "process.start" && Is(name, "FileName")) return new("application", Program(value));
         if (Is(name, "Server") || Is(name, "Host")) return database ? new("database", Server(value)) : new("host", Host(value));
-        return null;
+        return SafeText.IsHidden(value) && (Is(name, "RequestUrl") || Is(name, "EndPoint") || Is(name, "Url")) ? new("host", null) : null;
     }
 
     // The other inputs are addresses. A marker in their password does not hide the server.
@@ -159,9 +185,12 @@ internal static partial class TargetReader
             ? $@"\\{host}\{parts[1].ToLowerInvariant()}" : null;
     }
 
-    /// <summary>Server and database of a connection string. Everything else in it stays out.</summary>
-    internal static string? Database(string text)
+    /// <summary>Server, port and database of a connection string. Everything else in it stays out.</summary>
+    /// <param name="text">The connection string.</param>
+    /// <param name="hidden">The string names a database, but this name is withheld, cut or not valid.</param>
+    internal static string? Database(string text, out bool hidden)
     {
+        hidden = false;
         // mongodb://, postgresql:// and jdbc:sqlserver:// carry the server like a URL.
         if (text.Contains("://", StringComparison.Ordinal)) return Host(text);
         var builder = new DbConnectionStringBuilder();
@@ -172,18 +201,27 @@ internal static partial class TargetReader
             .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
         string? source = Value("data source", "server", "address", "addr", "network address", "host", "hostname");
         if (source == null) return Value("dsn") is { } dsn && DatabaseName().IsMatch(dsn) ? "dsn:" + dsn : null;
-        string? name = Value("database", "initial catalog");
-        return (Share(source) ?? Server(source)) is not { } server ? null
-            : name != null && DatabaseName().IsMatch(name) ? $"{server}/{name}" : server;
+        string? name = Value("database", "initial catalog"), port = Value("port");
+        if ((Share(source) ?? Server(source)) is not { } server) return null;
+        // Two ports are two services. A share has none, and a server can already have its own.
+        if (port != null && Port().IsMatch(port) && server.AsSpan().IndexOfAny(',', ':', '\\') < 0) server += ":" + port;
+        hidden = name != null && !DatabaseName().IsMatch(name);
+        return name == null || hidden ? server : $"{server}/{name}";
     }
 
     private static string? Server(string text)
     {
         // Oracle: (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=db)(PORT=1521))...)
-        if (OracleHost().Match(text) is { Success: true } oracle) return Host(oracle.Groups[1].Value);
+        if (OracleHost().Match(text) is { Success: true } oracle)
+            return Host(oracle.Groups[1].Value + (OraclePort().Match(text) is { Success: true } port ? ":" + port.Groups[1].Value : ""));
         if (text.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) text = text[4..];
         return ServerName().IsMatch(text) ? text.ToLowerInvariant() : null;
     }
+
+    [GeneratedRegex(@"\A[1-9][0-9]{0,4}\z")]
+    private static partial Regex Port();
+    [GeneratedRegex(@"\(\s*PORT\s*=\s*([0-9]{1,5})\s*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OraclePort();
 
     // The name of a program without its folder. A command line can contain anything, so it is no name.
     private static string? Program(string text)

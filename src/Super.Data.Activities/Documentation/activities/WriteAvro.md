@@ -6,7 +6,8 @@
    Bytes that do not match the encoding are an error.
 3. Otherwise leave both empty. The activity creates a schema from the table. **Column types** changes single types.
 
-Avro names contain letters, digits and underscores only. Rename a column such as `Order Id` first.
+Avro names contain letters, digits and underscores only. Rename a column such as `Order Id` or `Order.Id` first. The same
+rule applies to the fields and enum symbols of your own schema.
 
 A value that does not fit the schema stops the activity with the row and the column. An old file stays as it was.
 

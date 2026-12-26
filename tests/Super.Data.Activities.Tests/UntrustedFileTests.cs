@@ -191,6 +191,20 @@ public sealed class UntrustedFileTests : Folder
         Assert.Contains("more than 1000000 rows", Assert.Throws<InvalidOperationException>(() => Read(Avro("\"null\"", [], count: long.MaxValue))).Message);
     }
 
+    // JSON writes a control character with six characters. Nothing follows the last text of a value that could notice it.
+    [Theory]
+    [InlineData(1_000_000, true)]
+    [InlineData(12_000_000, false)]
+    public void EscapedTextCountsWithItsFullLength(int length, bool fits)
+    {
+        using var json = new JsonText();
+        json.StartList();
+        json.Value(new string('\u0001', length), ColumnKind.String);
+        json.EndList();
+        if (fits) Assert.Equal(6 * length + 4, json.Finish().Length);
+        else Assert.Contains("a nested value of 72000004 bytes", Assert.Throws<InvalidDataException>(json.Finish).Message);
+    }
+
     [Fact]
     public void CompressedBlocksCannotGrowWithoutLimit()
     {
@@ -250,7 +264,11 @@ public sealed class UntrustedFileTests : Folder
     [InlineData("""{"type":"record","name":"R"}""", "record without fields")]
     [InlineData("""{"type":"record","name":"1","fields":[]}""", "without a valid name")]
     [InlineData("""{"type":"record","name":"R","fields":[{"name":"a","type":"int"},{"name":"a","type":"int"}]}""", "two fields with the same name")]
+    [InlineData("""{"type":"record","name":"R","fields":[{"name":"Order.Id","type":"int"}]}""", "a field without a valid name")]
     [InlineData("""{"type":"enum","name":"E"}""", "enum without symbols")]
+    [InlineData("""{"type":"enum","name":"E","symbols":["Open","Open"]}""", "the same symbol twice")]
+    [InlineData("""{"type":"record","name":"Row","namespace":"bad namespace","fields":[]}""", "without a valid namespace")]
+    [InlineData("""{"type":"enum","name":"E","symbols":["a.b"]}""", "an invalid symbol")]
     [InlineData("""["int",["int"]]""", "invalid union")]
     [InlineData("""{"type":"array"}""", "without the type of its items")]
     [InlineData("""{"type":"fixed","name":"F"}""", "negative size")]

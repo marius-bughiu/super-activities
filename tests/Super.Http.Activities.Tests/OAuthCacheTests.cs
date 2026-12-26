@@ -218,6 +218,229 @@ public sealed class OAuthCacheTests
         Assert.Same(old, await cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(old), default));
     }
 
+    /// <summary>Stands for the encrypted file, which only Windows has. A test can hold an access as another program does.</summary>
+    private sealed class FakeDisk : OAuthDisk
+    {
+        private readonly Dictionary<string, OAuthResult> _entries = [];
+        private int _users;
+        internal string? HoldNext { get; set; }
+        internal TaskCompletionSource Held { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ManualResetEventSlim Release { get; } = new();
+        internal List<string> Accesses { get; } = [];
+        internal int Count => _entries.Count;
+
+        internal override OAuthResult? Read(string key) => Use("read", () => _entries.GetValueOrDefault(key));
+        internal override void Write(string[] keys, OAuthResult token, DateTimeOffset now) => Use("write", () =>
+        {
+            foreach (var key in keys) _entries[key] = token;
+            return null;
+        });
+        internal override void Clear() => Use("clear", () =>
+        {
+            _entries.Clear();
+            return null;
+        });
+
+        private OAuthResult? Use(string access, Func<OAuthResult?> action)
+        {
+            Assert.Equal(1, Interlocked.Increment(ref _users));
+            Accesses.Add(access);
+            if (HoldNext == access)
+            {
+                HoldNext = null;
+                Held.SetResult();
+                Assert.True(Release.Wait(3 * Limit));
+            }
+            var result = action();
+            Interlocked.Decrement(ref _users);
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task ATokenIsReadFromTheDiskOnceAndThenFromMemory()
+    {
+        var (disk, stored) = (new FakeDisk(), Result());
+        Assert.Same(stored, await new OAuthCache(() => Now, disk).GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(stored), default));
+        var cache = new OAuthCache(() => Now, disk);
+        for (int i = 0; i < 2; i++) Assert.Same(stored, await cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, default));
+        Assert.Equal(["read", "write", "read"], disk.Accesses);
+        // Too old for this caller.
+        var next = Result(20);
+        Assert.Same(next, await cache.GetAsync(Key, true, TimeSpan.FromMinutes(10), _ => Task.FromResult(next), default));
+        // A token without a lifetime is not stored.
+        var unlimited = new OAuthResult("synthetic", null, "read", null);
+        Assert.Same(unlimited, await cache.GetAsync(new string('B', 64), true, TimeSpan.Zero, _ => Task.FromResult(unlimited), default));
+        Assert.Equal(["read", "write", "read", "read", "write", "read"], disk.Accesses);
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("write")]
+    [InlineData("clear")]
+    public async Task AFileThatIsInUseDoesNotDelayRequestsThatMemoryCanAnswer(string access)
+    {
+        var disk = new FakeDisk();
+        var cache = new OAuthCache(() => Now, disk);
+        var known = Result();
+        await cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(known), default);
+        string stored = new('B', 64), other = new('C', 64);
+        await cache.GetAsync(stored, true, TimeSpan.Zero, _ => Task.FromResult(known), default);
+        disk.HoldNext = access;
+        var waiting = Task.Run(async () =>
+        {
+            if (access == "clear") cache.Clear(true);
+            else await cache.GetAsync(other, true, TimeSpan.Zero, _ => Task.FromResult(Result()), default);
+        });
+        try
+        {
+            await disk.Held.Task.WaitAsync(Limit);
+            var next = Result();
+            // On other threads, because a lock would block this one.
+            if (access != "clear")
+            {
+                Assert.Same(known, await Task.Run(() => cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default)).WaitAsync(Limit));
+                Assert.Same(known, await Task.Run(() => cache.GetAsync(stored, true, TimeSpan.Zero, Unexpected, default)).WaitAsync(Limit));
+            }
+            Assert.Same(next, await Task.Run(() => cache.GetAsync(new string('D', 64), false, TimeSpan.Zero, _ => Task.FromResult(next), default)).WaitAsync(Limit));
+            await Task.Run(() => cache.Clear(false)).WaitAsync(Limit);
+            Assert.False(waiting.IsCompleted);
+        }
+        finally { disk.Release.Set(); }
+        await waiting.WaitAsync(Limit);
+        // The cache was cleared during the read, so its answer does not count, and the new token is only for this caller.
+        if (access == "read") Assert.Equal(["read", "write", "read"], disk.Accesses);
+    }
+
+    // The first use can spend the grant. A token without a lifetime is not kept, so a second request would send the grant again.
+    [Fact]
+    public async Task CallersThatOverlapShareTheDiskAndTheRequest()
+    {
+        var disk = new FakeDisk { HoldNext = "read" };
+        var cache = new OAuthCache(() => Now, disk);
+        var token = new OAuthResult("synthetic", null, "read", null);
+        int requests = 0;
+        var callers = Enumerable.Range(0, 5).Select(_ => cache.GetAsync(Key, true, TimeSpan.Zero, _ =>
+        {
+            Interlocked.Increment(ref requests);
+            return Task.FromResult(token);
+        }, default)).ToArray();
+        await disk.Held.Task.WaitAsync(Limit);
+        disk.Release.Set();
+        Assert.All(await Task.WhenAll(callers).WaitAsync(Limit), result => Assert.Same(token, result));
+        Assert.Equal(1, requests);
+        Assert.Equal(["read"], disk.Accesses);
+    }
+
+    [Fact]
+    public async Task AStoredTokenThatEndsTooEarlyForACallerIsReplaced()
+    {
+        var disk = new FakeDisk();
+        var (stored, fresh) = (Result(), Result(60));
+        await new OAuthCache(() => Now, disk).GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(stored), default);
+        disk.HoldNext = "read";
+        var cache = new OAuthCache(() => Now, disk);
+        var first = cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, default);
+        await disk.Held.Task.WaitAsync(Limit);
+        var second = cache.GetAsync(Key, true, TimeSpan.FromMinutes(20), _ => Task.FromResult(fresh), default);
+        disk.Release.Set();
+        Assert.Same(stored, await first.WaitAsync(Limit));
+        Assert.Same(fresh, await second.WaitAsync(Limit));
+        Assert.Same(fresh, await cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, default));
+        Assert.Equal(["read", "write", "read", "write"], disk.Accesses);
+    }
+
+    [Fact]
+    public async Task ATokenThatWasRequestedBeforeAClearIsNeverWritten()
+    {
+        var disk = new FakeDisk();
+        var cache = new OAuthCache(() => Now, disk);
+        var pending = Pending();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = cache.GetAsync(Key, true, TimeSpan.Zero, _ =>
+        {
+            started.SetResult();
+            return pending.Task;
+        }, default);
+        await started.Task.WaitAsync(Limit);
+        cache.Clear(true);
+        var old = Result();
+        pending.SetResult(old);
+        Assert.Same(old, await request.WaitAsync(Limit));
+        Assert.Equal(["read", "clear"], disk.Accesses);
+    }
+
+    [Fact]
+    public async Task ATokenThatExpiresWhileTheFileIsInUseIsNotReturned()
+    {
+        var clock = Now;
+        var disk = new FakeDisk { HoldNext = "write" };
+        var cache = new OAuthCache(() => clock, disk);
+        var request = Task.Run(() => cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Result(1)), default));
+        await disk.Held.Task.WaitAsync(Limit);
+        clock = Now.AddMinutes(1);
+        disk.Release.Set();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => request.WaitAsync(Limit));
+        Assert.Contains("expired", error.Message);
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(next), default));
+    }
+
+    [Theory]
+    [InlineData("write")]
+    [InlineData("read")]
+    public async Task ClearingWaitsForTheDiskAndNoTokenComesBack(string access)
+    {
+        var disk = new FakeDisk();
+        var (old, fresh) = (Result(), Result());
+        if (access == "read") await new OAuthCache(() => Now, disk).GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(old), default);
+        disk.HoldNext = access;
+        var cache = new OAuthCache(() => Now, disk);
+        var request = Task.Run(() => cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(access == "read" ? fresh : old), default));
+        await disk.Held.Task.WaitAsync(Limit);
+        var clear = Task.Run(() => cache.Clear(true));
+        disk.Release.Set();
+        await clear.WaitAsync(Limit);
+        // A request that notices the cleared cache in time starts again and gets a new token.
+        if (access == "read" && await request.WaitAsync(Limit) == fresh) return;
+        Assert.Same(old, await request.WaitAsync(Limit));
+        Assert.Equal(0, disk.Count);
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(next), default));
+    }
+
+    [Fact]
+    public async Task ARequestDuringAClearDoesNotReadTheOldToken()
+    {
+        var disk = new FakeDisk();
+        var cache = new OAuthCache(() => Now, disk);
+        await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Result()), default);
+        disk.HoldNext = "clear";
+        var clear = Task.Run(() => cache.Clear(true));
+        await disk.Held.Task.WaitAsync(Limit);
+        var next = Result();
+        var request = Task.Run(() => cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(next), default));
+        disk.Release.Set();
+        await clear.WaitAsync(Limit);
+        Assert.Same(next, await request.WaitAsync(Limit));
+        Assert.Equal(["read", "write", "clear", "read", "write"], disk.Accesses);
+    }
+
+    [Fact]
+    public async Task ACallerCanLeaveWhileTheFileIsInUse()
+    {
+        var disk = new FakeDisk { HoldNext = "read" };
+        var cache = new OAuthCache(() => Now, disk);
+        using var cancel = new CancellationTokenSource();
+        var request = Task.Run(() => cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, cancel.Token));
+        await disk.Held.Task.WaitAsync(Limit);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(Limit));
+        disk.Release.Set();
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(next), default).WaitAsync(Limit));
+    }
+
     [Fact]
     public async Task LimitsActiveAcquisitionsAndEvictsTheEarliestExpiry()
     {

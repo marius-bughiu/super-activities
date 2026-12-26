@@ -316,7 +316,7 @@ The functions `vimAuditEventSuperActivities` and `vimAgentEventSuperActivities` 
 | `run.started` | Audit Event | `Start` | The Robot supplies the process name |
 | `run.completed`, `run.faulted` | Audit Event | `Stop` | The Robot supplies the process name |
 | `orchestrator.audit`, `orchestrator.organization_audit` | Audit Event | `Create`, `Set` for an update, `Delete` or `Other` | None. The audit of the organization has no name of the object, so `Object` is its area, such as `User`. |
-| `ai.call` | [Agent Event](https://learn.microsoft.com/en-us/azure/sentinel/normalization-schema-agent) | None in this schema | None |
+| `ai.call` | [Agent Event](https://learn.microsoft.com/en-us/azure/sentinel/normalization-schema-agent) | The operation, such as `chat`, or `ai.call` if the record names none | None |
 
 The other events have no schema here, because a mandatory field is unknown or would be a guess:
 
@@ -338,7 +338,8 @@ and its `Operation` is `Login`. Query the other events with [`SuperSecurity`](#q
 first table. Most audits of Orchestrator do not tell whether an action succeeded. Their result is `NA`.
 `EventVendor` and `EventProduct` are `UiPath` and `Orchestrator` for them, and `Super` and `Super Activities` for the other events.
 Neither pair is in Microsoft's list of vendors.
-The parsers do not remove duplicates, because ASIM translates each record on its own.
+The parsers do not remove duplicates, because ASIM translates each record on its own. `EventUid` is the ID that Azure gives to each
+record, so two copies have different ones. `EventOriginalUid` is the same for both.
 
 To include the parsers in `_Im_AuditEvent` and `_Im_AgentEvent`, add a line to your
 [custom unifying parsers](https://learn.microsoft.com/en-us/azure/sentinel/normalization-manage-parsers) `Im_AuditEventCustom` and
@@ -364,7 +365,8 @@ about 200 jobs do that at the same time, deploy a second rule with another `rule
 Super repeats a request after a network error, after an answer that breaks off and after HTTP 408, 429, 500, 502,
 503 and 504. The wait starts at one second and grows to 30 seconds. If Azure asks for a longer one with
 `Retry-After`, all requests for events wait, up to five minutes. Attempts for one batch end after ten minutes.
-The sign-in follows the same limits, and a token is used until five minutes before its end.
+The sign-in follows the same limits, also if the token service or the managed identity endpoint asks for a wait. A token is
+used until five minutes before its end.
 
 Only HTTP 204 counts as delivered. It is the one answer that the API documents for success, and a proxy with a sign-in page can
 answer every request with HTTP 200. HTTP 400 and 413 cost the events of one request. After 401, 403 and 404 Super leaves out the

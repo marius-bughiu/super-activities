@@ -145,6 +145,51 @@ public sealed class PresetTests
         });
     }
 
+    // Encoded spaces in front of the value mean nothing.
+    [Theory, InlineData("Grafana Cloud", "Basic "), InlineData("Generic OTLP", "basic "), InlineData("Grafana Cloud", " \t Basic ")]
+    public void AnExplicitBasicHeaderAlsoProtectsWhatItEncodes(string preset, string scheme)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.Preset] = preset;
+        job.Settings[Keys.CaptureArguments] = true;
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=" + Uri.EscapeDataString(scheme + Encoded(Pair))), ("SUPER_DIAGNOSTICS", "Verbose")))
+            job.Run(Workflow(Work("Step", "Sent " + Token)));
+
+        Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(Token));
+        Assert.Contains(receiver.Spans, span => span.Name == "Step");
+        Assert.All(receiver.Requests, request =>
+        {
+            Assert.Equal(scheme.TrimStart() + Encoded(Pair), request.Headers["Authorization"]);
+            Assert.DoesNotContain(Token, Encoding.UTF8.GetString(request.Body));
+        });
+    }
+
+    [Theory]
+    [InlineData("Sentry", "x-sentry-auth=sentry%20sentry_key=" + Token, "sentry sentry_key=" + Token)]
+    [InlineData("Sentry", "X-Sentry-Auth=Sentry%20sentry_version%3D7%2C%20sentry_key%3D" + Token + "%2C%20sentry_client%3Drpa",
+        "Sentry sentry_version=7, sentry_key=" + Token + ", sentry_client=rpa")]
+    [InlineData("Generic OTLP", "x-sentry-auth=Sentry sentry_secret=" + Token, "Sentry sentry_secret=" + Token)]
+    public void AnExplicitSentryHeaderAlsoProtectsItsKey(string preset, string header, string value)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.Preset] = preset;
+        job.Settings[Keys.CaptureArguments] = true;
+        // The key of the preset is not needed, so its missing asset does not matter.
+        job.Settings[Keys.ApiKey] = "asset:Missing";
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", header), ("SUPER_DIAGNOSTICS", "Verbose")))
+            job.Run(Workflow(Work("Step", "Sent " + Token)));
+
+        Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(Token));
+        Assert.Contains(receiver.Spans, span => span.Name == "Step");
+        Assert.All(receiver.Requests, request =>
+        {
+            Assert.Equal(value, request.Headers["x-sentry-auth"]);
+            Assert.DoesNotContain(Token, Encoding.UTF8.GetString(request.Body));
+        });
+    }
+
     [Fact]
     public void ForEachSettingTheHigherSourceWins()
     {
@@ -245,6 +290,9 @@ public sealed class PresetTests
     [InlineData("Datadog", Site, "private-ä", "characters that a header cannot hold")]
     [InlineData("Grafana Cloud", Site, "glc_private", "the instance ID, a colon and the token")]
     [InlineData("Grafana Cloud", Site, "cHJpdmF0ZQ==", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, "private:", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, ":private", "the instance ID, a colon and the token")]
+    [InlineData("Grafana Cloud", Site, "cHJpdmF0ZTo=", "the instance ID, a colon and the token")]
     [InlineData("private", Site, "private", "The preset must be one of Generic OTLP, OpenTelemetry Collector, Azure Monitor,")]
     public void AnUnusableSettingIsReportedByItsKindOnly(string preset, string? address, string? key, string expected)
     {

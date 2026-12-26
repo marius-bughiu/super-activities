@@ -87,6 +87,10 @@ The command sends one query for one job. It reads at most 20,000 records, faults
 Argument values of successful activities stay in Azure. The service has [its own limits](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits)
 for size and rate. Only the public Azure cloud is supported.
 
+`appinsights` asks for a token for `https://api.applicationinsights.io` and `loganalytics` for one for `https://api.loganalytics.io`.
+Queries of `loganalytics` go to the newer address `https://api.loganalytics.azure.com`. Microsoft's
+[client library](https://github.com/Azure/azure-sdk-for-net/blob/47cac971b6bf14067622b121ded77a59edafee08/sdk/monitor/Azure.Monitor.Query.Logs/src/Models/LogsQueryAudience.cs) uses the same audience for tokens.
+
 ### Grafana Tempo and Jaeger
 
 Use an `https` address. Only a server on the same computer can use `http`. If the server needs a sign-in, set
@@ -94,13 +98,17 @@ Use an `https` address. Only a server on the same computer can use `http`. If th
 only read. The command sends it to the scheme, host and port of `--source` and nowhere else. For a Tempo server with
 [tenants](https://grafana.com/docs/tempo/latest/operations/manage-advanced-systems/multitenancy/) add `--tenant`.
 
-The trace ID of a job is normally its key without hyphens, so the command asks for this trace first. A job that
-[continues the trace of its caller](trace-context.md) has another ID. Then the command searches for the attribute
-`io.github.marius_bughiu.super.job.key` in the last seven days. Change this with `--lookback`.
+The trace ID of a job is normally its key without hyphens, so the command asks for this trace first. A workflow run that
+[continues the trace of its caller](trace-context.md) has another ID, and one job can have runs of both kinds. So the command always
+searches for the attribute `io.github.marius_bughiu.super.job.key` too, in the last seven days. Change this with `--lookback`. If the
+first trace is older, the search covers the same number of days around it.
+
+If this search fails or misses the first trace, the result is not complete. A note says so. The exit code is then 3 for a job
+without a failure, because another run can have failed.
 
 **This search needs Jaeger 2.19 or later.** Older versions have [other parameter names](https://github.com/jaegertracing/jaeger/blob/v2.18.0/cmd/jaeger/internal/extension/jaegerquery/internal/apiv3/http_gateway.go)
-and no search by attribute. Some storages of Jaeger search only within one service. Pass the process name with `--service` for these. If the
-server rejects the search, a note says so and the exit code is 3. Older versions still find a trace that has the ID of the job.
+and no search by attribute. Some storages of Jaeger search only within one service. Pass the process name with `--service` for these. Older versions still show a trace
+that has the ID of the job.
 
 The command uses the documented [Tempo](https://grafana.com/docs/tempo/latest/api_docs/) paths `/api/v2/traces` and `/api/search`
 and the [Jaeger](https://www.jaegertracing.io/docs/latest/architecture/apis/) path `/api/v3/traces`. The older `/api/traces` of
@@ -127,14 +135,17 @@ A breakpoint at the wrong activity costs more time than none. So each location s
 
 | `basis` | Meaning |
 | --- | --- |
-| `confirmed` | The run recorded the IdRef, and exactly one activity in the project has this IdRef, name and type. |
-| `recorded` | The run recorded the IdRef. The file is the one that the run started with. The activity can be in a file that it invokes. |
+| `confirmed` | The run recorded the IdRef, and exactly one activity in the project has this IdRef, name and type, with the same CLR namespace. |
+| `recorded` | The run recorded the IdRef. The file is the one that the run started with. The activity can be in a file that it invokes. `candidates` lists an activity whose namespace cannot be compared. |
 | `matched` | The run recorded no IdRef. Exactly one activity in the project has this name and type. **This is no proof.** |
 | `unknown` | Several activities fit, or none does. Up to five are listed under `candidates`. |
 
 Pass the project in the version that the job ran. Compare it with the version in the first line of the output. Telemetry cannot
 prove a location, because it has the [definition ID](telemetry/1.2.0.md) of the runtime and not the IdRef. The runtime assigns that number when it loads a workflow, so the
 XAML file does not contain it. If a workflow in the project cannot be read, nothing is confirmed.
+
+An activity in XAML can have a web address instead of its CLR namespace. The addresses of the workflow framework and of UiPath each stand for
+several known namespaces. Any other address does not tell the namespace, so such an activity is never `confirmed`.
 
 ## Continue in the debugger
 
@@ -159,7 +170,7 @@ This hand-off is [not verified](robot-compatibility.md#job-traces).
 | `notice`, `schemaVersion`, `view`, `jobKey`, `backend` | What this is. A new minor version only adds fields. |
 | `complete` | `false` if the store has or can have more records of the job |
 | `job` | `process`, `version`, `outcome`, `failed` if the outcome is known, `start`, `durationMs`, `activitiesFound` and the [counts of the run](run-summary.md) if it recorded them |
-| `faults[]` | `exception`, `message`, `time`, `handled`, `kind`, `activity`, `activityType`, `location`, `breakpoint`, `path`, `causes` and `values`. Those that nobody handled come first. |
+| `faults[]` | `exception`, `message`, `time`, `handled`, `kind`, `activity`, `activityType`, `location`, `breakpoint`, `path`, `causes` and `values`. Those that nobody handled come first. An activity that failed without a recorded exception is listed without `exception`. |
 | `activities[]` | `name`, `type`, `state`, `start`, `durationMs`, `ownMs`, `parent` and `location`. `ownMs` leaves out the time of recorded activities inside. |
 | `groups[]` | Only if `get` leaves activities out: `name`, `type`, `count`, `failed`, `totalMs` and `longestMs` of the 20 names with the most time |
 | `omitted` | How many `activities` and `faults` are left out |
@@ -167,14 +178,15 @@ This hand-off is [not verified](robot-compatibility.md#job-traces).
 
 Empty values are left out. The JSON stays below `--max-output`, 40,000 bytes unless you change it. For a longer job, `get` keeps the failed and the
 longest activities, adds `groups` and counts the rest in `omitted`. At most 20 faults with 32 values each are shown. If that is still too long, the faults lose their
-path, causes, values and candidates. A note names everything that is left out.
+path, causes, values and candidates, and then file names and IdRefs above 60 characters. A note names everything that is left out.
 
 `--json` writes characters outside ASCII as `\u` escapes, so the encoding of the console cannot change them. The text output uses that
 encoding, which may not have every character. Use `--json` in scripts.
 
 The `outcome` is that of the workflow run in which the job started. It is `Unfinished` if the last recorded part of the job has no end: the job is paused or
 running, or records are lost. It is `Unknown` if the record of the job is missing, or if several runs
-[without a known caller](telemetry/1.2.0.md#count-jobs) ended differently, because a caller can handle a failure.
+[without a known caller](telemetry/1.2.0.md#count-jobs) ended differently, because a caller can handle a failure. Runs also differ if only one of them has
+the status Error, which [Record Exception](custom-spans.md#record-exception) can set on a run that ends normally.
 
 | Exit code | Meaning |
 | --- | --- |

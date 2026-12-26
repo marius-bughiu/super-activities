@@ -10,6 +10,7 @@ namespace Super.Extensions;
 internal sealed class CentralPolicy
 {
     internal const string RejectedKind = "policy.rejected", UnavailableKind = "policy.unavailable", GapKind = "policy.gap";
+    private const string TooLarge = "too_large";
     internal static readonly CentralPolicy None = new(null, null);
     // The whole wait of a job for its policy.
     internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
@@ -40,6 +41,8 @@ internal sealed class CentralPolicy
     internal bool Blocks { get; }
     /// <summary>The operator permits no run without the policy, whether the policy or the attach is the problem.</summary>
     internal bool Closed { get; private set; }
+    /// <summary>The operator, and not the project, wants a job to fail if Super cannot attach.</summary>
+    internal bool FailsJob => Closed || Rules?.Find(SuperExtensionsSettingKeys.FailJobOnAttachFailure) != null;
     /// <summary>The types that the policy names, and those that its switches turn on.</summary>
     internal HashSet<string> Required { get; }
     internal HashSet<string> Forbidden { get; }
@@ -92,6 +95,8 @@ internal sealed class CentralPolicy
         var fallback = Within(options.Grace) ? cached!.Value.Policy : null;
         string document;
         try { document = Fetch(run, options, profile, retry); }
+        // The store answered, so this is no outage.
+        catch (Exception ex) when (Describe(ex) == TooLarge) { return Failed(run, options, closed, RejectedKind, TooLarge, closed ? null : fallback); }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             return Failed(run, options, closed && fallback == null, UnavailableKind, Describe(ex), fallback);
@@ -102,8 +107,18 @@ internal sealed class CentralPolicy
             if ((options.Id ?? cached?.Policy.Stamp.Id ?? policy.Stamp.Id) != policy.Stamp.Id) throw new PolicyException("wrong_id", "");
             if (cached?.Policy.Stamp is { } known && (policy.Stamp.Version < known.Version ||
                 policy.Stamp.Version == known.Version && policy.Stamp.Sha256 != known.Sha256)) throw new PolicyException("old_version", "");
+            // Another job can have saved a later version since this one asked. That one applies here too.
+            var later = cache.Newest(DateTime.UtcNow)?.Policy;
+            bool overtaken = later?.Stamp.Id == policy.Stamp.Id && later.Stamp.Version > policy.Stamp.Version;
+            if (overtaken) policy = later!;
+            else if (later?.Stamp is { } saved && saved.Id == policy.Stamp.Id && saved.Version == policy.Stamp.Version && saved.Sha256 != policy.Stamp.Sha256)
+            {
+                // The rules that the other job has just read are not older than the ones from before.
+                if (options.Grace > TimeSpan.Zero) fallback = later;
+                throw new PolicyException("old_version", "");
+            }
             if (policy.Expired(now)) throw new PolicyException("expired", "");
-            if (!cache.Save(document))
+            if (!overtaken && !cache.Save(document))
                 DiagnosticLog.Write(run.Runtime, "SUPER-D014", "Could not cache the policy. Later runs need its store, and Super " +
                     "cannot notice an older version. Check Super.Policy.CacheDirectory.", TraceEventType.Warning);
             return new(options, policy);
@@ -127,6 +142,7 @@ internal sealed class CentralPolicy
     private static string Describe(Exception ex) => ex switch
     {
         OrchestratorException { StatusCode: { } status } => "http_" + (int)status,
+        OrchestratorException { TooLarge: true } => TooLarge,
         TimeoutException or OperationCanceledException => "timeout",
         PolicyException problem => problem.Reason,
         _ => "unreachable"
@@ -175,7 +191,7 @@ internal sealed class CentralPolicy
 
     private static string ReadFile(string path)
     {
-        if (new FileInfo(path).Length > SignedDocument.MaxLength) throw new IOException();
+        if (new FileInfo(path).Length > SignedDocument.MaxLength) throw new PolicyException(TooLarge, "");
         return File.ReadAllText(path);
     }
 }

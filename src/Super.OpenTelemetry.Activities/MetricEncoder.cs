@@ -6,28 +6,39 @@ namespace Super.OpenTelemetry.Activities;
 /// <summary>Writes one metric with field numbers from metrics.proto of opentelemetry-proto v1.12.0.</summary>
 internal sealed class MetricEncoder(bool cumulative)
 {
-    // A request splits between records only.
-    private const int PointsPerRecord = 200;
+    // A request splits between records only, so one record must be far below the limit for a request.
+    private const int RecordBytes = OtlpRequest.MaxBytes / 16;
 
     /// <summary>Encode everything in as few requests as the size limit allows.</summary>
     internal IEnumerable<byte[]> Encode(IReadOnlyCollection<KeyValuePair<string, string>> resource, IEnumerable<MetricData> metrics) =>
-        OtlpRequest.Encode(resource, metrics.SelectMany(static metric =>
-            metric.Points.Chunk(PointsPerRecord).Select(points => metric with { Points = points })), Write);
+        OtlpRequest.Encode(resource, metrics.SelectMany(Split), Write);
 
-    private void Write(ProtoWriter writer, MetricData metric)
+    /// <summary>Encode the points of one metric in parts. A part ends before the point that makes it too large.</summary>
+    private IEnumerable<(Instrument Instrument, byte[] Points)> Split(MetricData metric)
     {
-        var instrument = metric.Instrument;
+        var encoded = new ProtoWriter();
+        foreach (var point in metric.Points)
+        {
+            int before = encoded.Length;
+            int start = encoded.Begin(1);
+            if (metric.Instrument.Kind == MetricKind.Histogram) Histogram(encoded, metric.Instrument, point);
+            else Number(encoded, metric.Instrument, point);
+            encoded.End(start);
+            if (before == 0 || encoded.Length <= RecordBytes) continue;
+            yield return (metric.Instrument, encoded.Written[..before].ToArray());
+            encoded.RemoveStart(before);
+        }
+        if (encoded.Length > 0) yield return (metric.Instrument, encoded.Written.ToArray());
+    }
+
+    private void Write(ProtoWriter writer, (Instrument Instrument, byte[] Points) record)
+    {
+        var (instrument, points) = record;
         writer.Text(1, instrument.Name);
         if (instrument.Description != null) writer.Text(2, instrument.Description);
         if (instrument.Unit != null) writer.Text(3, instrument.Unit);
         int data = writer.Begin(instrument.Kind switch { MetricKind.Gauge => 5, MetricKind.Counter => 7, _ => 9 });
-        foreach (var point in metric.Points)
-        {
-            int start = writer.Begin(1);
-            if (instrument.Kind == MetricKind.Histogram) Histogram(writer, instrument, point);
-            else Number(writer, instrument, point);
-            writer.End(start);
-        }
+        writer.Append(points);
         // A gauge has no temporality.
         if (instrument.Kind != MetricKind.Gauge) writer.Varint(2, cumulative ? 2u : 1u);
         if (instrument.Kind == MetricKind.Counter) writer.Varint(3, 1);

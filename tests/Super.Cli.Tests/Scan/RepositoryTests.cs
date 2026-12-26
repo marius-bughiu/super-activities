@@ -102,6 +102,29 @@ public sealed class RepositoryTests : IDisposable
         ], scan.Problems);
     }
 
+    // The index gets the links, because Windows may forbid to create one.
+    [Fact]
+    public async Task ALinkIsNoMissingFile()
+    {
+        string orders = Repository("orders", name =>
+        {
+            _fixture.Project($"{name}/Load");
+            _fixture.Project($"{name}/Post", ScanFixture.Manifest(main: "Flows/Main.xaml"));
+            _fixture.Write($"{name}/Linked/Main.xaml", ScanFixture.Workflow(""));
+        });
+        string target = Path.Combine(_fixture.Root, "target");
+        File.WriteAllText(target, "../shared");
+        string blob = ReviewFixture.GitIn(orders, "hash-object", "-w", target);
+        foreach (string link in new[] { "Load/.settings", "Post/Flows", "Linked/project.json" }) ReviewFixture.GitIn(orders, "update-index", "--add", "--cacheinfo", $"120000,{blob},{link}");
+        ReviewFixture.GitIn(orders, "commit", "--quiet", "-m", "Links");
+        var scan = await _fixture.ScanAsync(3, "--repos", List("estate/orders"));
+        Assert.Equal(["orders/Linked", "orders/Load", "orders/Post"], scan.Ids);
+        Assert.Equal(["project.json: The file is a link. It was not read."], Scan.Texts(scan.Process("orders/Linked")));
+        Assert.Equal(["unknown", "absent"], [scan.Fact("orders/Load", "superSettings"), scan.Fact("orders/Post", "superSettings")]);
+        Assert.Equal("unknown: unreadable", scan.Fact("orders/Post", "superInitializeFirst"));
+        Assert.Equal(["Flows/Main.xaml: The entry point cannot be read."], Scan.Texts(scan.Process("orders/Post")));
+    }
+
     // As text, two names that differ in a byte outside UTF-8 look the same. A file system can refuse them, so this adds one to the index.
     [Fact]
     public async Task ReportsFilesWithoutAReadableName()

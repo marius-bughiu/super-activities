@@ -320,6 +320,21 @@ public sealed class TableDiffTests
     }
 
     [Fact]
+    public void TheOrderOfTheRowsDoesNotDecideHowKeysAreRead()
+    {
+        var day = new DateTime(2026, 1, 2);
+        var moment = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        object[] values = [day, 1, moment], texts = ["2026-01-02", "1", "2026-01-02T03:04:05+02:00"];
+        foreach (int[] order in new int[][] { [0, 1, 2], [1, 2, 0], [2, 0, 1] })
+        {
+            var typed = Table("Id", [.. order.Select(i => new[] { values[i] })]);
+            // Each text needs a value of its kind somewhere in the column.
+            Assert.Equal(0, Compare(typed, Table("Id", [day], ["1"], [moment]), "Id", rules: new() { ConvertText = true }).Count);
+            Assert.Equal(0, Compare(typed, Table("Id", [.. texts.Take(2).Select(text => new object[] { text }), [moment]]), "Id", rules: new() { ConvertText = true }).Count);
+        }
+    }
+
+    [Fact]
     public void ConvertTextReadsTheSameWayInEveryCulture()
     {
         var before = CultureInfo.CurrentCulture;
@@ -353,6 +368,13 @@ public sealed class TableDiffTests
             Assert.True(Equal("1.7976931348623157E+308", double.MaxValue, rules));
             Assert.True(Equal("5E-324", double.Epsilon, rules));
             Assert.True(Equal("0E9", 0, rules));
+            Assert.True(Equal("-0.0E-400", 0, rules));
+            // No Double is as small as this, but it is not zero.
+            foreach (string small in new[] { "1E-400", "-0.01e-399" })
+            {
+                Assert.False(Equal(small, 0, rules));
+                Assert.Equal(2, Compare(Table("Id", [small]), Table("Id", [0]), "Id", rules: rules).Count);
+            }
             // Not a number, or none that a Double could be.
             foreach (string word in new[] { "NaN", "Infinity", "1E400", "1E", ".", "-", "", "0x10", "1 0" }) Assert.False(Equal(word, 1, rules));
             Assert.False(Equal("NaN", double.NaN, rules));

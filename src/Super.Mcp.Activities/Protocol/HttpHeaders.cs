@@ -73,10 +73,12 @@ internal static class HttpHeaders
     // Servers built with the C# SDK describe an optional parameter as ["string","null"].
     private static bool IsPrimitive(JsonElement schema)
     {
-        if (!schema.TryGetProperty("type", out var type)) return false;
-        var names = (type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().ToList() : [type]).Select(name => name.GetRawText()).Where(name => name != "\"null\"").ToList();
-        return names.Count > 0 && names.All(name => name is "\"string\"" or "\"integer\"" or "\"boolean\"");
+        if (!schema.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.Array) return IsPrimitive(schema.Text("type"));
+        var names = type.EnumerateArray().Where(name => name.ValueKind != JsonValueKind.String || !name.ValueEquals("null")).ToList();
+        return names.Count > 0 && names.All(name => name.ValueKind == JsonValueKind.String && IsPrimitive(name.GetString()));
     }
+
+    private static bool IsPrimitive(string? type) => type is "string" or "integer" or "boolean";
 
     /// <summary>The headers for a call. An argument that is missing or null has none.</summary>
     internal static IReadOnlyList<KeyValuePair<string, string>> Values(IReadOnlyList<MirroredArgument> mirrored, JsonObject arguments)
@@ -94,13 +96,26 @@ internal static class HttpHeaders
                 JsonValueKind.True => "true",
                 JsonValueKind.False => "false",
                 // A Decimal of the workflow can be 5.0, which is a whole number in JSON Schema too.
-                JsonValueKind.Number when element.TryGetDecimal(out decimal number) && number is >= -SafeInteger and <= SafeInteger && number == Math.Truncate(number) =>
+                JsonValueKind.Number when IsWhole(element.GetRawText()) && element.TryGetDecimal(out decimal number) && number is >= -SafeInteger and <= SafeInteger =>
                     ((long)number).ToString(CultureInfo.InvariantCulture),
                 _ => throw new McpException("An argument that the tool wants in a header is not a text, a whole number or a Boolean.")
             };
             result.Add(new(item.Name, text!));
         }
         return result;
+    }
+
+    // The text decides, because a Decimal rounds 1e-29 to zero. The header would then differ from the body.
+    private static bool IsWhole(string number)
+    {
+        var parts = number.Split('e', 'E');
+        string whole = parts[0].Split('.')[0];
+        // The digits without the zeros at the end. The number is whole if the point is not in front of one of them.
+        string digits = parts[0].Replace(".", "", StringComparison.Ordinal).TrimEnd('0');
+        if (digits.TrimStart('-', '0').Length == 0) return true;
+        int exponent = 0;
+        return (parts.Length == 1 || int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)) &&
+            (long)whole.Length + exponent >= digits.Length;
     }
 
     // RFC 9110, section 5.6.2

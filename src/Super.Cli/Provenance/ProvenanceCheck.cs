@@ -40,7 +40,8 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
         var commits = await GitRepository.CommitsAsync(folder, head, target, MaxCommits, token);
         // An empty range is a wrong order of the versions, or the same version twice.
         if (commits.Count == 0) throw new InvalidDataException("The second version has no commit that the first one does not have. Nothing was checked.");
-        var agents = commits.Select(commit => (commit.Id, Agent: KnownAgents.In(commit))).Where(commit => commit.Agent != null).ToDictionary(commit => commit.Id, commit => commit.Agent!);
+        var named = commits.Select(commit => (commit.Id, Agents: KnownAgents.In(commit).ToArray())).Where(commit => commit.Agents.Length != 0).ToList();
+        var agents = named.ToDictionary(commit => commit.Id, commit => commit.Agents[0]);
         var changes = await GitRepository.ChangesAsync(folder, commits, token);
         var parents = commits.ToDictionary(commit => commit.Id, commit => Math.Max(1, commit.Parents.Length));
 
@@ -58,6 +59,8 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
         // An entry makes a file an agent's file for good. Also one that this range removed.
         names.Follow(origins, await MarksAsync(objects, entries.Union(accepted), known, names, changes, token), token);
 
+        // A file shows one agent. No other one that a commit of the range or an entry names is a reviewer either.
+        var declared = named.SelectMany(commit => commit.Agents).Concat(entries.Select(entry => entry.Agent)).SelectMany(KnownAgents.Parts).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var byPath = entries.ToLookup(entry => entry.Path, StringComparer.Ordinal);
         var found = new List<AgentFile>();
         var deleted = new List<string>();
@@ -75,16 +78,16 @@ internal sealed class ProvenanceCheck(string folder, bool squashed)
             // The target already has this content. An agent's change that was taken back needs no review.
             if (old.Any(version => version.TryGetValue(path, out var same) && same == file)) continue;
             string hash = await HashAsync(objects, file.Kind, file.Id, token);
-            found.Add(new(path, file.Kind, hash, State(byPath[path], accepted, file.Kind, hash, agent), agent, commit));
+            found.Add(new(path, file.Kind, hash, State(byPath[path], accepted, file.Kind, hash, agent, declared), agent, commit));
         }
         return new(target, head, commits.Count, agents.Count, [.. found], [.. deleted], ignored);
     }
 
-    private static ReviewState State(IEnumerable<ProvenanceEntry> entries, HashSet<ProvenanceEntry> accepted, EntryKind kind, string hash, string agent)
+    private static ReviewState State(IEnumerable<ProvenanceEntry> entries, HashSet<ProvenanceEntry> accepted, EntryKind kind, string hash, string agent, HashSet<string> declared)
     {
         // Somebody can also name an agent that the table does not know, as the agent and as the reviewer.
-        var names = entries.SelectMany(entry => new[] { entry.Agent, entry.Model ?? "" }).Append(agent).SelectMany(KnownAgents.Parts).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bool ByAgent(ProvenanceEntry entry) => KnownAgents.Parts(entry.Reviewer!).Any(names.Contains) || KnownAgents.IsNoPerson(entry.Reviewer);
+        var names = entries.Select(entry => entry.Model ?? "").Append(agent).SelectMany(KnownAgents.Parts).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool ByAgent(ProvenanceEntry entry) => KnownAgents.Parts(entry.Reviewer!).Any(part => names.Contains(part) || declared.Contains(part)) || KnownAgents.IsNoPerson(entry.Reviewer);
         var reviews = entries.Where(entry => entry.Reviewer != null).ToList();
         var exact = reviews.Where(entry => entry.Kind == kind && entry.Sha256 == hash).ToList();
         return exact.Any(entry => !ByAgent(entry) && accepted.Contains(entry)) ? ReviewState.Reviewed

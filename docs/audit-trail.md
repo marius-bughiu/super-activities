@@ -168,7 +168,7 @@ The trail writes one object for each checkpoint, `<prefix>/<chain ID>/00000001.j
 has a token over its signature. This is the only time in the trail that does not depend on the Robot. The authority
 receives a digest and nothing else. If it does not answer within half of `FlushSeconds`, and at most five seconds, the
 checkpoint is sent without a token and `super audit verify --timestamp-ca` reports it. The trail then does not ask again
-for 30 seconds, so more checkpoints can lack a token.
+for 30 seconds, so more checkpoints can lack a token. An authority that refuses at once is asked again for the next checkpoint.
 
 ## What the chain holds
 
@@ -238,6 +238,7 @@ is reported.
 | Event | Result |
 | --- | --- |
 | The key or the storage does not answer | Signed or unsigned files wait in the directory. The run tries again every 30 seconds, also with files that an earlier run left. Its own files go first. At its end it waits up to `FlushSeconds` and logs `SUPER-D030`. A later run with the trail on this machine delivers the rest. |
+| One of two destinations fails | The other one still gets every checkpoint. The files stay in the directory until both have them. |
 | The process ends early | The next run adds a checkpoint with the end `abandoned` and signs it. Verify reports it, because nobody watched the file in between. |
 | The operator permits [no run without the policy](signed-policy.md#cache-and-outages), and there is none | The job fails in **Super Initialize**. Its chain has the policy event and no end, and Verify reports `open`. |
 | The disk is full, or the folder reached `MaxMegabytes` or 10,000 files | The job continues. The chain gets an `audit.gap` record with the number of lost records as soon as it can write again. Without another chance the chain has no end, or the job has no chain. |
@@ -362,6 +363,9 @@ A segment is an append-only file `super-audit-<UTC time>-<GUID>.jsonl` with comp
   process that ended, and the next run can take it over.
 - Each append is flushed to the disk. A partial last line of a crashed process does not count and is overwritten by
   the next append.
+- After the last line a file can have marks of `#` and 16 hexadecimal digits. Each is a digest of a destination that already
+  has the segment. A later run sends it only to the others. Marks do not wait for the disk. After a power failure such a
+  destination can get the segment again.
 - Files are private to the current user, as described in the [file inventory](security/local-artifacts.md#audit-trail).
 - A full store is an error for the writer. It counts its files after it created a new one and removes that one if there
   are too many. Processes that start one at the same moment can all be refused, but none deletes the file of another.

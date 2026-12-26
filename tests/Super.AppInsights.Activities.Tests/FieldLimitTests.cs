@@ -235,8 +235,12 @@ public sealed class FieldLimitTests
     [InlineData("[redacted:Byte[][,]]", 16)]
     [InlineData("[redacted:Byte[][,]]", 19)]
     [InlineData("[unformattable:Order[]]", 22)]
+    [InlineData("[redacted:Long]", 1000)]
+    [InlineData("[unformattable:Long[]]", 1000)]
     public void ACutNeverSplitsACharacterOrAReplacement(string unit, int inside)
     {
+        // The longest type name that .NET allows.
+        unit = unit.Replace("Long", new string('N', 1023));
         int room = FieldLimits.Value - Marker(10_000).Length;
         var text = new string('x', room - inside) + unit;
         text += new string('x', 10_000 - text.Length);
@@ -311,7 +315,7 @@ public sealed class FieldLimitTests
         Assert.Equal((1024, "1500"), (dependency.Name.Length, dependency[Prefix + "name.length"]));
         // The operation of every item has the name of the request.
         Assert.Equal((request.Name, "2000"), (dependency.OperationName, dependency[Prefix + "operation_Name.length"]));
-        Assert.Equal(request.Name, request.OperationName);
+        Assert.Equal((request.Name, "2000"), (request.OperationName, request[Prefix + "operation_Name.length"]));
         Assert.Equal(request.Name, Assert.Single(items, item => item.Kind == "EventData").OperationName);
         var code = dependency.Data.GetProperty("resultCode").GetString()!;
         Assert.Equal((1024, "1200"), (code.Length, dependency[Prefix + "resultCode.length"]));

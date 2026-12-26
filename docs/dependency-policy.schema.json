@@ -282,6 +282,7 @@
           "file": {
             "type": "string",
             "minLength": 1,
+            "pattern": "\\S",
             "description": "Path of the file in the documentation of the package or in the folder of the skill. * and ? are wildcards."
           },
           "sha256": {
@@ -296,6 +297,19 @@
           ],
           "sha256": [
             "file"
+          ]
+        },
+        "if": {
+          "properties": {
+            "rule": {
+              "pattern": "^[Ss][Uu][Pp][Ee][Rr]-[Ss][Uu][Pp]-"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "file",
+            "sha256"
           ]
         }
       }

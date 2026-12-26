@@ -84,6 +84,8 @@ a fixed length above. Name `decimal(18,2)` for amounts, because many databases e
 - An Avro union of `null` and one type is a column that can be empty. Other unions become JSON text.
 - Avro reads with the schema in the file. It cannot map the data to another reader schema. For **Write Avro** you can
   supply the schema of the receiver, and its fields without a column get their defaults. A default that does not fit its type is an error.
+- Field names and enum symbols of an Avro schema can only contain letters, digits and underscores and cannot start
+  with a digit, as the specification demands. A schema with other names is rejected. The name of a type can have a namespace with dots.
 - Parquet files with encryption, LZO, the old Hadoop form of LZ4 or data in other files are rejected. Avro files
   with bzip2 or xz are rejected. The message names the reason.
 
@@ -138,6 +140,10 @@ A date in the form of the culture needs a day, a month and a year of four digits
 `1. Mai 2024` and `31.12.2024 14:30`. The texts `1.5`, `12.2026`, `10:30` and `31.12.24` are errors, because .NET would take the
 missing parts from the current date and guess the century.
 
+Nothing between two delimiters is a missing value. An empty field in quotes (`""`) is an empty value in a column of type
+`string` or `binary`. In a column of any other type it is a missing value too and not an error, because many programs put
+quotes around every field.
+
 An exported CSV file has the exact text of each value. Spreadsheet programs can treat a text that starts with
 `=`, `+`, `-` or `@` as a formula. The converter does not change data to prevent this. See
 [CSV injection](https://owasp.org/www-community/attacks/CSV_Injection) before you send files with foreign text to people.
@@ -147,8 +153,10 @@ An exported CSV file has the exact text of each value. Spreadsheet programs can 
 **Read YAML** returns a JToken, so its result works with the [JSON activities](json-activities.md) and with
 `Newtonsoft.Json.Linq`. **Write YAML** takes a JObject, a dictionary or JSON text.
 
-`true`, `false`, `null` and numbers in the form of JSON have a type. Everything else is text, also `no`, `007`
-and dates. **Write YAML** puts such texts in quotes, because other YAML versions read them differently.
+`true`, `false`, `null` and numbers in the form of JSON have a type. As in YAML 1.2, `True` and `TRUE` mean the same as
+`true`, and so on. `~` and an empty value are null. Everything else is text, also `tRuE`, `no`, `007` and dates.
+**Write YAML** puts such texts in quotes, because other YAML versions read them differently. A value with a standard tag
+must match the tag, so `!!int 1.5` is an error.
 
 The loader never creates a .NET object from a name in the file. Tags such as `!MyType`, `!!python/object` or
 `!<tag:example.com,2026:x>` are rejected. [Configuration files](configuration-activities.md) use the same code.
@@ -164,6 +172,7 @@ A small file can declare any size. The readers allocate memory only for data tha
 | Uncompressed Parquet page or Avro block | 128 MiB |
 | Pages and dictionaries of all columns at the same time | 1 GiB, and 64 MiB for converted dictionary values |
 | One text or binary value | 64 MiB |
+| JSON text of one nested value | 67,108,864 characters |
 | Items in one nested value | 1,000,000 |
 | Rows of Read Parquet and Read Avro | **Maximum rows**, 1,000,000 by default |
 | One table | 1 GiB of text and binary data, and 100,000,000 values (rows times columns) |

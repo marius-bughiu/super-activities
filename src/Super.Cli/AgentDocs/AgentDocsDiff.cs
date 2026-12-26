@@ -49,8 +49,7 @@ internal sealed partial record AgentDocsDiff(string Id, string Before, string Af
                 gaps.Add("A file is too large or damaged. It was not compared.");
                 if (old != null && current != null && old.Size == current.Size) continue;
             }
-            changes.Add(new((current ?? old)!.Path, old == null ? "added" : current == null ? "removed" : "changed", old, current,
-                current == null ? [] : Lines(Text(old), Text(current))));
+            changes.Add(new((current ?? old)!.Path, old == null ? "added" : current == null ? "removed" : "changed", old, current, Lines(Text(old), Text(current))));
         }
         return new(id, before, after, changes, same, gaps.ToArray());
 
@@ -176,7 +175,7 @@ internal sealed partial record AgentDocsDiff(string Id, string Before, string Af
     internal byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(new
     {
         schemaVersion = 1,
-        package = Id, before = Before, after = After,
+        package = AgentDocsWriter.Name(Id), before = AgentDocsWriter.Name(Before), after = AgentDocsWriter.Name(After),
         complete = Gaps.Count == 0,
         files = Changes.Select(change => new
         {

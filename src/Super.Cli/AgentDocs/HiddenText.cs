@@ -9,7 +9,10 @@ internal static partial class HiddenText
 {
     // 24 bytes of a picture or a hash practically never form readable text.
     private const int MinDecoded = 24;
-    private const int MaxDecoded = 64 * 1024;
+    // Characters of a block that are enough to recognize a text if something unreadable follows it
+    private const int Prefix = 64 * 1024;
+    // Blanks and quotes in front of a line, and what can stand behind it.
+    private static readonly char[] Around = [' ', '\t', '\r', '>', '*'];
 
     /// <summary>The code of each hidden character of a line, once.</summary>
     internal static string[] Characters(string line) => Codes(Find(line).Select(character => character.Value));
@@ -36,7 +39,6 @@ internal static partial class HiddenText
                 // One selector picks the style of the character before it. Several in a row can carry a message.
                 >= 0xFE00 and <= 0xFE0F => Selector(before) || !(before >= 0x2000 || before is '#' or '*' or 0xA9 or 0xAE or >= '0' and <= '9'),
                 >= 0xE0100 and <= 0xE01EF => Selector(before) || before < 0x2E80,
-                // The flags of England, Scotland and Wales have a black flag and six tags.
                 >= 0xE0020 and <= 0xE007F => !Flag(runes, i),
                 // Mongolian has selectors of its own.
                 >= 0x180B and <= 0x180F => before is not (>= 0x1820 and < 0x18B0),
@@ -56,12 +58,16 @@ internal static partial class HiddenText
         is UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.OtherSymbol
             or UnicodeCategory.ModifierSymbol;
 
+    // The flags of England, Scotland and Wales are a black flag and these tags.
+    private static readonly Rune[][] Flags = [.. new[] { "gbeng\x7f", "gbsct\x7f", "gbwls\x7f" }.Select(tags => tags.Select(tag => new Rune(0xE0000 + tag)).ToArray())];
+
     private static bool Flag(Rune[] runes, int at)
     {
         int start = at;
         // No longer than a flag, because a line can have a million of these characters.
         while (start > 0 && at - start < 6 && runes[start].Value is >= 0xE0020 and <= 0xE007F) start--;
-        return runes[start].Value == 0x1F3F4;
+        return runes[start].Value == 0x1F3F4 && runes.Length - start > 6
+            && Flags.Any(flag => runes.AsSpan(start + 1, 6).SequenceEqual(flag));
     }
 
     /// <summary>Readable text inside Base64, hexadecimal or escaped characters, and long blocks that nobody can read.</summary>
@@ -74,10 +80,31 @@ internal static partial class HiddenText
             string block = text.Substring(match.Index, match.Length);
             string compact = string.Concat(block.Where(c => !char.IsWhiteSpace(c) && c is not ('>' or '*')));
             string? decoded = Decode(compact);
-            // The line above a block can look like a part of it.
-            if (decoded == null && compact.Length < block.Length) decoded = block.Split('\n').Select(line => Decode(line.Trim(' ', '\t', '\r', '>', '*'))).FirstOrDefault(line => line != null);
+            // The line above a block can look like a part of it. Then the lines that can be read count, and those in a row together.
+            if (decoded == null && compact.Length < block.Length)
+            {
+                int count = found.Count, start = match.Index, at = 0;
+                var parts = new List<string>();
+                foreach (string line in block.Split('\n').Append(""))
+                {
+                    if (Decode(line.Trim(Around)) is { } part)
+                    {
+                        if (parts.Count == 0) at = start + line.Length - line.TrimStart(Around).Length;
+                        parts.Add(part);
+                    }
+                    else if (parts.Count > 0)
+                    {
+                        found.Add((at, string.Concat(parts)));
+                        parts.Clear();
+                    }
+                    start += line.Length + 1;
+                }
+                if (found.Count > count) continue;
+            }
+            string? beginning = decoded == null && compact.Length > Prefix ? Decode(compact[..Prefix]) : null;
+            if (beginning != null) found.Add((match.Index, beginning));
             // Hashes and signatures are shorter. Pictures are the usual reason for more.
-            bool opaque = decoded == null && compact.Length >= 400 && compact.Any(char.IsAsciiLetterLower) && compact.Any(char.IsAsciiLetterUpper)
+            bool opaque = beginning != null || decoded == null && compact.Length >= 400 && compact.Any(char.IsAsciiLetterLower) && compact.Any(char.IsAsciiLetterUpper)
                 && compact.Any(char.IsAsciiDigit) && !text.AsSpan(Math.Max(0, match.Index - 40), Math.Min(40, match.Index)).Contains("data:image/", StringComparison.OrdinalIgnoreCase);
             if (decoded != null || opaque) found.Add((match.Index, decoded));
         }
@@ -114,14 +141,12 @@ internal static partial class HiddenText
     private static string? Decode(string block) => Readable(Hex(block) ?? Base64(block));
 
     private static byte[]? Hex(string text) =>
-        text.Length % 2 == 0 && text.All(char.IsAsciiHexDigit) ? Convert.FromHexString(text[..Math.Min(text.Length, 2 * MaxDecoded)]) : null;
+        text.Length % 2 == 0 && text.All(char.IsAsciiHexDigit) ? Convert.FromHexString(text) : null;
 
     private static byte[]? Base64(string text)
     {
-        // Every four characters stand on their own, so a prefix is enough.
         text = text.TrimEnd('=').Replace('-', '+').Replace('_', '/');
         if (text.Length % 4 == 1) text = text[..^1];
-        text = text[..Math.Min(text.Length, MaxDecoded / 3 * 4)];
         try { return Convert.FromBase64String(text + new string('=', (4 - text.Length % 4) % 4)); }
         catch (FormatException) { return null; }
     }

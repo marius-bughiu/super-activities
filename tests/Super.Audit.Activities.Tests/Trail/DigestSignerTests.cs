@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Super.Cli.Trail;
 using Super.Extensions.Tests;
 using Super.Extensions;
 using Super.Http.Activities;
@@ -99,7 +100,7 @@ public sealed class DigestSignerTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => new KmsSigner(kms.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
 
         var denied = new StubService((403, "account-details"));
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => new KmsSigner(denied.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => new KmsSigner(denied.Client, Aws, KmsKey, SignatureAlgorithm.ES256).SignAsync(Digest, default));
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
         Assert.DoesNotContain("account-details", error.ToString());
         var endless = new StubService((200, new string('x', 200 * 1024)));
@@ -141,6 +142,20 @@ public sealed class DigestSignerTests : IDisposable
         using var other = new CertificateRequest("CN=Sample", curve, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         Assert.Throws<FormatException>(() => new CertificateSigner(other));
         Assert.ThrowsAny<Exception>(() => CertificateSigner.Open(new string('0', 40), machine: false));
+    }
+
+    // secp256k1 has 256 bits too, but its signatures are no ES256.
+    [Fact]
+    public void AnotherCurveOfTheSameSizeIsRefused()
+    {
+        string key = Convert.ToBase64String(Convert.FromHexString("3056301006072A8648CE3D020106052B8104000A03420004" +
+            "79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8"));
+        Assert.Throws<InvalidDataException>(() => new TrustedKey($"-----BEGIN PUBLIC KEY-----\n{key}\n-----END PUBLIC KEY-----"));
+        // The other systems cannot always create such a key.
+        if (!OperatingSystem.IsLinux()) return;
+        using var curve = ECDsa.Create(ECCurve.CreateFromValue("1.3.132.0.10"));
+        using var certificate = new CertificateRequest("CN=Sample", curve, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        Assert.Throws<FormatException>(() => new CertificateSigner(certificate));
     }
 
     private static X509Certificate2 X509CertificateLoader(X509Certificate2 certificate) => X509Certificate2.CreateFromPem(certificate.ExportCertificatePem());

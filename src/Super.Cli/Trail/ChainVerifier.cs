@@ -307,6 +307,8 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             chain.ChainPolicy.CustomTrustStore.AddRange(timestampRoots);
             chain.ChainPolicy.ExtraStore.AddRange(token.AsSignedCms().Certificates);
             chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.8"));
+            // Without this, a certificate that is not here can send a request to the address in the one before it.
+            chain.ChainPolicy.DisableCertificateDownloads = true;
             chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
             // The certificate must have been valid when it signed, not today.
             chain.ChainPolicy.VerificationTime = token.TokenInfo.Timestamp.UtcDateTime;
@@ -318,7 +320,8 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     // Each chain names the one before it in the same process and job. The latest one has nothing that names it.
     private void CheckEarlier()
     {
-        foreach (var chain in Chains.Where(chain => chain.Before is { } before && Chains.All(other => other.Id != before)))
+        var known = Chains.Select(chain => chain.Id).ToHashSet();
+        foreach (var chain in Chains.Where(chain => chain.Before is { } before && !known.Contains(before)))
             Findings.Add(new("missing", $"Chain {chain.Before:D}, which the same process started before this one, is not here. " +
                 "It was removed or lost, or its files still wait on the robot.", chain.Id));
     }
@@ -326,6 +329,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     // A chain covers one part of a workflow in one process. The parts of a suspended job must all be there.
     private void CheckParts()
     {
+        var known = Chains.Select(chain => chain.Id).ToHashSet();
         foreach (var chain in Chains.Where(chain => chain is { Workflow: null, Broken: false } && chain.End != AuditChain.Completed))
             Findings.Add(new("open", Ongoing, chain.Id));
         foreach (var workflow in Chains.Where(chain => chain.Workflow != null).GroupBy(chain => chain.Workflow))
@@ -335,7 +339,7 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             {
                 var (chain, before) = (parts[i], i == 0 ? 0 : parts[i - 1].Part);
                 // One finding is enough if the missing part was in the same process.
-                if (chain.Part > before + 1 && (chain.Before == null || Chains.Any(other => other.Id == chain.Before)))
+                if (chain.Part > before + 1 && (chain.Before is not { } earlier || known.Contains(earlier)))
                     Findings.Add(new("missing", $"Part {before + 1} of the suspended workflow has no chain.", chain.Id));
                 bool last = i == parts.Length - 1;
                 if (chain.Broken) continue;
@@ -357,16 +361,20 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
         {
             // A job that never started has nothing to record.
             if (state != "Pending" && !known.Contains(job))
-                Findings.Add(new("no_chain", $"Job {job:D} is {state} and has no chain.", Note: state is "Running" or "Resumed"));
+                Findings.Add(new("no_chain", $"Job {job:D} is {state} and has no chain.", Note: IsActive(state)));
         }
         foreach (var job in known.Where(job => !jobs.ContainsKey(job.Key)))
             Findings.Add(new("unknown_job", $"Job {job.Key:D} has a chain and is not among the compared jobs.", job.First().Id, Note: true));
         // A chain without an end is normal while its job is active.
+        var byId = Chains.ToLookup(chain => chain.Id);
         for (int i = 0; i < Findings.Count; i++)
-            if (Findings[i] is { Kind: "open", Chain: { } id } open && Chains.First(chain => chain.Id == id).Job is { } job &&
-                jobs.GetValueOrDefault(job) is "Running" or "Resumed" or "Resuming" or "Suspended" or "Suspending" or "Stopping" or "Terminating")
+            if (Findings[i] is { Kind: "open", Chain: { } id } open && byId[id].First().Job is { } job && IsActive(jobs.GetValueOrDefault(job)))
                 Findings[i] = open with { Note = true };
     }
+
+    // The first segment of such a job can still wait on the robot.
+    private static bool IsActive(string? state) =>
+        state is "Running" or "Resumed" or "Resuming" or "Suspended" or "Suspending" or "Stopping" or "Terminating";
 
     private void Add(string kind, string message, Guid? chain, ChainLine line, long? sequence = null) =>
         Findings.Add(new(kind, message, chain, sequence, line.File, line.Number));
@@ -400,8 +408,9 @@ internal sealed class TrustedKey
                 if (_ec == null) _rsa = Try(RSA.Create(), info);
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or CryptographicException or FormatException) { }
-        if (_ec is not { KeySize: 256 } && _rsa is not { KeySize: >= 2048 })
+        // macOS does not support every curve.
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException or FormatException or PlatformNotSupportedException) { }
+        if (!(_ec != null && CheckpointSignature.IsP256(_ec)) && _rsa is not { KeySize: >= 2048 })
             throw new InvalidDataException("Supply a PEM file with a P-256 or RSA public key or certificate, with at least 2048 bits for RSA.");
     }
 

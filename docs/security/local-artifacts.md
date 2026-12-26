@@ -176,7 +176,7 @@ day in UTC. It writes files only if a `process` budget is set.
 | Identity | The executor account creates, reads, appends to and deletes the files. It can also change them, so a budget is no protection against code that runs under this account. |
 | Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. |
 | Contents | Totals of calls, time, tokens, units and cost, one line for each update. No names of processes, folders, tenants or models. |
-| Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the organization, tenant, folder and process. Somebody who knows these names can recognize the file. |
+| Names | `super-ai-usage-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. The digits come from a digest of the process name. Somebody who knows the name can recognize the file. |
 | Size | One line for each AI call or group of calls. Its length grows with the number of unit and currency codes. There is no limit for a day. |
 | Retention | The first file of a day for a process triggers cleanup. It deletes files older than seven days. No background cleanup runs. |
 
@@ -192,7 +192,7 @@ With an operator's [signed policy](../signed-policy.md), Super caches the last v
 | Protection | The same path checks and permissions as the flight recorder. Super checks the signature again on every read. |
 | Contents | The signed policy. It holds no secrets and no data of a job. |
 | Names | `super-policy-<UTC timestamp>-<32 lowercase hexadecimal digits>.jws` |
-| Size and retention | Up to four files of 256 KiB for each source. A new copy deletes older ones. |
+| Size and retention | Up to four files of 256 KiB for each source. A new copy deletes others and keeps the highest version. |
 
 Deleting the folder is safe. The next job reads the policy again. It then cannot notice that somebody put an older version back.
 
@@ -205,7 +205,8 @@ disk cache** explicitly allows storage under the Robot's Windows account.
   The writer uses an encrypted `.bin.tmp` in the same directory and a
   `.bin.lock` file for cross-process file access. It requires a local fixed
   volume, a private directory owned by this user and no reparse points.
-  While another program uses one of these files, the activity waits up to five seconds.
+  While another program uses one of these files, the activity waits up to five seconds. Other
+  requests in this executor that need no disk continue.
 - Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope)
   protects the complete index, including token lookup keys, access and
   refresh tokens, scopes and expiration. It does not isolate applications

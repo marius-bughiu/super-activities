@@ -15,12 +15,12 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
 {
     private const int MaxProcesses = 10_000;
     private const int MaxArchives = 5000;
-    private readonly HashSet<string> _labels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _labels = new(StringComparer.OrdinalIgnoreCase), _ids = new(StringComparer.Ordinal);
     private readonly List<ProcessReport> _processes = [];
     private readonly List<Problem> _problems = [];
     private int _otherProjects, _otherPackages, _folders;
 
-    internal ScanReport Report() => new(_processes, _otherProjects, _otherPackages, [.. _problems, .. analysis.Unused()]);
+    internal ScanReport Report(CancellationToken token) => new(_processes, _otherProjects, _otherPackages, [.. _problems, .. analysis.Unused(token)]);
 
     internal async Task AddFolderAsync(string folder, CancellationToken token)
     {
@@ -32,10 +32,10 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
         foreach (string project in projects)
             if (await IsOwnAsync(limit => FolderFiles.ReadFileAsync(Path.Combine(project, ProcessFiles.Manifest), limit, token))) own.Add(project);
         var others = own.ToHashSet(StringComparer.Ordinal);
-        await ScanAsync(own, async (project, token) =>
+        await ScanAsync(own, project => Id(label, folder, project), async (project, id, token) =>
         {
             using var files = new FolderFiles(project, others, token);
-            return await ProjectAsync(Id(label, folder, project), files, token);
+            return await ProjectAsync(id, files, token);
         }, token);
     }
 
@@ -72,62 +72,70 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
 
     private async Task CommitAsync(string label, string repository, CancellationToken token)
     {
-        var listed = await GitRepository.FilesAsync(repository, await GitRepository.TreeAsync(repository, "HEAD", token), token);
-        var files = listed.Where(file => file.Exact && ProcessFiles.IsOrdinary(file.Path)).DistinctBy(file => file.Path, StringComparer.Ordinal).ToArray();
-        if (files.Length < listed.Count)
-            _problems.Add(new(ScanText.Clean(label), $"{listed.Count - files.Length} files have a name that is not valid on every system. They were not read."));
+        var listed = await GitRepository.EntriesAsync(repository, await GitRepository.TreeAsync(repository, "HEAD", token), token);
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        int invalid = listed.Count(entry => entry.Kind == EntryKind.File && !(entry.Exact && ProcessFiles.IsOrdinary(entry.Path) && ids.TryAdd(entry.Path, entry.Id)));
+        if (invalid > 0)
+            _problems.Add(new(ScanText.Clean(label), $"{invalid} files have a name that is not valid on every system. They were not read."));
 
         static string Parent(string path) => path.LastIndexOf('/') is > 0 and var slash ? path[..slash] : "";
-        var projects = files.Where(file => file.Path == ProcessFiles.Manifest || file.Path.EndsWith("/" + ProcessFiles.Manifest, StringComparison.Ordinal))
-            .Select(file => Parent(file.Path)).Where(folder => !folder.Split('/').Any(part => ProcessFiles.IsSkipped(part) || part == ".settings"))
-            .Order(StringComparer.Ordinal).ToDictionary(folder => folder, _ => new List<(string, string)>(), StringComparer.Ordinal);
+        // A link counts too. Its project gets a row that says so.
+        var projects = listed.Where(entry => ids.ContainsKey(entry.Path) || entry.Kind == EntryKind.Link).Select(entry => entry.Path)
+            .Where(path => path == ProcessFiles.Manifest || path.EndsWith("/" + ProcessFiles.Manifest, StringComparison.Ordinal))
+            .Select(Parent).Distinct().Where(folder => !folder.Split('/').Any(part => ProcessFiles.IsSkipped(part) || part == ".settings"))
+            .Order(StringComparer.Ordinal).ToDictionary(folder => folder, _ => new List<(string, string?)>(), StringComparer.Ordinal);
         if (projects.Count == 0) _problems.Add(new(ScanText.Clean(label), "The repository has no project.json."));
-        var ids = files.ToDictionary(file => file.Path, file => file.Id, StringComparer.Ordinal);
         using (var objects = new GitRepository.Objects(repository))
             foreach (string folder in projects.Keys.ToArray())
-                if (!await IsOwnAsync(limit => objects.ReadAsync(ids[folder.Length == 0 ? ProcessFiles.Manifest : $"{folder}/{ProcessFiles.Manifest}"], limit, token)))
+                if (ids.TryGetValue(folder.Length == 0 ? ProcessFiles.Manifest : $"{folder}/{ProcessFiles.Manifest}", out string? manifest)
+                    && !await IsOwnAsync(limit => objects.ReadAsync(manifest, limit, token)))
                     projects.Remove(folder);
-        foreach (var (path, _, id) in files)
+        foreach (var (path, _, _, id) in listed)
         {
             // A file belongs to the nearest project above it.
             string folder = Parent(path);
             bool skipped = folder.Split('/').Any(ProcessFiles.IsSkipped);
             while (folder.Length > 0 && !projects.ContainsKey(folder)) folder = Parent(folder);
-            if (!skipped && projects.TryGetValue(folder, out var own)) own.Add((folder.Length == 0 ? path : path[(folder.Length + 1)..], id));
+            if (!skipped && projects.TryGetValue(folder, out var own)) own.Add((folder.Length == 0 ? path : path[(folder.Length + 1)..], ids.GetValueOrDefault(path) == id ? id : null));
         }
-        await ScanAsync(projects.ToArray(), async (project, token) =>
+        await ScanAsync(projects.ToArray(), project => project.Key.Length == 0 ? label : $"{label}/{project.Key}", async (project, id, token) =>
         {
             using var source = new CommitFiles(repository, project.Value);
-            return await ProjectAsync(project.Key.Length == 0 ? label : $"{label}/{project.Key}", source, token);
+            return await ProjectAsync(id, source, token);
         }, token);
     }
 
     internal Task AddPackageAsync(string file, CancellationToken token)
     {
         string label = Label(file);
-        return ScanAsync([file], (_, token) => PackageAsync(label, file, null, token), token);
+        return ScanAsync([file], _ => label, (_, id, token) => PackageAsync(id, file, null, token), token);
     }
 
     internal async Task AddPackagesAsync(string folder, CancellationToken token)
     {
         string label = Label(folder);
-        var files = new List<string>();
+        var files = Files(folder, ".nupkg", closed => _problems.Add(new(ScanText.Path(Id(label, folder, closed)), "The folder cannot be read.")), token).Take(MaxArchives + 1).ToArray();
+        if (files.Length == 0) _problems.Add(new(ScanText.Clean(label), "The folder has no packages."));
+        if (files.Length > MaxArchives) _problems.Add(new(ScanText.Clean(label), $"The folder has more than {MaxArchives} packages. The rest was not read."));
+        await ScanAsync(files.Take(MaxArchives).Order(StringComparer.Ordinal).ToArray(), file => Id(label, folder, file), (file, id, token) => PackageAsync(id, file, null, token), token);
+    }
+
+    /// <summary>The files with this extension in a folder and below it, without links.</summary>
+    // unreadable: Gets each folder that cannot be read
+    internal static IEnumerable<string> Files(string folder, string extension, Action<string> unreadable, CancellationToken token)
+    {
         var folders = new Stack<string>([folder]);
-        while (files.Count <= MaxArchives && folders.TryPop(out string? current))
+        while (folders.TryPop(out string? current))
         {
             token.ThrowIfCancellationRequested();
-            try
-            {
-                foreach (var entry in new DirectoryInfo(current).EnumerateFileSystemInfos().OrderByDescending(entry => entry.Name, StringComparer.Ordinal))
-                    if (DiskPaths.IsLink(entry)) continue;
-                    else if (entry is DirectoryInfo) folders.Push(entry.FullName);
-                    else if (entry.Name.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)) files.Add(entry.FullName);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problems.Add(new(ScanText.Path(Id(label, folder, current)), "The folder cannot be read.")); }
+            FileSystemInfo[] entries = [];
+            try { entries = [.. new DirectoryInfo(current).EnumerateFileSystemInfos().OrderByDescending(entry => entry.Name, StringComparer.Ordinal)]; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable(current); }
+            foreach (var entry in entries)
+                if (DiskPaths.IsLink(entry)) continue;
+                else if (entry is DirectoryInfo) folders.Push(entry.FullName);
+                else if (entry.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) yield return entry.FullName;
         }
-        if (files.Count == 0) _problems.Add(new(ScanText.Clean(label), "The folder has no packages."));
-        if (files.Count > MaxArchives) _problems.Add(new(ScanText.Clean(label), $"The folder has more than {MaxArchives} packages. The rest was not read."));
-        await ScanAsync(files.Take(MaxArchives).Order(StringComparer.Ordinal).ToArray(), (file, token) => PackageAsync(Id(label, folder, file), file, null, token), token);
     }
 
     /// <summary>Downloads the newest version of each package, reads it and deletes it again.</summary>
@@ -138,9 +146,9 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
         if (packages.Count == 0) _problems.Add(new(ScanText.Clean(label), "The feed has no packages."));
         if (more) _problems.Add(new(ScanText.Clean(label), $"The feed has more packages than the {packages.Count} that it listed. The rest was not read."));
         string folder = Directory.CreateDirectory(Path.Combine(workspace, $"feed-{_folders++}")).FullName;
-        await ScanAsync(packages, async (package, token) =>
+        await ScanAsync(packages, package => $"{label}/{package.Id}.{package.Version}.nupkg", async (package, id, token) =>
         {
-            string file = Path.Combine(folder, $"{package.Id}.{package.Version}.nupkg"), id = $"{label}/{Path.GetFileName(file)}";
+            string file = Path.Combine(folder, $"{package.Id}.{package.Version}.nupkg");
             try
             {
                 await feed.DownloadAsync(package.Id, package.Version, file, token);
@@ -151,14 +159,17 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
         }, token);
     }
 
-    private async Task ScanAsync<T>(IReadOnlyList<T> items, Func<T, CancellationToken, Task<ProcessReport?>> scan, CancellationToken token)
+    // name: The input and the path in it
+    // scan: Gets the ID for the report
+    private async Task ScanAsync<T>(IReadOnlyList<T> items, Func<T, string> name, Func<T, string, CancellationToken, Task<ProcessReport?>> scan, CancellationToken token)
     {
         int count = Math.Min(items.Count, Math.Max(0, MaxProcesses - _processes.Count));
         if (count < items.Count) _problems.Add(new("", $"The scan has more than {MaxProcesses} processes. The rest was not read."));
         var results = new ProcessReport?[count];
+        string[] ids = items.Take(count).Select(item => Unique(_ids, ScanText.Path(name(item)))).ToArray();
         await Parallel.ForEachAsync(Enumerable.Range(0, count),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4), CancellationToken = token },
-            async (i, token) => results[i] = await scan(items[i], token));
+            async (i, token) => results[i] = await scan(items[i], ids[i], token));
         _processes.AddRange(results.OfType<ProcessReport>());
     }
 
@@ -178,9 +189,9 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
 
     private async Task<ProcessReport?> ProjectAsync(string id, ProcessFiles files, CancellationToken token)
     {
-        var report = new ProcessReport(ScanText.Path(id), IsPackage: false);
+        var report = new ProcessReport(id, IsPackage: false);
         await ProcessScanner.RunAsync(report, files, null, legacyLayout: false, token);
-        await analysis.AddAsync(report, id, files, token);
+        await analysis.AddAsync(report, files, token);
         return report;
     }
 
@@ -211,18 +222,18 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
             Interlocked.Increment(ref _otherPackages);
             return null;
         }
-        var report = new ProcessReport(ScanText.Path(id), IsPackage: true);
+        var report = new ProcessReport(id, IsPackage: true);
         ArchiveFiles files;
         try { files = new(file, package.Manifest); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return Broken(id, true, "The archive cannot be read."); }
         using var opened = files;
         await ProcessScanner.RunAsync(report, files, package.Targets, legacyLayout: package.Manifest.StartsWith("lib/", StringComparison.Ordinal), token);
         report.Version = Fact.Of(package.Version);
-        await analysis.AddAsync(report, id, files, token);
+        await analysis.AddAsync(report, files, token);
         return report;
     }
 
-    private static ProcessReport Broken(string id, bool package, string reason) => new(ScanText.Path(id), package) { Problems = { new("", reason) } };
+    private static ProcessReport Broken(string id, bool package, string reason) => new(id, package) { Problems = { new("", reason) } };
 
     /// <summary>The name of an input in the report, without the folders above it. Two inputs with one name get a number.</summary>
     private string Label(string path)
@@ -230,9 +241,15 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
         string name = Path.GetFileName(path.TrimEnd('/', '\\'));
         if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && name.Length > 4) name = name[..^4];
         if (name.Length == 0) name = "root";
-        string label = name;
-        for (int i = 2; !_labels.Add(label); i++) label = $"{name}-{i}";
-        return label;
+        return Unique(_labels, ScanText.Clean(name));
+    }
+
+    // Two names can look the same in the report, because a secret in them is hidden.
+    private static string Unique(HashSet<string> taken, string name)
+    {
+        string unique = name;
+        for (int i = 2; !taken.Add(unique); i++) unique = $"{name}-{i}";
+        return unique;
     }
 
     private static string Id(string label, string root, string path) =>

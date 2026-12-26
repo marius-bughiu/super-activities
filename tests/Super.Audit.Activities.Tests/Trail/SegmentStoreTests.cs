@@ -49,6 +49,43 @@ public sealed class SegmentStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => segment.Append([]));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("#0a")]
+    [InlineData("{\"b\":")]
+    public void TheEndOfALongFileIsFound(string end)
+    {
+        var store = Store();
+        store.Create().Dispose();
+        string text = "{\"a\":\"" + new string('x', 9000) + "\"}\n{}\n";
+        foreach (string rest in new[] { end, end.StartsWith('{') ? end + new string('y', 9000) : end })
+        {
+            File.WriteAllText(Assert.Single(Files()).FullName, text + rest);
+            using var segment = Assert.Single(store.Abandoned());
+            Assert.Equal(text, Encoding.UTF8.GetString(segment.Read()));
+            Assert.Equal(end == "#0a", segment.HasMark("0a"));
+        }
+    }
+
+    [Fact]
+    public void AMarkIsNoContentAndLastsUntilTheNextLine()
+    {
+        var store = Store();
+        using (var first = store.Create())
+        {
+            first.Append("{\"a\":1}\n"u8);
+            first.Mark("0a");
+            first.Mark("1b");
+        }
+        Assert.Equal("{\"a\":1}\n#0a#1b", File.ReadAllText(Assert.Single(Files()).FullName));
+        using var segment = Assert.Single(store.Abandoned());
+        Assert.Equal("{\"a\":1}\n", Encoding.UTF8.GetString(segment.Read()));
+        Assert.Equal([true, true, false, false], new[] { "0a", "1b", "0", "a" }.Select(segment.HasMark));
+        segment.Append("{\"b\":1}\n"u8);
+        Assert.False(segment.HasMark("0a"));
+        Assert.Equal("{\"a\":1}\n{\"b\":1}\n", Encoding.UTF8.GetString(segment.Read()));
+    }
+
     [Fact]
     public void FilesWithoutACompleteLineAreRemovedAndOtherFilesAreLeftAlone()
     {

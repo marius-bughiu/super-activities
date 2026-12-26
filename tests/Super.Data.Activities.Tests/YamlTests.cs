@@ -46,6 +46,28 @@ public sealed class YamlTests : Folder
     }
 
     [Theory]
+    [InlineData("3", typeof(long))]
+    [InlineData("-9223372036854775808", typeof(long))]
+    [InlineData("9223372036854775807", typeof(long))]
+    [InlineData("9223372036854775808", typeof(System.Numerics.BigInteger))]
+    [InlineData("0.5", typeof(double))]
+    [InlineData("0.12345678901234567891", typeof(decimal))]
+    public void ANumberHasTheSmallestType(string yaml, Type type)
+    {
+        var value = ((JValue)Read(yaml)).Value;
+        Assert.IsType(type, value);
+        Assert.Equal(yaml, Convert.ToString(value, CultureInfo.InvariantCulture));
+    }
+
+    // The ends of mappings and lists are no keys or values, so they do not count.
+    [Fact]
+    public void TheLimitCountsKeysAndValues()
+    {
+        Assert.Equal(999_999, ((JArray)Read("[" + string.Concat(Enumerable.Repeat("[],", 999_999)) + "]")).Count);
+        Assert.Contains("more than 1000000 keys and values", Assert.Throws<FormatException>(() => Read("[" + string.Concat(Enumerable.Repeat("[],", 1_000_000)) + "]")).Message);
+    }
+
+    [Theory]
     [InlineData("!!python/object/apply:os.system [\"echo 1\"]")]
     [InlineData("!System.Diagnostics.Process {}")]
     [InlineData("value: !<tag:yaml.org,2002:clr/System.IO.FileInfo> C:\\file")]
@@ -59,6 +81,33 @@ public sealed class YamlTests : Folder
             Assert.Contains("tag", error.Message);
             Assert.DoesNotContain("System.", error.Message);
         }
+    }
+
+    [Fact]
+    public void ThreeSpellingsOfAWordHaveAType() => Assert.Equal("""[true,true,true,"tRuE",false,false,false,"fAlSe",null,null,null,null,"nUlL"]""",
+        Text(Read("[true, True, TRUE, tRuE, false, False, FALSE, fAlSe, null, Null, NULL, ~, nUlL]")));
+
+    [Theory]
+    [InlineData("!!int 1", "1")]
+    [InlineData("!!int \"-20\"", "-20")]
+    [InlineData("!!int 1.5", null)]
+    [InlineData("!!int 1.0", null)]
+    [InlineData("!!int 1e3", null)]
+    [InlineData("!!int 1E3", null)]
+    [InlineData("!!int x", null)]
+    [InlineData("!!float 1", "1")]
+    [InlineData("!!float 1.5e3", "1.5e3")]
+    [InlineData("!!float true", null)]
+    [InlineData("!!bool True", "true")]
+    [InlineData("!!bool 1", null)]
+    [InlineData("!!bool tRuE", null)]
+    [InlineData("!!null ~", "null")]
+    [InlineData("!!null 0", null)]
+    [InlineData("!!str 1.5", "\"1.5\"")]
+    public void AStandardTagMustMatchItsValue(string yaml, string? json)
+    {
+        if (json != null) Assert.Equal(json, YamlText.ToJson(yaml, false, indented: false));
+        else Assert.Contains("does not match its tag", Assert.Throws<FormatException>(() => YamlText.ToJson(yaml, false, indented: false)).Message);
     }
 
     [Fact]

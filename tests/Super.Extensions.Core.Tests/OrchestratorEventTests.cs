@@ -229,6 +229,92 @@ public sealed class OrchestratorEventTests : IDisposable
     }
 
     [Fact]
+    public async Task RecordsThatArriveBetweenTwoPagesStayInTheOrderOfTheirTimes()
+    {
+        for (var i = 0; i < 4960; i++) _model.AddOrganizationAudit(_from.AddMilliseconds(i * 60), $"event {i:0000}");
+        // They are newer than all others, in the same window and more than one page.
+        _model.After = _ =>
+        {
+            for (var i = 0; i < 150 && _model.Requests.Count == 1; i++) _model.AddOrganizationAudit(_from.AddMinutes(20).AddSeconds(i), "late " + i);
+        };
+        using var client = _wire.Bind();
+        var list = client.OrganizationAudit(null);
+        var messages = new List<string>();
+        for (var (from, parts) = (_from, 0); from < _to; parts++)
+        {
+            var part = await list.Read(from, _to, from.AddSeconds(1), default);
+            var times = part.Records.Select(item => DateTimeOffset.Parse(item.GetProperty("createdOn").GetString()!)).ToArray();
+            Assert.Equal(times.Order(), times);
+            Assert.All(times, time => Assert.InRange(time, from, part.To.AddTicks(-1)));
+            messages.AddRange(part.Records.Select(item => item.GetProperty("message").GetString()!));
+            from = part.To;
+            Assert.True(parts > 0 || from < _to, "One part would not check the border between two.");
+        }
+        Assert.Equal(Enumerable.Range(0, 4960).Select(i => $"event {i:0000}"), messages.Take(4960));
+        Assert.All(messages.Skip(4960), message => Assert.StartsWith("late ", message));
+        Assert.True(messages.Count > 4960);
+    }
+
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(100, 3)]
+    [InlineData(101, 0)]
+    [InlineData(101, 3)]
+    [InlineData(201, 0)]
+    [InlineData(201, 3)]
+    [InlineData(350, 0)]
+    [InlineData(350, 3)]
+    public async Task MoreEqualTimesThanAPageHoldsAreAllReadInAnyOrder(int same, int others)
+    {
+        for (var i = 0; i < others; i++) _model.AddOrganizationAudit(_from.AddSeconds(i), "old " + i);
+        for (var i = 0; i < same; i++) _model.AddOrganizationAudit(_from.AddSeconds(5), "same " + i);
+        // Two equal entries on one page do not look like a lost one.
+        if (others > 0) _model.OrganizationAudits.Insert(others, _model.OrganizationAudits[others].DeepClone().AsObject());
+        for (var i = 0; i < others; i++) _model.AddOrganizationAudit(_from.AddSeconds(10 + i), "new " + i);
+        var twins = others > 0 ? 1 : 0;
+        // Each answer has the equal entries in the opposite order of the one before.
+        _model.After = _ =>
+        {
+            _model.OrganizationAudits.Reverse(others, same + twins);
+            if (others > 0 && _model.Requests.Count == 3) _model.AddOrganizationAudit(_to.AddSeconds(1), "after the window");
+        };
+        using var client = _wire.Bind();
+        var messages = (await Read(client.OrganizationAudit(null))).Records.Select(item => item.GetProperty("message").GetString()!).ToArray();
+        Assert.Equal(Enumerable.Range(0, others).Select(i => "old " + i), messages[..others]);
+        Assert.Equal(Enumerable.Range(0, same).Select(i => "same " + i).Order(), messages[others..^others].Order());
+        Assert.Equal(Enumerable.Range(0, others).Select(i => "new " + i), messages[^others..]);
+        Assert.InRange(_model.Requests.Count, 1, 60);
+    }
+
+    [Fact]
+    public async Task AnEntryThatNoPageShowsIsAnErrorAndNotAGap()
+    {
+        void Hide(DateTimeOffset time)
+        {
+            _model.OrganizationAudits.Clear();
+            for (var i = 0; i < 150; i++) _model.AddOrganizationAudit(time, "same " + i);
+            var hidden = _model.OrganizationAudits[0];
+            // The first page has it at the end of the list, and every other page at the start.
+            _model.Before = url =>
+            {
+                _model.OrganizationAudits.Remove(hidden);
+                _model.OrganizationAudits.Insert(url.Contains("&skip=0&") ? 0 : 149, hidden);
+                return null;
+            };
+        }
+        Hide(_from.AddSeconds(5));
+        using var client = _wire.Bind();
+        var error = await Assert.ThrowsAsync<OrchestratorException>(() => Read(client.OrganizationAudit(null)));
+        Assert.Contains("page of the organization audit has the time 2026-12-01T11:00:05Z", error.Message);
+        Assert.InRange(_model.Requests.Count, 10, 40);
+        // Entries outside the window do not have to be complete.
+        Hide(_to);
+        Assert.Empty((await Read(client.OrganizationAudit(null))).Records);
+        Hide(_from.AddTicks(-1));
+        Assert.Empty((await Read(client.OrganizationAudit(null))).Records);
+    }
+
+    [Fact]
     public async Task AnOrganizationAuditThatLosesOrMixesRecordsIsRejected()
     {
         for (var i = 0; i < 150; i++) _model.AddOrganizationAudit(_from.AddSeconds(i), "event " + i);
@@ -274,6 +360,35 @@ public sealed class OrchestratorEventTests : IDisposable
         Assert.Equal(Enumerable.Range(0, 450).Select(i => $"id-{i:000}"), window.Records.Select(item => item.GetProperty("id").GetString()!));
         Assert.Equal(3, _model.Requests.Count);
         Assert.All(_model.Requests, request => Assert.StartsWith("https://cloud.uipath.com/acme/orgaudit_/api/query/events?from=2026-12-01T11:00:00Z&", request.Url));
+    }
+
+    [Fact]
+    public async Task ManyRecordsAtTheExcludedEndDoNotHideOlderOnes()
+    {
+        for (var i = 0; i < 250; i++) _model.AddUnifiedAudit(_from.AddSeconds(i), $"id-{i:000}");
+        for (var i = 0; i < 650; i++) _model.AddUnifiedAudit(_to, $"end-{i:000}");
+        using var client = _wire.Bind();
+        var window = await Read(client.UnifiedOrganizationAudit());
+        Assert.Equal(Enumerable.Range(0, 250).Select(i => $"id-{i:000}"), window.Records.Select(item => item.GetProperty("id").GetString()!));
+        Assert.Equal((_to, 5), (window.To, _model.Requests.Count));
+    }
+
+    [Fact]
+    public async Task AUnifiedAuditThatRepeatsAPageIsRejected()
+    {
+        for (var i = 0; i < 650; i++) _model.AddUnifiedAudit(_to, $"end-{i:000}");
+        string? second = null;
+        var cursors = 0;
+        // The address of the next page changes, but its records do not.
+        _model.Before = url =>
+        {
+            if (!url.Contains("&before=")) return null;
+            second ??= """{"auditEvents":[{"id":"end-100","createdOn":"2026-12-01T11:59:00Z"}],"previous":"?before=2026-12-01T11:59:00Z&beforeId=""";
+            return (200, second + $"{cursors++}\"}}");
+        };
+        using var client = _wire.Bind();
+        await Assert.ThrowsAsync<OrchestratorException>(() => Read(client.UnifiedOrganizationAudit()));
+        Assert.Equal(3, _model.Requests.Count);
     }
 
     [Theory]

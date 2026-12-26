@@ -35,7 +35,8 @@ internal sealed class SourceMap
     {
         // 1.208 reports the project directory for some project rules and
         // "project.json" for others. A workflow path may include subfolders.
-        string relative = finding.FilePath.Replace('\\', '/');
+        // A backslash can also be a part of a name on Linux and macOS.
+        string relative = Path.Exists(Path.GetFullPath(finding.FilePath, _project)) ? finding.FilePath : finding.FilePath.Replace('\\', '/');
         if (relative.Contains(':') && !Path.IsPathFullyQualified(relative))
             throw new InvalidDataException("The analyzer and source checkout use different paths.");
         string file = string.IsNullOrEmpty(relative) ? _project : Path.GetFullPath(relative, _project);
@@ -92,7 +93,7 @@ internal sealed class SourceMap
         {
             try
             {
-                foreach (var (activity, displayName, column, end) in XamlWorkflow.SourceLocations(file, SourceFile.Read(file).Text))
+                foreach (var (activity, displayName, column, end, _) in XamlWorkflow.SourceLocations(file, SourceFile.Read(file).Text))
                 {
                     var location = new SourceLocation(uri, activity.Line, column, end, "activity", activity.IdRef);
                     Add(_ids, location.IdRef, location);

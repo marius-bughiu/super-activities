@@ -308,6 +308,77 @@ public sealed class MetricTests
         Assert.Equal(2, model.Increase(Names.MetricJobDuration + "_count"));
     }
 
+    /// <summary>Works with the run of its job.</summary>
+    private sealed class Within(Action<CodeActivityContext, Activity> action) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) => action(context, this);
+    }
+
+    [Fact]
+    public void AnExportThatFindsAFullQueueIsNotLost()
+    {
+        const string secret = "Pq7-synthetic-Zk9";
+        using var receiver = new Receiver();
+        using var open = new ManualResetEventSlim();
+        var model = new PrometheusModel();
+        receiver.Answer = index =>
+        {
+            var request = receiver.Requests[index];
+            if (!Receiver.IsMetrics(request)) return Receiver.Reply(200);
+            open.Wait(Limit);
+            return Receiver.Reply(model.Store(request.Body) == null ? 200 : 400);
+        };
+        using var job = Job(receiver);
+        job.Settings[Keys.TimeoutMs] = 60_000;
+        int count = 0;
+        using (new Variables(("OTEL_METRIC_EXPORT_INTERVAL", "1")))
+            job.Run(Workflow(new Within((context, step) =>
+            {
+                SuperSinkStatus Metrics() => SuperExtensions.StatusForRun(context).Sinks.Single(static sink => sink.Name == MetricExporter.SinkName);
+                void Until(Func<bool> done, Action? action = null)
+                {
+                    for (var time = Stopwatch.StartNew(); !done(); Thread.Sleep(1))
+                    {
+                        Assert.True(time.Elapsed < Limit);
+                        action?.Invoke();
+                    }
+                }
+                Until(() => Metrics().Dropped > 0, () =>
+                {
+                    CustomMetrics.Record(context, step, MetricKind.Counter, "orders", 1, null, [new("note", "token " + secret)]);
+                    count++;
+                });
+                open.Set();
+                Until(() => Metrics().Pending == 0);
+                // The rest of the series has to move, because its text can have a part of this credential.
+                ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(secret);
+            })));
+        Assert.Equal(count, model.Increase("orders"));
+        // The export without a place had at least the last value.
+        Assert.InRange(model.Increase("orders", Overflow), 1, count - 1);
+    }
+
+    [Fact]
+    public void AnIdentityStaysTakenUntilTheLastRequestIsOver() => MetricStoreTests.InFolder(_ =>
+    {
+        using var receiver = new Receiver { Answer = static _ => Receiver.Reply(400) };
+        using var log = new ManualResetEventSlim();
+        using var job = Job(receiver);
+        job.Settings[Keys.FlushTimeoutSeconds] = 1;
+        // The worker cannot react to the end of its time.
+        job.Robot.Logging = message => { if (message.Contains("The metrics address")) log.Wait(Limit); };
+        job.Run(Workflow(Count("orders")));
+        int? Next()
+        {
+            var slot = MetricSlot.Acquire();
+            slot.Release(slot.Start);
+            return slot.Index;
+        }
+        Assert.Equal(1, Next());
+        log.Set();
+        for (var time = Stopwatch.StartNew(); Next() != 0; Thread.Sleep(10)) Assert.True(time.Elapsed < Limit);
+    });
+
     [Fact]
     public void AWorkflowInstanceInsideAJobIsNotAnotherJob()
     {
@@ -387,6 +458,23 @@ public sealed class MetricTests
         Assert.Equal(expected == 1 ? (5d, 7d) : null, amount.Range);
         Assert.Equal(expected == 2, receiver.Points.Any(static point => point.IsBaseline));
         Assert.All(receiver.Points.Where(static point => point.IsBaseline), static point => Assert.Equal((0d, 0ul), (point.Value, point.Count)));
+    }
+
+    [Theory]
+    [InlineData("Datadog", "CUMULATIVE", true, 0)]
+    [InlineData("Datadog", "cumulative", true, 0)]
+    [InlineData("Datadog", "", false, 0)]
+    [InlineData("Datadog", "hourly", false, 1)]
+    [InlineData("Prometheus", "Delta", false, 0)]
+    [InlineData("Prometheus", "LowMemory", false, 0)]
+    [InlineData("Prometheus", "hourly", true, 1)]
+    public void TheStandardVariableRanksAboveThePreset(string preset, string variable, bool cumulative, int warned)
+    {
+        var warnings = new List<string>();
+        var settings = SettingsTests.Read([("SUPER_OPENTELEMETRY_PRESET", preset), ("SUPER_OPENTELEMETRY_API_KEY", preset == "Datadog" ? "synthetic-token" : ""),
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318"), (Delta, variable)], warnings, signal: OtlpSignal.Metrics)!;
+        Assert.Equal(cumulative, settings.Cumulative);
+        Assert.Equal(warned, warnings.Count);
     }
 
     [Fact]
@@ -724,6 +812,29 @@ public sealed class MetricTests
         Assert.Single(Of(receiver, Names.MetricJobDuration));
         Assert.False(SuperCode.RecordMetric("amount", 1));
         Assert.False(SuperCode.IncrementCounter("orders"));
+    }
+
+    [Fact]
+    public void ACodedWorkflowLearnsWhetherItsValueCounts()
+    {
+        using var receiver = new Receiver();
+        using (var supplied = new OpenTelemetryExtension(new ProjectSettings(new() { [Keys.Endpoint] = receiver.Address })))
+        using (var run = CodedRun.Begin("Main", extensions: [supplied]))
+        {
+            // No unit has several forms. In XAML an empty box is one of them.
+            Assert.True(run.RecordMetric("amount", 1));
+            Assert.True(run.RecordMetric("amount", 2, ""));
+            Assert.True(run.RecordMetric("amount", 4, "  "));
+            Assert.True(run.IncrementCounter("pages", 1, "{page}"));
+            Assert.True(run.IncrementCounter("pages", 2, " {page} "));
+            // The first use of a name decides what it is.
+            Assert.False(run.RecordMetric("amount", 8, "EUR"));
+            Assert.False(run.RecordMetric("pages", 8, "{page}"));
+            Assert.False(run.RecordMetric("AMOUNT", 8, instrument: MetricInstrument.Gauge));
+            run.Complete();
+        }
+        Assert.Equal((3ul, 7d, null), (One(receiver, "amount").Count, One(receiver, "amount").Sum, One(receiver, "amount").Unit));
+        Assert.Equal((3d, "{page}"), (One(receiver, "pages").Value, One(receiver, "pages").Unit));
     }
 
     [Fact]

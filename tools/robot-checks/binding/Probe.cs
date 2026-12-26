@@ -74,7 +74,8 @@ public sealed class Probe : CodeActivity
         Pipe requests = new(), answers = new();
         var server = McpServer.Create(new StreamServerTransport(requests.Reader.AsStream(), answers.Writer.AsStream()), new McpServerOptions());
         _ = server.RunAsync();
-        McpClient.CreateAsync(new StreamClientTransport(requests.Writer.AsStream(), answers.Reader.AsStream())).Wait(TimeSpan.FromSeconds(20));
+        if (!McpClient.CreateAsync(new StreamClientTransport(requests.Writer.AsStream(), answers.Reader.AsStream())).Wait(TimeSpan.FromSeconds(20)))
+            throw new InvalidOperationException("The MCP client did not start.");
 #elif SUPER
         var collector = new TcpListener(IPAddress.Loopback, 0);
         collector.Start();

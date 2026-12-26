@@ -51,7 +51,7 @@ A fact in the JSON report has a `state`.
 | State | Meaning | CSV |
 | --- | --- | --- |
 | `known` | The value is in `value`. | the value |
-| `unknown` | The input does not say it, or says something the scan does not know. `raw` has that text. | `(unknown)` or `(unknown: raw)` |
+| `unknown` | The input does not say it, says something the scan does not know, or has a file for it that cannot be read. `raw` has the text of the input. | `(unknown)` or `(unknown: raw)` |
 | `absent` | It is not set or does not apply. | `(absent)` |
 | `unavailable` | This kind of input cannot show it, such as the workflows of a compiled package. | `(unavailable)` |
 
@@ -61,9 +61,9 @@ A fact in the JSON report has a `state`.
 | .NET | A package shows it in `lib` or in its dependency group. A project shows it in `dotNetVersion`. UiPath does not describe that property, and older projects do not have it. Then the value is `unknown`. Windows - Legacy is .NET Framework 4.6.1. |
 | Minimum Robot version | The [table of UiPath](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-automation-projects): .NET 6 needs Robot 22.4, .NET 8 needs 24.10 and .NET 10 needs 26.10. Windows - Legacy has no such setting, so it is `absent`. |
 | Dependencies | `project.json`, or the list in the package. An exact version such as `[24.10.3]` is written as `24.10.3`. |
-| Super Initialize | The rule of [`super verify`](cli.md) for each entry point. A coded entry point is `coded` and makes the whole fact `unknown`. Test cases count as entry points, except in a package that does not have them. A library has no entry points. |
-| Super settings | The keys that start with `Super.` in `.settings`. `absent` means that all settings have their defaults. |
-| Hosts | Literal addresses, server names and connection strings in workflows, coded workflows and configuration files. |
+| Super Initialize | The rule of [`super verify`](cli.md) for each entry point. A coded entry point is `coded`. It makes the whole fact `unknown`, and so does an entry point that cannot be read or is behind a link. Test cases count as entry points, except in a package that does not have them. A library has no entry points. |
+| Super settings | The keys that start with `Super.` in `.settings`. `absent` means that nothing is saved, so all settings have their defaults. `unknown` means that a part of `.settings` cannot be read or is a link. |
+| Hosts | Literal addresses, server names such as `MAIL01` in a property such as **Server**, and connection strings in workflows, coded workflows and configuration files. |
 | Secrets | The checks of [SUPER-SEC-001](security-rules.md#super-sec-001) for workflows and `.cs` files, and of [SUPER-SEC-002](security-rules.md#super-sec-002) for `project.json`, configuration files and workbooks. |
 
 `runtimeOptions.robotVersion`, which Studio writes since 2024.10, has no documented meaning. The report shows it only as `raw`.
@@ -100,8 +100,9 @@ A package without a project, such as a library or an activity package, is counte
 
 ## Analyzer results
 
-`--analysis <folder>` adds saved results of `uip rpa analyze --output json`. Name each file after the ID of its process, as
-in `reports/automations/Orders.json` for `automations/Orders`.
+`--analysis <folder>` adds saved results of `uip rpa analyze --output json`. Name each file after the ID of its process
+in the JSON report, as in `reports/automations/Orders.json` for `automations/Orders`. A report or a folder that cannot be read is named under
+`problems`, and the result of its process is `unknown`.
 
 ```sh
 uip rpa analyze ./automations/Orders --log-level info --output json > reports/automations/Orders.json
@@ -174,13 +175,15 @@ with an apostrophe. A cell ends after 32,000 characters, and the JSON has the re
 findings, for [tools that read SARIF](sarif.md).
 
 Two scans of the same input give the same bytes. The reports have no time and no absolute path. An ID starts with the name of the
-input, so scan the same folder names to compare two reports.
+input, so scan the same folder names to compare two reports. If two IDs look the same, because a secret in the name is hidden, the later
+one ends with a number such as `-2`. Windows has no file names with a colon, so there `--analysis` finds no report for a hidden name.
 
 ## Limits
 
 - One scan reads up to 10,000 processes and 5000 packages, libraries included. A feed server can refuse to list that many. One
   process has up to 20,000 files and 256 MiB of them are read.
 - A workflow has the limits of [`super diff`](diff.md). A configuration file or workbook is read up to 2 MiB, and a `.cs` file up to 250,000 characters.
+  The check for secrets reads up to 250,000 characters of one value. The report names each file with a longer one.
 - A list has up to 1000 hosts or secret findings of one kind.
 - `.local`, `.git`, `.nuget`, `node_modules`, `bin`, `obj` and similar folders are skipped. Links are not followed. A project whose
   `project.json` is a link has a row that says so.

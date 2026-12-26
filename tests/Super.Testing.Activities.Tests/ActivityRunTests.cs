@@ -328,7 +328,7 @@ public sealed class ActivityRunTests
             <Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                 xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
-                mc:Ignorable="sap2010">
+                mc:Ignorable="sap2010" sap2010:WorkflowViewState.IdRef="Sequence_4">
               <Sequence DisplayName="Same name" sap2010:WorkflowViewState.IdRef="Sequence_1"/>
               <Sequence DisplayName="Same name" sap2010:WorkflowViewState.IdRef="Sequence_2"/>
             </Sequence>
@@ -342,6 +342,32 @@ public sealed class ActivityRunTests
         var result = Check(Record(new Sequence { Activities = { Step("First") } }), "Sequence_1", ActivityRunCheck.NeverRan, by: ActivityMatch.IdRef);
         Assert.False(result.Passed);
         Assert.Contains("no designer IDs", result.Message);
+    }
+
+    [Theory]
+    [InlineData(ActivityRunCheck.NeverRan)]
+    [InlineData(ActivityRunCheck.RanTimes)]
+    public void AStepWithoutADesignerIdCanBeTheMissingOne(ActivityRunCheck check)
+    {
+        var (number, known) = (new Variable<int>("number"), Step("Known"));
+        var main = new Sequence { Variables = { number }, Activities = { known, new Assign<int> { To = number, Value = 1 } } };
+        WorkflowViewState.SetIdRef(main, "Sequence_1");
+        WorkflowViewState.SetIdRef(known, "Sequence_2");
+        string json = Record(main);
+        Assert.True(ActivityRecording.Parse(json).IsComplete);
+
+        // The Assign has no ID, so it can be any Assign.
+        foreach (string id in new[] { "Assign`1_1", "Assign_1" })
+        {
+            var result = Check(json, id, check, times: 0, by: ActivityMatch.IdRef);
+            Assert.Equal((false, 0, $"The recording does not have '{id}', but 1 of its runs could be this step. They have no designer ID. Match by display name instead."), result);
+        }
+        // A text that is no ID of Studio never passes either.
+        Assert.False(Check(json, "Known", check, times: 0, by: ActivityMatch.IdRef).Passed);
+        // Steps of other types do not matter. An ID that is in the recording counts as before.
+        Assert.True(Check(json, "Sequence_3", check, times: 0, by: ActivityMatch.IdRef).Passed);
+        Assert.True(Check(json, "Sequence_2", by: ActivityMatch.IdRef).Passed);
+        Assert.True(Check(json, "Assign_1", check, times: 0).Passed);
     }
 
     [Fact]
@@ -385,9 +411,9 @@ public sealed class ActivityRunTests
     [InlineData("[]")]
     [InlineData("{}")]
     [InlineData("""{"type":"other","schemaVersion":"1.0.0","transitions":[],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"2.0.0","transitions":[],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"1.0.0","transitions":["Ada"],"dropped":0}""")]
-    [InlineData("""{"type":"super.diagnostics.flight","schemaVersion":"1.0.0","transitions":[],"dropped":"x"}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"2.0.0","transitions":[],"dropped":0}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"1.0.0","transitions":["Ada"],"dropped":0}""")]
+    [InlineData("""{"type":"io.github.marius_bughiu.super.diagnostics.flight","schemaVersion":"1.0.0","transitions":[],"dropped":"x"}""")]
     public void OtherTextIsAnErrorWithoutItsContent(string json)
     {
         var error = Assert.Throws<ArgumentException>(() => ActivityRecording.Parse(json));

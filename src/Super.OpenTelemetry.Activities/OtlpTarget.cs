@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Super.Extensions;
 using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
 
@@ -129,10 +130,16 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             // Encoded credentials can end in equals signs. Only the first one separates the name.
             var pair = entries[i].Split('=', 2);
             var name = Uri.UnescapeDataString(pair[0].Trim());
-            var value = Uri.UnescapeDataString(pair[^1].Trim());
+            // Spaces around a value mean nothing in HTTP, also if they are encoded here.
+            var value = Uri.UnescapeDataString(pair[^1].Trim()).Trim(' ', '\t');
             // Text of the job can repeat the decoded value, or the part after a scheme such as Bearer.
             run.Protect(value);
-            run.Protect(value[(value.IndexOf(' ') + 1)..]);
+            var credential = value[(value.IndexOf(' ') + 1)..];
+            run.Protect(credential);
+            if (value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) ProtectPair(run, Decode(credential).Trim());
+            // Sentry puts its key between other fields of the value.
+            foreach (Match field in Regex.Matches(value, @"\bsentry_(?:key|secret)\s*=\s*([^\s,;""]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                run.Protect(field.Groups[1].Value);
             if (pair.Length < 2 || !Valid(name, value))
                 warn($"OpenTelemetry ignored header {i + 1}. Use name=value pairs and percent-encode commas.");
             else result.Add(new(name, value));
@@ -165,13 +172,12 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
             // Backends show the pair also in its encoded form.
             var pair = key.Contains(':') ? key : Decode(key).Trim();
             int colon = pair.IndexOf(':');
-            if (colon < 0)
+            if (colon <= 0 || colon == pair.Length - 1)
             {
                 warn($"OpenTelemetry is dormant. The key of the preset {preset.Name} must be the instance ID, a colon and the token.");
                 return false;
             }
-            run.Protect(pair);
-            run.Protect(pair[(colon + 1)..]);
+            ProtectPair(run, pair);
             key = Convert.ToBase64String(Encoding.UTF8.GetBytes(pair));
             run.Protect(key);
         }
@@ -192,6 +198,13 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
         // The setting is always a secret, also without saying so here.
         try { return run.ResolveOptional(Keys.ApiKey); }
         catch (ConfigurationFailure) { return null; }
+    }
+
+    // A name, a colon and a secret. The secret alone is a credential too.
+    private static void ProtectPair(RunConfiguration run, string pair)
+    {
+        run.Protect(pair);
+        run.Protect(pair[(pair.IndexOf(':') + 1)..]);
     }
 
     private static string Decode(string base64)

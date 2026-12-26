@@ -141,6 +141,70 @@ public sealed class AzureCredentialTests : IDisposable
         Assert.EndsWith("client_assertion=second.synthetic.token", service.Text(1));
     }
 
+    // Without a length in the headers only the reader can stop.
+    [Theory]
+    [InlineData(200)]
+    [InlineData(503)]
+    public async Task AnAnswerThatIsMuchTooLongIsNotRead(int status)
+    {
+        var body = new Slow(1024 * 1024);
+        var error = await Assert.ThrowsAsync<OAuthFailure>(() => Federated(status, body).TokenAsync(Resource, default));
+        Assert.Equal(status == 503, error.Transient);
+        Assert.InRange(body.Sent, 1, 2 * OAuthEndpoint.BodyLimit);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatStopsInTheMiddleEndsWithTheTimeLimit()
+    {
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Federated(200, new Slow(10) { Wait = Timeout.Infinite }).TokenAsync(Resource, default));
+        Assert.True(AzureCredential.IsTransient(error));
+    }
+
+    [Fact]
+    public async Task AnAnswerThatBreaksOffIsTriedAgain() => Assert.True(AzureCredential.IsTransient(
+        await Assert.ThrowsAsync<HttpRequestException>(() => Federated(200, new Slow(10) { Error = new IOException() }).TokenAsync(Resource, default))));
+
+    private AzureCredential Federated(int status, Slow body) => new(Profile, new HttpClient(new Answer(status, body)) { Timeout = TimeSpan.FromSeconds(2) })
+    {
+        TenantId = "contoso.example", ClientId = "app", TokenFile = FileWith("token", "first.synthetic.token")
+    };
+
+    private sealed class Answer(int status, Stream body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StreamContent(body) });
+    }
+
+    private sealed class Slow(int length) : Stream
+    {
+        internal int Sent { get; private set; }
+        internal int Wait { get; init; }
+        internal Exception? Error { get; init; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Sent > 0) await Task.Delay(Wait, cancellationToken);
+            if (Sent > 0 && Error != null) throw Error;
+            int count = Math.Min(buffer.Length, Math.Min(length - Sent, 16 * 1024));
+            buffer.Span[..count].Fill((byte)' ');
+            Sent += count;
+            return count;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Theory]
     [InlineData(null, "Cannot read the file")]
     [InlineData("", "holds no JSON Web Token")]
@@ -175,7 +239,12 @@ public sealed class AzureCredentialTests : IDisposable
     [InlineData(429, "<html>", true)]
     [InlineData(503, "<html>", true)]
     [InlineData(500, """{"error":"server_error"}""", true)]
+    [InlineData(429, "[]", true)]
+    [InlineData(503, "null", true)]
+    [InlineData(503, """{"a":1,"a":2}""", true)]
     [InlineData(200, "<html>", false)]
+    [InlineData(200, "[]", false)]
+    [InlineData(403, "[]", false)]
     [InlineData(404, "<html>", false)]
     public async Task ASignInThatCanWorkLaterIsTransient(int status, string body, bool transient)
     {
@@ -189,6 +258,44 @@ public sealed class AzureCredentialTests : IDisposable
         Assert.Equal(transient, AzureCredential.IsTransient(error));
     }
 
+    /// <summary>A service that is busy and says for how long.</summary>
+    private sealed class BusyService(int status, string body, string? retryAfter) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) };
+            if (retryAfter != null) response.Headers.TryAddWithoutValidation("Retry-After", retryAfter);
+            return Task.FromResult(response);
+        }
+    }
+
+    [Theory]
+    [InlineData("vm", 429, "")]
+    [InlineData("arc", 503, "")]
+    [InlineData("federated", 429, """{"error":"slow"}""")]
+    [InlineData("federated", 429, "[]")]
+    [InlineData("federated", 503, "<html>")]
+    [InlineData("federated", 503, "large")]
+    [InlineData("federated", 500, """{"error":"server_error"}""")]
+    public async Task TheWaitThatATokenServiceAsksForIsKept(string kind, int status, string body)
+    {
+        if (body == "large") body = new string(' ', OAuthEndpoint.BodyLimit + 1);
+        async Task<TimeSpan?> Wait(string? retryAfter)
+        {
+            var service = new BusyService(status, body, retryAfter);
+            var credential = kind == "federated"
+                ? new AzureCredential(Profile, new HttpClient(service)) { TenantId = "contoso.example", ClientId = "app", TokenFile = FileWith("token", "a.synthetic.token") }
+                : Managed(service, null, kind == "arc" ? Arc : []);
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => credential.TokenAsync(Resource, default));
+            Assert.True(AzureCredential.IsTransient(error));
+            return AzureCredential.RetryAfter(error);
+        }
+        Assert.Equal(TimeSpan.FromSeconds(60), await Wait("60"));
+        Assert.InRange((await Wait(DateTimeOffset.UtcNow.AddHours(1).ToString("R")))!.Value, TimeSpan.FromMinutes(50), TimeSpan.FromMinutes(61));
+        Assert.Null(await Wait("soon"));
+        Assert.Null(await Wait(null));
+    }
+
     [Theory]
     [InlineData(400, false)]
     [InlineData(403, false)]
@@ -198,7 +305,7 @@ public sealed class AzureCredentialTests : IDisposable
     [InlineData(500, true)]
     public async Task AMetadataServiceThatStartsIsTransient(int status, bool transient)
     {
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Managed(new StubService((status, "synthetic-detail"))).TokenAsync(Resource, default));
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => Managed(new StubService((status, "synthetic-detail"))).TokenAsync(Resource, default));
         Assert.Equal(transient, AzureCredential.IsTransient(error));
         Assert.DoesNotContain("synthetic-detail", error.Message);
     }
