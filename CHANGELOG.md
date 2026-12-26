@@ -148,6 +148,8 @@ for affected and patched versions.
 - Security events can go to [Microsoft Sentinel](docs/sentinel.md) through the Logs Ingestion API. A Robot signs in with a
   managed identity, a federated token, a certificate or a secret. The package contains an Azure template for the
   table, the data collection rule and the query functions. Nothing has been sent to a real workspace yet.
+- Security events can go to a [syslog receiver](docs/syslog.md) over TLS, as JSON, CEF or LEEF 2.0. This is the way into a SIEM
+  without another input, also in a closed network. No real receiver has been tested yet.
 - [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
   business days, business hours, SLA deadlines and cron times. They share one calendar with
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.

@@ -10,7 +10,7 @@ namespace Super.Siem.Activities;
 /// <param name="Field">Field of the record. A star at the end stands for the rest of the name.</param>
 internal sealed record SentinelColumn(string Name, string Type, string Field);
 
-/// <summary>Turns finished records into rows. The Azure template creates the table from the same list of columns.</summary>
+/// <summary>Turns finished records into rows, also for the keys of a syslog message. The Azure template creates the table from the same list of columns.</summary>
 internal static class SentinelRow
 {
     private const string Arguments = ArgumentPrefix + "*", Properties = PropertyPrefix + "*", Others = "*";
@@ -23,21 +23,23 @@ internal static class SentinelRow
         return JsonSerializer.Deserialize<SentinelColumn[]>(list, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
 
-    internal static byte[] Encode(SinkEvent item)
+    internal static byte[] Encode(SinkEvent item) => Encode(item.Properties["Record"]);
+
+    internal static byte[] Encode(string json)
     {
-        using var record = JsonDocument.Parse(item.Properties["Record"]);
+        using var record = JsonDocument.Parse(json);
         // Azure ignores a property without a column. Whatever has no column of its own goes to one of these.
         var bags = new Dictionary<string, List<(string Name, JsonElement Value)>>(StringComparer.Ordinal);
         using var result = new MemoryStream();
-        using (var json = new Utf8JsonWriter(result))
+        using (var row = new Utf8JsonWriter(result))
         {
-            json.WriteStartObject();
+            row.WriteStartObject();
             foreach (var field in record.RootElement.EnumerateObject())
             {
                 if (Names.TryGetValue(field.Name, out var column))
                 {
-                    json.WritePropertyName(column);
-                    field.Value.WriteTo(json);
+                    row.WritePropertyName(column);
+                    field.Value.WriteTo(row);
                 }
                 else if (field.Name.StartsWith(ArgumentPrefix, StringComparison.Ordinal)) Keep(Arguments, field.Name[ArgumentPrefix.Length..], field.Value);
                 else if (field.Name.StartsWith(PropertyPrefix, StringComparison.Ordinal)) Keep(Properties, field.Name[PropertyPrefix.Length..], field.Value);
@@ -45,15 +47,15 @@ internal static class SentinelRow
             }
             foreach (var (bag, fields) in bags)
             {
-                json.WriteStartObject(Names[bag]);
+                row.WriteStartObject(Names[bag]);
                 foreach (var (name, value) in fields)
                 {
-                    json.WritePropertyName(name);
-                    value.WriteTo(json);
+                    row.WritePropertyName(name);
+                    value.WriteTo(row);
                 }
-                json.WriteEndObject();
+                row.WriteEndObject();
             }
-            json.WriteEndObject();
+            row.WriteEndObject();
         }
         return result.ToArray();
 

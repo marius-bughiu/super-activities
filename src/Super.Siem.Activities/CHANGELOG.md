@@ -25,6 +25,9 @@
   Robot signs in with a managed identity, workload identity federation, a certificate or a client secret.
   `tools/sentinel` has a Bicep template for the table, the rule and its role assignment, with query functions and
   parsers for ASIM. The template has not been deployed to a real workspace yet.
+- Send the events to a [syslog receiver](https://github.com/marius-bughiu/super-activities/blob/main/docs/syslog.md) over TLS or,
+  if the operator chooses it, plain TCP. The messages follow RFC 5424 and contain the JSON record, CEF or LEEF 2.0.
+  The certificate is always checked. No real receiver has been tested yet.
 - `Super.Siem.FlushTimeoutSeconds` sets the time that all destinations have together at the end of a run. The
   default is five seconds.
 - Add **Send Security Event** for named business events and **Test Security Sink**

@@ -14,8 +14,8 @@ namespace Super.Extensions.Tests;
 /// </summary>
 internal sealed class OutboundTestServer : IAsyncDisposable
 {
-    private const string ServerAuth = "1.3.6.1.5.5.7.3.1";
-    private const string ClientAuth = "1.3.6.1.5.5.7.3.2";
+    internal const string ServerAuth = "1.3.6.1.5.5.7.3.1";
+    internal const string ClientAuth = "1.3.6.1.5.5.7.3.2";
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(30));
     private readonly X509Certificate2 _authority = CreateAuthority();
@@ -55,7 +55,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
     internal OutboundTestServer(bool expired = false, bool wrongHost = false, bool requireClient = false,
         string? proxyAuthorization = null)
     {
-        _server = Issue(ServerAuth, expired, wrongHost ? IPAddress.Parse("127.0.0.2") : IPAddress.Loopback);
+        _server = Issue(_authority, ServerAuth, expired, wrongHost ? IPAddress.Parse("127.0.0.2") : IPAddress.Loopback);
         _requireClient = requireClient;
         _proxyAuthorization = proxyAuthorization;
         Bundle = Path.GetTempFileName();
@@ -66,7 +66,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
         _serve = ServeAsync(_stop.Token);
     }
 
-    internal X509Certificate2 IssueClient() => Issue(ClientAuth, expired: false, address: null);
+    internal X509Certificate2 IssueClient() => Issue(_authority, ClientAuth, expired: false, address: null);
 
     public async ValueTask DisposeAsync()
     {
@@ -181,7 +181,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
         throw new InvalidDataException("Unexpectedly large request headers.");
     }
 
-    private static X509Certificate2 CreateAuthority()
+    internal static X509Certificate2 CreateAuthority()
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest($"CN=Super Fixture {Guid.NewGuid():N}", key,
@@ -194,7 +194,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
         return request.CreateSelfSigned(now.AddDays(-7), now.AddDays(7));
     }
 
-    private X509Certificate2 Issue(string purpose, bool expired, IPAddress? address)
+    internal static X509Certificate2 Issue(X509Certificate2 authority, string purpose, bool expired, IPAddress? address)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest($"CN={address?.ToString() ?? "Fixture client"}", key,
@@ -210,7 +210,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
             request.CertificateExtensions.Add(names.Build());
         }
         var now = DateTimeOffset.UtcNow;
-        using var leaf = request.Create(_authority, now.AddDays(-2), now.AddDays(expired ? -1 : 2),
+        using var leaf = request.Create(authority, now.AddDays(-2), now.AddDays(expired ? -1 : 2),
             RandomNumberGenerator.GetBytes(16));
         if (!OperatingSystem.IsWindows()) return leaf.CopyWithPrivateKey(key);
 

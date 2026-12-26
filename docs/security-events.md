@@ -35,7 +35,7 @@ administrator, and the [limits](#limits) matter when you design a detection.
 
 The Robot log confirms the setup. The run summary `SUPER-D016` lists the
 destination `SecurityFile` with its counters. The [other destinations](#choose-the-destinations) are
-named `SecurityEventLog`, `SecurityOutput`, `SecuritySplunk` and `SecuritySentinel`.
+named `SecurityEventLog`, `SecurityOutput`, `SecuritySplunk`, `SecuritySentinel` and `SecuritySyslog`.
 
 ## What is recorded
 
@@ -186,7 +186,7 @@ They win over the machine file. Treat the right to edit them like the right to c
 setting in this guide.
 
 Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map,
-the property list and the settings for Splunk and Sentinel, a Super setting that refers to a missing
+the property list and the settings for Splunk, Sentinel and syslog, a Super setting that refers to a missing
 asset stops all Super extensions for the run and logs `SUPER-D004`. Set
 `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
 Compare the jobs in Orchestrator with the records to find the others.
@@ -227,7 +227,7 @@ the checkpoint and the personal data in these events.
 ## Choose the destinations
 
 Turn on one or more of these. They all get the same records and work independently, so a full disk, a
-missing event log or an outage of Splunk or Azure does not stop the others.
+missing event log or an outage of a server does not stop the others.
 
 | Destination | Turn it on with | Events |
 | --- | --- | --- |
@@ -236,6 +236,7 @@ missing event log or an outage of Splunk or Azure does not stop the others.
 | [Standard output on Linux](event-log.md#write-to-standard-output-on-linux) | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED=true` | Runs and tests, or all |
 | [Splunk HTTP Event Collector](splunk.md) | `SUPER_SIEM_SPLUNK_URL` and `SUPER_SIEM_SPLUNK_TOKEN` | All |
 | [Microsoft Sentinel](sentinel.md) | `SUPER_SIEM_SENTINEL_ENDPOINT` and `SUPER_SIEM_SENTINEL_RULE_ID` | All |
+| [Syslog receiver](syslog.md), also with CEF or LEEF | `SUPER_SIEM_SYSLOG_ADDRESS` | All |
 | Other Super extensions, such as [App Insights](app-insights-connection.md) | `SUPER_SIEM_REGISTERED_SINKS=true` | All |
 
 ## Find suspicious actions
@@ -279,13 +280,18 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `Sentinel.CertificatePath` | `SUPER_SIEM_SENTINEL_CERTIFICATE_PATH` | None | The same as a PFX file |
 | `Sentinel.CertificatePassword` | `SUPER_SIEM_SENTINEL_CERTIFICATE_PASSWORD` | None | Password of that file, with the rules of the secret |
 | `Sentinel.TokenFile` | `SUPER_SIEM_SENTINEL_TOKEN_FILE` | None | File with the token of a federated identity provider |
+| `Syslog.Address` | `SUPER_SIEM_SYSLOG_ADDRESS` | None | Address of the [syslog receiver](syslog.md), such as `tls://siem.example.com:6514` |
+| `Syslog.Format` | `SUPER_SIEM_SYSLOG_FORMAT` | `json` | `json`, `cef` or `leef` |
+| `Syslog.Framing` | `SUPER_SIEM_SYSLOG_FRAMING` | `octet-counting` | `octet-counting` or `newline` |
+| `Syslog.Facility` | `SUPER_SIEM_SYSLOG_FACILITY` | `16` | Number of the syslog facility, 0 to 23 |
+| `Syslog.MaxBytes` | `SUPER_SIEM_SYSLOG_MAX_BYTES` | `8192` | Longest message in bytes, 4,096 to 65,536 |
 | `FlushTimeoutSeconds` | `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS` | `5` | Time for all destinations together at the end of a run, 1 to 60 |
 | `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them |
 | `CaptureInputs` | `SUPER_SIEM_CAPTURE_INPUTS` | `false` | [Record selected inputs](#record-selected-inputs) |
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for a `Splunk.` or `Sentinel.` key turns off this destination alone for the run. So does a mistake or a missing asset
+An invalid value for a `Splunk.`, `Sentinel.` or `Syslog.` key turns off this destination alone for the run. So does a mistake or a missing asset
 in the [outbound HTTP settings](outbound-http.md), unless another extension needs these settings too. Any other
 key except the last two turns the whole forwarder off. A map or
 property list that is invalid or refers to a missing asset falls back to its default, and recording
@@ -323,7 +329,7 @@ KV_MODE = json
 ## Delivery and failures
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
-then written and flushed to disk. Splunk and Microsoft Sentinel get them [after a second](splunk.md#delivery). The end of the run
+then written and flushed to disk. Splunk, Microsoft Sentinel and syslog get them [after a second](splunk.md#delivery). The end of the run
 waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit.
 Super then cancels what is left and gives the destinations up to one more second to log what they lost. Other Super
 extensions have limits of their own.
@@ -333,7 +339,7 @@ lost or still wait for a confirmation do not change it.
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
-| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. See also the messages of [Splunk](splunk.md#if-nothing-arrives) and [Microsoft Sentinel](sentinel.md#if-nothing-arrives). |
+| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. See also the messages of [Splunk](splunk.md#if-nothing-arrives), [Microsoft Sentinel](sentinel.md#if-nothing-arrives) and [syslog](syslog.md#if-nothing-arrives). |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
 | `SUPER-D040`, `SUPER-D041`, `SUPER-D042` | Forwarding from Orchestrator is incomplete or repeats events | See [If events are missing](orchestrator-events.md#if-events-are-missing). |
 | `SUPER-D014` | A setting or an event name is invalid, a destination is not available on this machine, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |

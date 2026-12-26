@@ -39,9 +39,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// <summary>The longest wait between two attempts while the end of a run waits for them, unless the server asks for more.</summary>
     internal const int HurriedWaitMs = 1000;
     private const int MaxReplyBytes = 256 * 1024;
-    private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
-    // The latest report. Each one follows the one before it.
-    private Task _latest = Task.CompletedTask;
+    private readonly DestinationLog _log = new(name, log);
     // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
     private readonly long[] _notBefore = new long[2];
     private long _hurryUntil;
@@ -197,21 +195,11 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
 
     private void ReportFailure(string problem) => Report($"{problem}. Super repeats the request for a limited time. Security events can be lost.");
 
-    /// <summary>
-    /// Report a problem of the destination, the same one only once. The Robot log can take its time or hang, and neither a
-    /// request nor the result of a batch may wait for it.
-    /// </summary>
-    /// <param name="problem">A fixed text that follows the name of the destination.</param>
-    internal void Report(string problem)
-    {
-        lock (_reported)
-            if (_reported.Add(problem))
-                _latest = _latest.ContinueWith(_ => log($"{name} {problem}", TraceEventType.Warning), CancellationToken.None,
-                    TaskContinuationOptions.None, TaskScheduler.Default);
-    }
+    /// <summary>Report a problem of the destination, the same one only once.</summary>
+    internal void Report(string problem) => _log.Report(problem);
 
     /// <summary>Ends when all reports until now are in the log.</summary>
-    internal Task Written { get { lock (_reported) return _latest; } }
+    internal Task Written => _log.Written;
 
     private static byte[] Compress(byte[] body)
     {
@@ -234,10 +222,10 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         return body.ToArray();
     }
 
-    /// <summary>The run can end with its sinks, so the reports come first. A log that hangs gets only a moment.</summary>
+    /// <inheritdoc />
     public void Dispose()
     {
         client.Dispose();
-        Task.WaitAny([Written], 1000);
+        _log.Dispose();
     }
 }

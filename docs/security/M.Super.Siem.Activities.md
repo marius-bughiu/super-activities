@@ -11,6 +11,7 @@ default. The operator chooses one or more destinations.
 | Your [Microsoft Sentinel](../sentinel.md) endpoint: a host below `ingest.monitor.azure.com`, `ingest.monitor.azure.us` for Azure Government or `ingest.monitor.azure.cn` for Azure operated by 21Vianet | The operator sets `SUPER_SIEM_SENTINEL_ENDPOINT` and `SUPER_SIEM_SENTINEL_RULE_ID` | The records and an access token |
 | `https://login.microsoftonline.com`, or `https://login.microsoftonline.us` or `https://login.partner.microsoftonline.cn` for the other clouds | The operator names an application for Sentinel | Tenant ID, client ID and a client secret, a signed assertion or the token of another identity provider. The scope names `https://monitor.azure.com` or the name of the other cloud, which gets no request. |
 | `http://169.254.169.254`, or the address that the machine has in `IDENTITY_ENDPOINT` | The operator names no application for Sentinel | A request for a token of the managed identity. App Service also expects the key in `IDENTITY_HEADER`. With the agent of Azure Arc, which sets `IMDS_ENDPOINT`, the address must be on the same computer, and Super reads a key file of the agent. |
+| Your [syslog receiver](../syslog.md), at the host and port in `SUPER_SIEM_SYSLOG_ADDRESS` | The operator sets this address | The records. If the receiver asks for it, also the client certificate of the network settings. |
 | The server for Splunk or Sentinel | A workflow runs [Check Super Connections](../outbound-http.md#check-the-connection-on-demand) | A HEAD request without records or a token |
 | Orchestrator, as described for [M.Super.Extensions.Core](M.Super.Extensions.Core.md#destinations) | A workflow runs one of the activities for [Orchestrator events](../orchestrator-events.md) | Read requests for the audit or for the jobs of a folder. **Forward Orchestrator Events** also reads and changes one text asset, its checkpoint. |
 | The sinks in the project, such as [Application Insights](M.Super.AppInsights.Activities.md#records-from-other-packages) | `SUPER_SIEM_REGISTERED_SINKS=true` | The records |
@@ -19,6 +20,9 @@ The address for Splunk must start with `https://` unless it is on the same compu
 one of the hosts in the table. The shared code for the sign-in also contains `https://storage.azure.com`, which only the
 [audit trail](M.Super.Audit.Activities.md) uses. Requests use the [network settings](../outbound-http.md), and
 redirects are refused.
+
+Syslog uses TLS 1.2 or 1.3 with an address that starts with `tls://`. With `tcp://` the records travel **without encryption**, also to
+another computer. Only the operator can choose that. Syslog takes the certificates from the network settings and never uses their proxy.
 
 These destinations stay on the machine, and your own collector takes the records from there:
 
@@ -56,7 +60,7 @@ The column names for Sentinel, `Sentinel.columns.json`, are part of the DLL and 
   identity, which needs neither. Every process on that machine can use it.
 
 Each one can also be in an asset that the operator names there. Super ignores a secret that is written in the machine
-file or in a project, and no message contains it. The other destinations need none.
+file or in a project, and no message contains it. The other destinations need none. A client certificate for syslog stays in the certificate store of the machine or user.
 The activities for Orchestrator events use the identity of the Robot or an external application with
 [its secret](M.Super.Extensions.Core.md#secrets). Give a collector its own credentials outside the Robot.
 
@@ -68,12 +72,14 @@ The activities for Orchestrator events use the identity of the Robot or an exter
   this log, so an event there does not prove that Super wrote it.
 - At Splunk, a token that may write to one index.
 - At Azure, the role **Monitoring Metrics Publisher** on one data collection rule. It can send events and not read them.
+- At a syslog receiver, nothing except its input and a client certificate if it asks for one.
 - For Orchestrator events, read access to the audit or the jobs, and read and write access to the asset with the checkpoint. This identity can read the
   audit of the whole tenant, so [give it a folder of its own](../orchestrator-events.md#permissions).
 
 ## Cryptography
 
-TLS for connections, from [M.Super.Extensions.Core](M.Super.Extensions.Core.md#cryptography). SHA-256 makes the ID of an Orchestrator event,
+TLS for connections, from [M.Super.Extensions.Core](M.Super.Extensions.Core.md#cryptography). Syslog opens its own TLS connection with the same
+certificates and nothing below TLS 1.2. SHA-256 makes the ID of an Orchestrator event,
 which is the same in every run, and the key of a token in memory. An application with a certificate signs its request to Azure with RSA. The
 shared code also reads ECDSA certificates, and this package does not use them. An SHA-1 thumbprint only finds the certificate in its store, and
 PKCS#12 opens a certificate file.
@@ -85,7 +91,7 @@ administrator. Collect them quickly. For a signed chain of the same records use 
 ## When it fails
 
 It fails open. A job never fails because an event could not be written. An invalid setting turns the forwarder off with
-the code `SUPER-D014`. A mistake in the settings for Splunk, Microsoft Sentinel or the event log costs only this destination. Records for
+the code `SUPER-D014`. A mistake in the settings for Splunk, Microsoft Sentinel, syslog or the event log costs only this destination. Records for
 a server wait in memory and are lost if it stays away until the job ends. The end of a run waits up to five seconds for the last records.
 
 **Forward Orchestrator Events** is an exception. The step fails if Orchestrator refuses a request. It moves its checkpoint only after every

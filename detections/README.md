@@ -139,7 +139,8 @@ in two folders counts twice.
 ### Install them in Microsoft Sentinel
 
 You need the table `SuperSecurity_CL` from the [Sentinel guide](../docs/sentinel.md#set-it-up) and the permission to write analytics
-rules, for example the role **Microsoft Sentinel Contributor**. Events that arrive through the event log are in the table `Event` and need other queries.
+rules, for example the role **Microsoft Sentinel Contributor**. Events that arrive through the event log are in the table `Event`, and
+events from a [syslog receiver](../docs/syslog.md) are in another table. Both need other queries.
 
 1. Open each query in the logs of the workspace and select the last 14 days. Change the limits in its first lines if necessary.
 2. Deploy the template from this folder:
@@ -171,8 +172,9 @@ For Splunk Cloud:
 
 In both, the searches are off. Run each one for the last 14 days under **Searches, reports, and alerts**, then turn it on.
 
-[props.conf](splunk/default/props.conf) gives the records the [short names](../docs/splunk.md#field-names) of the HTTP Event
-Collector on every route, also `src` and `dest`, and more names for the audit and the inputs. The searches use the source type `super:security`.
+[props.conf](splunk/default/props.conf) gives the records from the HTTP Event Collector and from the files the
+[short names](../docs/splunk.md#field-names) of the collector, also `src` and `dest`, and more names for the audit and the inputs. Messages from
+a [syslog receiver](../docs/syslog.md) have another form and need their own field extraction. The searches use the source type `super:security`.
 An alert appears under **Triggered Alerts**. Add an action if you want a message.
 
 ## Not included

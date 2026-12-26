@@ -39,3 +39,6 @@ If **Delivered** is false, check the following points:
 - The same applies to
   [Microsoft Sentinel](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md#if-nothing-arrives).
   A new role assignment can need 30 minutes.
+- For [syslog](https://github.com/marius-bughiu/super-activities/blob/main/docs/syslog.md#if-nothing-arrives),
+  the message starts with `The syslog receiver`. **Delivered** is true once the receiver has read the event. It
+  can still drop it, so look for it in the SIEM.
