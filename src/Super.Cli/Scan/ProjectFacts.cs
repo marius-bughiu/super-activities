@@ -58,16 +58,19 @@ internal static partial class ProjectFacts
     {
         if (compatibility.Value == Legacy) return "net461";
         string? declared = Text(root, "dotNetVersion");
-        if (declared != null) return Framework().IsMatch(declared) ? declared : Fact.Unknown<string>(ScanText.Clean(declared));
+        if (declared != null && !Framework().IsMatch(declared)) return Fact.Unknown<string>(ScanText.Clean(declared));
         if (targets != null && compatibility.Value is { } platform)
         {
             try
             {
-                if (targets.Framework(platform == Windows ? "Windows" : "Portable", null)?.Split('-')[0] is { } framework)
+                if (targets.Framework(platform == Windows ? "Windows" : "Portable", declared)?.Split('-')[0] is { } framework)
                     return Framework().IsMatch(framework) ? framework : Fact.Unknown<string>(ScanText.Clean(framework));
             }
+            // The DLL of the process is for another version than the project names.
+            catch (InvalidDataException) when (declared != null) { return Fact.Unknown<string>(declared); }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { } // Several targets that contradict each other.
         }
+        if (declared != null) return declared;
         // UiPath does not document this property, so it is a hint and no value.
         return Fact.Unknown<string>(Text(Property(root, "runtimeOptions"), "robotVersion") is { } robot
             ? "runtimeOptions.robotVersion " + ScanText.Clean(robot) : null);

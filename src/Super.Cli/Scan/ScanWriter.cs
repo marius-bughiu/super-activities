@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Super.Cli.Review;
 using Super.Cli.Sarif;
 
 namespace Super.Cli.Scan;
@@ -173,11 +174,13 @@ internal static class ScanWriter
     {
         const int shown = 20;
         var processes = report.Processes;
-        output.WriteLine($"Processes: {processes.Count}. {string.Join(", ", processes.GroupBy(process => Cell(process.Compatibility), StringComparer.Ordinal)
+        // The log of a pipeline can take a name for one of its commands.
+        void Write(string line) => output.WriteLine(SafeText.Log(line));
+        Write($"Processes: {processes.Count}. {string.Join(", ", processes.GroupBy(process => Cell(process.Compatibility), StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => $"{group.Count()} {group.Key}"))}".TrimEnd());
-        output.WriteLine($"Super Initialize is not first: {processes.Count(process => process.InitializeFirst is { IsKnown: true, Value: false })}");
-        if (report.OtherPackages > 0) output.WriteLine($"Other packages without a project: {report.OtherPackages}");
-        if (report.OtherProjects > 0) output.WriteLine($"Other files called project.json, not from UiPath Studio: {report.OtherProjects}");
+        Write($"Super Initialize is not first: {processes.Count(process => process.InitializeFirst is { IsKnown: true, Value: false })}");
+        if (report.OtherPackages > 0) Write($"Other packages without a project: {report.OtherPackages}");
+        if (report.OtherProjects > 0) Write($"Other files called project.json, not from UiPath Studio: {report.OtherProjects}");
         Section("Secrets", processes.SelectMany(process => process.Secrets, (process, finding) => $"{finding.Rule} {process.Id}/{finding.File} {finding.Location}: {finding.Kind}"));
         Section("Analyzer errors", processes.SelectMany(process => process.Analysis.Value?.Findings.Where(finding => finding.Level == "error") ?? [],
             (process, finding) => $"{finding.Rule} {process.Id}/{finding.File}: {finding.Count}"));
@@ -187,9 +190,9 @@ internal static class ScanWriter
         {
             var all = lines.ToArray();
             if (all.Length == 0) return;
-            output.WriteLine($"{title}: {all.Length}");
-            foreach (string line in all.Take(shown)) output.WriteLine("  " + line);
-            if (all.Length > shown) output.WriteLine($"  and {all.Length - shown} more. Use --json for all of them.");
+            Write($"{title}: {all.Length}");
+            foreach (string line in all.Take(shown)) Write("  " + line);
+            if (all.Length > shown) Write($"  and {all.Length - shown} more. Use --json for all of them.");
         }
     }
 }

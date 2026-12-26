@@ -23,6 +23,8 @@ internal sealed class ParquetWriter
     {
         (_file, _fields, _compression, _groupRows, _groupBytes) = (file, fields, compression, groupRows, groupBytes);
         if (fields.Length == 0) throw new ArgumentException("A Parquet file needs at least one column.");
+        // The reader counts the root of the schema too.
+        if (fields.Length >= Limits.SchemaNodes) throw new ArgumentException($"A Parquet file can have {Limits.SchemaNodes - 1} columns.");
         foreach (var field in fields)
             if (field.Type.Kind == ColumnKind.Json) throw new ArgumentException($"Column '{field.Name}' has the type json, which only Avro files can store. Use string.");
         if (fields.Select(field => field.Name).Distinct(StringComparer.Ordinal).Count() != fields.Length) throw new ArgumentException("Two columns have the same name.");

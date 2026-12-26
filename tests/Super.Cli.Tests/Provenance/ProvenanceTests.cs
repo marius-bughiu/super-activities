@@ -131,6 +131,53 @@ public sealed class ProvenanceTests : IDisposable
     }
 
     [Fact]
+    public async Task NoneOfSeveralAgentsIsAReviewer()
+    {
+        _fixture.Write("Main.xaml", "two\n");
+        _fixture.Commit(Agent + "\nAssisted-by: first:v2");
+        _fixture.Write("Main.xaml", "three\n");
+        _fixture.Commit("Change it\n\nAssisted-by: second:v2");
+        foreach (string agent in new[] { "first", "second", "third" })
+        {
+            Record(Entry("Main.xaml", "three\n", agent), Entry("Old.xaml", "old\n", null, "third"));
+            _fixture.Commit("Review");
+            Assert.Equal(["Main.xaml agentReviewer second"], await CheckAsync(_base));
+        }
+        Record(Entry("Main.xaml", "three\n"));
+        _fixture.Commit("Review it");
+        Assert.Equal(["Main.xaml reviewed second"], await CheckAsync(_base));
+    }
+
+    [Fact]
+    public async Task AnEntryOfTheTargetCountsAfterTheMerge()
+    {
+        _fixture.Git("checkout", "--quiet", "-b", "feature");
+        _fixture.Write("Main.xaml", "two\n");
+        _fixture.Commit("A person changes it");
+        _fixture.Git("checkout", "--quiet", "main");
+        Record(Entry("Main.xaml", "one\n"));
+        string target = _fixture.Commit("Declare the file");
+        _fixture.Git("checkout", "--quiet", "feature");
+        Assert.Empty(await CheckAsync("main"));
+
+        // An up-to-date branch and the range of a release both have the entry.
+        _fixture.Git("merge", "--quiet", "--no-edit", "main");
+        Assert.Equal(["Main.xaml otherContent claude-code"], await CheckAsync(target));
+        Assert.Equal(["Main.xaml otherContent claude-code"], await CheckAsync(_base));
+    }
+
+    [Fact]
+    public async Task GitStopsWhenItsAnswerIsTooLong()
+    {
+        // Git still has input to read and output to write, and both are larger than a pipe.
+        string input = string.Concat(Enumerable.Repeat(_base + "\n", 200_000));
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => GitRepository.RunAsync(GitRepository.Command(_fixture.Root, "cat-file", "--batch-check"),
+            "Git failed.", stop.Token, input, limit: 1000));
+        Assert.Contains("too long", error.Message);
+    }
+
+    [Fact]
     public async Task AReviewFromAnAgentsCommitDoesNotCount()
     {
         _fixture.Write("Main.xaml", "two\n");

@@ -46,6 +46,33 @@ public sealed class AnalysisTests : IDisposable
     }
 
     [Fact]
+    public async Task AReportBehindALinkIsNotRead()
+    {
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+        foreach (string project in new[] { "Orders", "Area/Stock" }) _fixture.Project(project);
+        string outside = Path.Combine(Directory.CreateDirectory(Path.Combine(_fixture.Root, "outside")).FullName, "Stock.json");
+        File.Copy(Recorded, outside);
+        string folder = Analysis("estate/Orders.json", "");
+        File.Delete(Path.Combine(folder, "estate", "Orders.json"));
+        File.CreateSymbolicLink(Path.Combine(folder, "estate", "Orders.json"), outside);
+        Directory.CreateSymbolicLink(Path.Combine(folder, "estate", "Area"), Path.GetDirectoryName(outside)!);
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate, "--analysis", folder);
+        foreach (string id in scan.Ids)
+        {
+            Assert.Equal("unknown", scan.Fact(id, "analysis"));
+            Assert.Equal([": The analyzer report cannot be read."], Scan.Texts(scan.Process(id)));
+        }
+
+        // The folder itself is the choice of the user.
+        string link = Path.Combine(_fixture.Root, "link");
+        File.Delete(Path.Combine(folder, "estate", "Orders.json"));
+        Directory.Delete(Path.Combine(folder, "estate", "Area"));
+        File.Copy(outside, Path.Combine(folder, "estate", "Orders.json"));
+        Directory.CreateSymbolicLink(link, folder);
+        Assert.Equal(2, Findings(await _fixture.ScanAsync(1, _fixture.Estate, "--analysis", link), "estate/Orders").Length);
+    }
+
+    [Fact]
     public async Task OnlyAnErrorOfTheAnalyzerIsAFinding()
     {
         _fixture.Project("Orders");

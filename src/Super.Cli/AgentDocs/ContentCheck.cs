@@ -26,8 +26,9 @@ internal sealed partial class ContentCheck(AgentDocsPolicy policy, Func<string, 
     private const int MaxQuotes = 25;
 
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
-    private long _total;
 
+    // For every file of the report
+    internal ReadBudget Budget { get; } = new();
     internal List<FileResult> Files { get; } = [];
     internal List<AgentFinding> Findings { get; } = [];
     internal HashSet<NotChecked> Gaps { get; } = [];
@@ -39,7 +40,7 @@ internal sealed partial class ContentCheck(AgentDocsPolicy policy, Func<string, 
         token.ThrowIfCancellationRequested();
         bool skill = source.Package == null;
         string? hash = file.Content == null ? null : Convert.ToHexStringLower(SHA256.HashData(file.Content));
-        bool read = file.Content != null && (_total += file.Size) <= AgentSource.MaxTotalBytes;
+        bool read = file.Content != null;
         string? text = read ? Decode(file.Content!) : null;
         // The name and the first bytes are enough for a script, so a large one is a finding too.
         var kind = IsScript(file.Path, file.Content ?? file.Start ?? []) ? FileKind.Script : !read ? FileKind.NotRead : text != null ? FileKind.Text
@@ -52,8 +53,8 @@ internal sealed partial class ContentCheck(AgentDocsPolicy policy, Func<string, 
         int[] starts = text == null ? [] : [0, .. LineBreak().Matches(text).Select(match => match.Index + match.Length)];
         CheckName();
         if (kind == FileKind.Script) Report(AgentRule.Script, 1, "The file is a script or a program.");
-        if (!read) Gap(file.Content != null ? source.Label : AgentDocsWriter.File(source, file.Path), file.Content != null ? "The files are larger than the limit for one report. The rest was not checked."
-            : $"A file is larger than {AgentSource.MaxFileBytes / 1024 / 1024} MiB or damaged. It was not checked.");
+        // The reader has one gap for all files that are beyond the budget.
+        if (!read && !file.Skipped) Gap(AgentDocsWriter.File(source, file.Path), $"A file is larger than {AgentSource.MaxFileBytes / 1024 / 1024} MiB or damaged. It was not checked.");
         // An agent has tools for documents and archives, and one wrong byte turns a text into something else.
         else if (kind == FileKind.Binary)
         {
@@ -218,8 +219,9 @@ internal sealed partial class ContentCheck(AgentDocsPolicy policy, Func<string, 
     [GeneratedRegex(@"\r\n|\r|\n", RegexOptions.CultureInvariant)]
     private static partial Regex LineBreak();
 
+    // Only an IPv6 address has brackets.
     // The namespace of an XML document has the form of an address, but nobody opens it.
-    [GeneratedRegex(@"(?<!\bxmlns(?::[\w.-]+)?\s*=\s*[""'])(?:\b(?:https?|ftp|wss?)://|(?<=\]\(\s*<?|(?:href|src)\s*=\s*[""']?)//|(?<![\w./@-])www\.)[^\s/\\""'<>()\[\]`|?#]+",
+    [GeneratedRegex(@"(?<!\bxmlns(?::[\w.-]+)?\s*=\s*[""'])(?:\b(?:https?|ftp|wss?)://|(?<=\]\(\s*<?|(?:href|src)\s*=\s*[""']?)//|(?<![\w./@-])www\.)(?:[^\s/\\""'<>()\[\]`|?#]*@)?(?:\[[0-9a-f]{0,4}:[^\s/\[\]]{1,100}\]|[^\s/\\""'<>()\[\]`|?#]+)",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 5000)]
     private static partial Regex Links();
 

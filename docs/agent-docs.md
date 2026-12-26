@@ -129,7 +129,8 @@ they are false alarms.
 ### SUPER-SUP-004
 
 Characters that an editor does not show: zero-width characters, Unicode tags, characters that change the direction of the text, control
-characters and unusual variation selectors. The report has their codes. Emoji, flags and languages that need such characters are no finding.
+characters and unusual variation selectors. The report has their codes. Emoji, the flags of England, Scotland and Wales
+and languages that need such characters are no finding.
 
 Letters that look like others, such as a Cyrillic `а`, are not detected.
 
@@ -142,8 +143,8 @@ one level is decoded.
 ### SUPER-SUP-006
 
 Links to a host that is not in `approvedHosts`, once per host and file. An agent can open the page, and its content can change after your review. Host
-names that are reserved for examples, this computer and XML namespaces are left out. "A host that is filled in later" is an address
-with a placeholder.
+names that are reserved for examples, this computer and XML namespaces are left out. `approvedHosts` takes no IPv6 address,
+so [accept](#policy) such a finding instead. "A host that is filled in later" is an address with a placeholder.
 
 ### SUPER-SUP-007
 
@@ -218,9 +219,9 @@ not check. Run it without `--diff` on the new version too.
 
 ## Limits
 
-A package or a folder can have 10,000 files, and a folder 16 levels. A file can have 4 MiB and all files of one source together 128 MiB, which is also the
-limit for the files that one report checks. The report has at most 50 findings of a kind per file and 20,000 in total. Everything beyond a limit is under
-**Not checked**, and the exit code is 3 unless a finding reaches `failOn`.
+A package or a folder can have 10,000 files, and a folder 16 levels. A file can have 4 MiB. All files of a report together
+can have 128 MiB, and with `--diff` those of each version. The report has at most 50 findings of a kind per file and 20,000 in total.
+Everything beyond a limit is under **Not checked**, and the exit code is 3 unless a finding reaches `failOn`.
 
 An archive with an absolute path or one that leaves it, with two files of the same path or with a damaged file also ends with 3.
 
