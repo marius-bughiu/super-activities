@@ -13,6 +13,7 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
   A person can [build it from the source](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#try-one-project).
   Do not install another package with a similar name.
 - Ask the user which version of the Super packages their feed has. Do not guess it. The newest version on NuGet.org is 1.0.1, which does not match these steps.
+  If the project already has 1.0.1, ask the user to update it first.
 - Look at `git status`. Ask the user what to do if the project has changes that are not committed.
 
 ## Steps
@@ -41,7 +42,8 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
    super inject ./Orders --version <version>
    ```
 
-   Do the manual steps that it prints. If it stops, tell the user why. Do not place the activity by hand in another position to get around it.
+   Do the manual steps that it prints, except for the project settings. The user looks at them in Studio. Do not open the folder `.settings`.
+   If the command stops, tell the user why. Do not place the activity by hand in another position to get around it.
 4. If the project has coded workflows, follow the [guide for them](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md#add-the-adapter).
    Super Initialize works in XAML only.
 5. Check again. `super verify` ends with exit code 0 when all entry workflows are ready. `super diff` ends with 1, because there are changes.

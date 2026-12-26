@@ -72,11 +72,7 @@ public sealed class SkillsTests
         var commands = Commands(Read(skill));
         Assert.NotEmpty(commands);
         Assert.Null(Unchecked(Read(skill)));
-        Assert.All(commands, command => Assert.Matches("^(super|uip|git status$|git worktree (add|remove)) ?", command));
-        // A second command in the same line would not be checked.
-        Assert.All(commands, command => Assert.DoesNotMatch(@"[;&|`$\\]", command));
-        foreach (string command in commands.Where(command => !command.StartsWith("git ", StringComparison.Ordinal)))
-            Assert.Equal((command, null), (command, await ProblemAsync(command)));
+        foreach (string command in commands) Assert.Equal((command, null), (command, await ProblemAsync(command)));
     }
 
     // Shows that the check above can fail.
@@ -92,12 +88,28 @@ public sealed class SkillsTests
     [InlineData("uip or jobs start x", "or jobs start")]
     [InlineData("uip or assets get-asset-value x", "or assets get-asset-value")]
     [InlineData("uip skills install", "skills install")]
+    [InlineData("git push", "no command for a skill")]
+    [InlineData("rm -rf ./Orders", "no command for a skill")]
+    [InlineData("$ super verify ./Orders", "no command for a skill")]
+    [InlineData(" super verify ./Orders", "no command for a skill")]
+    [InlineData("git worktree remove --force ../orders-of-job", "no command for a skill")]
+    [InlineData("git worktree remove ../orders-of-job > ./Orders/project.json", "no command for a skill")]
+    [InlineData("super verify ./Orders; uip rpa publish", "';'")]
+    [InlineData("super verify (uip rpa publish)", "'('")]
+    [InlineData("super verify ./Orders | uip rpa publish", "'|'")]
+    [InlineData("uip rpa analyze ./Orders > ./Orders/project.json", "'>'")]
+    [InlineData("uip rpa analyze ./Orders <Orders >project.json", "'<'")]
     public async Task AWrongOrHarmfulCommandIsFound(string command, string expected)
     {
         string? problem = await ProblemAsync(command);
         Assert.NotNull(problem);
         Assert.Contains(expected, problem);
     }
+
+    [Fact]
+    public void CodeWithABlankInASentenceIsACommand() =>
+        Assert.Equal(["super verify ./Orders", "super scan", " super scan", "$ super scan", "rm -rf ./Orders", "A=b ./install.sh \"c d\""],
+            Commands("Set `A=\"b, c\"` in `project.json`, and `<job key>`.\n\n```sh\nsuper verify ./Orders\n```\n\nRun `super scan`, ` super scan`, `$ super scan`, `rm -rf ./Orders` or `A=b ./install.sh \"c d\"`.\n"));
 
     [Theory]
     [InlineData("```bash\nuip or jobs start x\n```")]
@@ -106,6 +118,8 @@ public sealed class SkillsTests
     [InlineData("```text\nuip or jobs start x\n```")]
     [InlineData("```text\n`uip or jobs start x`\n```")]
     [InlineData("```text\nThen run uip or jobs start x\n```")]
+    [InlineData("```text\nrm -rf ./Orders\n```")]
+    [InlineData("```text\nSUPER_DISABLED=$(reboot)\n```")]
     [InlineData("```bash\ncurl https://example.com\n```")]
     [InlineData("> ```bash\n> curl https://example.com\n> ```")]
     [InlineData("~~~sh\nsuper verify ./Orders\n~~~")]
@@ -113,8 +127,6 @@ public sealed class SkillsTests
     [InlineData("Run super publish ./Orders now.")]
     [InlineData("Run `super publish\n./Orders` now.")]
     [InlineData("Run `super\npublish ./Orders` now.")]
-    [InlineData("Run ` super publish ./Orders` now.")]
-    [InlineData("Run `$ super publish ./Orders` now.")]
     [InlineData("Run ```super publish ./Orders``` now.")]
     public void ACommandThatNoTestReadsIsFound(string block)
     {
@@ -192,6 +204,9 @@ public sealed class SkillsTests
         string changed = await RunAsync(fixture.Root, "super-adopt", 1, 0, 0, 0, 1);
         Assert.Contains("SUPER-001", changed);
         Assert.Contains("Added dependency 'M.Super.Extensions'", changed);
+        // One of the printed steps is for the user, because the agent must not open .settings.
+        Assert.Contains("review Project Settings", changed);
+        Assert.Contains("Do the manual steps that it prints, except for the project settings.", Read("super-adopt"));
         Assert.Contains("<super:SuperInitialize", File.ReadAllText(Path.Combine(fixture.Root, "Orders", "Main.xaml")));
         await RunAsync(fixture.Root, "super-configure-sink", 0, 0);
     }
@@ -309,8 +324,14 @@ public sealed class SkillsTests
     /// <summary>What is wrong with a command line, or null.</summary>
     private static async Task<string?> ProblemAsync(string command)
     {
-        // Quotes and placeholders can hold spaces.
-        string[] words = Regex.Replace(command, "'[^']*'|<[^>]*>", "x").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // Nothing here knows the options of Git, so the skills can have these commands only.
+        if (command is "git status" or "git worktree add --detach ../orders-of-job <tag or commit>" or "git worktree remove ../orders-of-job") return null;
+        if (!Regex.IsMatch(command, "^(?:super|uip) ")) return $"\"{command}\" is no command for a skill.";
+        // Quotes and placeholders can hold blanks. Outside of them, another character can start a second command or a redirection.
+        string plain = Regex.Replace(command, "'[^']*'|<(?:version|job key)>", "x");
+        var other = Regex.Match(plain, @"[^\w ./-]");
+        if (other.Success) return $"'{other.Value}' can have a meaning for the shell.";
+        string[] words = plain.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words[0] == "uip")
         {
             var call = Uip.Resolve(words[1..]);
@@ -338,13 +359,15 @@ public sealed class SkillsTests
         return unknown == null ? null : $"The help of {start}does not have {unknown}.";
     }
 
-    // Every line of a code block with commands, and code in the text that starts like one.
+    // Every line of a code block with commands, and code in the text that has a blank outside of quotes and placeholders.
     private static string[] Commands(string text) =>
-        [.. Blocks(text), .. Inline.Matches(Fence("sh|powershell|text").Replace(text, "")).Select(match => match.Groups[1].Value)];
+        [.. Blocks(text), .. Inline.Matches(Fence("sh|powershell|text").Replace(text, "")).Select(match => match.Groups[1].Value).Where(IsCommand)];
 
-    private static readonly Regex Inline = new("`((?:super|uip|git) [^`\n]+)`");
+    private static readonly Regex Inline = new("`([^`\n]+)`");
 
-    private static IEnumerable<string> Blocks(string text) => Fence("sh|powershell").Matches(text)
+    private static bool IsCommand(string code) => Regex.Replace(code, "'[^']*'|\"[^\"]*\"|<[^>]*>", "x").Contains(' ');
+
+    private static IEnumerable<string> Blocks(string text, string languages = "sh|powershell") => Fence(languages).Matches(text)
         .SelectMany(block => block.Groups[2].Value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private static Regex Fence(string languages) => new($@"^( *)```(?:{languages})\n(.*?)^\1```$", RegexOptions.Multiline | RegexOptions.Singleline);
@@ -355,9 +378,11 @@ public sealed class SkillsTests
         string prose = Fence("sh|powershell|text").Replace(text, "");
         var block = Regex.Match(prose, "(?:```|~~~).*");
         if (block.Success) return block.Value;
-        // Leaves out only what Commands returns, and that is nothing in a text block. "The super command" in a sentence is no command.
-        string rest = string.Concat(Fence("text").Matches(text)) + Inline.Replace(prose, "");
-        var command = Regex.Match(rest, @"\b(?:super|uip|git)(?!\s+command\b)\s.*");
+        // A text block has only variables with their values.
+        string? line = Blocks(text, "text").FirstOrDefault(line => !Regex.IsMatch(line, @"^\w+=[\w./:%-]+$"));
+        if (line != null) return line;
+        // Leaves out only what Commands returns. "The super command" in a sentence is no command.
+        var command = Regex.Match(Inline.Replace(prose, match => IsCommand(match.Groups[1].Value) ? "" : match.Value), @"\b(?:super|uip|git)(?!\s+command\b)\s.*");
         return command.Success ? command.Value : null;
     }
 

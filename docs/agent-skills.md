@@ -69,7 +69,8 @@ Each skill is one short `SKILL.md`. The [tests](../tests/Super.Cli.Tests/AgentDo
 
 - check the front matter against the format
 - read every code block. A command belongs into a block with the language `sh` or `powershell`, or into backticks in a sentence. The only other
-  language is `text`, and such a block cannot have a command.
+  language is `text`, for variables with their values.
+- accept only `super`, `uip` and three Git commands, without a redirection or a second command in the same line
 - compare each `super` command and option with the help of the command, and run the commands on a sample project
 - look up each `uip` command in the [command table](agent-guard.md#classes-and-default-policy) and accept only those that work on this
   machine or read. The one exception is a command for a person to start the debugger.
