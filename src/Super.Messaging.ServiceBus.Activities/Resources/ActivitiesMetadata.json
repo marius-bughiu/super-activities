@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.Messaging.ServiceBus.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Messaging.ServiceBus.Activities.ServiceBusConnection",
+      "ShortName": "ServiceBusConnection",
+      "DisplayNameKey": "Service Bus Connection",
+      "DescriptionKey": "Connects to an Azure Service Bus namespace and runs the messaging activities inside it.",
+      "CategoryKey": "Messaging",
+      "IconKey": "ServiceBusConnection.svg",
+      "ViewModelType": "Super.Messaging.ServiceBus.Activities.ViewModels.ServiceBusConnectionViewModel"
+    }
+  ]
+}

@@ -168,8 +168,8 @@ The roadmap answers with:
 ### Enterprise software
 
 Integration Service covers SaaS APIs and is now included in Unified and Flex pricing, but it isn't offered for standalone
-deployments. No message-broker connectors were found (December 2026), and its webhook connector documents header and
-JWT authentication but no HMAC signature verification. Official packages leave notable holes:
+deployments. No connector for Kafka, RabbitMQ or Azure Service Bus was found (December 2026), and its webhook connector
+documents header and JWT authentication but no HMAC signature verification. Official packages leave notable holes:
 
 - SOAP Request works only in Windows-Legacy projects. The newer SOAP Client only replaces migrated SOAP Request
   activities, and neither documents WS-Security.
@@ -362,7 +362,10 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Calendar.Activities` | Existing | [Business-day arithmetic, holidays, business hours, SLA deadlines and cron times](docs/business-calendar.md). | — | [`pkg/calendar`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/calendar) |
 | `M.Super.Testing.Activities` | Existing | [Test helpers](docs/testing-activities.md): table comparison, snapshots, fault injection and checks of a flight recording. | `M.Super.Extensions`, `M.Super.Json.Activities` | [`pkg/testing`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/testing) |
 | `M.Super.Data.Activities` | Proposed | Parquet, Avro and YAML; SQL over local files; ADO.NET provider plug-ins for UiPath Database activities. | — | [`pkg/data`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/data) |
-| `M.Super.Messaging.Activities` | Proposed | Broker-neutral publish/receive activities, per-broker provider packages and a broker-to-Orchestrator bridge. | — | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
+| `M.Super.Messaging.Activities` | Existing | [Broker-neutral activities](docs/messaging.md) that publish, receive and settle messages. A broker-to-Orchestrator bridge remains proposed. | — | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
+| `M.Super.Messaging.Kafka.Activities` | Existing | Kafka connection with ordered offset commits and a [native client](docs/kafka-client.md). | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
+| `M.Super.Messaging.RabbitMQ.Activities` | Existing | RabbitMQ connection with publisher confirms and dead-letter reasons. | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
+| `M.Super.Messaging.ServiceBus.Activities` | Existing | Azure Service Bus connection with lock renewal. | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
 | `M.Super.Http.Activities` | Existing | [OAuth 2.0 token acquisition and caching](docs/oauth.md). Request signing, JWT, webhook verification, SOAP/WS-Security and GraphQL remain proposed. | `M.Super.Extensions` | [`pkg/http`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/http) |
 | `M.Super.OData.Activities` | Proposed | OData v2/v4 client for SAP Gateway and S/4HANA and for Dynamics 365 Finance and Operations, with SAP CSRF handling and $batch. | — | [`pkg/odata`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/odata) |
 | `M.Super.Sap.Activities` | Proposed | IDoc and tRFC on a customer-supplied SAP NCo. | — | [`pkg/sap`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sap) |
@@ -670,7 +673,7 @@ Tracking issue: [#182](https://github.com/marius-bughiu/super-activities/issues/
 ### Message brokers and event-driven automation
 
 <!-- GEN:EPIC:MSG -->
-Let unattended robots consume and publish broker messages through broker-neutral activities (publish, receive in bounded batches, acknowledge, abandon, dead-letter) backed by per-broker provider packages that isolate native dependencies, plus a small bridge service that turns broker messages into Orchestrator queue items or jobs. Design for batch-style robot jobs, not long-lived consumers.
+The [messaging activities](docs/messaging.md) let unattended robots publish, receive in bounded batches, acknowledge, abandon and dead-letter broker messages. Kafka, RabbitMQ and Azure Service Bus each have a provider package, which isolates native dependencies. The further items add providers for other brokers and a small bridge service that turns broker messages into Orchestrator queue items or jobs. Design for batch-style robot jobs, not long-lived consumers.
 
 Tracking issue: [#183](https://github.com/marius-bughiu/super-activities/issues/183)
 

@@ -1,0 +1,53 @@
+#nullable enable
+Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaAuthentication.None = 0 -> Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaAuthentication.Plain = 1 -> Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaAuthentication.ScramSha256 = 2 -> Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaAuthentication.ScramSha512 = 3 -> Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaConnection
+Super.Messaging.Kafka.Activities.KafkaConnection.Authentication.get -> Super.Messaging.Kafka.Activities.KafkaAuthentication
+Super.Messaging.Kafka.Activities.KafkaConnection.Authentication.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.BootstrapServers.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.BootstrapServers.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.ClientSettings.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.ClientSettings.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.DeadLetterTopic.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.DeadLetterTopic.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.GroupId.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.GroupId.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.KafkaConnection() -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.MaxProcessingTime.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Messaging.Kafka.Activities.KafkaConnection.MaxProcessingTime.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.Password.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.Password.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.StartPosition.get -> Super.Messaging.Kafka.Activities.KafkaStartPosition
+Super.Messaging.Kafka.Activities.KafkaConnection.StartPosition.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.UseTls.get -> System.Activities.InArgument<bool>!
+Super.Messaging.Kafka.Activities.KafkaConnection.UseTls.set -> void
+Super.Messaging.Kafka.Activities.KafkaConnection.Username.get -> System.Activities.InArgument<string!>!
+Super.Messaging.Kafka.Activities.KafkaConnection.Username.set -> void
+Super.Messaging.Kafka.Activities.KafkaStartPosition
+Super.Messaging.Kafka.Activities.KafkaStartPosition.Earliest = 0 -> Super.Messaging.Kafka.Activities.KafkaStartPosition
+Super.Messaging.Kafka.Activities.KafkaStartPosition.Latest = 1 -> Super.Messaging.Kafka.Activities.KafkaStartPosition
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Authentication.get -> System.Activities.DesignViewModels.DesignProperty<Super.Messaging.Kafka.Activities.KafkaAuthentication>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Authentication.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.BootstrapServers.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.BootstrapServers.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.ClientSettings.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.ClientSettings.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.DeadLetterTopic.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.DeadLetterTopic.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.GroupId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.GroupId.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.KafkaConnectionViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.MaxProcessingTime.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.MaxProcessingTime.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Password.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Password.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.StartPosition.get -> System.Activities.DesignViewModels.DesignProperty<Super.Messaging.Kafka.Activities.KafkaStartPosition>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.StartPosition.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.UseTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.UseTls.set -> void
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Username.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.Kafka.Activities.ViewModels.KafkaConnectionViewModel.Username.set -> void

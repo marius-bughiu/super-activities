@@ -28,13 +28,24 @@
          Version 3 has no net6.0 assembly. See docs/coordination-stores.md. -->
     <PackageVersion Include="StackExchange.Redis" Version="2.7.33" />
   </ItemGroup>
-  <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'PackageDocs'">
+  <!-- Keep the TestHost dependency graph independent of the activities' Json.NET references. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'Super.Messaging.Activities' or '$(MSBuildProjectName)' == 'PackageDocs'">
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'Super.Cli.Tests'">
     <!-- Pin the reviewed evaluator and its diagnostic format. See docs/json-schema-engine.md. -->
     <PackageVersion Include="Corvus.Text.Json" Version="[5.8.15]" />
+  </ItemGroup>
+  <!-- Broker clients. RabbitMQ.Client 7.3 and Azure.Messaging.ServiceBus 7.20.2 bring in DiagnosticSource 9
+       or 10, which fails to bind in a host that has already loaded an older copy. The newer Service Bus
+       client also raises MSAL and Azure.Core for UiPath's Microsoft activities. See docs/messaging.md. -->
+  <ItemGroup>
+    <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
+    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
+    <!-- Replaces the deprecated 1.46.2. From 1.51 on, it needs Microsoft.Extensions 10 as well. -->
+    <PackageVersion Include="Azure.Core" Version="1.50.0"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Messaging.ServiceBus.Activities'" />
   </ItemGroup>
   <ItemGroup>
     <!-- Build tools and tests -->

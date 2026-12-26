@@ -21,8 +21,9 @@ AUDIT = "M.Super.Audit.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
 HTTP = "M.Super.Http.Activities"
 MCP = "M.Super.Mcp.Activities"
+MESSAGING = "M.Super.Messaging.Activities"
 SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
-          "Scopes": (COORDINATION, MCP), "Processes": (MCP,)}
+          "Scopes": (COORDINATION, MCP, MESSAGING), "Processes": (MCP,)}
 BUSINESS = ("M.Super.Activities", COORDINATION, "M.Super.Json.Activities", "M.Super.Testing.Activities")
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 

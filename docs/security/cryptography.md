@@ -8,7 +8,8 @@ follow a FIPS policy. Super is not FIPS validated or certified.
 
 - Use `System.Security.Cryptography` and `System.Net.Security`, which hand the work to
   [operating system libraries](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography).
-  Any other implementation needs an accepted decision record (ADR) before it ships. There are none today.
+  Any other implementation needs an accepted decision record (ADR) before it ships. The only one so far
+  is for the [Kafka client](../kafka-client.md).
 - A combination of platform algorithms that is not a standard mode needs such a record too. The
   [token format](../token-format.md) is the only one. Write a record as a page in `docs/`.
 - Do not ship MD5, SHA-1, DES, TripleDES or RC2.
@@ -91,6 +92,9 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Hash that those signatures and timestamps cover | None | None | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
 | CMS | `super audit verify` checks timestamp tokens | Set by the authority | Public certificate in the token | `System.Security.Cryptography.Pkcs` | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
 | X.509 | Checks the authority of a timestamp against a CA file | Set by the certificates, with no minimum in Super | Public certificates in a PEM file | Platform | CLI | [ChainVerifier.cs](../../src/Super.Cli/Trail/ChainVerifier.cs) | #59 |
+| SCRAM | Signs in to Kafka with SCRAM-SHA-256 or SCRAM-SHA-512, if you choose one | 256 or 512 bits | Password input of the activity | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
+| TLS | Connection to Kafka, on by default | Negotiated | TLS handshake | [OpenSSL inside librdkafka](../kafka-client.md) | Robot | [KafkaConnection.cs](../../src/Super.Messaging.Kafka.Activities/KafkaConnection.cs) | #128 |
+| TLS | Connection to RabbitMQ, on by default | Negotiated | TLS handshake | Platform | Robot | [RabbitMqConnection.cs](../../src/Super.Messaging.RabbitMQ.Activities/RabbitMqConnection.cs) | #128 |
 <!-- /CRYPTO -->
 
 A **SHA-1 thumbprint** is the name that Windows and .NET give a certificate in a store. Super
@@ -141,6 +145,10 @@ The check only reads names in source text. Review these yourself:
     with the one on a public feed.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
+  - Messaging: `RabbitMQ.Client` 7.2.2 and `Microsoft.Azure.Amqp` 2.7.0 (TLS, certificates),
+    `Azure.Messaging.ServiceBus` 7.20.1 (HMAC-SHA-256 for its access tokens, random numbers) and
+    `Azure.Core` 1.50.0 (certificates). `Confluent.Kafka` 2.16.0 has no such reference. It uses
+    [its own OpenSSL](../kafka-client.md).
 
   `Pkcs`, `Microsoft.Bcl.Cryptography` and `Cng` also refer to MD5, SHA-1, DES, TripleDES and RC2.
 
@@ -178,7 +186,7 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM for fields, with data keys wrapped by the customer's key | Data key made on the Robot. Wrapping key in the customer's KMS | `AesGcm`. The KMS wraps the data key | Robot and KMS |
 | [#90](https://github.com/marius-bughiu/super-activities/issues/90) | TLS for the syslog sink | Super's [network settings](../outbound-http.md) | Platform | Robot |
 | [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |
-| [#128](https://github.com/marius-bughiu/super-activities/issues/128), [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker. Kafka's [bundles OpenSSL](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md), so it needs a decision record | Robot |
+| [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for more message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker | Robot |
 | [#144](https://github.com/marius-bughiu/super-activities/issues/144) | SHA-256 of evidence files, HMAC of sealed values and a signed package | Not decided | Platform for the hashes. The signature is not decided | Robot, CLI checks |
 | [#148](https://github.com/marius-bughiu/super-activities/issues/148) | CMS signatures in PDF files, with optional RFC 3161 timestamps | PFX file, Windows certificate store or asset | Not decided. It depends on the PDF library | Robot |
 | [#156](https://github.com/marius-bughiu/super-activities/issues/156) | XML signatures, Negotiate sign-in and the digest form of UsernameToken. That digest [is SHA-1](https://docs.oasis-open.org/wss-m/wss/v1.1.1/os/wss-UsernameTokenProfile-v1.1.1-os.html), which the rules forbid, so it needs a decision first | PFX file or Windows certificate store | `System.Security.Cryptography.Xml` | Robot |
@@ -230,6 +238,7 @@ With current updates, Windows 11, Windows Server 2022 and later need it only for
   [including curve25519](https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later).
   A server that accepts only those groups cannot connect. [Check Super Connections](../outbound-http.md)
   reports a failed handshake as `Tls`.
+- The policy does not reach the [OpenSSL of the Kafka client](../kafka-client.md#fips).
 
 A CI job runs all test suites with the policy on. See [how to find the run and what it shows](../robot-compatibility.md#windows-fips-policy).
 
@@ -238,3 +247,4 @@ A CI job runs all test suites with the policy on. See [how to find the run and w
 This is untested and could follow if someone needs it. .NET uses the system's OpenSSL, so a test needs
 an image where [the FIPS provider is active by default](https://docs.openssl.org/3.4/man7/fips_module/).
 Run the same suites there. The provider [includes SHA-1 and not MD5](https://docs.openssl.org/3.4/man7/OSSL_PROVIDER-FIPS/).
+The test would not cover the Kafka client, which [brings its own OpenSSL](../kafka-client.md#fips).

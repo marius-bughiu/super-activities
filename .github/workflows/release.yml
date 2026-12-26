@@ -21,6 +21,10 @@ on:
       - 'M.Super.Diagnostics.Activities-v*'
       - 'M.Super.Http.Activities-v*'
       - 'M.Super.Mcp.Activities-v*'
+      - 'M.Super.Messaging.Activities-v*'
+      - 'M.Super.Messaging.Kafka.Activities-v*'
+      - 'M.Super.Messaging.RabbitMQ.Activities-v*'
+      - 'M.Super.Messaging.ServiceBus.Activities-v*'
       - 'M.Super.OpenTelemetry.Activities-v*'
       - 'M.Super.SecOps.Activities-v*'
       - 'M.Super.Siem.Activities-v*'
@@ -49,6 +53,10 @@ on:
           - M.Super.Diagnostics.Activities
           - M.Super.Http.Activities
           - M.Super.Mcp.Activities
+          - M.Super.Messaging.Activities
+          - M.Super.Messaging.Kafka.Activities
+          - M.Super.Messaging.RabbitMQ.Activities
+          - M.Super.Messaging.ServiceBus.Activities
           - M.Super.OpenTelemetry.Activities
           - M.Super.SecOps.Activities
           - M.Super.Siem.Activities
@@ -102,7 +110,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Calendar\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Config\.Activities|M\.Super\.Coordination\.Activities|M\.Super\.DataProtection\.Activities|M\.Super\.Diagnostics\.Activities|M\.Super\.Http\.Activities|M\.Super\.Mcp\.Activities|M\.Super\.OpenTelemetry\.Activities|M\.Super\.SecOps\.Activities|M\.Super\.Siem\.Activities|M\.Super\.Testing\.Activities|M\.Super\.Governance\.Activities|M\.Super\.Cli'
+          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Calendar\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Config\.Activities|M\.Super\.Coordination\.Activities|M\.Super\.DataProtection\.Activities|M\.Super\.Diagnostics\.Activities|M\.Super\.Http\.Activities|M\.Super\.Mcp\.Activities|M\.Super\.Messaging\.Activities|M\.Super\.Messaging\.Kafka\.Activities|M\.Super\.Messaging\.RabbitMQ\.Activities|M\.Super\.Messaging\.ServiceBus\.Activities|M\.Super\.OpenTelemetry\.Activities|M\.Super\.SecOps\.Activities|M\.Super\.Siem\.Activities|M\.Super\.Testing\.Activities|M\.Super\.Governance\.Activities|M\.Super\.Cli'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages|train)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2

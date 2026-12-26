@@ -1,0 +1,37 @@
+#nullable enable
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.DeadLetterExchange.get -> System.Activities.InArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.DeadLetterExchange.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Exchange.get -> System.Activities.InArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Exchange.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Host.get -> System.Activities.InArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Host.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Password.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Password.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Port.get -> System.Activities.InArgument<int>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Port.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.RabbitMqConnection() -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.UseTls.get -> System.Activities.InArgument<bool>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.UseTls.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Username.get -> System.Activities.InArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.Username.set -> void
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.VirtualHost.get -> System.Activities.InArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.RabbitMqConnection.VirtualHost.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.DeadLetterExchange.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.DeadLetterExchange.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Exchange.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Exchange.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Host.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Host.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Password.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Password.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Port.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Port.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.RabbitMqConnectionViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.UseTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.UseTls.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Username.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.Username.set -> void
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.VirtualHost.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Messaging.RabbitMQ.Activities.ViewModels.RabbitMqConnectionViewModel.VirtualHost.set -> void

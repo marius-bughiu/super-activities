@@ -167,6 +167,13 @@ provide no evidence of a token exchange with a live identity provider.
 [MCP activities](mcp.md) with a local and a remote server in a branch that never runs, so it starts no program
 and sends no request. [What only a Robot can show](#check-the-mcp-activities) is still open.
 
+**Messaging** (`SuperMessaging{platform}{major}`) references the three [broker packages](messaging.md).
+It compiles all six activities in each connection scope, in a branch that never runs. The restore
+check compares each client library with the lock file of its package. It also requires that the restored
+`librdkafka.redist` has the native Kafka library for the platform of the project. UiPath's restore names no native
+file for a project, so the activity [finds it in the package folder](messaging.md#the-native-library). Whether a Robot
+can load it is one of the [live checks](#verify-messaging-on-a-licensed-test-robot).
+
 **OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
 requests the hierarchy and fault events. The workflow compiles the four activities for
 [custom spans](custom-spans.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
@@ -658,6 +665,29 @@ the administrator and the Robot Service restarted. Compare the routes with
 explicit and direct modes. Verify that Get Super Status returns the latest
 result without another request. Retain only sanitized status and route evidence.
 This service-mode comparison remains unverified.
+
+## Verify messaging on a licensed test Robot
+
+None of these checks has been run. The automated tests run in process. They use a simulated Kafka
+cluster and replaced Azure clients, and containers of Kafka and RabbitMQ on Linux. Use a test broker,
+synthetic messages and the [messaging guide](messaging.md). Record the Robot build, the package versions
+and the project target with each result.
+
+| Check | Expected result |
+| --- | --- |
+| Publish one Kafka message from Studio, from an unattended job on Windows with Robot 24.10 and 2026.10, and from a Linux Robot | The message arrives. If the native library cannot be loaded, the error names librdkafka and the platform. |
+| Open the six activities and the three connection scopes in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips and bindings survive saving and reopening. **Body** accepts activities, and every message activity can be dropped into it. A new activity has a name that starts with `Private:`. |
+| Set the log level to Verbose. Put a synthetic marker into the body, a header, the password and the Service Bus connection string. Add a For Each and an Assign to the scope, once with the prefix `Private:` and once without. | The marker appears for none of the messaging activities and for no step with the prefix. Note what the steps without it show. |
+| Capture arguments with App Insights and Super Initialize in the same process | Telemetry has the names and states of the steps in the scope, without values and fault messages |
+| Run the [dispatcher sample](../samples/messaging-dispatcher/README.md) against a queue with unique references, and end one job between Add Queue Item and Acknowledge Message | One queue item per message. The next job acknowledges the repeated message and goes on. Record the type and text of the error that Add Queue Item raised. |
+| Stop a job from Orchestrator during a long Receive Messages, with **Should Stop** in the other branch of a Parallel | The job ends in seconds, and another consumer receives the open messages |
+| Kill a job that holds messages | They come back when RabbitMQ notices the lost connection, when the Service Bus lock expires and about 20 seconds later with Kafka |
+| Connect to Kafka with TLS and each sign-in method. Repeat with a certificate from a private CA and with a wrong password. | `ssl.ca.location` makes the private CA work. The codes are `Local_Ssl` and `Local_Authentication`. |
+| Connect to RabbitMQ on port 5671 with a trusted certificate, an untrusted one and another host name | Only the first one connects |
+| Hold a Service Bus message longer than its lock, once within **Maximum processing time** and once beyond it | Acknowledge Message succeeds the first time and fails with `MessageLockLost` the second time |
+| Dead-letter one Service Bus message and leave another one open when the scope ends | `orders/$DeadLetterQueue` has the first with its reason and description. The second comes back at once with a higher delivery count. |
+| Use the Service Bus package in one project with the Office 365, Mail and Azure activities, and sign in with each of them | All of them work. Record the restored versions of `Azure.Core` and `Microsoft.Identity.Client`. |
+| Use a connection scope in the Main of an Orchestration Process, inside a No Persist Scope. Then add Wait for Job and Resume to its body. | Messages arrive in the first run. Studio and the CLI refuse the second version, and a job with it fails before it connects. |
 
 ## Verify security events on a licensed test Robot
 

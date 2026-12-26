@@ -66,6 +66,7 @@ internal static class DependencyPin
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],
                 "M.Super.Audit.Activities" => [path, oauth, oauthClient, chain, ":(glob)src/Shared/Cloud/*.cs"],
                 "M.Super.Coordination.Activities" => [path, business, scopes],
+                "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
                 "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain],
                 _ => [path]
