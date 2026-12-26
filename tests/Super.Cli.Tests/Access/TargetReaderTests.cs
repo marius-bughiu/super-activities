@@ -144,8 +144,10 @@ public sealed class TargetReaderTests
     [Theory]
     [InlineData("Server=tcp:SQL01.example.com,1433;Database=Orders;User ID=sa;Password=Pa55", "database|sql01.example.com,1433/Orders")]
     [InlineData(@"Data Source=sql01\prod;Initial Catalog=Orders;pwd=Pa55", @"database|sql01\prod/Orders")]
-    [InlineData("Host=pg.example.com;Port=5432;Database=orders;Password=\"a;b\"", "database|pg.example.com/orders")]
-    [InlineData("Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora.example.com)(PORT=1521))(CONNECT_DATA=(SID=x)));User Id=u;Password=Pa55", "database|ora.example.com")]
+    [InlineData("Host=pg.example.com;Port=5432;Database=orders;Password=\"a;b\"", "database|pg.example.com:5432/orders")]
+    [InlineData("Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora.example.com)(PORT=1521))(CONNECT_DATA=(SID=x)));User Id=u;Password=Pa55", "database|ora.example.com:1521")]
+    [InlineData("Server=db.example.com;Port=port;Database=orders", "database|db.example.com/orders")]
+    [InlineData("Server=sql01,1433;Port=5000;Database=orders", "database|sql01,1433/orders")]
     [InlineData("mongodb://user:Pa55@mongo.example.com/orders", "database|mongo.example.com")]
     [InlineData("DSN=Orders;PWD=Pa55", "database|dsn:Orders")]
     [InlineData(@"Provider=ACE;Data Source=C:\private\orders.accdb", "database.execute|")]
@@ -158,6 +160,12 @@ public sealed class TargetReaderTests
         Assert.Equal([expected], targets);
         Assert.DoesNotContain("Pa55", string.Concat(targets));
     }
+
+    [Theory]
+    [InlineData("Server=sql01;Database=[redacted]")]
+    [InlineData("Server=sql01;Initial Catalog=Orders...[truncated, 2048 chars]")]
+    public void ADatabaseWithoutAReadableNameLeavesTheTargetOpen(string text) =>
+        Assert.Equal(["database|sql01", "database.execute|"], Read("database.execute", ("ConnectionString", text)));
 
     [Fact]
     public void AssetsQueuesBucketsAndProgramsKeepTheirNames()
