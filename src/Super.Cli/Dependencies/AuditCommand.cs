@@ -145,6 +145,6 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
     }
 
     // Feeds and public databases get no client certificate that belongs to a collector.
-    private static HttpClient Connect() =>
+    internal static HttpClient Connect() =>
         HttpProfile.Resolve(new JobsEnvironment(Environment.GetEnvironmentVariable)).CreateIdentityClient();
 }
