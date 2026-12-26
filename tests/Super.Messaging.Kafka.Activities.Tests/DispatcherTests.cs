@@ -27,7 +27,8 @@ namespace Super.Messaging.Kafka.Activities.Tests
             {
                 ("assembly=UiPath.System.Activities", "assembly=" + typeof(AddQueueItem).Assembly.GetName().Name),
                 ("Authentication=\"ScramSha512\" Username=\"[username]\" Password=\"[password]\" UseTls=\"True\"", "UseTls=\"False\""),
-                ("MaxWait=\"00:00:10\"", "MaxWait=\"00:00:01\"")
+                // The last receive of a job waits for all of it.
+                ("MaxWait=\"00:00:10\"", "MaxWait=\"00:00:05\"")
             })
             {
                 Assert.Contains(from, sample);

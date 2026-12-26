@@ -58,10 +58,10 @@ public sealed class BrokerTests
         Run(null, messages =>
         [
             new PublishMessage { Destination = _topic, Body = new InArgument<object>(_ => "a") },
-            Receive(_topic, messages, seconds: 10), Bodies(messages, "a")
+            Receive(_topic, messages), Bodies(messages, "a")
         ]);
         var clock = Stopwatch.StartNew();
-        Run(null, messages => [Receive(_topic, messages, seconds: 10), Bodies(messages, "a"), Acknowledge(messages, 0)]);
+        Run(null, messages => [Receive(_topic, messages), Bodies(messages, "a"), Acknowledge(messages, 0)]);
         Assert.InRange(clock.Elapsed.TotalSeconds, 0, 15);
         Assert.Equal(1, MockCluster.Committed(Address, _group, _topic));
     }
@@ -71,10 +71,10 @@ public sealed class BrokerTests
     {
         await CreateAsync(partitions: 1);
         PublishMessage Publish(string body) => new() { Destination = _topic, Body = new InArgument<object>(_ => body) };
-        Run(null, messages => [Publish("old"), Receive(_topic, messages), Bodies(messages), Publish("a")], KafkaStartPosition.Latest);
+        Run(null, messages => [Publish("old"), Receive(_topic, messages, seconds: 1), Bodies(messages), Publish("a")], KafkaStartPosition.Latest);
         // The second job receives the message without acknowledging it.
         for (var i = 0; i < 2; i++)
-            Run(null, messages => [Receive(_topic, messages, seconds: 10), Bodies(messages, "a")], KafkaStartPosition.Latest);
+            Run(null, messages => [Receive(_topic, messages), Bodies(messages, "a")], KafkaStartPosition.Latest);
     }
 
     [IntegrationFact(Servers)]
@@ -84,7 +84,7 @@ public sealed class BrokerTests
         Run(Session, messages =>
         [
             new PublishMessage { Destination = _topic, Body = new InArgument<object>(_ => "a") },
-            Receive(_topic, messages, seconds: 10), new Delay { Duration = TimeSpan.FromSeconds(9) }, Acknowledge(messages, 0)
+            Receive(_topic, messages), new Delay { Duration = TimeSpan.FromSeconds(9) }, Acknowledge(messages, 0)
         ]);
         Assert.Equal(1, MockCluster.Committed(Address, _group, _topic));
     }
@@ -113,7 +113,7 @@ public sealed class BrokerTests
         Run(null, messages =>
         [
             new PublishMessage { Destination = _topic, Body = new InArgument<object>(_ => "a"), MessageId = "id-a" },
-            Receive(_topic, messages, seconds: 10),
+            Receive(_topic, messages),
             new DeadLetterMessage { Message = new(context => messages.Get(context)[0]), Reason = "InvalidOrder" }
         ]);
         // The broker creates the missing topic.
