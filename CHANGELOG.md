@@ -208,6 +208,9 @@ for affected and patched versions.
   and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
 - [super scan](docs/scan.md) lists the processes in folders, Git repositories, packages or a feed. It reports their
   compatibility, .NET, Minimum Robot version, packages, Super Initialize, hosts and hardcoded secrets as CSV, JSON and SARIF.
+- Three [skills for coding agents](docs/agent-skills.md) add Super to a UiPath project, choose where its telemetry goes and find the
+  cause of a failed job. Copy them from this repository for Claude Code, Codex and other agents. No agent has run them in a live
+  session [yet](docs/robot-compatibility.md#agent-documentation).
 - [super guard](docs/agent-guard.md) checks the `uip` commands of coding agents from their hooks and writes
   an audit record for each decision. Templates cover Claude Code, Codex, Copilot CLI, Gemini CLI and Antigravity.
 - [super provenance check](docs/provenance.md) fails in CI if a file that a coding agent wrote or changed has no recorded review of
