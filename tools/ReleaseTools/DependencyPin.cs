@@ -55,7 +55,7 @@ internal static class DependencyPin
                 oauth = ":(glob)src/Shared/OAuth/*.cs", oauthClient = ":(glob)src/Shared/OAuthClient/*.cs",
                 scopes = ":(glob)src/Shared/Scopes/*.cs", chain = ":(glob)src/Shared/Chain/*.cs",
                 business = ":(glob)src/Shared/Business/*.cs", azure = ":(glob)src/Shared/Azure/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs",
-                files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs",
+                files = ":(glob)src/Shared/Files/*.cs", yaml = ":(glob)src/Shared/Yaml/*.cs", native = ":(glob)src/Shared/Native/*.cs",
                 policy = ":(glob)src/Shared/Policy/*.cs", guardrails = ":(glob)src/Shared/Guardrails/*.cs";
             string[] inputs = id switch
             {
@@ -71,8 +71,9 @@ internal static class DependencyPin
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],
                 "M.Super.Audit.Activities" => [path, oauth, oauthClient, azure, chain, ":(glob)src/Shared/Cloud/*.cs"],
                 "M.Super.Siem.Activities" => [path, oauth, oauthClient, azure],
-                "M.Super.Coordination.Activities" => [path, business, scopes],
+                "M.Super.Coordination.Activities" => [path, business, scopes, native],
                 "M.Super.Messaging.Activities" => [path, scopes],
+                "M.Super.Messaging.Kafka.Activities" => [path, native],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
                 "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain,
                     "src/Shared/Redaction/RedactedText.cs", guardrails],
