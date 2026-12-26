@@ -43,6 +43,28 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
     internal static ReceiveMessages Receive(string topic, Variable<BrokerMessage[]> messages, int maxMessages = 10, double seconds = 1) =>
         new() { Source = topic, MaxMessages = maxMessages, MaxWait = TimeSpan.FromSeconds(seconds), Messages = messages };
 
+    /// <summary>Receives until there are enough messages. What a second partition returns later comes with the next receive only.</summary>
+    private static Activity ReceiveAll(string topic, Variable<BrokerMessage[]> messages, int count, double seconds = 1)
+    {
+        var next = new Variable<BrokerMessage[]>("next");
+        return new DoWhile(context => messages.Get(context).Length < count)
+        {
+            Variables = { next },
+            Body = new Sequence
+            {
+                Activities =
+                {
+                    Receive(topic, next, seconds: seconds),
+                    new Assign<BrokerMessage[]>
+                    {
+                        To = new(messages),
+                        Value = new(context => (messages.Get(context) ?? Array.Empty<BrokerMessage>()).Concat(next.Get(context)).ToArray())
+                    }
+                }
+            }
+        };
+    }
+
     internal static AcknowledgeMessage Acknowledge(Variable<BrokerMessage[]> messages, int index) =>
         new() { Message = new(context => messages.Get(context)[index]) };
 
@@ -117,7 +139,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
             new(context => messages.Get(context).Single(message => message.Text == body));
         Run(messages =>
         [
-            Receive(topic, messages), new Read<BrokerMessage[]>(messages, received => Assert.Equal(4, received.Length)),
+            ReceiveAll(topic, messages, 4), new Read<BrokerMessage[]>(messages, received => Assert.Equal(4, received.Length)),
             new AcknowledgeMessage { Message = Find(messages, "01") },
             new AcknowledgeMessage { Message = Find(messages, "10") },
             new AcknowledgeMessage { Message = Find(messages, "11") }
@@ -277,7 +299,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
             Variables = { messages },
             Activities =
             {
-                Receive(topic, messages, 2, 5), new Read<BrokerMessage[]>(messages, value => received = value),
+                ReceiveAll(topic, messages, 2, 5), new Read<BrokerMessage[]>(messages, value => received = value),
                 new Step(() =>
                 {
                     Assert.Equal(2, received.Length);
@@ -405,7 +427,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         cluster.Send(topic, "old");
         void Receives(params string[] expected) => Run(messages =>
         [
-            Receive(topic, messages),
+            ReceiveAll(topic, messages, expected.Length),
             new Read<BrokerMessage[]>(messages, received => Assert.Equal(expected, received.Select(message => message.Text).Order()))
         ], KafkaStartPosition.Latest);
         Receives();
