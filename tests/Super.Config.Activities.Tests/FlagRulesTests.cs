@@ -205,6 +205,7 @@ public sealed class FlagRulesTests
     [InlineData("""{"==":[{"cat":["a",1,true,null]},"a1true"]}""", true)]
     [InlineData("""{"==":[{"cat":[1234567890123450," ",123456789012345680000]},"1234567890123450 123456789012345680000"]}""", true)]
     [InlineData("""{"==":[{"cat":[-1234567890123456.8," ",0.000001]},"-1234567890123456.8 0.000001"]}""", true)]
+    [InlineData("""{"==":[{"cat":[1e21," ",-1.5e300," ",1e-7," ",-2.5e-10," ",-0.0]},"1e+21 -1.5e+300 1e-7 -2.5e-10 0"]}""", true)]
     [InlineData("""{"$ref":"berlin"}""", true)]
     public void OperatorsFollowJsonLogic(string rule, bool? expected)
     {

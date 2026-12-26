@@ -195,12 +195,16 @@ internal sealed class FlagRules(FlagSet flags, string flagKey, IReadOnlyDictiona
         _ => (string)value
     };
 
-    // .NET writes some of these numbers with an exponent. JavaScript and flagd do not, and the bucket of a text depends on it.
+    // The same text as in JavaScript, because the bucket of a text depends on it. .NET uses the exponent for more numbers.
     private static string Digits(double number)
     {
         string text = number.ToString("R", CultureInfo.InvariantCulture);
-        return Math.Abs(number) is >= 0.000001 and < 1e21
-            ? decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture) : text;
+        return Math.Abs(number) switch
+        {
+            0 => "0",
+            >= 0.000001 and < 1e21 => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
+            _ => text.Replace("E-0", "e-", StringComparison.Ordinal).Replace('E', 'e')
+        };
     }
 
     // flagd changed its buckets in version 0.18. These are the ones since then.

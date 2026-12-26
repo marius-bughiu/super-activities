@@ -135,7 +135,8 @@ items. The default is the ID of the job, so about a quarter of the jobs get the 
 
 The shares are whole numbers and do not need a sum of 100. The variants are the same as those of
 [flagd](https://flagd.dev/reference/custom-operations/fractional-operation/) 0.18 and later. Earlier versions of flagd divide differently.
-flagd up to 0.20 also removes spaces at both ends of the text from `cat`, so a name with such a space can get another variant there.
+flagd up to 0.20 also removes spaces at both ends of the text from `cat` and never writes a number with an exponent, such as `1e-7`.
+Such a text can get another variant there.
 
 ## Attributes for the rules
 
