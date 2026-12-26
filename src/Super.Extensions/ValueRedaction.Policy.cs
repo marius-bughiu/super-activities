@@ -116,12 +116,25 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         (text.Length > SecretFingerprints.MaxTextLength || SearchTime.FindSecrets(this, secrets, text) is not { Count: 0 });
 
     // A secret can be JSON itself, such as the key file of a service account or a part of it. The rules for names would change
-    // one field, and nothing would recognize the rest. Returns the secret as the text spells it. Every caller filters the
-    // result like any other text, so in the end one marker stands for the whole text.
-    private string? FindJsonSecret(string text) => _secrets is not { IsEmpty: false } secrets ? null :
-        SearchTime.FindSecrets(this, secrets, text)?.Select(match => text.Substring(match.Index, match.Length)).FirstOrDefault(static match =>
-            // Inside one field, each quote has a backslash.
-            LooksLikeJson(match) || match.Replace(@"\\", "").Replace("\\\"", "").Contains('"'));
+    // one value, and nothing would recognize the rest. Returns a secret that is more than one value, as the text spells it.
+    // Every caller filters the result like any other text, so in the end one marker stands for the whole text.
+    private string? FindJsonSecret(string json)
+    {
+        if (_secrets is not { IsEmpty: false } secrets || SearchTime.FindSecrets(this, secrets, json) is not { } matches) return null;
+        bool quoted = false;
+        int i = 0;
+        foreach (var match in matches)
+            for (; i < match.Index + match.Length; i++)
+            {
+                char c = json[i];
+                // A quote in a comment has another meaning, so nothing behind one is certain.
+                if (!quoted && c == '/' || i >= match.Index && (c == '"' || !quoted && ",:[]{} \t\r\n".Contains(c)))
+                    return json.Substring(match.Index, match.Length);
+                if (c == '"') quoted = !quoted;
+                else if (quoted && c == '\\') i++; // The next character is a part of this value.
+            }
+        return null;
+    }
 
     // Called only for a freshly serialized, typed companion record whose variable
     // text was already filtered by this policy. Running detectors on the entire

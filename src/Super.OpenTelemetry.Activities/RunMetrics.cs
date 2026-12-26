@@ -188,7 +188,7 @@ internal sealed class RunMetrics : IDisposable
         var (secrets, scrub) = owner.Protection;
         if (ReferenceEquals(_run, run) && _secrets == secrets) return;
         Join(run, owner);
-        if (_run != null) _store.Protect(ReferenceEquals(_run, run) ? scrub : null);
+        if (_run != null) _store.Protect(scrub, rebound: !ReferenceEquals(_run, run));
         (_run, _secrets) = (run, secrets);
     }
 

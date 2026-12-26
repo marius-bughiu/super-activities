@@ -64,6 +64,8 @@ change them. An activity at the level `Off` is [left out](capture-level.md) of a
 - **Attributes.** Up to 16. Names and values follow the rules for [spans](custom-spans.md#choose-names-and-values), and the
   redaction policy and the rules for credentials apply. Every combination of values is a series, so use values that repeat, such as a country. An
   invoice number belongs on a span.
+- **Credentials that the job reads later.** A value that still waits with such a credential in an attribute moves to the
+  overflow series of its metric. A metric whose name repeats the credential is not sent.
 
 A histogram with the unit `s` has limits from 10 milliseconds to 2 hours. All others have the default limits of
 OpenTelemetry, from 0 to 10,000. Percentiles above the last limit are not exact.

@@ -180,6 +180,23 @@ public sealed class SecretMaskingTests
         Assert.Equal(expected, run.Scrub(text));
     }
 
+    // The search reads every escape, also one that belongs to the value or that a backslash before the value makes of its first letter.
+    [Theory]
+    [InlineData(@"foo\nbar-baz", @"?q=foo\nbar%2Dbaz&n=1", "?q=[redacted:secret]&n=1")]
+    [InlineData("ab%41 cdefgh", "?q=ab%41%20cdefgh&n=1", "?q=[redacted:secret]&n=1")]
+    [InlineData("ab\"c\\ndefgh", """sent {"p":"ab\"c\ndefgh"} twice""", """sent {"p":"[redacted:secret]"} twice""")]
+    [InlineData("p%40ssword1", "ftp://user:p@ssword1@host", "ftp://user:[redacted:secret]@host")]
+    [InlineData("nightly key", @"C:\out\nightly%20key.txt", @"C:\out[redacted:secret].txt")]
+    // What is left can be too short, or only spaces.
+    [InlineData("%41%42%43", "ABC %41%42%43", "ABC [redacted:secret]")]
+    [InlineData("%20%20%20%20%20%20%20%20", "a         b", "a         b")]
+    public void AValueWithEscapesOfItsOwnIsFound(string secret, string text, string expected)
+    {
+        var (policy, run) = Known(null, secret);
+        Assert.Equal(expected, policy.Redact(text));
+        Assert.Equal(expected, run.Scrub(text));
+    }
+
     // Every level of escapes can hide another one. The text is shorter than the value, so only the levels take time.
     [Fact]
     public void TheTimeEndsInsideManyLevelsOfEscapes()
@@ -198,11 +215,15 @@ public sealed class SecretMaskingTests
     {
         const string json = """{"password":"synthetic-pass","note":"vault-canary-value"}""";
         var (policy, _) = Known($$"""{"id":"j","mode":"{{mode}}"}""", json);
-        string? expected = mode == "mask" ? Marker : null;
-        foreach (var text in new[] { json, $$"""{"reply":{{json}},"status":200}""", JsonSerializer.Serialize(json), JsonSerializer.Serialize(new { reply = json }) })
+        foreach (var (text, masked, dropped) in new[]
         {
-            Assert.Equal(expected, policy.Redact(text));
-            Assert.Equal(expected, policy.RedactEventName(text));
+            (json, Marker, null), ($$"""{"reply":{{json}},"status":200}""", Marker, null),
+            // Here it is only one value of the text.
+            (JsonSerializer.Serialize(json), $"\"{Marker}\"", "null"), (JsonSerializer.Serialize(new { reply = json }), $$"""{"reply":"{{Marker}}"}""", """{"reply":null}""")
+        })
+        {
+            Assert.Equal(mode == "mask" ? masked : dropped, policy.Redact(text));
+            Assert.Equal(mode == "mask" ? masked : null, policy.RedactEventName(text));
         }
         using var document = JsonDocument.Parse(json);
         foreach (var value in new object[] { document.RootElement, new { Reply = json }, new Dictionary<string, int> { [json] = 1 }, new InvalidOperationException(json) })
@@ -221,6 +242,18 @@ public sealed class SecretMaskingTests
         Assert.Equal(JsonSerializer.Serialize(new { reply = Marker, count = 1 }), policy.Redact(JsonSerializer.Serialize(new { reply = json, count = 1 })));
         Assert.Equal(JsonSerializer.Serialize(new { reply = Marker, count = 1 }), policy.Redact(JsonSerializer.Serialize(new { reply = Special, count = 1 })));
     }
+
+    // Numbers have no quotes. Inside one value, and in a text that is no JSON, only the secret itself has to go.
+    [Theory]
+    [InlineData("\"one two\"", """{"note":"one two","password":"x"}""", "[redacted:secret]")]
+    [InlineData("12345678, 98765432", """[12345678, 98765432, {"password":"x"}]""", "[redacted:secret]")]
+    [InlineData("12345678, 98765432", """[/* " */ 12345678, 98765432, {"password":"x"}]""", "[redacted:secret]")]
+    [InlineData("12345678, 98765432", """[{"note":"5\" pipe","password":"x"},12345678, 98765432]""", "[redacted:secret]")]
+    [InlineData("12345678\n", "[{\"password\":\"x\"},\n12345678\n]", "[redacted:secret]")]
+    [InlineData("{a: 1, 2, 3}", """{"url":"/{a: 1, 2, 3}/","count":1}""", """{"url":"/[redacted:secret]/","count":1}""")]
+    [InlineData("one, two", "[12/26 10:30] sent one, two", "[12/26 10:30] sent [redacted:secret]")]
+    public void OnlyAValueOverSeveralPartsOfAJsonTextHidesAllOfIt(string secret, string text, string expected) =>
+        Assert.Equal(expected, Known(null, secret).Policy.Redact(text));
 
     [Fact]
     public void AValueIsMaskedBeforeTheTextIsCut()

@@ -316,8 +316,27 @@ public sealed class MetricStoreTests
             .Select(static point => $"{point.Attributes.Values.Single()}={point.Value}"));
         store.Add(Metric("m"), 1, With("place", "north"), custom: true);
         // Other rules apply now.
-        store.Protect(null);
+        store.Protect(static text => text, rebound: true);
         Assert.Equal(["True=7"], store.Collect(Start.AddMinutes(2))[0].Points.Select(static point => $"{point.Attributes[0].Value}={point.Totals.Sum}"));
+    }
+
+    // Super gives its own metrics their names, so a credential such as "activity" must not end them.
+    [Fact]
+    public void ANewCredentialInANameOrANumberDoesNotLeaveEither()
+    {
+        var store = new MetricStore(cumulative: false, 200, Start);
+        store.Add(Metric("key-7"), 1, With("place", "north"), custom: true);
+        store.Add(Metric("m"), 2, With("key-7", "x"), custom: true);
+        store.Add(Metric("m"), 4, With("code", 4711L), custom: true);
+        store.Add(Metric("m"), 8, With("code", 4712L), custom: true);
+        store.Add(Metric("own.key-7") with { Description = "One of Super." }, 16, With("key-7", "y"), custom: true);
+        store.Protect(static text => text.Contains("key-7") || text == "4711" ? "***" : text);
+        Assert.Equal(["m code=4712: 8", "m otel.metric.overflow=True: 6", "own.key-7 key-7=y: 16"], store.Collect(Start.AddMinutes(1)).SelectMany(static metric =>
+            metric.Points.Select(point => $"{metric.Instrument.Name} {point.Attributes[0].Key}={point.Attributes[0].Value}: {point.Totals.Sum}")));
+        // Other rules apply now.
+        store.Add(Metric("key-7"), 1, With("place", "north"), custom: true);
+        store.Protect(static text => text.Replace("key-7", "***"), rebound: true);
+        Assert.Empty(store.Collect(Start.AddMinutes(2)));
     }
 
     [Fact]

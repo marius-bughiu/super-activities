@@ -556,6 +556,20 @@ public sealed class RecorderTests
         Assert.False(steps["Count"].GetProperty("reduced"u8).GetBoolean());
     }
 
+    // The first filter leaves out an argument with such a name, too.
+    [Fact]
+    public void AnArgumentWhoseNameRepeatsALaterSecretLeavesTheHistory()
+    {
+        var reports = new List<string>();
+        var root = new Sequence { Activities = { new System.Activities.Statements.Delay { Duration = TimeSpan.FromMilliseconds(1) }, new ReadToken { Value = "Duration" } } };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true)],
+            captureArguments: true, Rules(ValueRedaction.DefaultMaxLength)).Invoke(Limit);
+        using var report = JsonDocument.Parse(Assert.Single(reports));
+        var steps = report.RootElement.GetProperty("transitions"u8).EnumerateArray().Where(step => step.GetProperty("displayName"u8).GetString() == "Delay").ToArray();
+        Assert.Equal(2, steps.Length);
+        Assert.All(steps, step => Assert.Empty(step.GetProperty("arguments"u8).EnumerateObject()));
+    }
+
     // The report ends with the failed step, also if a check in between removed it from the history.
     [Theory]
     [InlineData("Check fee", "Check fee")]
@@ -601,7 +615,7 @@ public sealed class RecorderTests
 
     private static RunConfiguration Rules(int limit) => new(inputs: new()
     {
-        [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"ReadToken","securityEvent":"secret.read"},{"displayName":"*","arguments":["Input"]}]""",
+        [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"ReadToken","securityEvent":"secret.read"},{"displayName":"*","arguments":["Input","Duration"]}]""",
         [SuperExtensionsSettingKeys.MaxValueLength] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
     });
 

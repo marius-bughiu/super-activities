@@ -60,7 +60,7 @@ internal sealed class Recording(RecorderSettings settings)
             kept = !(reduced && _shortened) && IsSafe(item["displayName"]) && IsSafe(item["activityType"]) &&
                 IsSafe(item["workflowFile"]) && IsSafe(item["idRef"]);
             if (!kept) continue;
-            if (reduced || !item["arguments"]!.AsObject().All(argument => IsSafe(argument.Value)))
+            if (reduced || !item["arguments"]!.AsObject().All(argument => IsSafe(argument.Key) && IsSafe(argument.Value)))
             {
                 item["arguments"] = new JsonObject();
                 item["reduced"] = true;

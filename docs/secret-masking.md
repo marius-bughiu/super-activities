@@ -46,9 +46,12 @@ the masking for an activity that Super knows as a credential read.
   ordinary words and numbers. A value that has only white space or plus signs is ignored too.
 - A longer value that is also an ordinary word or name disappears wherever it occurs.
 - Super finds the exact value, also if escapes of JSON or of a URL in UTF-8 stand for some of its characters or a plus sign
-  for a space. It does not find a part of the value, another case, Base64, XML escapes or a hash. A Basic authorization
+  for a space. A value that has such escapes itself is found without them too, such as `p@ssword1` for `p%40ssword1`.
+  Super does not find a part of the value, another case, Base64, XML escapes or a hash. A Basic authorization
   header is Base64, for example.
-- A secret can be JSON itself, such as the key file of a service account or several fields of a document. Super finds the
+- Super can miss a value with a backslash if another backslash stands directly before it, or if a program escaped only some
+  characters of the text.
+- A secret can be JSON itself, such as the key file of a service account or several values of a document. Super finds the
   whole secret. It does not find one field of it or the same data with other spaces. A JSON text that contains such a secret
   becomes `[redacted:secret]` as a whole.
 - In the `drop` mode, a diagnostic of Super can still show the rest of a text with the marker.
@@ -60,7 +63,7 @@ the masking for an activity that Super knows as a credential read.
 - When the workflow reads another secret, Super checks again what it still holds: waiting events, spans and metrics, the
   run summary, the flight recorder and the details of a failure. A text that was shortened before could end with a part
   of the new secret, so it is withheld as a whole. What was already written to a log or a file, or handed to a
-  destination, stays as it was. By default the events and spans of activities
+  destination, stays as it was. Security events and audit records never wait. By default the events and spans of activities
   [wait until the end of the run](volume-control.md). In a run of more than a minute, earlier ones can leave before the
   secret is read.
 - Each workflow with its own Super Initialize has its own list. Super does not know a value that the workflow got as an
@@ -73,7 +76,8 @@ Masking is a safety net. Keep secrets out of addresses, texts and exception mess
 
 ## What stays in memory
 
-For each value Super keeps its length, an HMAC-SHA-256 and 20 bits of a second hash, which make the search fast. The key
+For each value Super keeps its length, an HMAC-SHA-256 and 20 bits of a second hash, which make the search fast. It keeps
+the same for up to two other forms of a value, because the search also reads escapes that belong to the value. The key
 of both is random and new for each workflow, and no other workflow can compare or use the values. Nothing of this is
 written to disk or sent. Super converts a SecureString to text for as long as it takes to compute the hashes. .NET can
 keep this text in memory until its next garbage collection. Super keeps the credentials of its own settings as text for

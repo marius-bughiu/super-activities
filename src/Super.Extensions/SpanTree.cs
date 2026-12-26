@@ -481,7 +481,8 @@ internal sealed class SpanTree
             ending = ending with
             {
                 Name = _scrub(known), Milestone = ending.Milestone is { } point ? _scrub(point) : null,
-                Arguments = ending.Arguments?.ToDictionary(static pair => pair.Key, pair => pair.Value is string text ? _scrub(text) : pair.Value)
+                Arguments = ending.Arguments?.Where(pair => _scrub(pair.Key) == pair.Key)
+                    .ToDictionary(static pair => pair.Key, pair => pair.Value is string text ? _scrub(text) : pair.Value)
             };
             if (node.Fault is { Message: { } message } raised) node.Fault = raised with { Message = _scrub(message) };
         }

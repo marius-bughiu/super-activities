@@ -565,7 +565,8 @@ public sealed class CustomSpanTests
             Span("Request", Set("address", address), Set("count", "3 invoices"), Set("long", cut), Set(password, 1),
                 new AddSpanEvent { EventName = "Sent", Attributes = Rows((password, 1), ("count", 3)) }),
             Catch<Exception>(new Fail(new InvalidOperationException("Refused " + password)) { DisplayName = "Fail" }, _ => new Sequence()),
-            new ReadPassword { DisplayName = "Read", Value = password }, Work("Later", address)));
+            new Delay { DisplayName = "Wait", Duration = TimeSpan.FromMilliseconds(1) }, new ReadPassword { DisplayName = "Read", Value = password },
+            new ReadPassword { Value = "Duration" }, Work("Later", address)));
 
         Assert.All(receiver.Requests, request => Assert.DoesNotContain("vault", Encoding.UTF8.GetString(request.Body)));
         object? Message(string name) => One(receiver, name).Attributes[Names.ArgumentPrefix + "Message"];
@@ -575,6 +576,7 @@ public sealed class CustomSpanTests
         var span = One(receiver, "Request");
         Assert.Equal([Unsure, "3 invoices", Unsure], new[] { "address", "count", "long" }.Select(name => span.Attributes[name]));
         Assert.Equal("count", Assert.Single(Assert.Single(span.Events).Attributes).Key);
+        Assert.DoesNotContain(Names.ArgumentPrefix + "Duration", One(receiver, "Wait").Attributes.Keys);
     }
 
     private sealed class ReadPassword : CodeActivity<System.Security.SecureString>

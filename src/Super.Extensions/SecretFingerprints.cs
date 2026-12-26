@@ -21,7 +21,7 @@ internal sealed class SecretFingerprints
     /// <summary>A shorter value would hide unrelated text, such as "7" or "admin".</summary>
     internal const int MinLength = 8;
     internal const int MaxValues = 256;
-    private const int MaxPlaces = 16;
+    private const int MaxPlaces = 16, MaxLevels = 16;
     /// <summary>A longer text is withheld without a search.</summary>
     internal const int MaxTextLength = 1_000_000;
 
@@ -31,7 +31,8 @@ internal sealed class SecretFingerprints
     // A search reads one of these arrays without a lock. A new value replaces the array.
     private volatile Group[] _groups = [];
     private readonly object _gate = new();
-    private readonly List<byte[]> _order = [];
+    // The entries of each value, the newest value last.
+    private readonly List<(int Length, Entry Entry)[]> _values = [];
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Queue<string> _pending = new();
     private byte[]? _key;
@@ -64,8 +65,12 @@ internal sealed class SecretFingerprints
             NetworkCredential credential => credential.Password,
             _ => null
         };
-        text = text?.Replace('+', ' '); // See Find.
-        if (text is not { Length: >= MinLength } || string.IsNullOrWhiteSpace(text)) return;
+        if (text is not { Length: >= MinLength }) return;
+        // The search cannot know which escapes belong to the value itself. It reads all of them, also the one that a backslash
+        // before the value makes of its first letter, as in a path of Windows. So what is left of the value then counts too.
+        string[] forms = [.. new[] { text, ReadAll(text), ReadAll('\\' + text) }.Select(static form => form.Replace('+', ' ')).Distinct() // See Find.
+            .Where(form => form.Length >= MinLength && form.Length <= text.Length && !string.IsNullOrWhiteSpace(form))];
+        if (forms.Length == 0) return;
 
         lock (_gate)
         {
@@ -76,28 +81,24 @@ internal sealed class SecretFingerprints
                 _base = MemoryMarshal.Read<ulong>(number) | 1;
                 _key = RandomNumberGenerator.GetBytes(32);
             }
-            var id = Hash(text);
-            int place = _order.FindIndex(known => known.AsSpan().SequenceEqual(id));
+            (int Length, Entry Entry)[] entries = [.. forms.Select(form => (form.Length, new Entry(Hint(form), Hash(form))))];
+            int place = _values.FindIndex(known => known[0].Entry.Hash.AsSpan().SequenceEqual(entries[0].Entry.Hash));
             if (place >= 0)
             {
                 // A loop can read the same password in every round. It stays newer than the values of earlier rounds.
-                _order.RemoveAt(place);
-                _order.Add(id);
+                _values.RemoveAt(place);
+                _values.Add(entries);
                 return;
             }
 
-            var entries = _groups.SelectMany(static group => group.Entries.Select(entry => (group.Length, Entry: entry))).ToList();
-            if (_order.Count == MaxValues)
+            if (_values.Count == MaxValues)
             {
                 // A long loop reads new values all the time. The last ones are the most likely to appear again.
-                var oldest = _order[0];
-                _order.RemoveAt(0);
-                entries.RemoveAll(item => item.Entry.Hash.AsSpan().SequenceEqual(oldest));
+                _values.RemoveAt(0);
                 Overflowed = true;
             }
-            _order.Add(id);
-            entries.Add((text.Length, new(Hint(text), id)));
-            _groups = [.. entries.GroupBy(static item => item.Length)
+            _values.Add(entries);
+            _groups = [.. _values.SelectMany(static known => known).GroupBy(static item => item.Length)
                 .Select(group => new Group(group.Key, Power(group.Key), [.. group.Select(static item => item.Entry)]))];
             Interlocked.Increment(ref _generation);
         }
@@ -136,13 +137,24 @@ internal sealed class SecretFingerprints
             string plain = text.Replace('+', ' ');
             foreach (var group in groups)
                 if (group.Length <= plain.Length && !Search(plain, places, group, expired, found)) return null;
-            if (!Unescape('\\', ref text, ref places) && !Unescape('%', ref text, ref places)) return Merge(found);
+            if (!Unescape(ref text, ref places)) return Merge(found);
             if (expired()) return null;
         }
     }
 
-    // Read one level of the escapes that begin with this character. A place is where a character of the text begins in the
-    // original one. Returns false if the text has no such escape.
+    // The text without any level of escapes.
+    private static string ReadAll(string text)
+    {
+        int[]? places = null;
+        for (int level = 0; level < MaxLevels && Unescape(ref text, ref places); level++) { }
+        return text;
+    }
+
+    // Read one level of escapes. A place is where a character of the text begins in the original one. Returns false if the
+    // text has no escape.
+    private static bool Unescape(ref string text, ref int[]? places) =>
+        Unescape('\\', ref text, ref places) || Unescape('%', ref text, ref places);
+
     private static bool Unescape(char first, ref string text, ref int[]? places)
     {
         if (!text.Contains(first)) return false;
