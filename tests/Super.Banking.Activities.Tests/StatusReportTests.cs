@@ -51,6 +51,26 @@ public sealed class StatusReportTests : Folder
     public void EveryRejectionIsSeen(string group, string payment, bool rejected) =>
         Assert.Equal(rejected, Read(Report($"<GrpSts>{group}</GrpSts>", Batch("", Payment("1", $"<TxSts>{payment}</TxSts>")))).HasRejections);
 
+    // A reason alone, such as a closed account, must not look like a payment without a rejection.
+    [Fact]
+    public void EveryPaymentNeedsAStatusSomewhere()
+    {
+        const string status = "<PmtInfSts>PDNG</PmtInfSts>";
+        foreach (var batches in new[]
+        {
+            Batch("", Payment("1", "", Reason)), Batch("", Payment("1", "")), Batch(Reason, ""), Batch("", ""),
+            Batch("", Payment("1", "<TxSts>PDNG</TxSts>") + Payment("2", "")), Batch(status, "") + Batch("", Payment("1", ""))
+        })
+        {
+            Assert.Contains("It has no status, and neither has a level above it", Assert.Throws<InvalidDataException>(() => Read(Report("", batches))).Message);
+            Read(Report("<GrpSts>PDNG</GrpSts>", batches));
+        }
+        Assert.Contains("The report has no status", Assert.Throws<InvalidDataException>(() => Read(Report(Reason, ""))).Message);
+        // The level above or the one below has the status that belongs to the reason.
+        Assert.False(Read(Report("", Batch(status, Payment("1", "", Reason)))).HasRejections);
+        Assert.True(Read(Report(Reason, Batch(Reason, Payment("1", "<TxSts>RJCT</TxSts>")))).HasRejections);
+    }
+
     [Fact]
     public void WrongReportsFail()
     {

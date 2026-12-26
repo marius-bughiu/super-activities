@@ -35,6 +35,7 @@ Every format gives the same tables with the same columns. A value that a format 
 | SequenceNumber | `ElctrncSeqNb`, or else `LglSeqNb` | Field 28C | File ID |
 | Page | `PgNb` | Field 28C | |
 | CopyIndicator | `CpyDplctInd`. `DUPL`, `COPY` and `CODU` mark a copy that you may have booked already. | | |
+| IsInterim | | | True for the as-of-date modifier 1 or 3, False for 2 or 4. Empty if record 02 has none. |
 | Account, Currency | `Acct` | Fields 25 and 60 | Record 03, or 02 for the currency |
 | AccountOwner | `Acct/Ownr/Nm` | | |
 | Bank | BIC of `Acct/Svcr` | BIC in field 25P | Originator in record 02 |
@@ -98,8 +99,14 @@ For camt, the line is the one where the statement or the entry starts.
   same file must continue the balance of the page before it.
 - **BAI2:** the totals and the numbers of records, accounts and groups in the records 49, 98 and 99 must match. The balances are
   not compared with the transactions, because a BAI2 file does not have to list all of them.
-- Unknown fields, records, codes and statuses are errors in MT940 and BAI2. A camt message has hundreds of optional
+- **BAI2 type codes:** only the range is checked. It decides whether a transaction is a credit or a debit. The package has no list
+  of all codes, so a code of a summary in record 16 is not noticed.
+- Other unknown fields, records, codes and statuses are errors in MT940 and BAI2. A camt message has hundreds of optional
   elements. Those that are not in the tables above are ignored.
+
+A bank can send the same transaction twice, in a report during the day and in the final statement. Both can have the Status
+`Booked`. Reports during the day are camt.052, which **Format** shows, and BAI2 accounts with IsInterim True. A camt.054
+notification can repeat transactions too. Book from one kind of file only.
 
 Nothing remembers which files you have read. Store the account and the statement number to avoid that you book a statement twice, for
 example with [Run Once](run-once.md).
@@ -131,7 +138,7 @@ one row for each payment and these columns. The names are case-sensitive.
 A wrong payment costs money. The activity checks everything first, corrects nothing and writes no file if it finds a problem. The error lists
 the first problems with row and column, but without the values.
 
-- IBAN: country in SEPA, length and check digits. BIC: form only. `RF` reference: check digits.
+- IBAN: country in SEPA, length and check digits. BIC: form only, with the stricter form of pain.001.001.03 for V03. `RF` reference: check digits.
 - Text: only the characters that every bank in SEPA must accept, which are `a-z A-Z 0-9 / - ? : ( ) . , ' +` and the space. Replace letters such as `ü`
   yourself, because the right replacement depends on the language.
 - Amount: from 0.01 to 999999999.99 with at most two decimal places. A Double is refused, because it cannot hold most amounts exactly.
@@ -176,6 +183,7 @@ the bank software can read, and delete it as your rules require.
 the payments are executed. A bank can send several reports, and later ones can reject a payment.
 
 An unknown status code is an error. So is a rejected payment in an accepted file or an accepted one in a rejected file.
+A payment without a status is an error too if neither its batch nor the file has one.
 
 ## Limits for files from others
 

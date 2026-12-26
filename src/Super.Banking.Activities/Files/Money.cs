@@ -11,11 +11,11 @@ internal static class Money
     private static readonly Dictionary<string, int> Places = new[]
     {
         (0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"),
-        (2, "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CNY COP CRC CUP CVE CZK DKK " +
+        (2, "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CNY COP COU CRC CUP CVE CZK DKK " +
             "DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK " +
-            "LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR " +
-            "RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD UZS VES " +
-            "WST XCD XCG YER ZAR ZMW ZWG"),
+            "LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR " +
+            "RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED VES " +
+            "WST XAD XCD XCG YER ZAR ZMW ZWG"),
         (3, "BHD IQD JOD KWD LYD OMR TND"),
         (4, "CLF UYW")
     }.SelectMany(group => group.Item2.Split(' ').Select(code => (Code: code, Places: group.Item1))).ToDictionary(pair => pair.Code, pair => pair.Places);
@@ -57,8 +57,9 @@ internal static class Money
 /// <summary>Dates of the formats. All of them are independent of the culture of the robot.</summary>
 internal static class Dates
 {
+    /// <summary>The day of a date or of a date with a time, as XML writes them.</summary>
     internal static DateTime? Iso(string text) =>
-        Regex.IsMatch(text, @"\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?\z") &&
+        Regex.IsMatch(text, @"\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T(([01][0-9]|2[0-3])(:[0-5][0-9]){2}(\.[0-9]+)?|24:00:00(\.0+)?))?(Z|[+-](0[0-9]|1[0-3]):[0-5][0-9]|[+-]14:00)?\z") &&
         DateTime.TryParseExact(text[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     /// <summary>YYMMDD. SWIFT reads years from 80 as 19xx.</summary>

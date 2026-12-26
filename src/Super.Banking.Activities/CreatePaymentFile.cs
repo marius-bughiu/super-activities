@@ -104,7 +104,7 @@ public sealed class CreatePaymentFile : BankingActivity
         var (schema, version) = (Input.Optional(SchemaFile, context), Version);
         return cancellation =>
         {
-            var payments = PaymentCheck.Read(order, table, count, total, DateTime.Today, cancellation);
+            var payments = PaymentCheck.Read(order, version, table, count, total, DateTime.Today, cancellation);
             PaymentFile.Write(path, order, payments, version, schema, DateTime.UtcNow, cancellation);
             return done =>
             {

@@ -15,7 +15,7 @@ internal sealed class StatementTables
     ];
 
     internal DataTable Statements { get; } = Table("Statements",
-        ("Statement", typeof(int)), ("StatementId", typeof(string)), ("SequenceNumber", typeof(string)), ("Page", typeof(int)), ("CopyIndicator", typeof(string)),
+        ("Statement", typeof(int)), ("StatementId", typeof(string)), ("SequenceNumber", typeof(string)), ("Page", typeof(int)), ("CopyIndicator", typeof(string)), ("IsInterim", typeof(bool)),
         ("Account", typeof(string)), ("Currency", typeof(string)), ("AccountOwner", typeof(string)), ("Bank", typeof(string)), ("FromDate", typeof(DateTime)),
         ("ToDate", typeof(DateTime)), ("OpeningBalance", typeof(decimal)), ("ClosingBalance", typeof(decimal)), ("TransactionCount", typeof(int)),
         ("BookedCredits", typeof(decimal)), ("BookedDebits", typeof(decimal)), ("Information", typeof(string)));

@@ -17,7 +17,7 @@ internal static class PaymentCheck
     private static readonly string[] Known = [.. Needed, "Bic", "Currency", "Remittance", "CreditorReference", "Town", "Country"];
 
     /// <summary>Returns the payments, or fails with the first problems. Each one names the row and the column, but not the value.</summary>
-    internal static List<Payment> Read(PaymentOrder order, DataTable table, int? expectedCount, decimal? expectedTotal, DateTime today, CancellationToken cancellation)
+    internal static List<Payment> Read(PaymentOrder order, PainVersion version, DataTable table, int? expectedCount, decimal? expectedTotal, DateTime today, CancellationToken cancellation)
     {
         var problems = new List<string>();
         void Check(string where, string? problem)
@@ -27,7 +27,7 @@ internal static class PaymentCheck
         Check("MessageId", SepaText.Id(order.MessageId));
         Check("DebtorName", SepaText.Text(order.DebtorName, 70));
         Check("DebtorIban", SepaText.Iban(order.DebtorIban));
-        if (order.DebtorBic is not null) Check("DebtorBic", SepaText.Bic(order.DebtorBic));
+        if (order.DebtorBic is not null) Check("DebtorBic", SepaText.Bic(order.DebtorBic, version));
         Address("DebtorTown", order.DebtorTown, "DebtorCountry", order.DebtorCountry, Check);
         if (order.ExecutionDate.Date < today) Check("ExecutionDate", "is before today");
 
@@ -78,7 +78,7 @@ internal static class PaymentCheck
             if (id.Length > 0 && !ids.TryAdd(id, row)) CheckCell("EndToEndId", $"is the same as in row {ids[id]}");
             var (bic, currency, remittance) = (Optional("Bic"), Optional("Currency"), Optional("Remittance"));
             var (reference, town, country) = (Optional("CreditorReference"), Optional("Town"), Optional("Country"));
-            if (bic is not null) CheckCell("Bic", SepaText.Bic(bic));
+            if (bic is not null) CheckCell("Bic", SepaText.Bic(bic, version));
             if (currency is not (null or "EUR")) CheckCell("Currency", "must be EUR for a SEPA payment");
             if (remittance is not null) CheckCell("Remittance", SepaText.Text(remittance, 140));
             if (reference is not null) CheckCell("CreditorReference", remittance is not null ? "cannot be used together with Remittance" : SepaText.CreditorReference(reference));

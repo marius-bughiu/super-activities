@@ -66,6 +66,27 @@ public sealed class CamtTests : Folder
         Assert.Equal([1, 1, 2, 2.00m, "EUR"], tables.Details.Values(1, "Statement", "Transaction", "Detail", "Amount", "Currency"));
     }
 
+    [Theory]
+    [InlineData("2026-03-03", true)]
+    [InlineData("2026-03-03+01:00", true)]
+    [InlineData("2026-03-03T00:00:00Z", true)]
+    [InlineData("2026-03-03T23:59:59.999-14:00", true)]
+    [InlineData("2026-03-03T24:00:00", true)]
+    [InlineData("2026-03-03T24:00:00.1", false)]
+    [InlineData("2026-03-03T24:01:00", false)]
+    [InlineData("2026-03-03T9:00:00", false)]
+    [InlineData("2026-03-03Z+01:00", false)]
+    public void ChecksTheWholeDate(string text, bool valid) => Assert.Equal(valid ? new DateTime(2026, 3, 3) : null, Dates.Iso(text));
+
+    // Without an XML declaration, a file can start with any number of spaces and empty lines.
+    [Fact]
+    public void SpacesBeforeTheDocumentDoNotHideTheFormat()
+    {
+        var text = new string('\n', 5000) + Simple[Simple.IndexOf("<Document", StringComparison.Ordinal)..];
+        Assert.Equal(2, Statement(text).Transactions.Rows.Count);
+        Assert.Contains("does not start like", Error(new string(' ', 100)));
+    }
+
     [Fact]
     public void PendingEntriesDoNotCountForTheBalance()
     {
@@ -105,6 +126,10 @@ public sealed class CamtTests : Folder
     [InlineData("0.5</Amt><CdtDbtInd>DBIT</CdtDbtInd>", "0.5</Amt><CdtDbtInd>DBIT</CdtDbtInd><CdtDbtInd>CRDT</CdtDbtInd>", "CdtDbtInd appears twice")]
     [InlineData("<Cd>BOOK</Cd>", "<Cd>SECRET</Cd>", "Sts is not a known status")]
     [InlineData("2026-03-03T23:30:00+05:00", "2026-02-30T23:30:00", "BookgDt is not a date")]
+    [InlineData("T23:30:00+05:00", "T99:30:00", "BookgDt is not a date")]
+    [InlineData("T23:30:00+05:00", "T23:60:00", "BookgDt is not a date")]
+    [InlineData("T23:30:00+05:00", "T24:00:01", "BookgDt is not a date")]
+    [InlineData("T23:30:00+05:00", "T23:30:00+14:01", "BookgDt is not a date")]
     [InlineData("<Id>S1</Id>", "", "Id is missing")]
     [InlineData("<IBAN>DE97999999990000012345</IBAN>", "", "The account has no number")]
     [InlineData("<Cd>CLBD</Cd>", "<Cd>OPBD</Cd>", "There are different balances of the type OPBD")]

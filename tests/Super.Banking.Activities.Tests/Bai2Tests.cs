@@ -43,6 +43,17 @@ public sealed class Bai2Tests : Folder
         Assert.Equal(["BREF1", "CREF1", "TEXT/"], tables.Transactions.Values(0, "BankReference", "CustomerReference", "Description"));
     }
 
+    // A file during the day has transactions that the final file has again.
+    [Theory]
+    [InlineData("USD,1/", true)]
+    [InlineData("USD,2/", false)]
+    [InlineData("USD,3/", true)]
+    [InlineData("USD,4/", false)]
+    [InlineData("USD,/", null)]
+    [InlineData("USD/", null)]
+    public void TheModifierSaysWhetherTheDataIsInterim(string end, bool? interim) =>
+        Assert.Equal([interim], Statement(File.Replace("USD,2/", end)).Statements.Values(0, "IsInterim"));
+
     [Fact]
     public void AMissingCurrencyIsNotGuessed()
     {
@@ -66,6 +77,9 @@ public sealed class Bai2Tests : Folder
     [InlineData(",,2/", ",,1/", "line 1: The version of the file must be 2")]
     [InlineData("111000025,1", "111000025,2", "line 2: Only groups with the status 1")]
     [InlineData("111000025,1", "111000025,4", "line 2: Only groups with the status 1")]
+    [InlineData("USD,2/", "USD,5/", "line 2: The as-of-date modifier is not known")]
+    [InlineData("USD,2/", "USD,2,SECRET/", "line 2: The record has too many fields")]
+    [InlineData(",,2/", ",,2,SECRET/", "line 1: The record has too many fields")]
     [InlineData("1,260302", "1,261302", "line 2: The as-of date is not valid")]
     [InlineData("16,475,700,0", "16,720,700,0", "line 7: The type code does not say")]
     [InlineData("16,475,700,0", "16,400,700,0", "line 7: The type code does not say")]

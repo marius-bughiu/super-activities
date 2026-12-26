@@ -28,6 +28,7 @@ internal sealed class StatusReport
         if (reader.Element != "CstmrPmtStsRpt") throw BankFile.Fail(reader.Format, reader.Line, "The document must have the element CstmrPmtStsRpt.");
         reader.Enter();
         var report = new StatusReport();
+        bool batches = false;
         while (reader.Element is { } name)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -45,6 +46,7 @@ internal sealed class StatusReport
                     break;
                 case "OrgnlPmtInfAndSts":
                     if (report.OriginalMessageId.Length == 0) throw node.Fail("It comes before OrgnlGrpInfAndSts.");
+                    batches = true;
                     report.ReadBatch(node, cancellation);
                     break;
                 default:
@@ -53,7 +55,7 @@ internal sealed class StatusReport
         }
         reader.Leave();
         reader.End();
-        if (report.Statuses.Rows.Count == 0) throw BankFile.Fail(reader.Format, 1, "The report has no status.");
+        if (!batches && report.GroupStatus is null) throw BankFile.Fail(reader.Format, 1, "The report has no status.");
         return report;
     }
 
@@ -61,10 +63,15 @@ internal sealed class StatusReport
     {
         var id = batch.Required("OrgnlPmtInfId");
         var status = Add(batch, "Batch", batch.Text("PmtInfSts"), GroupStatus, id);
-        foreach (var payment in batch.All("TxInfAndSts"))
+        // Without a status here or above it, a reason such as a closed account would not count as a rejection.
+        const string missing = "It has no status, and neither has a level above it.";
+        var parent = status ?? GroupStatus;
+        var payments = batch.All("TxInfAndSts").ToList();
+        if (parent is null && payments.Count == 0) throw batch.Fail(missing);
+        foreach (var payment in payments)
         {
             cancellation.ThrowIfCancellationRequested();
-            Add(payment, "Payment", payment.Text("TxSts"), status ?? GroupStatus, id);
+            if (Add(payment, "Payment", payment.Text("TxSts"), parent, id) is null && parent is null) throw payment.Fail(missing);
         }
     }
 

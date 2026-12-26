@@ -107,7 +107,7 @@ public sealed class ActivityTests : Folder
     {
         var stop = new CancellationToken(canceled: true);
         var order = new PaymentOrder("A", "B", Iban, null, null, null, DateTime.Today, false);
-        var payments = PaymentCheck.Read(order, PaymentFileTests.Table(), null, null, DateTime.Today, default);
+        var payments = PaymentCheck.Read(order, PainVersion.V09, PaymentFileTests.Table(), null, null, DateTime.Today, default);
         File.WriteAllText(At("a.bai"), "01,A,B,260101,0000,1,,,2/\n");
         Action[] work =
         [
@@ -115,11 +115,28 @@ public sealed class ActivityTests : Folder
             () => ReadBankStatement.Read(Sample("statement.sta"), null, null, stop),
             () => Mt940.Read([":20:A"], new(), stop),
             () => Bai2.Read(["01,A"], null, new(), stop),
-            () => PaymentCheck.Read(order, PaymentFileTests.Table(), null, null, DateTime.Today, stop),
+            () => PaymentCheck.Read(order, PainVersion.V09, PaymentFileTests.Table(), null, null, DateTime.Today, stop),
             () => PaymentFile.Write(At("b"), order, payments, default, null, default, stop)
         ];
         Assert.All(work, one => Assert.ThrowsAny<OperationCanceledException>(one));
         Assert.Equal(["a.bai"], Names);
+    }
+
+    [Fact]
+    public void ACancellationStopsAfterTheCurrentTransaction()
+    {
+        void Check(Action<StatementTables, CancellationToken> read)
+        {
+            using var stop = new CancellationTokenSource();
+            var tables = new StatementTables();
+            tables.Transactions.RowChanged += (_, _) => stop.Cancel();
+            Assert.ThrowsAny<OperationCanceledException>(() => read(tables, stop.Token));
+            Assert.Equal(1, tables.Transactions.Rows.Count);
+        }
+        using var file = File.OpenRead(Sample("statement.xml"));
+        Check((tables, stop) => Camt.Read(file, tables, stop));
+        Check((tables, stop) => Mt940.Read([.. File.ReadAllLines(Sample("statement.sta"))], tables, stop));
+        Check((tables, stop) => Bai2.Read(["01,A,B,260101,0000,1,,,2/", "02,A,B,1,260101,,USD,/", "03,1,/", "16,165,1,/", "16,165,1,/"], null, tables, stop));
     }
 
     [Fact]

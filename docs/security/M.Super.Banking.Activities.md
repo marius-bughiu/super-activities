@@ -37,7 +37,7 @@ None. Payment files are neither encrypted nor signed. The check digits of an IBA
 
 ## When it fails
 
-It fails closed. A contradiction, an unknown code or a value above a limit raises an error. One wrong payment stops the
+It fails closed. A contradiction, a code that it cannot use or a value above a limit raises an error. One wrong payment stops the
 whole payment file.
 
 - Limits on size, rows and depth protect the job from [crafted files](../bank-files.md#limits-for-files-from-others).

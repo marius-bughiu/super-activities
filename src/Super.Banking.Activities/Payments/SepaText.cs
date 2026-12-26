@@ -30,7 +30,11 @@ internal static class SepaText
         return remainder;
     }
 
-    internal static string? Bic(string text) => Regex.IsMatch(text, @"\A[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?\z") ? null : "must be a BIC with 8 or 11 capital letters and digits";
+    // The old message allows fewer characters than the new one.
+    internal static string? Bic(string text, PainVersion version) =>
+        !Regex.IsMatch(text, @"\A[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?\z") ? "must be a BIC with 8 or 11 capital letters and digits"
+        : version == PainVersion.V03 && !Regex.IsMatch(text, @"\A[A-Z]{6}[A-Z2-9][A-NP-Z0-9]") ? "must be a BIC without a digit in the first 6 characters, 0 or 1 as the 7th or the letter O as the 8th, because pain.001.001.03 does not allow them"
+        : null;
 
     internal static string? Country(string text) => Regex.IsMatch(text, @"\A[A-Z]{2}\z") ? null : "must be a country code with two capital letters";
 

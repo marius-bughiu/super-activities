@@ -30,7 +30,7 @@ public sealed class Mt940Tests : Folder
             :86:Note of the bank
             -
             """);
-        Assert.Equal(["REF1", "00042", 1, null, Iban, "EUR", null, "TESTDEFFXXX", null, new DateTime(2026, 1, 7), -100.50m, -88.00m, 3, 16.50m, 4.00m, "Note of the bank"],
+        Assert.Equal(["REF1", "00042", 1, null, null, Iban, "EUR", null, "TESTDEFFXXX", null, new DateTime(2026, 1, 7), -100.50m, -88.00m, 3, 16.50m, 4.00m, "Note of the bank"],
             tables.Statements.Rows[0].ItemArray.Skip(1).Select(value => value is DBNull ? null : value));
         string[] columns = ["BookingDate", "ValueDate", "Amount", "IsReversal", "CustomerReference", "BankReference", "BankTransactionCode", "Description", "SupplementaryDetails", "Status"];
         Assert.Equal([new DateTime(2026, 1, 5), new DateTime(2026, 1, 5), 10.00m, false, "CUST", "BANK1", "N123", "Line one\nLine two", "EXTRA", "Booked"], tables.Transactions.Values(0, columns));
@@ -52,10 +52,30 @@ public sealed class Mt940Tests : Folder
         Assert.Equal([null, 800.00m, 2], tables.Statements.Values(1, "OpeningBalance", "ClosingBalance", "Page"));
         Assert.Equal([2, 1], tables.Transactions.Values(1, "Statement", "Transaction"));
         Assert.Contains("line 10: The field 60M does not continue", Error(first + second.Replace("60M:C260303EUR900", "60M:C260303EUR800").Replace("EUR800,00\n", "EUR700,00\n").Replace("60M:C260303EUR700", "60M:C260303EUR800")));
+        Assert.Contains("line 10: The field 60M does not continue", Error(first + second.Replace("EUR", "USD")));
         Assert.Contains("line 1: The message is not an MT940", Error(Message(first).Replace("I940", "I942")));
         Assert.Contains("ends in the middle", Error(Message(first).Replace("-}{5:{CHK:000000000000}}", "")));
         Assert.Contains("starts before the previous one ended", Error(Message(first).Replace("-}{5:{CHK:000000000000}}\r\n", "") + Message(second)));
     }
+
+    [Theory]
+    [InlineData("-}")]
+    [InlineData("-}{5:{CHK:000000000000}}")]
+    [InlineData("-}{5:{CHK:000000000000}}{S:{SAC:}{COP:P}}")]
+    [InlineData("-}{S:{SPD:}}")]
+    public void AMessageCanEndWithTheBlocksOfTheInterfaceSoftware(string trailer)
+    {
+        var message = "{1:F01TESTDEFFAXXX0000000000}{2:O9401200260303TESTDEFFXXXX00000000002603031200N}{4:\n" + Start + Fee + End + trailer + "\n";
+        Assert.Equal(2, Statement(message + message).Statements.Rows.Count);
+        // A line with something else must not become the text of the last field.
+        Assert.Contains("MT940, line 8: The message has an unknown trailer", Error(message.Replace(trailer, "-}{9:SECRET}")));
+    }
+
+    [Theory]
+    [InlineData("UYU")]
+    [InlineData("VED")]
+    public void KnowsCurrenciesNextToTheirOldCodesAndIndexUnits(string currency) =>
+        Assert.Equal([currency, 1000.00m], Statement((Start + Fee + End).Replace("EUR", currency)).Statements.Values(0, "Currency", "OpeningBalance"));
 
     [Fact]
     public void SeparatesStatementsWithoutAnEnvelope()

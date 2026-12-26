@@ -23,14 +23,14 @@ public sealed class PaymentFileTests : Folder
 
     private XDocument Write(PaymentOrder order, DataTable table, PainVersion version = PainVersion.V09, string? schema = null)
     {
-        var payments = PaymentCheck.Read(order, table, 2, null, Today, default);
+        var payments = PaymentCheck.Read(order, version, table, 2, null, Today, default);
         PaymentFile.Write(At("pay.xml"), order, payments, version, schema, new DateTime(2026, 3, 2, 8, 30, 0, DateTimeKind.Utc), default);
         return XDocument.Load(At("pay.xml"));
     }
 
-    private static string Fail(DataTable table, PaymentOrder? order = null, int? count = null, decimal? total = null)
+    private static string Fail(DataTable table, PaymentOrder? order = null, int? count = null, decimal? total = null, PainVersion version = PainVersion.V09)
     {
-        var message = Assert.Throws<InvalidDataException>(() => PaymentCheck.Read(order ?? Order, table, count, total, Today, default)).Message;
+        var message = Assert.Throws<InvalidDataException>(() => PaymentCheck.Read(order ?? Order, version, table, count, total, Today, default)).Message;
         foreach (var secret in new[] { Iban, OtherIban, "SECRET", "Example" }) Assert.DoesNotContain(secret, message);
         Assert.StartsWith("No payment file was written. ", message);
         return message;
@@ -207,11 +207,32 @@ public sealed class PaymentFileTests : Folder
         Assert.Contains("Row 2", message);
     }
 
+    // The BIC type of pain.001.001.03 has fewer characters than the one of pain.001.001.09.
+    [Theory]
+    [InlineData("T3STDEFF", false)]
+    [InlineData("TESTDE0F", false)]
+    [InlineData("TESTDE1FXXX", false)]
+    [InlineData("TESTDEFO", false)]
+    [InlineData("TESTDE20", true)]
+    [InlineData("TESTDEOFO01", true)]
+    public void TheOldVersionAllowsFewerBics(string bic, bool allowed)
+    {
+        var (order, table) = (Order with { DebtorBic = bic }, Table(("Bic", bic)));
+        if (allowed)
+        {
+            Assert.Equal(2, PaymentCheck.Read(order, PainVersion.V03, table, null, null, Today, default).Count);
+            return;
+        }
+        Assert.Contains("DebtorBic must be a BIC", Fail(Table(), order, version: PainVersion.V03));
+        Assert.Contains("Row 2, column Bic must be a BIC", Fail(table, version: PainVersion.V03));
+        Assert.Equal(2, PaymentCheck.Read(order, PainVersion.V09, table, null, null, Today, default).Count);
+    }
+
     [Fact]
     public void AcceptsExactAmountsOnly()
     {
         foreach (var (value, expected) in new (object, decimal)[] { (7, 7m), (7L, 7m), ("7", 7m), ("7.10", 7.10m), (7.100m, 7.1m), ("999999999.99", 999999999.99m) })
-            Assert.Equal(expected, PaymentCheck.Read(Order, Table(("Amount", value)), null, null, Today, default)[1].Amount);
+            Assert.Equal(expected, PaymentCheck.Read(Order, PainVersion.V09, Table(("Amount", value)), null, null, Today, default)[1].Amount);
         Assert.Contains("has more than two decimal places", Fail(Table(("Amount", 7.101m))));
     }
 
@@ -227,7 +248,7 @@ public sealed class PaymentFileTests : Folder
         Assert.Contains("Row 1 is a payment to or from a country outside the EEA", Fail(Table(), Order with { DebtorIban = SwissIban }));
         Assert.Contains("The number of payments is not ExpectedCount.", Fail(Table(), count: 3));
         Assert.Contains("The sum of the payments is not ExpectedTotal.", Fail(Table(), total: 100.52m));
-        Assert.Equal(2, PaymentCheck.Read(Order, Table(), 2, 100.510m, Today, default).Count);
+        Assert.Equal(2, PaymentCheck.Read(Order, PainVersion.V09, Table(), 2, 100.510m, Today, default).Count);
         var table = Table();
         table.Columns["Remittance"]!.ColumnName = "Remitance";
         Assert.Contains("1 columns are not known", Fail(table));

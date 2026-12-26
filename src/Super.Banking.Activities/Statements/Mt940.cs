@@ -8,7 +8,8 @@ internal static class Mt940
     private const string Name = "MT940";
     private const RegexOptions Options = RegexOptions.CultureInvariant;
     private static readonly Regex Header = new(@"\A\{1:[^{}]*\}\{2:([^{}]*)\}(\{3:(\{[^{}]*\})*\})?\{4:\z", Options);
-    private static readonly Regex Trailer = new(@"\A-\}(\{5:(\{[^{}]*\})*\})?\z", Options);
+    // Interface software adds the block S after the last one of the network.
+    private static readonly Regex Trailer = new(@"\A-\}(\{5:(\{[^{}]*\})*\})?(\{S:(\{[^{}]*\})*\})?\z", Options);
     private static readonly Regex Tag = new(@"\A:([0-9A-Z]{2,3}):(.*)\z", Options);
     private static readonly Regex Number = new(@"\A([0-9]{1,5})(/([0-9]{1,5}))?\z", Options);
     private static readonly Regex Balance = new(@"\A([CD])([0-9]{6})([A-Z]{3})([0-9]+,[0-9]*)\z", Options);
@@ -22,7 +23,7 @@ internal static class Mt940
     }
 
     /// <summary>Page that another page must continue.</summary>
-    private sealed record Page(string Account, string Number, decimal Closing);
+    private sealed record Page(string Account, string Number, string Currency, decimal Closing);
 
     /// <summary>True if the first line that is not empty can start an MT940 file.</summary>
     internal static bool Matches(List<string> lines) => lines.Find(line => line.Trim().Length > 0) is { } first && (first.StartsWith("{1:") || first.StartsWith(":20:"));
@@ -34,7 +35,7 @@ internal static class Mt940
         Page? open = null;
         void End()
         {
-            if (fields is not null) open = ReadMessage(fields, tables, open);
+            if (fields is not null) open = ReadMessage(fields, tables, open, cancellation);
             fields = null;
         }
         for (int i = 0; i < lines.Count; i++)
@@ -47,6 +48,7 @@ internal static class Mt940
                 End();
                 envelope = false;
             }
+            else if (envelope && line.StartsWith("-}", StringComparison.Ordinal)) throw BankFile.Fail(Name, i + 1, "The message has an unknown trailer.");
             else if (Header.Match(line) is { Success: true } header)
             {
                 if (envelope) throw BankFile.Fail(Name, i + 1, "A message starts before the previous one ended.");
@@ -74,7 +76,7 @@ internal static class Mt940
         return Name;
     }
 
-    private static Page? ReadMessage(List<Field> fields, StatementTables tables, Page? previous)
+    private static Page? ReadMessage(List<Field> fields, StatementTables tables, Page? previous, CancellationToken cancellation)
     {
         // Empty lines at the end of a file or between two statements belong to no field.
         foreach (var field in fields)
@@ -93,7 +95,8 @@ internal static class Mt940
         if (!number.Success) throw numberField.Fail("has no statement number");
         var openingField = Take("60F", "60M");
         var opening = ReadBalance(openingField);
-        if (openingField.Name == "60M" && previous is not null && previous.Account == account.Lines[0] && previous.Number == number.Groups[1].Value && previous.Closing != opening.Amount)
+        if (openingField.Name == "60M" && previous is not null && previous.Account == account.Lines[0] && previous.Number == number.Groups[1].Value &&
+            (previous.Closing, previous.Currency) != (opening.Amount, opening.Currency))
             throw openingField.Fail("does not continue the balance of the previous page");
         // The booking dates have no year. The closing balance has one.
         var closingField = fields.Find(field => field.Name is "62F" or "62M") ?? throw BankFile.Fail(Name, fields[^1].Line, "The statement has no closing balance.");
@@ -116,6 +119,7 @@ internal static class Mt940
         if (openingField.Name == "60F") statement["OpeningBalance"] = opening.Amount;
         while (At("61"))
         {
+            cancellation.ThrowIfCancellationRequested();
             var entry = Take("61");
             ReadEntry(entry, At("86") ? Take("86").Text : null, statement, closing.Date);
         }
@@ -128,7 +132,7 @@ internal static class Mt940
         if (next < fields.Count) throw fields[next].Fail("is not known or not at its place");
         if (opening.Amount + statement.Booked != closing.Amount) throw closingField.Fail("does not match the opening balance and the transactions");
         statement.Complete();
-        return closingField.Name == "62M" ? new(account.Lines[0], number.Groups[1].Value, closing.Amount) : null;
+        return closingField.Name == "62M" ? new(account.Lines[0], number.Groups[1].Value, closing.Currency, closing.Amount) : null;
     }
 
     private static (decimal Amount, DateTime Date, string Currency) ReadBalance(Field field)

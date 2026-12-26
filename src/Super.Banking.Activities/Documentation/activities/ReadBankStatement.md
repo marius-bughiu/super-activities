@@ -12,6 +12,9 @@ still change. The columns `Statement` and `Transaction` connect the tables.
 books several payments as one entry, the entry has no reference of its own and **Details** has one row for each payment.
 
 The file fails as a whole if a total or a balance does not match, or if it has an unknown code.
+Of a BAI2 type code, only the range is checked.
+A bank can send transactions during the day and again in the final statement. For BAI2, `IsInterim` in **Statements** is True
+for data that is not final. For camt, **Format** shows camt.052. Book from one kind of file only.
 Keep the account and the statement number of each file, so that you never book a statement twice.
 
 ## Minimal XAML

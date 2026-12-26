@@ -33,6 +33,7 @@ internal static class Bai2
         file.Next();
         file.Next();
         if (file.Next() != "2") throw file.Fail("The version of the file must be 2");
+        file.End();
         decimal fileTotal = 0;
         int groups = 0;
         Record record;
@@ -57,19 +58,28 @@ internal static class Bai2
             var date = Dates.Short(group.Next()) ?? throw group.Fail("The as-of date is not valid");
             group.Next();
             var currency = group.HasMore ? group.Next() : "";
+            // 1 and 2 are for the previous day, 3 and 4 for the same day.
+            bool? interim = (group.HasMore ? group.Next() : "") switch
+            {
+                "" => null,
+                "1" or "3" => true,
+                "2" or "4" => false,
+                _ => throw group.Fail("The as-of-date modifier is not known")
+            };
+            group.End();
             decimal total = 0;
             int accounts = 0;
             Record record;
             while ((record = Take("03", "98")).Code == "03")
             {
                 accounts++;
-                total += ReadAccount(record, bank, date, currency);
+                total += ReadAccount(record, bank, date, interim, currency);
             }
             Check(record, "The group total", total, (accounts, "accounts"), next - start);
             return total;
         }
 
-        decimal ReadAccount(Record account, string bank, DateTime date, string groupCurrency)
+        decimal ReadAccount(Record account, string bank, DateTime date, bool? interim, string groupCurrency)
         {
             int start = next - account.Count;
             var number = account.Next();
@@ -80,6 +90,7 @@ internal static class Bai2
             var statement = new StatementRow(tables, number, currency)
             {
                 ["SequenceNumber"] = fileId.Length > 0 ? fileId : null,
+                ["IsInterim"] = interim,
                 ["Bank"] = bank.Length > 0 ? bank : null,
                 ["ToDate"] = date
             };
@@ -193,7 +204,7 @@ internal static class Bai2
         if (Money.Units(trailer.Next()) != total) throw trailer.Fail($"{what} does not match the amounts");
         if (parts is { } part && Money.Units(trailer.Next()) != part.Count) throw trailer.Fail($"The number of {part.Of} is wrong");
         if (Money.Units(trailer.Next()) != records) throw trailer.Fail("The number of records is wrong");
-        if (trailer.HasMore) throw trailer.Fail("The record has too many fields");
+        trailer.End();
     }
 
     /// <summary>One record with its 88 continuations. Fields end at a comma. A slash ends a line that has no text.</summary>
@@ -223,6 +234,11 @@ internal static class Bai2
             var last = part[_position..];
             (_part, _position) = (_part + 1, 0);
             return (last.EndsWith('/') ? last[..^1] : last).Trim();
+        }
+
+        internal void End()
+        {
+            if (HasMore) throw Fail("The record has too many fields");
         }
 
         /// <summary>The text at the end. It can contain commas and slashes.</summary>

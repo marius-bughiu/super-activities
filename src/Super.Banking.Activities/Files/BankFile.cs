@@ -26,12 +26,11 @@ internal static class BankFile
     /// <summary>True if the first character after spaces starts an XML document. Also works for UTF-16.</summary>
     internal static bool IsXml(Stream file)
     {
-        var start = new byte[64];
-        int count = file.Read(start);
+        int one;
+        do one = file.ReadByte();
+        while (one is 0xEF or 0xBB or 0xBF or 0xFE or 0xFF or 0 or ' ' or '\r' or '\n' or '\t');
         file.Position = 0;
-        foreach (var one in start.AsSpan(0, count))
-            if (one is not (0xEF or 0xBB or 0xBF or 0xFE or 0xFF or 0 or (byte)' ' or (byte)'\r' or (byte)'\n' or (byte)'\t')) return one == '<';
-        return false;
+        return one == '<';
     }
 
     /// <summary>Reads all lines. Bytes that do not match the encoding are an error.</summary>
