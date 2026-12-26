@@ -16,6 +16,10 @@
   of Splunk Enterprise or Splunk Cloud. The operator sets the address, token, index, source type, source and host.
   Gzip and indexer acknowledgement are optional. **Send Splunk Event** sends a business event to
   Splunk alone and can choose its index and source type. **Check Super Connections** checks the route.
+- **Forward Orchestrator Events** sends the [audit and job events of Orchestrator](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator-events.md)
+  to every destination that confirms events and remembers its position in a text asset. **Read Orchestrator Audit
+  Events** and **Read Job Events** return the events as records. Job arguments are never read. The event log uses the
+  IDs 210 to 216.
 - `Super.Siem.FlushTimeoutSeconds` sets the time that all destinations have together at the end of a run. The
   default is five seconds.
 - Add **Send Security Event** for named business events and **Test Security Sink**

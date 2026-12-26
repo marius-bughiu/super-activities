@@ -149,6 +149,9 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D024` | Verify Snapshot wrote a golden file or refused to | Review the file and turn off [Update snapshots](testing-activities.md#compare-with-a-snapshot). |
 | `SUPER-D025` | Inject Fault threw an exception on purpose | Expected in a test. See `SUPER-D023`. |
 | `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |
+| `SUPER-D040` | Forward Orchestrator Events found no destination that confirms events, or a destination did not confirm them | Check the destinations. The checkpoint stays, so the [next run repeats the events](orchestrator-events.md#if-events-are-missing). |
+| `SUPER-D041` | Another job changed the same checkpoint, or the checkpoint is later than the time of Orchestrator | Allow [one job at a time](orchestrator-events.md#limits-of-the-checkpoint) for each checkpoint asset. For a later time, check the clock of the server and who changed the asset. |
+| `SUPER-D042` | The overlap holds more events than a checkpoint remembers | Use a shorter overlap. The next run sends some events again. |
 | `SUPER-D027` | A [local MCP server](mcp.md#read-the-errors-of-a-server) did not get ready | Read the end of its error output in the message. Check the command, its version and the variables that it needs. |
 | `SUPER-D028` | An MCP server describes tools that a client must leave out | Ask the operator of the server to correct the `x-mcp-header` entries of these tools. Call MCP Tool does not run them. The other tools work. |
 | `SUPER-D029` | The audit trail is off because of a setting, a key or the network configuration, or it ignores an invalid activity map | Compare the [settings](audit-trail.md#settings). The message never repeats the value. |

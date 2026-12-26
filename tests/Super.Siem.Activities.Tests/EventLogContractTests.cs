@@ -42,7 +42,14 @@ public sealed class EventLogContractTests
         (201, "test", "Test", EventLevel.Informational),
         (202, "policy.rejected", "PolicyRejected", EventLevel.Error),
         (203, "policy.unavailable", "PolicyUnavailable", EventLevel.Error),
-        (204, "policy.gap", "PolicyGap", EventLevel.Error)
+        (204, "policy.gap", "PolicyGap", EventLevel.Error),
+        (210, "orchestrator.audit", "OrchestratorAudit", EventLevel.Informational),
+        (211, "orchestrator.organization_audit", "OrchestratorOrganizationAudit", EventLevel.Informational),
+        (212, "job.created", "JobCreated", EventLevel.Informational),
+        (213, "job.started", "JobStarted", EventLevel.Informational),
+        (214, "job.completed", "JobCompleted", EventLevel.Informational),
+        (215, "job.faulted", "JobFaulted", EventLevel.Informational),
+        (216, "job.stopped", "JobStopped", EventLevel.Informational)
     ];
     private static readonly string[] Payload = ["Message", "Record"];
     private const string Provider = "M.Super.Siem", ProviderId = "e9dfd9e1-0201-51a7-3227-12c37afbd6eb", Log = "SuperActivities";
@@ -144,7 +151,7 @@ public sealed class EventLogContractTests
     [Fact]
     public void TheGuidePublishesTheTableAndTheProvider()
     {
-        var rows = Regex.Matches(LogGuide, @"^\| (\d+) \| `([a-z.]+)` \| (\w+) \|", RegexOptions.Multiline)
+        var rows = Regex.Matches(LogGuide, @"^\| (\d+) \| `([a-z._]+)` \| (\w+) \|", RegexOptions.Multiline)
             .Select(row => (int.Parse(row.Groups[1].Value), row.Groups[2].Value, row.Groups[3].Value));
         Assert.Equal(Published.Select(line => (line.Id, line.Kind, line.Level == EventLevel.Error ? "Error" : "Information")), rows);
         Assert.All(new[] { Log, Provider, ProviderId }, name => Assert.Contains($"`{name}`", LogGuide));

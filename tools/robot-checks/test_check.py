@@ -814,6 +814,9 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")
                     self.assertIsNotNone(main.find(".//{*}TestSecuritySink"))
+                    steps = main.find(".//{*}ForwardOrchestratorEvents/..")
+                    self.assertEqual([step.tag.split("}")[1] for step in steps][-3:],
+                                     ["ReadOrchestratorAuditEvents", "ReadJobEvents", "ForwardOrchestratorEvents"])
                 if folder.name.startswith("SuperAudit"):
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))

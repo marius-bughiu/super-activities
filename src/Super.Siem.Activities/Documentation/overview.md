@@ -25,6 +25,10 @@ The operator can also send the events to the Splunk HTTP Event Collector. **Send
 sends business events to Splunk alone. See the
 [Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md).
 
+**Forward Orchestrator Events** adds the audit and the job events of Orchestrator, for deployments without
+Data Export. Run it in a separate process with its own identity, as the
+[Orchestrator events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator-events.md) describes.
+
 ## What the project decides
 
 Under **Project Settings → Super Security Events**, change which activity types

@@ -1,0 +1,27 @@
+{
+  "totalCount": 29,
+  "results": [
+    {
+      "createdOn": "2021-10-14T13:10:15.1964174+00:00",
+      "category": "User",
+      "action": "Login",
+      "auditLogDetails": "{\r\n  \"userName\": \"System Administrator admin\",\r\n  \"email\": \"\"\r\n}",
+      "userName": "System Administrator",
+      "email": "",
+      "message": "User 'System Administrator admin' logged in",
+      "detailsVersion": "1.0",
+      "source": "Cis"
+    },
+    {
+      "createdOn": "2021-10-14T12:41:00.3268964+00:00",
+      "category": "User",
+      "action": "Login",
+      "auditLogDetails": "{\r\n  \"userName\": \"System Administrator admin\",\r\n  \"email\": \"\"\r\n}",
+      "userName": "System Administrator",
+      "email": "",
+      "message": "User 'System Administrator admin' logged in",
+      "detailsVersion": "1.0",
+      "source": "Cis"
+    }
+  ]
+}

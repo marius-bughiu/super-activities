@@ -74,6 +74,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | TLS | The same settings for a sink that opens its own connection | Negotiated | TLS handshake | Platform | Robot | [OutboundHttp.cs](../../src/Super.Extensions/OutboundHttp.cs) | #91 |
 | SHA-256 | Digest of the screened text in a decision record | None | None | Platform | Robot | [GuardrailRecord.cs](../../src/Super.Guardrails.Activities/GuardrailRecord.cs) | #28 |
 | Random numbers | Marker around untrusted text in a prompt | 128 bits | Operating system | Platform | Robot | [TextPreparation.cs](../../src/Super.Guardrails.Activities/TextPreparation.cs) | #28 |
+| SHA-256 | ID of an [Orchestrator event](../orchestrator-events.md), the same in every run, and the name of its list in the checkpoint | None | None | Platform | Robot | [OrchestratorRecords.cs](../../src/Super.Siem.Activities/OrchestratorRecords.cs) | #20 |
 | ECDSA | Accepts an elliptic curve key for mutual TLS | At least 256 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
 | PKCS#12 | Opens a PFX file | Set by the file | Password input of the activity | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |
 | RSA | Signs client assertions with PS256 or RS256, or serves as the mutual TLS key | At least 2048 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Shared/OAuthClient/OAuthCertificate.cs) | #54 |

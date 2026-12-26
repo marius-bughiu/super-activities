@@ -321,6 +321,15 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
+    /// Whether the results of all events of one <see cref="BeginFlush"/> are known. The counters do not say this, because
+    /// a later batch can have its result earlier.
+    /// </summary>
+    internal bool HasSettled(long through)
+    {
+        lock (_gate) return _processed >= through;
+    }
+
+    /// <summary>
     /// Wait until the sink has sent the events of one <see cref="BeginFlush"/>, but no longer than the given tick count.
     /// Unlike the final flush this neither reports a timeout nor uses up the time of a later one.
     /// </summary>

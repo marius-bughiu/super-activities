@@ -62,15 +62,22 @@ internal static class SecurityTestData
         Assert.DoesNotContain(record.EnumerateObject(), field => field.Name.StartsWith(TelemetrySchema.Prefix + "audit."));
         Assert.Equal(SecurityRecord.Version, record.Text(Security + "version"));
         Assert.Equal(TelemetrySchema.Version, record.Text(SchemaVersion));
+        // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
+        Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
+        Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
+        // An event of Orchestrator describes another job or a person. It must not look like an action of this run.
+        if (record.Text(SecurityRecord.OrchestratorPrefix + "source") != null)
+        {
+            Assert.Matches("^(orchestrator|job)\\.", record.Kind());
+            Assert.DoesNotContain(record.EnumerateObject(), field => field.Name is WorkflowInstanceId or TraceId || field.Name.Contains(".executor."));
+            return record;
+        }
         // Other producers can lack a workflow. This one always has a run.
         Assert.True(Guid.TryParse(record.Text(WorkflowInstanceId), out _));
         Assert.True(Guid.TryParseExact(record.Text(TraceId), "N", out _));
         // The executor of a test is this process. Both forms of its creation time keep everything that the system knows.
         Assert.Equal((Environment.ProcessId, Created.ToString("O"), Created.ToFileTimeUtc().ToString()),
             (record.GetProperty(SecurityRecord.ExecutorPid).GetInt32(), record.Text(SecurityRecord.ExecutorCreated), record.Text(SecurityRecord.ExecutorFileTime)));
-        // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
-        Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
-        Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
         return record;
     }
 

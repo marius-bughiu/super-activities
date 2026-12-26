@@ -31,8 +31,11 @@ internal sealed partial class SecurityRecord
     // The system reuses process IDs. Together with the creation time an ID stays unique on one machine.
     private static readonly DateTime? ProcessCreated = ReadProcessCreated();
 
-    private readonly ExtensionDispatchTrackingParticipant _owner;
-    private readonly RunContext _run;
+    // Both are null for a record that describes something outside this workflow.
+    private readonly ExtensionDispatchTrackingParticipant? _owner;
+    private readonly RunContext? _run;
+    private readonly ValueRedaction? _policy;
+    private readonly RunConfiguration? _settings;
     private readonly DateTime _time;
     private readonly JsonObject _fields;
 
@@ -63,7 +66,18 @@ internal sealed partial class SecurityRecord
         Text(RobotName, run.RobotName);
         Text(FolderName, run.FolderName);
         Text(TenantName, run.TenantName);
-        Text(OrganizationId, run.OrganizationId);
+        AddId(OrganizationId, run.OrganizationId);
+    }
+
+    /// <summary>
+    /// A record of another system. The given policy filters it, and it names neither this workflow nor its executor.
+    /// Every copy of one event has the same ID, so that a receiver can remove duplicates.
+    /// </summary>
+    internal SecurityRecord(ValueRedaction policy, RunConfiguration? settings, DateTime time, string kind, string outcome, Guid id)
+    {
+        (_policy, _settings, _time, Kind) = (policy, settings, time, kind);
+        _fields = SecurityEnvelope.Create(time, kind, Category(kind), outcome, Version);
+        _fields[Prefix + "id"] = id;
     }
 
     private static DateTime? ReadProcessCreated()
@@ -81,14 +95,16 @@ internal sealed partial class SecurityRecord
     {
         "file.write" or "file.move" or "file.delete" or "process.start" or
             "code.invoke" or "powershell.invoke" or "python.invoke" => 1,
-        "credential.read" or "asset.read" or "secret.read" => 3,
+        "credential.read" or "asset.read" or "secret.read" or TenantAuditKind or OrganizationAuditKind => 3,
         "http.request" or "mail.send" => 4,
         "run.started" or "run.completed" or "run.faulted" or
-            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind or AiBudgetKind or AiUsageKind or ActivityFault => 6,
+            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind or AiBudgetKind or AiUsageKind or ActivityFault or
+            JobCreatedKind or JobStartedKind or JobCompletedKind or JobFaultedKind or JobStoppedKind => 6,
         _ => 0
     };
 
-    private ValueRedaction Policy => _owner.Policy.Redaction;
+    private ValueRedaction Policy => _policy ?? _owner!.Policy.Redaction;
+    private RunConfiguration? Settings => _owner == null ? _settings : _owner.Configuration;
 
     /// <summary>The spelling of a label, or of the last part of a field name. Log stores read a dot as nesting.</summary>
     internal static bool ValidName([NotNullWhen(true)] string? name) => name != null && Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z");
@@ -114,7 +130,7 @@ internal sealed partial class SecurityRecord
         {
             bool selected = secretRead ? name is "AssetName" or "FolderPath" or "OrchestratorFolderPath"
                 : context.Settings.AllowsArgument(name, requireList: true) && ValidName(name);
-            if (count == MaxValues || !context.IsInput(_owner.Policy, name) || Policy.ExcludeName(name) ||
+            if (count == MaxValues || !context.IsInput(_owner!.Policy, name) || Policy.ExcludeName(name) ||
                 value is not string { Length: > 0 } plain || Discloses(plain)) continue;
             string? text = selected ? plain : fingerprints && !secretRead && ValidName(name) ? (context.Arguments as FingerprintedArguments)?.Hash(name) : null;
             if (text is not { Length: <= MaxValueLength }) continue;
@@ -158,11 +174,10 @@ internal sealed partial class SecurityRecord
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes) return null;
         var fields = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Record"] = Policy.PrepareRecord(json),
-            [WorkflowInstanceId] = _run.WorkflowInstanceId.ToString("D"),
-            [TraceId] = _run.TraceId
+            ["Record"] = Policy.PrepareRecord(json)
         };
-        if (_run.JobId is { } job) fields[JobKey] = job.ToString("D");
+        if (_run != null) (fields[WorkflowInstanceId], fields[TraceId]) = (_run.WorkflowInstanceId.ToString("D"), _run.TraceId);
+        if (_run?.JobId is { } job) fields[JobKey] = job.ToString("D");
         return new(Name, fields, _time);
     }
 
@@ -170,6 +185,16 @@ internal sealed partial class SecurityRecord
     private void Text(string key, string? value)
     {
         if (Filter(value) is { Length: <= MaxTextLength } text) _fields[key] = text;
+    }
+
+    /// <summary>
+    /// Add an ID that another system created. Random digits of a GUID can pass the check for card numbers, and a masked ID
+    /// would name nothing. Anything else is filtered like every text.
+    /// </summary>
+    internal void AddId(string key, string? value)
+    {
+        if (!ValueRedaction.IsId(value)) Text(key, value);
+        else if (!Discloses(value)) _fields[key] = value;
     }
 
     private string? Filter(string? value)
@@ -180,8 +205,8 @@ internal sealed partial class SecurityRecord
 
     // While failure snapshots are on, the policy hides every text that repeats a setting from an asset. Even a
     // value such as "1" counts. That rule needs a dispatcher and protects exception texts, which no record holds.
-    private RuntimeScope PolicyScope() => new(_owner.Configuration?.Runtime, _owner.Configuration);
+    private RuntimeScope PolicyScope() => new(Settings?.Runtime, Settings);
 
     // Whether the text repeats a credential that this run's settings resolved.
-    private bool Discloses(string text) => _owner.Configuration is { } settings && settings.Scrub(text, credentialsOnly: true) != text;
+    private bool Discloses(string text) => Settings is { } settings && settings.Scrub(text, credentialsOnly: true) != text;
 }

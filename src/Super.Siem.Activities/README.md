@@ -42,6 +42,12 @@ check that they are indexed. **Send Splunk Event** adds business events for Splu
 [Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md)
 has the setup for Splunk Enterprise and Splunk Cloud. It has not been tested with a real Splunk instance yet.
 
+**Forward Orchestrator Events** sends the audit of the tenant or organization and the start and end of jobs from
+Orchestrator to the same destinations. It remembers its position in an asset and moves on only after every destination
+has confirmed the events. **Read Orchestrator Audit Events** and **Read Job Events** return them to a workflow. These
+events name persons. The [Orchestrator events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator-events.md)
+describes the permissions, the personal data and the limits. It has not been tested with a live tenant yet.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The

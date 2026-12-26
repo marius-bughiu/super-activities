@@ -160,11 +160,9 @@ public sealed partial class OrchestratorClient
         string? value = null;
         await ReadPagesAsync("Assets", "Id,Name,ValueType,ValueScope,StringValue", folder, 2, 2, item =>
         {
-            if (item.GetProperty("Name").GetString() == name && item.GetProperty("ValueType").GetString() == "Text" &&
-                item.GetProperty("ValueScope").GetString() == "Global")
-                value = item.GetProperty("StringValue").GetString();
+            if (IsGlobalText(item, name)) value = item.GetProperty("StringValue").GetString();
         }, cancellationToken, $"Name eq {Literal(name)}", 1).ConfigureAwait(false);
-        return new(value ?? throw new OrchestratorException("Expected one Text asset with a single value for all Robots."));
+        return new(value ?? throw NoTextAsset());
     }
 
     /// <summary>
