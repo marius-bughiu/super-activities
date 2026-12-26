@@ -113,7 +113,7 @@ internal sealed record SyslogEncoder(SyslogFormat Format, int Facility, int MaxB
     private static IEnumerable<(string Key, string Value, string? Label)> Pairs(JsonObject row, Key[] keys, string prefix, AddressFamily? family)
     {
         var values = row.Where(field => field.Key != "EventName").ToDictionary(field => field.Key,
-            field => (field.Value is JsonValue single && single.TryGetValue(out string? text) ? text : field.Value!.ToJsonString()).Trim(), StringComparer.Ordinal);
+            field => field.Value is JsonValue single && single.TryGetValue(out string? text) ? text : field.Value!.ToJsonString(), StringComparer.Ordinal);
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in keys)
         {

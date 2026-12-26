@@ -174,7 +174,7 @@ more than that. These losses stay hidden, also from **Delivered** and the counte
 - The receiver drops a message, for example because it is too long, has the wrong framing or matches a filter.
 - A load balancer or proxy in between took the messages and could not hand them over.
 - The receiver closes the connection without reading, for example at its limit for connections or because of the client
-  certificate, and does this later than about 100 milliseconds after it accepted it. Super notices an earlier end and tries again.
+  certificate, and does this later than about 100 milliseconds and one round trip after it accepted it. Super notices an earlier end and tries again.
 
 [Forward Orchestrator Events](orchestrator-events.md) moves its checkpoint on the same evidence. For a gapless record keep the
 [files](security-events.md#read-the-files) or the [audit trail](audit-trail.md) as well.
@@ -193,6 +193,6 @@ Super writes each problem once per run to the Robot log, without the address. A 
 | **the secure connection failed** | Compare the name in the address with the certificate. Check its dates and that the account of the Robot trusts the [authority](#certificates). |
 | **broke the connection** | Look into the log of the receiver. It can demand a client certificate, limit the number of connections, or expect no TLS on this port. |
 | **did not answer in time** | The receiver is overloaded, or a firewall drops the packets. Raise `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS` if it happens at the end of short jobs. |
-| **did not end the connection** | The receiver did not read everything within 10 seconds, or it keeps connections open. |
+| **did not end the connection** | The messages left, and the receiver did not end the connection within 10 seconds or before the end of the run. It is overloaded, or it keeps connections open. |
 | **do not fit into Super.Siem.Syslog.MaxBytes** | Set a higher limit here and at the receiver. |
 | No message, and nothing in the SIEM | Check the framing, the longest message and the filters of the receiver. |

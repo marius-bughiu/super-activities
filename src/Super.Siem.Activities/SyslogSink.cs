@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -14,19 +15,24 @@ namespace Super.Siem.Activities;
 internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, SyslogSink.Limits? limits = null) : IConfirmingSink, IDisposable
 {
     /// <param name="Batch">Time for all attempts to deliver one batch.</param>
-    /// <param name="Connect">Time to connect, with the TLS handshake.</param>
-    /// <param name="Settle">Time after that, and after one more round trip, for the receiver to refuse the connection.</param>
+    /// <param name="Connect">Time to find the address and to connect, with the TLS handshake.</param>
+    /// <param name="Settle">Time after that, and after about one more round trip, for the receiver to refuse the connection.</param>
     /// <param name="Write">Time to hand over the messages of one attempt.</param>
     /// <param name="Close">Time for the receiver to end the connection.</param>
     /// <param name="FirstWait">The wait before the first repetition. It doubles up to 30 seconds.</param>
     internal sealed record Limits(TimeSpan Batch, TimeSpan Connect, TimeSpan Settle, TimeSpan Write, TimeSpan Close, TimeSpan FirstWait);
 
     internal const string Name = "SecuritySyslog";
-    private const double MaxWaitMs = 30_000;
+    private const double MaxWaitMs = 30_000, MaxTripMs = 500;
     private static readonly Limits Default = new(TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(100),
         TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(1));
     private readonly Limits _limits = limits ?? Default;
     private long _hurryUntil;
+    // Where the last batch arrived. An address that nobody answers can cost seconds, and each batch has its own connection.
+    private IPAddress? _address;
+
+    /// <summary>Finds the addresses of the receiver. Tests replace it.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
 
     internal static SinkOptions Options(TimeSpan flushTimeout) => new()
     {
@@ -89,7 +95,7 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
             {
                 if (await AttemptAsync(messages, limit.Token).ConfigureAwait(false)) return true;
                 // It most likely has the messages. A repetition would send every batch to such a receiver many times.
-                log.Report("took security events but did not end the connection, so Super does not know whether it has read them. " +
+                log.Report("took security events but did not end the connection in time, so Super does not know whether it has read them. " +
                     "Check that Super.Siem.Syslog.Address leads to a syslog receiver, and its load.");
                 return false;
             }
@@ -125,10 +131,8 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
     {
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
         attempt.CancelAfter(_limits.Connect);
-        using var client = new TcpClient();
-        long start = Environment.TickCount64;
-        await client.ConnectAsync(settings.Host, settings.Port, attempt.Token).ConfigureAwait(false);
-        var trip = TimeSpan.FromMilliseconds(Environment.TickCount64 - start);
+        var (client, address, trip) = await ConnectAsync(attempt.Token).ConfigureAwait(false);
+        using var connection = client;
         Stream stream = client.GetStream();
         SslStream? secure = null;
         if (settings.Tls != null)
@@ -137,13 +141,14 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
             await secure.AuthenticateAsClientAsync(settings.Tls, attempt.Token).ConfigureAwait(false);
         }
         using var owned = stream;
+        // The wait below is no part of the time to connect.
+        attempt.CancelAfter(_limits.Write);
         var end = ReadToEndAsync(stream, limit);
         // A receiver can check the client certificate or its number of connections only now. It then closes without a word, and
         // that would look like the end after the last message.
         await Task.WhenAny(end, Task.Delay(_limits.Settle + trip, limit)).ConfigureAwait(false);
         limit.ThrowIfCancellationRequested();
         await ThrowIfEnded().ConfigureAwait(false);
-        attempt.CancelAfter(_limits.Write);
         await stream.WriteAsync(messages, attempt.Token).ConfigureAwait(false);
         await ThrowIfEnded().ConfigureAwait(false);
         if (secure != null) await secure.ShutdownAsync().WaitAsync(attempt.Token).ConfigureAwait(false);
@@ -151,7 +156,9 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
 
         // If messages are still unread at the receiver, its system resets the connection, and this fails.
         try { await end.WaitAsync(_limits.Close, limit).ConfigureAwait(false); }
-        catch (TimeoutException) { return false; }
+        // The end of the run can come first. The messages are on their way then, and only the answer is missing.
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { return false; }
+        _address = address;
         return true;
 
         async Task ThrowIfEnded()
@@ -160,6 +167,37 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
             await end.ConfigureAwait(false);
             throw new IOException("The receiver ended the connection too early.");
         }
+    }
+
+    /// <summary>Connect to the first address that answers.</summary>
+    /// <returns>The connection, its address and about one round trip to it.</returns>
+    private async Task<(TcpClient Client, IPAddress Address, TimeSpan Trip)> ConnectAsync(CancellationToken limit)
+    {
+        // Not every system can cancel a lookup.
+        var addresses = await Resolve(settings.Host, limit).WaitAsync(limit).ConfigureAwait(false);
+        // After a failure the order of the DNS server counts again.
+        var last = _address;
+        _address = null;
+        SocketException? problem = null;
+        foreach (var address in addresses.OrderByDescending(address => address.Equals(last)))
+        {
+            TcpClient? client = null;
+            try
+            {
+                client = new TcpClient(address.AddressFamily);
+                long start = Environment.TickCount64;
+                await client.ConnectAsync(address, settings.Port, limit).ConfigureAwait(false);
+                // A lost packet makes this much longer than a round trip.
+                return (client, address, TimeSpan.FromMilliseconds(Math.Min(Environment.TickCount64 - start, MaxTripMs)));
+            }
+            catch (Exception ex)
+            {
+                client?.Dispose();
+                if (ex is not SocketException refused) throw;
+                problem = refused;
+            }
+        }
+        throw problem ?? new SocketException((int)SocketError.HostNotFound);
     }
 
     // A receiver has nothing to say. With TLS 1.3 its system sends session tickets, or refuses a certificate.

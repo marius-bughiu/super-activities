@@ -41,6 +41,7 @@ internal sealed class SyslogServer : IDisposable
 
     internal string Address { get; }
     internal string Bundle { get; }
+    internal int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     internal SslProtocols Protocols { get; init; } = SslProtocols.Tls12;
     internal ConcurrentQueue<SyslogFault> Faults { get; } = new();
     internal int Connections => Volatile.Read(ref _connections);
@@ -80,7 +81,7 @@ internal sealed class SyslogServer : IDisposable
             Faults.TryDequeue(out var fault);
             if (fault == SyslogFault.Reset)
             {
-                client.LingerState = new(true, 0);
+                Break(client);
                 return;
             }
             if (fault == SyslogFault.CloseTooEarly) client.Client.Shutdown(SocketShutdown.Send);
@@ -93,8 +94,11 @@ internal sealed class SyslogServer : IDisposable
             for (int read; (read = await stream.ReadAsync(buffer, _stop.Token)) > 0;)
             {
                 bytes.Write(buffer, 0, read);
-                // The rest stays unread, so the system resets the connection.
-                if (fault == SyslogFault.StopInTheMiddle) return;
+                if (fault == SyslogFault.StopInTheMiddle)
+                {
+                    Break(client);
+                    return;
+                }
             }
             // A sender that refuses the certificate ends the connection without a message.
             if (bytes.Length > 0) _received.Enqueue(bytes.ToArray());
@@ -102,6 +106,14 @@ internal sealed class SyslogServer : IDisposable
             if (stream is SslStream tls) await tls.ShutdownAsync();
         }
         catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or AuthenticationException or OperationCanceledException) { }
+    }
+
+    // Reset the connection, as a system does for a process that ends with unread messages. TcpClient alone would first end its
+    // side in order, and that can look like the end after the last message.
+    private static void Break(TcpClient client)
+    {
+        client.LingerState = new(true, 0);
+        client.Client.Close(0);
     }
 
     private async Task<SslStream> SecureAsync(Stream stream)

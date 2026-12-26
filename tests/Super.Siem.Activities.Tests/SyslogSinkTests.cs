@@ -43,7 +43,8 @@ public sealed class SyslogSinkTests : IDisposable
         return item;
     }
 
-    private SyslogSink Sink(SyslogServer server, SyslogSink.Limits? limits = null, string? address = null, bool trusted = true, bool client = false, bool octets = true, int maxBytes = 8192)
+    private SyslogSink Sink(SyslogServer server, SyslogSink.Limits? limits = null, string? address = null, bool trusted = true, bool client = false, bool octets = true, int maxBytes = 8192,
+        Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
     {
         var run = new RunConfiguration(environment: _ => null, machine: () => new Dictionary<string, string>());
         var settings = SyslogSettings.Read(run, address ?? server.Address, out bool encrypted);
@@ -54,7 +55,7 @@ public sealed class SyslogSinkTests : IDisposable
                 ? JsonSerializer.Serialize(new { caBundle = server.Bundle }) : null, machine: () => new Dictionary<string, string>()), environmentPassword: true);
             settings = settings with { Tls = OutboundHttp.FromSettings(profile, client ? Own(server.IssueClient()) : null).CreateTlsOptions(settings.Host) };
         }
-        return new(settings, _log, limits ?? Patient);
+        return new(settings, _log, limits ?? Patient) { Resolve = resolve ?? Dns.GetHostAddressesAsync };
     }
 
     private SinkEvent Item(int size = 0)
@@ -124,8 +125,10 @@ public sealed class SyslogSinkTests : IDisposable
     {
         var server = Own(new SyslogServer(tls));
         server.Faults.Enqueue(Enum.Parse<SyslogFault>(fault));
-        // More than the buffers of both systems hold, so that a receiver has to read before the batch is sent.
-        Assert.Equal(0, await Missing(Sink(server), Items(250, 60_000)));
+        // More than the buffers of both systems usually hold, so that a receiver has to read before the batch is sent.
+        // CloseTooEarly must not depend on that, so there the sink has time to see the end first.
+        var limits = fault == "CloseTooEarly" ? Patient with { Settle = TimeSpan.FromSeconds(3) } : Patient;
+        Assert.Equal(0, await Missing(Sink(server, limits, maxBytes: SyslogSettings.MaxBytes), Items(250, 60_000)));
         Assert.Equal(2, server.Connections);
         var ids = server.Messages().Select(Identity).ToArray();
         Assert.Equal(_sent, ids.TakeLast(_sent.Count));
@@ -203,6 +206,66 @@ public sealed class SyslogSinkTests : IDisposable
     }
 
     [Fact]
+    public async Task TheWaitForARefusalIsNoPartOfTheTimeToConnect()
+    {
+        var server = Own(new SyslogServer());
+        Assert.Equal(0, await Missing(Sink(server, Patient with { Connect = Limit / 5, Settle = Limit / 4 }), Item()));
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+    }
+
+    [Fact]
+    public async Task ASlowLookupIsNotWaitedForTwice()
+    {
+        var server = Own(new SyslogServer(tls: false));
+        TimeSpan lookup = Limit / 2;
+        long start = Environment.TickCount64;
+        Assert.Equal(0, await Missing(Sink(server, resolve: async (_, limit) =>
+        {
+            await Task.Delay(lookup, limit);
+            return [IPAddress.Loopback];
+        }), Item()));
+        Assert.InRange(Environment.TickCount64 - start, 0, 2 * lookup.TotalMilliseconds - 100);
+        Assert.Equal(1, server.Connections);
+    }
+
+    [Fact]
+    public async Task ABatchStartsWithTheAddressThatTookTheLastOne()
+    {
+        if (!Socket.OSSupportsIPv6) return;
+        var server = Own(new SyslogServer(tls: false));
+        var sink = Sink(server, address: $"tcp://localhost:{server.Port}", resolve: (_, _) => Task.FromResult(new[] { IPAddress.IPv6Loopback, IPAddress.Loopback }));
+        Assert.Equal(0, await Missing(sink, Item()));
+        // Now the first address answers too.
+        var other = new TcpListener(IPAddress.IPv6Loopback, server.Port);
+        other.Start();
+        try
+        {
+            Assert.Equal(0, await Missing(sink, Item()));
+            Assert.False(other.Pending());
+            // After a failure the order of the lookup counts again.
+            server.Faults.Enqueue(SyslogFault.Reset);
+            var sending = Missing(sink, Item());
+            using var second = await other.AcceptTcpClientAsync().WaitAsync(Limit);
+            Assert.Equal(3, server.Connections);
+            var bytes = new byte[8192];
+            while (await second.GetStream().ReadAsync(bytes) > 0) { }
+            second.Close();
+            Assert.Equal(0, await sending);
+        }
+        finally { other.Stop(); }
+        Assert.Equal(_sent.Take(2), server.Messages().Select(Identity));
+        Assert.Empty(Reports);
+    }
+
+    [Fact]
+    public async Task ANameWithoutAnAddressIsTriedAgain()
+    {
+        var server = Own(new SyslogServer());
+        Assert.Contains("could not be reached. Super repeats", await Refused(Sink(server, resolve: (_, _) => Task.FromResult(Array.Empty<IPAddress>())), Item()));
+        Assert.Equal(0, server.Connections);
+    }
+
+    [Fact]
     public async Task ACancellationEndsAWaitForTheReceiver()
     {
         var server = Own(new SyslogServer());
@@ -212,6 +275,8 @@ public sealed class SyslogSinkTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => server.Received.Length == 1, Limit));
         cancel.Cancel();
         Assert.Equal(2, (await await sending.WaitAsync(Limit)).Count);
+        // Nothing was or will be repeated, so the log must not say that.
+        Assert.Contains("did not end the connection", Assert.Single(Reports));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Sink(server).SendAsync(Items(1), cancel.Token).AsTask());
         Assert.Equal(1, server.Connections);
     }

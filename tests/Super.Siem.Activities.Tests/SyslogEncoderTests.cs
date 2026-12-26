@@ -164,6 +164,20 @@ public sealed class SyslogEncoderTests
         Assert.Equal("192.0.2.1", Cef(Encode(SyslogFormat.Cef, record))["src"]);
     }
 
+    // CEF counts all spaces before a key except the last one as part of the value.
+    [Fact]
+    public void SpacesAndLineBreaksAtTheEdgesOfAValueStay()
+    {
+        var record = Fields();
+        record[ServiceName] = " Invoices ";
+        record[ActivityDisplayName] = "Step\n";
+        string cef = Encode(SyslogFormat.Cef, record);
+        Assert.Contains(@" cs2=Step\n cs2Label=Step", cef);
+        Assert.Contains(" sourceServiceName= Invoices  ", cef);
+        var leef = Leef(Encode(SyslogFormat.Leef, record));
+        Assert.Equal((" Invoices ", "Step "), (leef["ServiceName"], leef["ActivityDisplayName"]));
+    }
+
     // The examples of the record format have every kind of field.
     [Fact]
     public void EveryFieldOfTheExamplesArrivesOnce()
