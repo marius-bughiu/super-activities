@@ -366,7 +366,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Messaging.Kafka.Activities` | Existing | Kafka connection with ordered offset commits and a [native client](docs/kafka-client.md). | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
 | `M.Super.Messaging.RabbitMQ.Activities` | Existing | RabbitMQ connection with publisher confirms and dead-letter reasons. | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
 | `M.Super.Messaging.ServiceBus.Activities` | Existing | Azure Service Bus connection with lock renewal. | `M.Super.Messaging.Activities` | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
-| `M.Super.Http.Activities` | Existing | [OAuth 2.0 token acquisition and caching](docs/oauth.md). Request signing, JWT, webhook verification, SOAP/WS-Security and GraphQL remain proposed. | `M.Super.Extensions` | [`pkg/http`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/http) |
+| `M.Super.Http.Activities` | Existing | [OAuth 2.0 token acquisition and caching](docs/oauth.md), [JWT, AWS request signing and webhook verification](docs/signing.md). SOAP/WS-Security and GraphQL remain proposed. | `M.Super.Extensions` | [`pkg/http`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/http) |
 | `M.Super.OData.Activities` | Proposed | OData v2/v4 client for SAP Gateway and S/4HANA and for Dynamics 365 Finance and Operations, with SAP CSRF handling and $batch. | — | [`pkg/odata`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/odata) |
 | `M.Super.Sap.Activities` | Proposed | IDoc and tRFC on a customer-supplied SAP NCo. | — | [`pkg/sap`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sap) |
 | `M.Super.Terminal.Activities` | Proposed | Cross-platform headless TN3270/TN5250 client; exploratory. | — | [`pkg/terminal`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/terminal) |
@@ -688,7 +688,7 @@ Tracking issue: [#183](https://github.com/marius-bughiu/super-activities/issues/
 ### APIs, protocols and ERP connectivity
 
 <!-- GEN:EPIC:API -->
-`M.Super.Http.Activities` provides [Get OAuth Token and Clear Token Cache](docs/oauth.md) for custom REST APIs. The guide covers the token input expected by UiPath's HTTP Request activity. Further proposals include JWT and signatures, SOAP with WS-Security, GraphQL, OData for SAP and Dynamics, SAP IDoc and an investigation of headless terminal access.
+`M.Super.Http.Activities` provides [Get OAuth Token and Clear Token Cache](docs/oauth.md) for custom REST APIs. The guide covers the token input expected by UiPath's HTTP Request activity. [Create JWT, Validate JWT, Sign AWS Request and Verify Webhook Signature](docs/signing.md) cover signatures. Further proposals include SOAP with WS-Security, GraphQL, OData for SAP and Dynamics, SAP IDoc and an investigation of headless terminal access.
 
 Tracking issue: [#184](https://github.com/marius-bughiu/super-activities/issues/184)
 

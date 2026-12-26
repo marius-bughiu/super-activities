@@ -10,6 +10,12 @@ party. Device code requires a local attended Windows Robot. **Clear Token
 Cache** removes reusable tokens from executor memory and optionally the
 Windows user cache. Disk storage starts off.
 
+**Create JWT** and **Validate JWT** sign and check JSON Web Tokens. **Sign AWS
+Request** makes the headers for a request to AWS. **Verify Webhook Signature**
+checks requests of GitHub, Stripe, Slack, Shopify, Standard Webhooks and other
+senders that use HMAC. It needs the exact body of the request. See the
+[signature guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/signing.md).
+
 See the [OAuth guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/oauth.md)
 for provider examples, trust configuration, certificate options and deployment
 checks. Validate the sign-in flow and API permissions in a test tenant before

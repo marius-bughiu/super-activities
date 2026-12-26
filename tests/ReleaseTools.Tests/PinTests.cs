@@ -152,6 +152,7 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Cli-v", "Shared/Secrets", true, "SecretFormats.cs")]
     [InlineData("M.Super.Http.Activities-v", "Shared/OAuthClient", true)]
     [InlineData("M.Super.Http.Activities-v", "Shared/Cloud", false)]
+    [InlineData("M.Super.Http.Activities-v", "Shared/Cloud", true, "AwsSignature.cs")]
     [InlineData("M.Super.Mcp.Activities-v", "Shared/OAuthClient", false)]
     [InlineData("M.Super.Audit.Activities-v", "Shared/OAuth", true)]
     [InlineData("M.Super.Audit.Activities-v", "Shared/OAuthClient", true)]

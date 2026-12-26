@@ -55,6 +55,8 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/Redaction/*.cs")
     if package == manifest.CLI:
         paths.append("src/Shared/Redaction/RedactedText.cs")
+    if package == HTTP:
+        paths.append("src/Shared/Cloud/AwsSignature.cs")
     if package in ("M.Super.Guardrails.Activities", manifest.CLI):
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
     if package in BUSINESS:

@@ -26,7 +26,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md), [JWT, AWS and webhook signatures](docs/signing.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Messaging.Activities` | `src/Super.Messaging.Activities` | [Messaging activities](docs/messaging.md) and the contract for brokers, without a dependency on another Super package. |
 | `M.Super.Messaging.Kafka.Activities` | `src/Super.Messaging.Kafka.Activities` | Kafka connection with a [native client](docs/kafka-client.md). **Depends on `M.Super.Messaging.Activities`.** |
@@ -303,6 +303,7 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+Before announcing the [signature activities](docs/signing.md), run their [live checks](docs/robot-compatibility.md#check-the-signature-activities).
 
 Release **M.Super.Mcp.Activities** after its **M.Super.Extensions** dependency.
 Check that the archive depends only on Extensions and the designer library. Call one tool of a
@@ -370,7 +371,7 @@ includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/P
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM also compile `src/Shared/OAuthClient/*.cs`.
 Audit and SIEM compile `src/Shared/Azure/*.cs`.
-Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
+Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`, and HTTP only `AwsSignature.cs` in it. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
 JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.

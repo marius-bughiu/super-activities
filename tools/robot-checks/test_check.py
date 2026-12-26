@@ -804,6 +804,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
+                    for name in ("CreateJwt", "ValidateJwt", "SignAwsRequest", "VerifyWebhookSignature"):
+                        self.assertIsNotNone(main.find(f".//{{*}}{name}"))
                 if folder.name.startswith("SuperOpenTelemetry"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                     span = main.find(".//{*}StartSpan")

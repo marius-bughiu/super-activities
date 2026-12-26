@@ -25,29 +25,44 @@ internal static class AwsSignature
     /// <summary>Add the date, the session token and the Authorization header. S3 also needs <see cref="ContentHash"/>.</summary>
     internal static void Sign(HttpRequestMessage request, byte[] body, AwsKeys keys, string region, string service, DateTime utcNow)
     {
-        string time = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), date = time[..8];
         string payload = Hex(SHA256.HashData(body));
-        request.Headers.Add("x-amz-date", time);
-        if (keys.Token != null) request.Headers.Add("x-amz-security-token", keys.Token);
         if (service == "s3") request.Headers.Add(ContentHash, payload);
+        var headers = request.Headers.NonValidated.Concat(request.Content?.Headers.NonValidated.ToArray() ?? [])
+            .Select(header => KeyValuePair.Create(header.Key, string.Join(",", header.Value.Select(value => value.Trim()))));
+        foreach (var (name, value) in Headers(request.Method.Method, request.RequestUri!, Path(request.RequestUri!), headers, payload,
+                     keys, region, service, utcNow))
+            request.Headers.TryAddWithoutValidation(name, value);
+    }
 
-        var headers = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["host"] = request.RequestUri!.Authority };
-        foreach (var (name, values) in request.Headers.NonValidated.Concat(request.Content?.Headers.NonValidated.ToArray() ?? []))
-            headers[name.ToLowerInvariant()] = Regex.Replace(string.Join(",", values.Select(value => value.Trim())), " +", " ");
+    /// <summary>The date, the session token and the Authorization header for a request with these headers and this hash of its body.</summary>
+    internal static KeyValuePair<string, string>[] Headers(string method, Uri uri, string path,
+        IEnumerable<KeyValuePair<string, string>> given, string payload, AwsKeys keys, string region, string service, DateTime utcNow)
+    {
+        string time = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), date = time[..8];
+        var added = new List<KeyValuePair<string, string>> { new("x-amz-date", time) };
+        if (keys.Token != null) added.Add(new("x-amz-security-token", keys.Token));
+        var headers = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["host"] = uri.Authority };
+        foreach (var (name, value) in given.Concat(added))
+            headers[name.ToLowerInvariant()] = Regex.Replace(value.Trim(), " +", " ");
         string signed = string.Join(';', headers.Keys), scope = $"{date}/{region}/{service}/aws4_request";
-        string canonical = string.Join('\n', request.Method.Method, Path(request.RequestUri), Query(request.RequestUri),
+        string canonical = string.Join('\n', method, path, Query(uri),
             string.Concat(headers.Select(header => $"{header.Key}:{header.Value}\n")), signed, payload);
         string text = string.Join('\n', "AWS4-HMAC-SHA256", time, scope, Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
 
         byte[] key = Encoding.UTF8.GetBytes("AWS4" + keys.Secret);
         foreach (string part in new[] { date, region, service, "aws4_request" }) key = Mac(key, part);
-        request.Headers.TryAddWithoutValidation("Authorization",
-            $"AWS4-HMAC-SHA256 Credential={keys.Id}/{scope}, SignedHeaders={signed}, Signature={Hex(Mac(key, text))}");
+        added.Add(new("Authorization",
+            $"AWS4-HMAC-SHA256 Credential={keys.Id}/{scope}, SignedHeaders={signed}, Signature={Hex(Mac(key, text))}"));
+        return [.. added];
     }
 
-    // Encode each part once, as S3 expects. Other services encode a path twice. Super calls them only at their root.
-    private static string Path(Uri uri) =>
+    // Encode each part once, as S3 expects.
+    internal static string Path(Uri uri) =>
         string.Join('/', uri.AbsolutePath.Split('/').Select(part => Uri.EscapeDataString(Uri.UnescapeDataString(part))));
+
+    // Other services encode the path of the request once more and see several slashes as one.
+    internal static string PathTwice(Uri uri) =>
+        string.Join('/', Regex.Replace(uri.AbsolutePath, "/+", "/").Split('/').Select(Uri.EscapeDataString));
 
     private static string Query(Uri uri) => string.Join('&', uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
         .Select(pair => pair.Split('=', 2)).Select(pair => (Name: Encode(pair[0]), Value: Encode(pair.Length == 2 ? pair[1] : "")))
@@ -58,5 +73,5 @@ internal static class AwsSignature
 
     private static byte[] Mac(byte[] key, string text) => HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(text));
 
-    private static string Hex(byte[] value) => Convert.ToHexString(value).ToLowerInvariant();
+    internal static string Hex(byte[] value) => Convert.ToHexString(value).ToLowerInvariant();
 }

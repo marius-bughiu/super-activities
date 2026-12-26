@@ -184,11 +184,23 @@ def project(output, kind, target, platform, version):
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
     elif kind == "Http":
         main.set("xmlns:http", "clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities")
-        steps = compile_only(main, root, clientSecret="sec:SecureString")
+        main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")
+        steps = compile_only(main, root, clientSecret="sec:SecureString", valid="x:Boolean",
+                             headers="scg:Dictionary(x:String, x:String)")
+        reference_assemblies(main, "Super.Http.Activities")
         ET.SubElement(steps, "http:GetOAuthToken", DisplayName="Private: Check token binding",
                       TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
                       ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
+        ET.SubElement(steps, "http:CreateJwt", Algorithm="ES256", Issuer="probe", Audience="probe",
+                      PrivateKey="[clientSecret]", Token="[clientSecret]")
+        ET.SubElement(steps, "http:ValidateJwt", Token="a.b.c", AllowedAlgorithms="RS256, ES256", Issuer="probe",
+                      Audience="probe", JwksUrl="https://example.invalid/keys", IsValid="[valid]")
+        ET.SubElement(steps, "http:SignAwsRequest", Url="https://example.invalid/", Region="eu-central-1",
+                      Service="execute-api", AccessKeyId="probe", SecretAccessKey="[clientSecret]",
+                      SignedHeaders="[headers]")
+        ET.SubElement(steps, "http:VerifyWebhookSignature", Preset="GitHub", Headers="[headers]", BodyText="probe",
+                      Secret="[clientSecret]", IsValid="[valid]")
     elif kind == "Mcp":
         main.set("xmlns:mcp", "clr-namespace:Super.Mcp.Activities;assembly=Super.Mcp.Activities")
         steps = compile_only(main, root, secret="sec:SecureString", tools="mcp:McpTool[]", text="x:String")
