@@ -4,7 +4,7 @@
     {
       "type": 1,
       "content": {
-        "json": "## Super Activities\nJobs, activities and faults that **M.Super.AppInsights.Activities** sends. The queries target version 1.2.0 of the telemetry conventions and work without **Legacy events**. Exceptions need **Activity faults** on Super Initialize."
+        "json": "## Super Activities\nJobs, activities and faults that **M.Super.AppInsights.Activities** sends. The queries target version 1.2.0 of the telemetry conventions and work without **Legacy events**. To see exceptions, select **Activity faults** on Super Initialize."
       },
       "name": "introduction"
     },

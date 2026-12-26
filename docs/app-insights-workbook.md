@@ -93,12 +93,12 @@ SuperJobTimeline("813bc423-dc95-4196-9094-f0dca4d57a4e")
 ```
 
 - **`TimeGenerated` is the start** of a job or activity, and `EndTime` is the end. The time range selects by the start.
-- **Failures.** A handled exception does not make a job fail. `ExceptionType` is the type of the exception that ended the job. If there was none, it is
-  the result, such as `Terminated` after **Terminate Workflow**, and the other columns of the exception are empty. They are also empty without
-  **Activity faults** on Super Initialize.
+- **Failures.** A handled exception does not make a job fail. `ExceptionType` is the type of the exception that ended the job. If there was none, or if
+  the job [recorded no exceptions](app-insights-transactions.md#look-at-a-first-job), it is the result, such as `Terminated` after **Terminate Workflow** or `Faulted`.
+  The other columns of the exception are then empty. Select **Activity faults** on Super Initialize to record exceptions.
 - **Jobs without a request.** A job sends its request at its end or before a pause. If its [caller does not record the trace](app-insights-transactions.md#callers),
   the job sends events only. The workbook, the alert rules and `SuperFailedJobs` then do not know the job, also if it fails.
-  `SuperJobTimeline` still shows its events.
+  `SuperJobTimeline` still shows the events that name the job.
 - **Events in the timeline.** `SuperJobTimeline` finds an event by its job key. Track Event and the legacy events send this key only with
   [Use versioned dimensions](telemetry/1.2.0.md#reading-the-tables). An event without it appears if something else from the job has the same trace, or if
   the trace ID [comes from the job key](trace-context.md#use-the-job-key). It can then belong to another job in this trace.

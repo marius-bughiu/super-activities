@@ -1,5 +1,6 @@
 // Telemetry conventions 1.2.0.
-// One row for each exception, at the activity where it started. Without Activity faults on Super Initialize there are none.
+// One row for each exception, at the activity where it started. They need Activity faults on Super Initialize, or
+// Link Trace From Item or a custom span in the workflow.
 // Handled is "true", "false" or empty. It is empty for Record Exception and if the workflow ended before the decision.
 // WorkflowFile is the file of the run and not an invoked file that contains the activity.
 AppExceptions
