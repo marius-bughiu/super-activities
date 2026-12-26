@@ -70,6 +70,8 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Fingerprints of the client and CA certificates | None | None | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
 | TLS | Server checks and the client certificate for mutual TLS | Set by the certificate, with no minimum in Super | Certificate store | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
 | X.509 | Checks a server certificate against the configured CA file | Set by the certificates, with no minimum in Super | Public certificates in a PEM file | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
+| HMAC-SHA-256 | Recognizes [secret values](../secret-masking.md) that a workflow has read, so that they stay out of telemetry. The hashes stay in memory | 256 bits | Random, made for each workflow and never stored | Platform | Robot | [SecretFingerprints.cs](../../src/Super.Extensions/SecretFingerprints.cs) | #18 |
+| Random numbers | Key for that HMAC and for the hash that selects candidates | 256 bits | Operating system | Platform | Robot | [SecretFingerprints.cs](../../src/Super.Extensions/SecretFingerprints.cs) | #18 |
 | SHA-256 | Digest of each loaded assembly | None | None | Platform | Robot | [AssemblyDigest.cs](../../src/Super.Extensions/AssemblyDigest.cs) | #111, #112 |
 | TLS | The same settings for a sink that opens its own connection | Negotiated | TLS handshake | Platform | Robot | [OutboundHttp.cs](../../src/Super.Extensions/OutboundHttp.cs) | #91 |
 | SHA-256 | Digest of the screened text in a decision record | None | None | Platform | Robot | [GuardrailRecord.cs](../../src/Super.Guardrails.Activities/GuardrailRecord.cs) | #28 |
@@ -195,7 +197,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 
 | Issue | Cryptography | Key source | Implementation | Runs in |
 | --- | --- | --- | --- | --- |
-| [#18](https://github.com/marius-bughiu/super-activities/issues/18) | Keyed hashes of secret values, in memory only | Not decided | Platform | Robot |
 | [#35](https://github.com/marius-bughiu/super-activities/issues/35) | Signed statements about a package, named by its SHA-256 | Key in a KMS, or `actions/attest` on GitHub | The KMS or GitHub signs | CLI, KMS and GitHub |
 | [#36](https://github.com/marius-bughiu/super-activities/issues/36) | SHA-256 list of collected files, with an optional signature | Not decided | Platform for SHA-256. The signature is not decided | CLI |
 | [#50](https://github.com/marius-bughiu/super-activities/issues/50) | JWT with RSA, ECDSA or HMAC, webhook HMAC and AWS request signing | SecureString, PFX file or Windows certificate store. Published keys to check a JWT | Platform, with the JWT code of #54 | Robot |

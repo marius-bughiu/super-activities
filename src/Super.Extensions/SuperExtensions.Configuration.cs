@@ -43,6 +43,8 @@ internal sealed class RunConfigurationState : IDisposable
     internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
     /// <summary>The credentials among them. The others are asset values of ordinary settings.</summary>
     internal HashSet<string> Credentials { get; } = new(StringComparer.Ordinal);
+    /// <summary>The credentials and the secrets that activities have read, for the redaction of every text.</summary>
+    internal SecretFingerprints Secrets { get; } = new();
 
     public void Dispose()
     {

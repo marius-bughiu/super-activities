@@ -293,6 +293,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             }
             if (result == null) return null;
             Remember(result.GetValue(), credential: true);
+            Secrets.Add(result.GetValue());
             CheckPolicy(key, result);
             Report(key, result.Source);
             return result.GetValue();
@@ -540,6 +541,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
         if (credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel)
             Remember(result.GetValue(), credential);
+        if (credential) Secrets.Add(result.GetValue());
         return result;
     }
 
@@ -727,6 +729,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (part.Length >= 8) Remember(part, credential: true);
     }
 
+    /// <summary>The secret values of this workflow. All its bindings share them, and no other workflow does.</summary>
+    internal SecretFingerprints Secrets => _state.Secrets;
+
     // Bindings of one workflow share these append-only sets. Their size lets
     // diagnostics discard text clipped before a new value became known.
     internal int SensitiveValueCount
@@ -742,14 +747,15 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
 
     // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only
     // credentials. An ordinary setting can be as short as "1" and would hide unrelated text.
+    // That data passes the redaction of the run afterwards, which masks the secrets of the workflow and keeps the rest.
     internal string Scrub(string message, bool credentialsOnly = false)
     {
         lock (_sensitive)
         {
             foreach (var value in credentialsOnly ? _secrets : _sensitive)
                 if (message.Contains(value, StringComparison.Ordinal)) return "Configuration details withheld.";
-            return message;
         }
+        return credentialsOnly ? message : Secrets.Mask(message);
     }
 }
 #pragma warning restore SUPEREXP001

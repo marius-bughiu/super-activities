@@ -1,0 +1,79 @@
+# Mask secrets that a workflow reads
+
+A name rule finds an argument called `Password`. It does not find the same password in an address, a log text or a
+JSON body. Super therefore remembers the secret values that a workflow reads and looks for them in every text that
+passes its [redaction](redaction-policy.md). A match becomes `[redacted:secret]`.
+
+| The workflow | Super sends |
+| --- | --- |
+| reads a password with **Get Credential** and requests `https://example.com/?key=<password>` | `https://example.com/?key=[redacted:secret]` |
+| throws an exception with the text `Sign-in failed for <password>` | `Sign-in failed for [redacted:secret]` |
+
+There is nothing to turn on. It applies to captured arguments, display names, event names and properties, exception
+messages, the [flight recorder](flight-recorder.md), the [audit trail](audit-trail.md), all sinks and the diagnostics of
+Super. In the `drop` mode of the redaction policy, Super leaves out the whole text instead.
+
+## What counts as a secret
+
+| Source | Values |
+| --- | --- |
+| A step with the [security event](security-events.md#change-what-counts-as-an-event) `credential.read`, such as **Get Credential** or **Get Username/Password** | Outputs of type SecureString, NetworkCredential or String. A String output is left out if its name contains `user` or `name`, such as `Username`. |
+| A step with `secret.read`, such as **Get Secret** | All outputs of these three types |
+| A step with `asset.read`, such as **Get Asset** | Outputs of type SecureString or NetworkCredential. The text of an asset is often an address or a queue name, so Super does not mask it. |
+| Credentials that Super itself reads for its settings | The whole value |
+
+Super reads the password of a NetworkCredential and not its user name. The outputs are read when the step ends, also
+if argument capture is off. They reach no extension.
+
+To mask the text of one asset, or the output of your own activity, add an [activity rule](activity-rules.md) with the
+event `secret.read`:
+
+```json
+[{"displayName":"Get the API key","securityEvent":"secret.read"}]
+```
+
+The first matching rule applies to all settings of a step. With this rule alone, the arguments of every step that no
+rule matches stay out of telemetry. To mark a type of activity in the whole project, use the
+[activity map](security-events.md#change-what-counts-as-an-event) `Super.Siem.ActivityMap`. No rule and no map can stop
+the masking for an activity that Super knows as a credential read.
+
+## Limits
+
+- **Only values with 8 characters or more are masked.** A shorter value, such as a PIN or `admin`, would also hide
+  ordinary words and numbers. A value of white space only is ignored too.
+- A longer value that is also an ordinary word or name disappears wherever it occurs.
+- Super finds the exact value, its URL-encoded form and its form in JSON text. It does not find a part of the value,
+  another case, Base64, XML escapes or a hash. A Basic authorization header is Base64, for example.
+- Super remembers the last 256 values of a workflow. After that it forgets the oldest one and writes `SUPER-D054`.
+- A step that ends before Super attaches is not seen. Put **Super Initialize** first.
+- Text that an extension received before the value was read stays as it was.
+- Each workflow with its own Super Initialize has its own list. Super does not know a value that the workflow got as an
+  argument. A job that [suspends](workflow-attachment.md) starts with an empty list after it resumes.
+- [Coded workflows](coded-workflows.md) can read credentials without an activity. Super does not see these reads.
+- Super filters only what goes through Super. The logs of UiPath and requests of the workflow itself do not change. See
+  [Protecting sensitive information](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information).
+
+Masking is a safety net. Keep secrets out of addresses, texts and exception messages.
+
+## What stays in memory
+
+For each value Super keeps its length, an HMAC-SHA-256 and 20 bits of a second hash, which make the search fast. The key
+of both is random and new for each workflow, and no other workflow can compare or use the values. Nothing of this is
+written to disk or sent. Super converts a SecureString to text for as long as it takes to compute the hashes. .NET can
+keep this text in memory until its next garbage collection. Super keeps the credentials of its own settings as text for
+the run, because it needs them.
+
+A workflow that reads no secret has no key and no search. With secrets, Super checks a text once for each different
+length. This time counts towards the [one second](telemetry-capture.md#limits) for the searches in one value.
+
+## Find the place
+
+`SUPER-D053` in the job log names the argument and the activity, never the value. Super writes it up to three times
+per run:
+
+```text
+[SuperExtensions] Super masked a secret value in argument Url of activity 1.7 (UiPath.Web.Activities.HttpClient). Other logs can still contain it. [SUPER-D053]
+```
+
+It says `a text` if the value was in something other than a captured argument. The number of masked texts is in the
+[redaction summary](redaction-policy.md#check-what-ran) as `secret`.

@@ -500,6 +500,35 @@ public sealed class RecorderTests
         Assert.True(Encoding.UTF8.GetByteCount(summary) <= 4000);
     }
 
+    [Fact]
+    public void ASecretThatAStepReadIsMaskedInARecording()
+    {
+        const string secret = "vault-canary-value";
+        var token = new Variable<string>();
+        var reports = new List<string>();
+        var root = new Sequence
+        {
+            Variables = { token },
+            Activities = { new ReadToken { Value = secret, Token = token }, new Step { Input = new(context => "Bearer:" + token.Get(context)) } }
+        };
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"ReadToken","securityEvent":"secret.read"},{"displayName":"*","arguments":["Input"]}]"""
+        });
+        new WorkflowInvoker(root).UseSuperExtensions(root, [FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: true)],
+            captureArguments: true, settings).Invoke(Limit);
+        string report = Assert.Single(reports);
+        Assert.Contains("Bearer:[redacted:secret]", report);
+        Assert.DoesNotContain(secret, report);
+    }
+
+    private sealed class ReadToken : CodeActivity
+    {
+        internal string Value { get; init; } = "";
+        public OutArgument<string> Token { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) => Token.Set(context, Value);
+    }
+
     private sealed class Fail(Exception failure) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context) => throw failure;

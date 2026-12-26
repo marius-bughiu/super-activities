@@ -1232,6 +1232,21 @@ with a failure. Use Robot 24.10 and 2026.10. Record the Robot and Studio build w
 7. **Studio.** In 2024.10, 2025.10 and 2026.10 drop the scope, add steps to its body, choose each **Level**, save and
    reopen. Check the icon, both tooltips and **Capture level override** in Project Settings.
 
+## Verify secret masking
+
+**Every check below is unverified.** The tests of [secret masking](secret-masking.md) use stand-ins with the type names of
+the UiPath activities. Use a test tenant with a Credential asset, a Secret asset and a Text asset with values made for this
+test. Turn argument capture on, and send telemetry to a test destination.
+
+1. **Outputs.** Read each asset with **Get Credential**, **Get Secret**, **Get Username/Password** and **Get Asset**. Join the value into
+   the message of a later **Log Message**. Record the names and types of the outputs with the package version. Expect
+   `[redacted:secret]` for all of them except the Text asset.
+2. **Failure.** Throw an exception whose message contains the password. Look for the value in every destination, in the
+   recording and in the job log. The UiPath log can contain it.
+3. **Warning.** Expect `SUPER-D053` with the argument and the activity and without the value.
+4. **Child files.** Read the credential in a file that **Invoke Workflow File** calls, isolated and not isolated, and return
+   it. Record whether the caller masks it.
+
 ## Check the run summary
 
 **Every check below is unverified.** The automated tests of the [run summary](run-summary.md) use a workflow host with a

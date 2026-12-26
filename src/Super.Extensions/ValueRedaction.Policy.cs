@@ -48,6 +48,27 @@ public sealed partial class ValueRedaction : IRedactionPolicy
             _left = left - TimeSpan.FromSeconds((policy.Clock() - start) / (double)Stopwatch.Frequency);
             return matches;
         }
+
+        internal static IReadOnlyList<RedactionMatch>? FindSecrets(ValueRedaction policy, SecretFingerprints secrets, string text)
+        {
+            var left = _left.GetValueOrDefault();
+            long start = policy.Clock(), end = (long)(left.TotalSeconds * Stopwatch.Frequency);
+            var matches = secrets.Find(text, () => policy.Clock() - start >= end);
+            _left = left - TimeSpan.FromSeconds((policy.Clock() - start) / (double)Stopwatch.Frequency);
+            return matches;
+        }
+    }
+
+    private SecretFingerprints? _secrets;
+    /// <summary>Whether this run has read a secret that every text must not repeat.</summary>
+    internal bool KnowsSecrets => _secrets is { IsEmpty: false };
+
+    private static ValueRedaction ForReader(IActivitiesSettingsReader reader)
+    {
+        var policy = SuperExtensionsSettings.ReadRedaction(reader);
+        // Create returns a policy of its own for each RunConfiguration, so no other run sees these values.
+        if (reader is RunConfiguration run) policy._secrets = run.Secrets;
+        return policy;
     }
 
     private RedactionSettings Rules { get; init; } = RedactionSettings.Default;
@@ -168,8 +189,26 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         // names. Check before masking or clipping can split a credential.
         text = ScrubResolvedValue(text);
         if (AlreadyPrepared(text)) return text;
+        bool masked = false;
+        // The detectors withhold a longer text as a whole.
+        if (_secrets is { IsEmpty: false } secrets && text.Length <= MaxJsonTextLength)
+        {
+            if (SearchTime.FindSecrets(this, secrets, text) is not { } repeated)
+            {
+                Count("limit");
+                return Rules.Mode == "drop" ? null : RedactedValue;
+            }
+            if (repeated.Count > 0)
+            {
+                Count(SecretFingerprints.Detector);
+                secrets.Report();
+                if (Rules.Mode == "drop") return null;
+                text = SecretFingerprints.Replace(text, repeated);
+                masked = true;
+            }
+        }
         var matches = SearchTime.Find(this, text);
-        if (matches.Count == 0) return text;
+        if (matches.Count == 0) return masked ? PreparedResult(text) : text;
         for (int i = 0; i < matches.Count; i++) Count(matches[i].Detector);
         if (Rules.Mode == "drop") return null;
         if (matches[0].Detector == "limit") return RedactedValue;
@@ -191,6 +230,8 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         if (value is not string && !type.IsEnum && !IsPlainValue(type) || KindOf(type) == Kind.Sensitive) return null;
         string text = value as string ?? Render(value, serializeObjects: false);
         bool discloses = RuntimeScope.Settings is RunConfiguration settings && settings.Scrub(text, credentialsOnly: true) != text;
+        // A hash of a secret would let somebody check a guess.
+        discloses = discloses || _secrets?.Contains(text) == true;
         return text.Length > 0 && !discloses ? Fingerprint(text) : null;
     }
 

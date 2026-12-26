@@ -140,6 +140,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
         Failures.Threshold = threshold;
         BindSummary();
+        _secretSteps = null;
         _matches = null;
         _suspended = settings.Central.Blocks;
     }
@@ -205,6 +206,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         _settings = settings;
         Subscribe(extensions);
         Extensions = extensions;
+        _secretSteps = null;
         _matches = null; // Earlier host records may have used a different registry and settings.
         _suspended = false;
         Initialized = true;
@@ -320,6 +322,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
             DrainProvenance();
             Deliver(record, time);
+            WarnAboutSecrets();
         }
         catch (Exception ex)
         {
@@ -365,6 +368,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         var (activity, depth, _) = definition;
         _definitionDepth = depth;
         _definitionActivity = activity;
+        RememberSecrets(asr, activity);
         // A late attachment, a reload or a tracked subtree never sees the workflow's own root start.
         if (started && ReferenceEquals(activity, Instance?.WorkflowDefinition)) Timings.Begin();
         bool neverRan = Timings.NeverRan(key, asr.State);

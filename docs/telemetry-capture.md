@@ -7,6 +7,8 @@ Keep secrets out of activity names, event names, labels and exception messages.
 
 If capture was already enabled, [review stored events, restrict access and rotate exposed credentials](telemetry-remediation.md).
 
+Super [masks the passwords and secrets that a workflow reads](secret-masking.md) in every text that it filters.
+
 These examples assume default masking, eligible inputs and [legacy events](app-insights-transactions.md#move-from-the-events-of-version-1)
 with their original dimension names. A dependency has the same value under
 `io.github.marius_bughiu.super.activity.argument.` plus the name.

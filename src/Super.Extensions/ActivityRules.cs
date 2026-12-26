@@ -54,6 +54,9 @@ internal sealed class ActivityRules
             ? new(_rules, _fallback, _levels, (Parse(rules.GetRawText()), Lowered)) : this;
     }
 
+    /// <summary>Whether a rule names the security event of an activity.</summary>
+    internal bool SelectSecurityEvents => Array.Exists(_rules, static rule => rule.Settings.SecurityEvent != null);
+
     internal void Forget(Activity activity) => _matches?.TryRemove(activity, out _);
 
     /// <param name="activity">Definition that the rules select.</param>

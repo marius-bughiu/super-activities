@@ -165,3 +165,5 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D036` | The operator's [signed policy](signed-policy.md) was rejected or could not be read | Look up the [reason](signed-policy.md#reasons) in the message. The line also says what applies now. |
 | `SUPER-D037` | A part of the policy does not apply to this run, Super could not attach, or `SUPER_DISABLED` turned the policy off | Look up the [gap](signed-policy.md#gaps). Remove the switch when the emergency is over. |
 | `SUPER-D038` | The policy overrides a setting. An information, once for each key. | Remove the setting from the project if the policy is right. |
+| `SUPER-D053` | A text of the workflow contained a [secret value](secret-masking.md) that the workflow had read. Super masked it. | Look at the named argument. The logs of UiPath and the called service can still have the value. Change the secret if it reached them. |
+| `SUPER-D054` | A workflow read more than 256 secret values, so Super [no longer masks](secret-masking.md#limits) the oldest ones | Read each credential once, before a loop. |
