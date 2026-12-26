@@ -34,7 +34,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
-| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md), [Microsoft Sentinel](docs/sentinel.md) and [syslog](docs/syslog.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. The [guardrail kit](samples/agent-guardrails/README.md) shows it with hooks and pipelines. |
 
@@ -337,6 +337,7 @@ that nothing is written while the forwarder is disabled. On a Windows machine, r
 Before announcing the Splunk destination, run the [checks with a real instance](docs/robot-compatibility.md#verify-the-splunk-destination).
 Before announcing the Microsoft Sentinel destination, deploy the packed `tools/sentinel/main.bicep` into an empty resource group
 and run the [checks with a real workspace](docs/robot-compatibility.md#verify-the-microsoft-sentinel-destination).
+Before announcing the syslog destination, run the [checks with real receivers](docs/robot-compatibility.md#verify-the-syslog-destination).
 Before announcing the Orchestrator forwarder, run its [live checks](docs/robot-compatibility.md#verify-the-orchestrator-forwarder).
 
 Release **M.Super.Testing.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.

@@ -191,6 +191,7 @@ For these neither value is the stricter one, so a policy could only replace them
 | --- | --- |
 | [Splunk](splunk.md#set-it-up): `Url`, `Token`, `Index`, `SourceType`, `Source`, `Host`, `Compress`, `Acknowledge` | They say where and how events are sent, and the token is a secret. `Acknowledge` has to match the token. `Super.Siem.Enabled` requires the forwarder, but any working destination satisfies it. |
 | [Microsoft Sentinel](sentinel.md#set-it-up): every setting that begins with `Super.Siem.Sentinel.` | The same. The identity also belongs to a machine and its account. |
+| [Syslog](syslog.md#settings): every setting that begins with `Super.Siem.Syslog.` | They say where and how events are sent. |
 | Audit trail: `Directory`, `Signer`, `Key`, `Algorithm`, `TimestampUrl`, the Azure and AWS settings except for the retention, `MachineStore` | The same. The signing key also belongs to a machine and its account. |
 | Audit trail: `MaxMegabytes`, `FlushSeconds` | A larger number loses fewer records but takes more disk space or time from the job. |
 | `Super.Governance.AiCatalogOverride`, `Super.Governance.AiUsageDirectory` | An entry of the catalog can raise or lower a count, and the folder is a place. |

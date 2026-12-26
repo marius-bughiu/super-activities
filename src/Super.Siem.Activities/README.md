@@ -53,6 +53,10 @@ one typed column for each field. The Robot then sends the events with its manage
 application. The [Sentinel guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sentinel.md)
 has the setup, the query functions and advice on costs. Nothing has been sent to a real workspace yet.
 
+A SIEM that takes syslog gets the events over TLS, as JSON, CEF or LEEF. Set `SUPER_SIEM_SYSLOG_ADDRESS`, such as
+`tls://siem.example.com:6514`. The [syslog guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/syslog.md)
+has the tables of the keys and says what syslog cannot confirm. It has not been tested with a real receiver yet.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The

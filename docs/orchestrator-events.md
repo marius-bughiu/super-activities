@@ -144,7 +144,8 @@ get no Orchestrator events. Without a destination nothing is read, and **Complet
 
 What a confirmation means depends on the destination. A file is flushed to disk. Splunk has accepted the request, or indexed the events
 if you [ask for acknowledgements](splunk.md#ask-for-acknowledgements). Azure Monitor has taken the request for Microsoft Sentinel. It writes the rows later and
-[does not report a row that it drops](sentinel.md#fields-and-events-that-azure-drops). If a destination is turned on later, it does not get older events.
+[does not report a row that it drops](sentinel.md#fields-and-events-that-azure-drops).
+A syslog receiver [has read the messages](syslog.md#what-syslog-does-not-tell) and can still lose them. If a destination is turned on later, it does not get older events.
 
 ### Limits of the checkpoint
 

@@ -1,0 +1,248 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Super.Extensions;
+using Xunit;
+using static Super.Siem.Activities.Tests.SecurityTestData;
+
+namespace Super.Siem.Activities.Tests;
+
+/// <summary>The sink alone against a receiver on this computer.</summary>
+public sealed class SyslogSinkTests : IDisposable
+{
+    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
+    private static readonly SyslogSink.Limits Patient = new(Limit, Limit, TimeSpan.Zero, Limit, Limit, TimeSpan.FromMilliseconds(10));
+    private readonly ConcurrentQueue<string> _reports = new();
+    private readonly DestinationLog _log;
+    private readonly List<string> _sent = [];
+    private readonly List<IDisposable> _open = [];
+
+    public SyslogSinkTests() => _log = new("The syslog receiver", (message, _) => _reports.Enqueue(message));
+
+    private ConcurrentQueue<string> Reports
+    {
+        get
+        {
+            Assert.True(_log.Written.Wait(Limit));
+            return _reports;
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var item in _open) item.Dispose();
+        Assert.All(Reports, line => Assert.DoesNotContain("127.0.0.1", line));
+    }
+
+    private T Own<T>(T item) where T : IDisposable
+    {
+        _open.Add(item);
+        return item;
+    }
+
+    private SyslogSink Sink(SyslogServer server, SyslogSink.Limits? limits = null, string? address = null, bool trusted = true, bool client = false, bool octets = true, int maxBytes = 8192)
+    {
+        var run = new RunConfiguration(environment: _ => null, machine: () => new Dictionary<string, string>());
+        var settings = SyslogSettings.Read(run, address ?? server.Address, out bool encrypted);
+        settings = settings with { CountOctets = octets, Encoder = settings.Encoder with { MaxBytes = maxBytes } };
+        if (encrypted)
+        {
+            var profile = HttpProfileSettings.Read(new RunConfiguration(environment: name => name == RunConfiguration.Variable(SuperExtensionsSettingKeys.OutboundHttp) && trusted
+                ? JsonSerializer.Serialize(new { caBundle = server.Bundle }) : null, machine: () => new Dictionary<string, string>()), environmentPassword: true);
+            settings = settings with { Tls = OutboundHttp.FromSettings(profile, client ? Own(server.IssueClient()) : null).CreateTlsOptions(settings.Host) };
+        }
+        return new(settings, _log, limits ?? Patient);
+    }
+
+    private SinkEvent Item(int size = 0)
+    {
+        string id = Guid.NewGuid().ToString();
+        _sent.Add(id);
+        var record = new JsonObject
+        {
+            [Security + "time"] = "2026-03-19T10:15:30.1250000Z", [Security + "id"] = id, [SecurityRecord.Name] = "business", [SecurityRecord.Outcome] = "Reported",
+            [TelemetryConventions.ServiceName] = "Invoices ü"
+        };
+        for (int i = 0; size > 0; i++, size -= 1000) record[TelemetryConventions.PropertyPrefix + "P" + i] = new string('x', 1000);
+        return new(SecurityRecord.Name, new Dictionary<string, string> { ["Record"] = record.ToJsonString() }, DateTime.UtcNow);
+    }
+
+    private SinkEvent[] Items(int count, int size = 0) => [.. Enumerable.Range(0, count).Select(_ => Item(size))];
+
+    private static string Identity(string message) =>
+        JsonDocument.Parse(message[message.IndexOf('{')..]).RootElement.GetProperty(Security + "id").GetString()!;
+
+    private static async Task<int> Missing(SyslogSink sink, params SinkEvent[] batch) =>
+        (await (await sink.SendAsync(batch, default).AsTask().WaitAsync(2 * Limit)).WaitAsync(Limit)).Count;
+
+    /// <summary>Let the sink try until it reports a problem, and check that it then gives up all events.</summary>
+    private async Task<string> Refused(SyslogSink sink, params SinkEvent[] batch)
+    {
+        using var end = new CancellationTokenSource();
+        var sending = sink.SendAsync(batch, end.Token).AsTask();
+        Assert.True(SpinWait.SpinUntil(() => !Reports.IsEmpty, 2 * Limit));
+        end.Cancel();
+        Assert.Equal(batch.Length, (await (await sending.WaitAsync(Limit)).WaitAsync(Limit)).Count);
+        return Assert.Single(Reports);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task EachBatchArrivesInItsOrderOverAConnectionOfItsOwn(bool tls, bool octets)
+    {
+        var server = Own(new SyslogServer(tls));
+        var sink = Sink(server, octets: octets);
+        Assert.Equal(0, await Missing(sink, Items(3)));
+        Assert.Equal(0, await Missing(sink, Items(100, 5000)));
+        Assert.Equal(_sent, server.Messages(octets).Select(Identity));
+        Assert.Equal(2, server.Connections);
+        Assert.Empty(Reports);
+    }
+
+    // The system of the test chooses the version. On Linux and new Windows versions that is TLS 1.3.
+    [Fact]
+    public async Task ANewerTlsVersionWorksToo()
+    {
+        var server = Own(new SyslogServer { Protocols = SslProtocols.None });
+        Assert.Equal(0, await Missing(Sink(server), Items(50, 5000)));
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+    }
+
+    [Theory]
+    [InlineData("Reset", true)]
+    [InlineData("Reset", false)]
+    [InlineData("StopInTheMiddle", true)]
+    [InlineData("StopInTheMiddle", false)]
+    [InlineData("CloseTooEarly", false)]
+    public async Task ABrokenConnectionRepeatsTheBatch(string fault, bool tls)
+    {
+        var server = Own(new SyslogServer(tls));
+        server.Faults.Enqueue(Enum.Parse<SyslogFault>(fault));
+        // More than the buffers of both systems hold, so that a receiver has to read before the batch is sent.
+        Assert.Equal(0, await Missing(Sink(server), Items(250, 60_000)));
+        Assert.Equal(2, server.Connections);
+        var ids = server.Messages().Select(Identity).ToArray();
+        Assert.Equal(_sent, ids.TakeLast(_sent.Count));
+        // One failure is ordinary while a receiver restarts.
+        Assert.Empty(Reports);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReceiverThatClosesAtOnceHasReadNothing(bool tls)
+    {
+        var server = Own(new SyslogServer(tls));
+        server.Faults.Enqueue(SyslogFault.CloseAtOnce);
+        var sending = Missing(Sink(server, Patient with { Settle = TimeSpan.FromSeconds(3) }), Item());
+        Assert.Equal(0, await sending);
+        Assert.Equal(2, server.Connections);
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+    }
+
+    [Fact]
+    public async Task AReceiverThatNeverEndsTheConnectionConfirmsNothingAndGetsNoCopies()
+    {
+        var server = Own(new SyslogServer());
+        for (int i = 0; i < 3; i++) server.Faults.Enqueue(SyslogFault.NeverClose);
+        var sink = Sink(server, Patient with { Close = Short });
+        Assert.Equal(2, await Missing(sink, Items(2)));
+        Assert.Equal(1, await Missing(sink, Items(1)));
+        Assert.Equal(2, server.Connections);
+        Assert.Contains("did not end the connection", Assert.Single(Reports));
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("host")]
+    [InlineData("authority")]
+    public async Task ACertificateThatIsNotValidGetsNoEvents(string problem)
+    {
+        var server = Own(new SyslogServer(expired: problem == "expired", wrongHost: problem == "host"));
+        Assert.Contains("the secure connection failed", await Refused(Sink(server, trusted: problem != "authority"), Item()));
+        Assert.Empty(server.Received);
+    }
+
+    [Fact]
+    public async Task AReceiverWithoutTlsGetsNothingFromATlsAddressUntilTheTimeEnds()
+    {
+        var server = Own(new SyslogServer(tls: false));
+        Assert.Equal(1, await Missing(Sink(server, Patient with { Batch = 3 * Short, Connect = Short }, server.Address.Replace("tcp", "tls")), Item()));
+        Assert.DoesNotContain(server.Received, bytes => System.Text.Encoding.UTF8.GetString(bytes).Contains(_sent[0]));
+        Assert.NotEmpty(Reports);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheReceiverCanAskForTheClientCertificateOfTheNetworkSettings(bool newest)
+    {
+        var server = Own(new SyslogServer(requireClient: true) { Protocols = newest ? SslProtocols.None : SslProtocols.Tls12 });
+        Assert.Equal(0, await Missing(Sink(server, client: true), Item()));
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+        // The receiver can refuse a sender without a certificate after the handshake of the sender has ended.
+        await Refused(Sink(server, Patient with { Settle = 2 * Limit }), Item());
+        Assert.Single(server.Received);
+    }
+
+    [Fact]
+    public async Task AMissingReceiverIsTriedAgain()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        string address = $"tcp://{listener.LocalEndpoint}";
+        listener.Stop();
+        var server = Own(new SyslogServer());
+        Assert.Contains("could not be reached. Super repeats", await Refused(Sink(server, address: address), Item()));
+    }
+
+    [Fact]
+    public async Task ACancellationEndsAWaitForTheReceiver()
+    {
+        var server = Own(new SyslogServer());
+        server.Faults.Enqueue(SyslogFault.NeverClose);
+        using var cancel = new CancellationTokenSource();
+        var sending = Sink(server).SendAsync(Items(2), cancel.Token).AsTask();
+        Assert.True(SpinWait.SpinUntil(() => server.Received.Length == 1, Limit));
+        cancel.Cancel();
+        Assert.Equal(2, (await await sending.WaitAsync(Limit)).Count);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Sink(server).SendAsync(Items(1), cancel.Token).AsTask());
+        Assert.Equal(1, server.Connections);
+    }
+
+    [Fact]
+    public async Task AWaitingEndOfTheRunBringsTheNextAttemptForward()
+    {
+        var server = Own(new SyslogServer());
+        server.Faults.Enqueue(SyslogFault.Reset);
+        // Without the hurry the second attempt would start after 15 seconds at the earliest.
+        var sink = Sink(server, Patient with { Batch = 4 * Limit, FirstWait = 2 * Limit });
+        var sending = Missing(sink, Item());
+        Assert.True(SpinWait.SpinUntil(() => server.Connections == 1, Limit));
+        long start = Environment.TickCount64;
+        sink.Hurry(start + (long)Limit.TotalMilliseconds);
+        Assert.Equal(0, await sending);
+        Assert.InRange(Environment.TickCount64 - start, 0, 12_000);
+    }
+
+    [Fact]
+    public async Task AnEventThatDoesNotFitLeavesTheOthersAlone()
+    {
+        var server = Own(new SyslogServer());
+        // Numbers are never left out. No limit that an operator can set is that low.
+        var record = JsonNode.Parse(Item().Properties["Record"])!.AsObject();
+        for (int i = 0; i < 100; i++) record["number" + i] = i;
+        var large = new SinkEvent(SecurityRecord.Name, new Dictionary<string, string> { ["Record"] = record.ToJsonString() }, DateTime.UtcNow);
+        _sent.Clear();
+        var missing = await (await Sink(server, maxBytes: 1000).SendAsync([Item(), large, Item(5000)], default)).WaitAsync(Limit);
+        Assert.Equal([1], missing);
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+        Assert.Contains("MaxBytes", Assert.Single(Reports));
+    }
+}

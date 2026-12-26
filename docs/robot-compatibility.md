@@ -843,6 +843,22 @@ Nobody has run the queries. Use a test subscription and synthetic data. Issue
 | Use Azure Government and Azure operated by 21Vianet | The sign-in and the endpoint of each cloud work |
 | Run an unattended job with Robot 24.10 and 2026.10. Supply the secret through **Credentials**. | **Delivered** is true and the secret is neither in the Robot log at Verbose level nor in the job details |
 
+## Verify the syslog destination
+
+**Every check below is unverified.** The automated tests of the [syslog destination](syslog.md) use a receiver of their own on the same
+computer. They compare the messages with the published formats. No SIEM has parsed one. Use synthetic data. Issue
+[#90](https://github.com/marius-bughiu/super-activities/issues/90) tracks these checks.
+
+| Check | Expected result |
+| --- | --- |
+| Send one event of each kind to rsyslog and to syslog-ng over TLS, with `octet-counting` | Every message arrives once. The receiver finds the host, `super-activities`, the process ID and the name of the event. |
+| Repeat with `newline`, with plain TCP and with a message of the longest allowed size | The same |
+| Demand a client certificate. Send with the right one, with a wrong one and with none. | Only the first job delivers. The Robot log of the others has one message. |
+| Restart the receiver while a job sends events | Every event arrives. Copies have the same ID. |
+| Send CEF to ArcSight or another product that reads it, with a backslash, an equals sign and a line break in a step name | Every key of the [table](syslog.md#cef) has its value |
+| Send LEEF to QRadar with each framing | QRadar shows the time, user, category and severity. Record which framing its TLS and TCP inputs accept, and the longest message. |
+| Run an unattended job with Robot 24.10 and 2026.10 on Windows, with a private authority in the store of the machine | **Delivered** is true. A certificate for another name gives one message and no event. |
+
 ## Verify OpenTelemetry traces
 
 **Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was
