@@ -5,6 +5,44 @@ Super.Http.Activities.ClearTokenCache.ClearDisk.set -> void
 Super.Http.Activities.ClearTokenCache.ClearTokenCache() -> void
 Super.Http.Activities.ClearTokenCache.Cleared.get -> System.Activities.OutArgument<bool>?
 Super.Http.Activities.ClearTokenCache.Cleared.set -> void
+Super.Http.Activities.CreateJwt
+Super.Http.Activities.CreateJwt.Algorithm.get -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.CreateJwt.Algorithm.set -> void
+Super.Http.Activities.CreateJwt.Audience.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.Audience.set -> void
+Super.Http.Activities.CreateJwt.CertificateThumbprint.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.CertificateThumbprint.set -> void
+Super.Http.Activities.CreateJwt.ClaimsJson.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.ClaimsJson.set -> void
+Super.Http.Activities.CreateJwt.CreateJwt() -> void
+Super.Http.Activities.CreateJwt.ExpiresAt.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Http.Activities.CreateJwt.ExpiresAt.set -> void
+Super.Http.Activities.CreateJwt.ExposeToken.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.CreateJwt.ExposeToken.set -> void
+Super.Http.Activities.CreateJwt.Issuer.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.Issuer.set -> void
+Super.Http.Activities.CreateJwt.KeyId.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.KeyId.set -> void
+Super.Http.Activities.CreateJwt.LifetimeSeconds.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.CreateJwt.LifetimeSeconds.set -> void
+Super.Http.Activities.CreateJwt.PfxPassword.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.CreateJwt.PfxPassword.set -> void
+Super.Http.Activities.CreateJwt.PfxPath.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.PfxPath.set -> void
+Super.Http.Activities.CreateJwt.PlainTextToken.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.CreateJwt.PlainTextToken.set -> void
+Super.Http.Activities.CreateJwt.PrivateKey.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.CreateJwt.PrivateKey.set -> void
+Super.Http.Activities.CreateJwt.Secret.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.CreateJwt.Secret.set -> void
+Super.Http.Activities.CreateJwt.SecretEncoding.get -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.CreateJwt.SecretEncoding.set -> void
+Super.Http.Activities.CreateJwt.Subject.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.CreateJwt.Subject.set -> void
+Super.Http.Activities.CreateJwt.Token.get -> System.Activities.OutArgument<System.Security.SecureString!>?
+Super.Http.Activities.CreateJwt.Token.set -> void
+Super.Http.Activities.CreateJwt.UseMachineStore.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.CreateJwt.UseMachineStore.set -> void
 Super.Http.Activities.GetOAuthToken
 Super.Http.Activities.GetOAuthToken.AccessToken.get -> System.Activities.OutArgument<System.Security.SecureString!>?
 Super.Http.Activities.GetOAuthToken.AccessToken.set -> void
@@ -57,6 +95,19 @@ Super.Http.Activities.GetOAuthToken.UseMachineStore.get -> System.Activities.InA
 Super.Http.Activities.GetOAuthToken.UseMachineStore.set -> void
 Super.Http.Activities.GetOAuthToken.UseMutualTls.get -> System.Activities.InArgument<bool>?
 Super.Http.Activities.GetOAuthToken.UseMutualTls.set -> void
+Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.ES256 = 6 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.ES384 = 7 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.ES512 = 8 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.HS256 = 9 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.HS384 = 10 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.HS512 = 11 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.PS256 = 0 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.PS384 = 1 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.PS512 = 2 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.RS256 = 3 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.RS384 = 4 -> Super.Http.Activities.JwtAlgorithm
+Super.Http.Activities.JwtAlgorithm.RS512 = 5 -> Super.Http.Activities.JwtAlgorithm
 Super.Http.Activities.OAuthClientAuthentication
 Super.Http.Activities.OAuthClientAuthentication.Basic = 0 -> Super.Http.Activities.OAuthClientAuthentication
 Super.Http.Activities.OAuthClientAuthentication.ClientSecretPost = 1 -> Super.Http.Activities.OAuthClientAuthentication
@@ -70,12 +121,147 @@ Super.Http.Activities.OAuthGrant.RefreshToken = 1 -> Super.Http.Activities.OAuth
 Super.Http.Activities.OAuthSigningAlgorithm
 Super.Http.Activities.OAuthSigningAlgorithm.PS256 = 0 -> Super.Http.Activities.OAuthSigningAlgorithm
 Super.Http.Activities.OAuthSigningAlgorithm.RS256 = 1 -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SecretEncoding.Base64 = 1 -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SecretEncoding.Base64Url = 2 -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SecretEncoding.Hex = 3 -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SecretEncoding.Utf8 = 0 -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SignAwsRequest
+Super.Http.Activities.SignAwsRequest.AccessKeyId.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SignAwsRequest.AccessKeyId.set -> void
+Super.Http.Activities.SignAwsRequest.BodyBytes.get -> System.Activities.InArgument<byte[]!>?
+Super.Http.Activities.SignAwsRequest.BodyBytes.set -> void
+Super.Http.Activities.SignAwsRequest.BodyText.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.SignAwsRequest.BodyText.set -> void
+Super.Http.Activities.SignAwsRequest.Headers.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Http.Activities.SignAwsRequest.Headers.set -> void
+Super.Http.Activities.SignAwsRequest.Method.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.SignAwsRequest.Method.set -> void
+Super.Http.Activities.SignAwsRequest.Region.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SignAwsRequest.Region.set -> void
+Super.Http.Activities.SignAwsRequest.SecretAccessKey.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Http.Activities.SignAwsRequest.SecretAccessKey.set -> void
+Super.Http.Activities.SignAwsRequest.Service.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SignAwsRequest.Service.set -> void
+Super.Http.Activities.SignAwsRequest.SessionToken.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.SignAwsRequest.SessionToken.set -> void
+Super.Http.Activities.SignAwsRequest.SignAwsRequest() -> void
+Super.Http.Activities.SignAwsRequest.SignedHeaders.get -> System.Activities.OutArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Http.Activities.SignAwsRequest.SignedHeaders.set -> void
+Super.Http.Activities.SignAwsRequest.Url.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SignAwsRequest.Url.set -> void
+Super.Http.Activities.ValidateJwt
+Super.Http.Activities.ValidateJwt.AllowedAlgorithms.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.ValidateJwt.AllowedAlgorithms.set -> void
+Super.Http.Activities.ValidateJwt.Audience.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.ValidateJwt.Audience.set -> void
+Super.Http.Activities.ValidateJwt.ClaimsJson.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.ValidateJwt.ClaimsJson.set -> void
+Super.Http.Activities.ValidateJwt.ClockToleranceSeconds.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.ValidateJwt.ClockToleranceSeconds.set -> void
+Super.Http.Activities.ValidateJwt.ExpiresAt.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Http.Activities.ValidateJwt.ExpiresAt.set -> void
+Super.Http.Activities.ValidateJwt.FailureReason.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.ValidateJwt.FailureReason.set -> void
+Super.Http.Activities.ValidateJwt.HeaderJson.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.ValidateJwt.HeaderJson.set -> void
+Super.Http.Activities.ValidateJwt.IsValid.get -> System.Activities.OutArgument<bool>?
+Super.Http.Activities.ValidateJwt.IsValid.set -> void
+Super.Http.Activities.ValidateJwt.Issuer.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.ValidateJwt.Issuer.set -> void
+Super.Http.Activities.ValidateJwt.JwksUrl.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.ValidateJwt.JwksUrl.set -> void
+Super.Http.Activities.ValidateJwt.PublicKey.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.ValidateJwt.PublicKey.set -> void
+Super.Http.Activities.ValidateJwt.Secret.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.ValidateJwt.Secret.set -> void
+Super.Http.Activities.ValidateJwt.SecretEncoding.get -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.ValidateJwt.SecretEncoding.set -> void
+Super.Http.Activities.ValidateJwt.ThrowOnInvalid.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.ValidateJwt.ThrowOnInvalid.set -> void
+Super.Http.Activities.ValidateJwt.Token.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.ValidateJwt.Token.set -> void
+Super.Http.Activities.ValidateJwt.ValidateJwt() -> void
+Super.Http.Activities.VerifyWebhookSignature
+Super.Http.Activities.VerifyWebhookSignature.BodyBytes.get -> System.Activities.InArgument<byte[]!>?
+Super.Http.Activities.VerifyWebhookSignature.BodyBytes.set -> void
+Super.Http.Activities.VerifyWebhookSignature.BodyText.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.BodyText.set -> void
+Super.Http.Activities.VerifyWebhookSignature.FailureReason.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.FailureReason.set -> void
+Super.Http.Activities.VerifyWebhookSignature.Hash.get -> Super.Http.Activities.WebhookHash
+Super.Http.Activities.VerifyWebhookSignature.Hash.set -> void
+Super.Http.Activities.VerifyWebhookSignature.Headers.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Http.Activities.VerifyWebhookSignature.Headers.set -> void
+Super.Http.Activities.VerifyWebhookSignature.IsValid.get -> System.Activities.OutArgument<bool>?
+Super.Http.Activities.VerifyWebhookSignature.IsValid.set -> void
+Super.Http.Activities.VerifyWebhookSignature.Preset.get -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.VerifyWebhookSignature.Preset.set -> void
+Super.Http.Activities.VerifyWebhookSignature.PreviousSecret.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.VerifyWebhookSignature.PreviousSecret.set -> void
+Super.Http.Activities.VerifyWebhookSignature.Secret.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Http.Activities.VerifyWebhookSignature.Secret.set -> void
+Super.Http.Activities.VerifyWebhookSignature.SecretEncoding.get -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.VerifyWebhookSignature.SecretEncoding.set -> void
+Super.Http.Activities.VerifyWebhookSignature.SignatureEncoding.get -> Super.Http.Activities.WebhookSignatureEncoding
+Super.Http.Activities.VerifyWebhookSignature.SignatureEncoding.set -> void
+Super.Http.Activities.VerifyWebhookSignature.SignatureHeader.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.SignatureHeader.set -> void
+Super.Http.Activities.VerifyWebhookSignature.SignaturePrefix.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.SignaturePrefix.set -> void
+Super.Http.Activities.VerifyWebhookSignature.SignedContent.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.SignedContent.set -> void
+Super.Http.Activities.VerifyWebhookSignature.ThrowOnInvalid.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.VerifyWebhookSignature.ThrowOnInvalid.set -> void
+Super.Http.Activities.VerifyWebhookSignature.TimestampHeader.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.VerifyWebhookSignature.TimestampHeader.set -> void
+Super.Http.Activities.VerifyWebhookSignature.ToleranceSeconds.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.VerifyWebhookSignature.ToleranceSeconds.set -> void
+Super.Http.Activities.VerifyWebhookSignature.VerifyWebhookSignature() -> void
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.set -> void
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearTokenCacheViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.Cleared.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.Cleared.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Algorithm.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.JwtAlgorithm>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Algorithm.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Audience.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Audience.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.CertificateThumbprint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.CertificateThumbprint.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ClaimsJson.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ClaimsJson.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.CreateJwtViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ExpiresAt.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ExpiresAt.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ExposeToken.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.ExposeToken.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Issuer.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Issuer.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.KeyId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.KeyId.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.LifetimeSeconds.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.LifetimeSeconds.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PfxPassword.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PfxPassword.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PfxPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PfxPath.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PlainTextToken.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PlainTextToken.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PrivateKey.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.PrivateKey.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Secret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Secret.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.SecretEncoding.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.SecretEncoding>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.SecretEncoding.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Subject.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Subject.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Token.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.Token.set -> void
+Super.Http.Activities.ViewModels.CreateJwtViewModel.UseMachineStore.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.CreateJwtViewModel.UseMachineStore.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.AccessToken.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.AccessToken.set -> void
@@ -128,3 +314,109 @@ Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.get -> S
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.AccessKeyId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.AccessKeyId.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.BodyBytes.get -> System.Activities.DesignViewModels.DesignInArgument<byte[]!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.BodyBytes.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.BodyText.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.BodyText.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Headers.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Headers.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Method.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Method.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Region.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Region.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SecretAccessKey.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SecretAccessKey.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Service.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Service.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SessionToken.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SessionToken.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SignAwsRequestViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SignedHeaders.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.SignedHeaders.set -> void
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Url.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SignAwsRequestViewModel.Url.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.AllowedAlgorithms.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.AllowedAlgorithms.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Audience.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Audience.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ClaimsJson.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ClaimsJson.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ClockToleranceSeconds.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ClockToleranceSeconds.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ExpiresAt.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ExpiresAt.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.FailureReason.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.FailureReason.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.HeaderJson.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.HeaderJson.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.IsValid.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Issuer.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Issuer.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.JwksUrl.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.JwksUrl.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.PublicKey.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.PublicKey.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Secret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Secret.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.SecretEncoding.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.SecretEncoding>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.SecretEncoding.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ThrowOnInvalid.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Token.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.Token.set -> void
+Super.Http.Activities.ViewModels.ValidateJwtViewModel.ValidateJwtViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.BodyBytes.get -> System.Activities.DesignViewModels.DesignInArgument<byte[]!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.BodyBytes.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.BodyText.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.BodyText.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.FailureReason.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.FailureReason.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Hash.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.WebhookHash>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Hash.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Headers.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Headers.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.IsValid.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Preset.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.WebhookPreset>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Preset.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.PreviousSecret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.PreviousSecret.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Secret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.Secret.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SecretEncoding.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.SecretEncoding>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SecretEncoding.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignatureEncoding.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.WebhookSignatureEncoding>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignatureEncoding.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignatureHeader.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignatureHeader.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignaturePrefix.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignaturePrefix.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignedContent.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.SignedContent.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.ThrowOnInvalid.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.TimestampHeader.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.TimestampHeader.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.ToleranceSeconds.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.ToleranceSeconds.set -> void
+Super.Http.Activities.ViewModels.VerifyWebhookSignatureViewModel.VerifyWebhookSignatureViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.WebhookHash
+Super.Http.Activities.WebhookHash.Sha256 = 0 -> Super.Http.Activities.WebhookHash
+Super.Http.Activities.WebhookHash.Sha384 = 1 -> Super.Http.Activities.WebhookHash
+Super.Http.Activities.WebhookHash.Sha512 = 2 -> Super.Http.Activities.WebhookHash
+Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.Custom = 5 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.GitHub = 1 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.Shopify = 4 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.Slack = 3 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.StandardWebhooks = 0 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookPreset.Stripe = 2 -> Super.Http.Activities.WebhookPreset
+Super.Http.Activities.WebhookSignatureEncoding
+Super.Http.Activities.WebhookSignatureEncoding.Base64 = 1 -> Super.Http.Activities.WebhookSignatureEncoding
+Super.Http.Activities.WebhookSignatureEncoding.Hex = 0 -> Super.Http.Activities.WebhookSignatureEncoding
