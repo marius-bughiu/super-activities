@@ -203,6 +203,10 @@ Only a wrong input of the activity itself fails the step. This is a blank **Key*
 
 `SUPER_DISABLED=true` turns off the setting, so the activities return their default values. The input **Flags** still works.
 
+Super does not capture the inputs of both activities. The steps in **Then** and **Else** follow the
+[capture rules](telemetry-capture.md) of the project, as if there were no flag. Start the display name of **If Feature Enabled**
+with `Private:` to hide the values and messages of both groups.
+
 ## What is not included
 
 - A connection to flagd, LaunchDarkly or another flag service.

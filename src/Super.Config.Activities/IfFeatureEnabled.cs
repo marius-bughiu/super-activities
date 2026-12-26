@@ -11,7 +11,7 @@ namespace Super.Config.Activities;
 /// </summary>
 [DisplayName(Name)]
 [Description("Runs one of two groups of steps, depending on a Boolean feature flag.")]
-public sealed class IfFeatureEnabled : NativeActivity, ISuppressArgumentCapture
+public sealed class IfFeatureEnabled : NativeActivity, ISuppressArgumentCapture, IOpenBody
 {
     internal const string DefaultValueDescription = "Decides if the flag cannot be used. Defaults to false, which runs Else.";
     internal const string ThenDescription = "Steps that run if the flag is on.";
@@ -69,6 +69,9 @@ public sealed class IfFeatureEnabled : NativeActivity, ISuppressArgumentCapture
     /// <summary>Kind of source that supplied the value, or Default.</summary>
     [Description(GetFeatureFlag.SourceDescription)]
     public OutArgument<string>? Source { get; set; } = new();
+
+    // Its own inputs are private. Both groups have steps of the project, which follow the rules of the project.
+    bool IOpenBody.IsBody(Activity child) => ReferenceEquals(child, Then?.Handler) || ReferenceEquals(child, Else?.Handler);
 
     /// <inheritdoc />
     protected override void CacheMetadata(NativeActivityMetadata metadata)

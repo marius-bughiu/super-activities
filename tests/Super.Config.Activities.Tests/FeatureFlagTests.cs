@@ -378,6 +378,24 @@ public sealed class FeatureFlagTests : IDisposable
             Key = "dark-launch", Flags = Text(On), Then = new ActivityAction { Handler = new Do(() => throw new IOException("step")) }
         })).Message);
 
+    [Theory]
+    [InlineData(true, "Use the flag", true)]
+    [InlineData(false, "Use the flag", true)]
+    [InlineData(true, "Private: use the flag", false)]
+    [InlineData(false, "Private: use the flag", false)]
+    public void TheStepsOfAGroupFollowTheRulesOfTheProjectAndTheInputsStayPrivate(bool enabled, string name, bool visible)
+    {
+        var observer = new Observer();
+        var steps = new ActivityAction { Handler = new Order { OrderId = "4711" } };
+        var root = new IfFeatureEnabled
+        {
+            DisplayName = name, Key = "dark-launch", Flags = enabled ? On : Off, TargetingKey = Private,
+            Then = enabled ? steps : null, Else = enabled ? null : steps
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer], captureArguments: true).Invoke(Limit);
+        Assert.Equal(visible ? ["4711"] : [], observer.Values.Distinct());
+    }
+
     [Fact]
     public async Task ParallelWorkflowsKeepTheirOwnFlags()
     {
@@ -457,6 +475,23 @@ public sealed class FeatureFlagTests : IDisposable
         public InArgument<T> Value { get; set; } = null!;
         internal Action<T> To { get; init; } = null!;
         protected override void Execute(CodeActivityContext context) => To(Value.Get(context));
+    }
+
+    private sealed class Order : CodeActivity
+    {
+        public InArgument<string> OrderId { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) { }
+    }
+
+    private sealed class Observer : IActivityExtension
+    {
+        internal List<string> Values { get; } = [];
+        public string Name => nameof(Observer);
+        public bool CapturesArguments => true;
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityStarted(ExtensionExecutionContext context) => Add(context);
+        public void OnActivityClosed(ExtensionExecutionContext context) => Add(context);
+        private void Add(ExtensionExecutionContext context) => Values.AddRange(context.Arguments.Values.Select(value => (string)value!));
     }
 
     private sealed class Do(Action step) : CodeActivity

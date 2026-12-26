@@ -37,7 +37,8 @@ true and activities whose display names match a project exclusion. It reads
 fault messages for its nested steps and expressions in the same workflow.
 This does not change the capture settings of later siblings or separately
 invoked workflows. Excluded activities can still emit identity and state.
-[MCP Client Scope](mcp.md#know-what-telemetry-sees) excludes only its own inputs, not the steps in its body.
+[MCP Client Scope](mcp.md#know-what-telemetry-sees) and [If Feature Enabled](feature-flags.md#read-the-result) exclude
+only their own inputs, not the steps inside them.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
 With [failure snapshots](failure-snapshot.md),
 [security event inputs](security-events.md#record-selected-inputs) or
