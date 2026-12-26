@@ -5,6 +5,11 @@
     <ThreadPoolMinThreads>32</ThreadPoolMinThreads>
   </PropertyGroup>
 
+  <!-- CI spreads the documented test command over two jobs. Each one names the suites that it runs. -->
+  <PropertyGroup Condition="'$(SUPER_TEST_SUITES)' != '' and !$(SUPER_TEST_SUITES.Contains(' $(MSBuildProjectName) '))">
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
   <!-- Imported after each project, so $(IsPackable) is known. Applies the shared NuGet icon + readme to
        the shippable packages only (test projects / tools set IsPackable=false). -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">

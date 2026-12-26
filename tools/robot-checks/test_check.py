@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -846,6 +846,31 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(normal, [("restore", ()), ("analyze", ()), ("pack", (output.resolve() / "packages",))], kind)
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
+
+    def test_two_jobs_together_check_every_project(self):
+        workflow = (check.ROOT / ".github/workflows/robot-compatibility.yml").read_text(encoding="utf-8")
+        self.assertEqual(["core", "features"], [line.split()[-1] for line in workflow.splitlines()
+                                                if line.strip().startswith("part: ")])
+        for parts in ([], ["core"], ["features"]):
+            with self.subTest(parts=parts):
+                output = self.root / f"output-{len(parts)}-{'-'.join(parts)}"
+                args = ["check.py", "--version", "2.0.0", "--feed", str(self.root), "--observer", __file__,
+                        "--output", str(output), "--target", "net8.0", *(f"--part={part}" for part in parts)]
+                kinds = []
+
+                def project(_, kind, *__):
+                    kinds.append(kind)
+                    return output / kind
+
+                with patch("sys.argv", args), patch("shutil.which", return_value="uip"), patch("builtins.print"), \
+                     patch.multiple(check, project=project, invoke=MagicMock(return_value=MagicMock()),
+                                    package_hashes=MagicMock(), observer_feed=MagicMock(), sources=MagicMock(),
+                                    check_restore=MagicMock(), check_findings=MagicMock(), check_pack=MagicMock()):
+                    check.main()
+                core = ["Control", "Probe", "Missing", "Standalone", *check.BUILDING_BLOCKS, "Scope", "Evidence"]
+                expected = {"": [*core, *check.FEATURES, "Placement"], "core": [*core, "Placement"],
+                            "features": [*check.FEATURES]}["".join(parts)]
+                self.assertEqual(expected, kinds)
 
     def test_restore_requires_local_portable_libraries_on_each_target(self):
         version = "2.0.0-probe.5"

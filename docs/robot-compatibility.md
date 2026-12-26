@@ -54,25 +54,25 @@ Super is not FIPS validated or certified.
 
 | Tested with the policy on | Result |
 | --- | --- |
-| All test suites on .NET 8 and 10, GitHub-hosted Windows | Passed on 2026-12-23 in the CI job [Windows FIPS policy](https://github.com/marius-bughiu/super-activities/actions/runs/51363335405/job/158689056428) on Windows Server 2025 (10.0.26100) with .NET 8.0.34 and 10.0.16. The job repeats for every pull request and every push to main. |
+| All test suites on .NET 8 and 10, GitHub-hosted Windows | Passed on 2026-12-23 in the CI job [Windows FIPS policy](https://github.com/marius-bughiu/super-activities/actions/runs/51363335405/job/158689056428) on Windows Server 2025 (10.0.26100) with .NET 8.0.34 and 10.0.16. The check repeats for every pull request and every push to main. |
 | Studio and live Robots | Unverified |
 
 To find the result, open the newest [successful CI run on main](https://github.com/marius-bughiu/super-activities/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
-and select **Windows FIPS policy**. The step **Print what the .NET 8 and 10 test hosts see** shows the Windows
-version and the state of the policy. You can also find the job with the GitHub CLI. No output means that the run
-is older than the job.
+and select one of the two **Windows FIPS policy** jobs. Together they run every suite. The step **Print what the .NET 8 and 10 test hosts see** shows the Windows
+version and the state of the policy. You can also find the jobs with the GitHub CLI. No output means that the run
+is older than these checks.
 
 ```bash
 repo=marius-bughiu/super-activities
 run="$(gh run list -R "$repo" --workflow ci.yml --branch main --status success \
   --limit 1 --json databaseId --jq '.[0].databaseId')"
 gh run view "$run" -R "$repo" --json jobs \
-  --jq '.jobs[] | select(.name == "Windows FIPS policy") | {conclusion, completedAt, url}'
+  --jq '.jobs[] | select(.name | startswith("Windows FIPS policy")) | {conclusion, completedAt, url}'
 ```
 
-The job builds Super, turns the policy on and stops if a new Windows PowerShell process does not see it.
+Each job builds Super, turns the policy on and stops if a new Windows PowerShell process does not see it.
 Microsoft's [CNG tests for Go](https://github.com/microsoft/go-crypto-winnative/blob/main/.github/workflows/test.yml)
-change the same setting on hosted runners. Then the job runs every suite in new processes. One of the
+change the same setting on hosted runners. Then the job runs its suites in new processes. One of the
 [policy tests](../tests/Super.Extensions.Core.Tests/FipsPolicyTests.cs) fails if its own process runs without
 the policy. Another records that .NET itself does not report it.
 
@@ -348,7 +348,7 @@ for each release candidate until repeated nightly runs on the target Robot line 
    It appears as a declared value and defaults to `unknown`. Use a separate run
    per Robot line. Never infer the installed Robot version from the project target.
 4. Dispatch **UiPath project compatibility** on the default branch. The scheduled job
-   uses the same path. It waits for both hosted CLI jobs, rebuilds the exact revision,
+   uses the same path. It waits for the hosted CLI jobs, rebuilds the exact revision,
    restores fresh projects and runs Control, Evidence and Retry locally in both Windows
    and Portable projects. Only schedule and manual events in the private mirror can
    select this runner. The job deliberately omits remote execution and publication.

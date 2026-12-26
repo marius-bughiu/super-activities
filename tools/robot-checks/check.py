@@ -55,6 +55,9 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
+# Two jobs share these projects on Windows, where they take longer.
+PARTS = {"core": ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Evidence"),
+         "features": tuple(FEATURES)}
 # Calendar brings a sample as a second workflow.
 WITHOUT_WORKFLOW = {"Calendar"}
 SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
@@ -604,6 +607,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="New directory for projects and evidence")
     parser.add_argument("--platform", choices=["Portable", "Windows"], default="Portable")
     parser.add_argument("--target", choices=TARGETS, action="append", help="Repeat to check multiple targets")
+    parser.add_argument("--part", choices=PARTS, action="append",
+                        help="Check only this part of the projects. Repeat to check several. The default is all of them.")
     args = parser.parse_args()
     cli = shutil.which("uip")
     if not cli:
@@ -618,8 +623,9 @@ def main():
     output.mkdir(parents=True)
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
+    parts = args.part or list(PARTS)
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", *FEATURES, "Evidence"):
+        for kind in (kind for part in parts for kind in PARTS[part]):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)
@@ -634,6 +640,8 @@ def main():
             check_pack(data, folder, target)
             print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
 
+    if "core" not in parts:
+        return
     # Inspect all placement cases in a single analysis per platform.
     target = "net8.0" if "net8.0" in targets else targets[0]
     folder = project(output, "Placement", target, args.platform, args.version)

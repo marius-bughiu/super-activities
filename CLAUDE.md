@@ -92,10 +92,15 @@ an isolated project with `dotnet list package --deprecated`.
 ## Workflows
 
 - **`.github/workflows/ci.yml`** runs on pushes to `main`, on every pull request and as a reusable
-  release check. The four combinations of Windows/Linux and .NET 8/10 run the activity tests
-  against the locked UiPath runtime and the [Core tests](tests/Super.Extensions.Core.Tests)
-  without a workflow host. Both .NET 10 jobs also test the tools. Each job caches NuGet
-  packages by lock files and source configuration and uploads its own test results and coverage.
+  release check. The `suites` jobs run the activity tests against the locked UiPath runtime and the
+  [Core tests](tests/Super.Extensions.Core.Tests) without a workflow host, in the four combinations
+  of Windows/Linux and .NET 8/10. On .NET 10 they also run the suites of the tools. Two jobs share each combination.
+  [parts.py](tools/coverage/parts.py) assigns the suites by their measured time and runs two at once. It finds a new suite
+  by itself. Add its time to the table there. For another number of parts, change the `part` list in the workflow.
+  The two `packages` jobs run the Python checks, then pack and check the packages. Both kinds of job cache NuGet packages by
+  lock files and source configuration. The `suites` jobs upload their test results and coverage.
+  The four `Activity tests` jobs always run. They fail unless every `suites` and `packages` job succeeded. Then they
+  merge the coverage of their combination and enforce the floor. The ruleset of `main` requires these four names, so keep them.
   The `lint-workflows` job (Ubuntu) runs [actionlint] and fails if a `run:` block expands a `${{ }}`
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
@@ -104,21 +109,21 @@ an isolated project with `dotnet list package --deprecated`.
   The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
   image. A warning fails it.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
-  after the build and runs every suite. The test matrix sets `SUPER_TEST_EVENT_LOG=1`. On Windows,
+  after the build. Its two parts together run every suite. The `suites` jobs set `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
   events back and removes the log. Linux and other jobs skip these tests. The
-  [cryptography check](tools/release-checks/test_crypto.py) runs with the .NET 10 tool tests. It compares
+  [cryptography check](tools/release-checks/test_crypto.py) runs in the `packages` jobs. It compares
   the [inventory](docs/security/cryptography.md) with `src/` and proves that weak algorithms stop the
   build of every shipped project.
   The [security pack check](tools/release-checks/test_security_pack.py) runs in the same step. It fails if a package
   in release.json has no page in the [security review pack](docs/security/README.md), or if a page lacks a
   section or a name from the code. It also restores a package with the example NuGet.config.
-  The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
-  LocalDB of the runner image. Linux jobs use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
+  The [coordination tests](docs/coordination-stores.md) also need real servers. The Windows parts with this suite use the SQL Server
+  LocalDB of the runner image. The Linux parts use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
   The MCP suite starts [Super.Mcp.TestServer](tests/Super.Mcp.TestServer), a .NET 10 program with the MCP SDK, so
   the .NET 8 jobs need the .NET 10 runtime too.
-  After packing, both .NET 10 jobs run `super deps agent-docs` on all packages. Any finding against the
+  After packing, both `packages` jobs run `super deps agent-docs` on all packages. Any finding against the
   [content policy](docs/agent-docs-policy.md) fails the job.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
@@ -130,14 +135,14 @@ an isolated project with `dotnet list package --deprecated`.
   terms with the repository variable [`SUPER_SPLUNK_LICENSE`](tools/integration/README.md#splunk-enterprise).
   Report the skipped job as unverified.
   The [messaging tests](docs/messaging.md#tests-with-real-brokers) use replaced clients and the simulated cluster
-  of the Kafka client in every job. The Windows jobs have one more step that loads librdkafka from the package folder.
+  of the Kafka client in every job. The Windows parts with the Kafka suite have one more step that loads librdkafka from the package folder.
   The `brokers` job (Ubuntu) tests against Kafka and RabbitMQ in [containers](tools/integration/README.md#kafka-and-rabbitmq) and fails if a
   test is skipped.
   The `service-bus-emulator` job is skipped until the owner accepts Microsoft's terms with the repository variable
   [`SUPER_SERVICE_BUS_EMULATOR_LICENSE`](tools/integration/README.md#azure-service-bus-emulator) and the value `accepted`.
   No script accepts a license by itself. Report the skipped job as unverified.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
-  every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
+  every Tuesday, on demand and on changes to the harness. The Ubuntu `packages` job of CI
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
   locally after editing the dispatcher. Timing alerts are advisory on shared runners.
 - **`.github/workflows/uip-commands.yml`** compares the [command table of `super guard`](docs/agent-guard.md#change-the-command-table)
@@ -184,7 +189,7 @@ or Studio compatibility. Run one locally with
 `dotnet test tests/Super.Extensions.Tests -f net8.0 --filter FullyQualifiedName~WorkflowContractTests`.
 
 The [UiPath project checks](docs/robot-compatibility.md#reproduce-the-cli-checks)
-run restore, analysis and packaging on Windows and Linux for every PR. The
+run restore, analysis and packaging on Windows and Linux for every PR. Two Windows jobs share the projects. The
 [injection check](tools/robot-checks/inject.py) installs the local `super` tool,
 injects VB and C# projects twice and checks them with the UiPath CLI.
 Run `dotnet test tests/Super.Cli.Tests -c Release` for the .NET 10 tool tests. Keep
@@ -201,7 +206,7 @@ A third job, `activity-metadata`, checks the UiPath type names in
 `issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
 and commit before updating any package or hook.
 
-Each CI leg reports line coverage in its job summary. The check excludes test fixtures
+Each of the four `Activity tests` jobs reports line coverage in its job summary. The check excludes test fixtures
 and merges hits from Core and the activity suites by assembly, source root plus file path and line.
 Raise `tests/coverage-floor.txt` as all four
 legs improve. A PR cannot lower the floor from its base commit. Use a fresh results directory
@@ -480,8 +485,8 @@ dotnet nuget add source <repo>\artifacts -n super-local   # one-time, to consume
   updates and deletion of `M.Super.*-v*` to repository administrators. Keep published tags fixed.
 - Under **Settings → Actions → General**, require full-length commit SHAs for actions.
   The `main` branch also requires all four activity test jobs from GitHub Actions.
-  An administrator can add **Windows FIPS policy** once it passes there. Releases already
-  wait for it, because they call the same workflow.
+  An administrator can add both **Windows FIPS policy** jobs once they pass there. Releases already
+  wait for them, because they call the same workflow.
 
 Run `bash tools/release-checks/check-settings.sh` from the checkout with an administrator's GitHub CLI
 login and `jq` to check the live release controls. This reads settings and the secret name only.
