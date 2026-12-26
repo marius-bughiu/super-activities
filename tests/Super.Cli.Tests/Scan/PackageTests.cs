@@ -111,8 +111,12 @@ public sealed class PackageTests : IDisposable
     {
         _fixture.Package("Two", "net8.0", Dependency, ("content/project.json", ScanFixture.Manifest("Portable", dotNet: null)), ("lib/net6.0/a.dll", ""), ("lib/net8.0/a.dll", ""));
         _fixture.Package("Other", "net48", Dependency, ("content/project.json", ScanFixture.Manifest("Portable", dotNet: "net8.0")));
+        _fixture.Package("Old", "net8.0", Dependency, ("content/project.json", ScanFixture.Manifest("Portable", dotNet: "net6.0")), ("lib/net8.0/a.dll", ""));
         var scan = await _fixture.ScanAsync(0, "--feed", Feed);
         Assert.Equal("unknown", scan.Fact("feed/Two.1.2.0.nupkg", "dotNet"));
+        Assert.Equal("net8.0", scan.Fact("feed/Other.1.2.0.nupkg", "dotNet"));
+        // The project says .NET 6 and the code needs .NET 8, so neither the version nor a Robot for it is certain.
+        foreach (string fact in new[] { "dotNet", "minimumRobotVersion" }) Assert.Equal("unknown: net6.0", scan.Fact("feed/Old.1.2.0.nupkg", fact));
         foreach (string id in scan.Ids) Assert.Equal("26.10.1", Assert.Single(scan.Items(id, "dependencies")).GetProperty("version").GetString());
     }
 

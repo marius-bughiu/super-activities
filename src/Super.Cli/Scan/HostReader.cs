@@ -54,10 +54,11 @@ internal sealed class HostReader
 
     private void Count(string scheme, Match match)
     {
-        string host = match.Groups["host"].Value.ToLowerInvariant();
+        string written = match.Groups["host"].Value, host = written.ToLowerInvariant();
         if (Formats.Contains(host) || host.StartsWith("schemas.", StringComparison.Ordinal) || host.StartsWith("xmlns.", StringComparison.Ordinal)) return;
         string address = scheme + host + (match.Groups["port"].Success ? ":" + match.Groups["port"].Value : "");
-        Count(SafeText.Secret(host) != null ? scheme + Hidden : ScanText.Clean(address));
+        // The format of some keys needs their capital letters.
+        Count((SafeText.Secret(written) ?? SafeText.Secret(host)) != null ? scheme + Hidden : ScanText.Clean(address));
     }
 
     private void Count(string address)

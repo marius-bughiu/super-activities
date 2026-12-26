@@ -6,7 +6,7 @@ namespace Super.Cli.Tests.Provenance;
 public sealed class KnownAgentsTests
 {
     private static string? In(string message, string author = "Jo Example <jo@example.com>", string? committer = null) =>
-        KnownAgents.In(new("id", [], author, committer ?? author, message));
+        KnownAgents.In(new("id", [], author, committer ?? author, message)).FirstOrDefault();
 
     [Theory]
     // What the tools write by default. The sources are in known-agents.json.
@@ -39,6 +39,10 @@ public sealed class KnownAgentsTests
     [InlineData("The Assisted-by trailer is optional", null)]
     [InlineData("", null)]
     public void ATrailerNamesTheAgent(string trailer, string? agent) => Assert.Equal(agent, In("Change it\n\n" + trailer));
+
+    [Fact]
+    public void ACommitCanNameSeveralAgents() => Assert.Equal(["copilot", "codex", "claude-code", "in-house"], KnownAgents.In(new("id", [], "Copilot <copilot@github.com>",
+        "Codex <noreply@openai.com>", "Change it\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nAssisted-by: in-house:v2")));
 
     [Fact]
     public void TheAuthorAndTheCommitterNameTheAgent()

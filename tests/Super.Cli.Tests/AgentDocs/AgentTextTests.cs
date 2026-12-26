@@ -149,6 +149,9 @@ public sealed class AgentTextTests
     [InlineData("left mark\u200E", "U+200E")]
     // The flag of England has six tags. More are a message.
     [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F\U000E0041", "U+E0041")]
+    // Tags that are no such flag, and a flag without its end
+    [InlineData("\U0001F3F4\U000E0069\U000E0067\U000E006E\U000E006F\U000E0072\U000E0065", "U+E0065,U+E0067,U+E0069,U+E006E,U+E006F,U+E0072")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067", "U+E0062,U+E0065,U+E0067,U+E006E")]
     public void HiddenCharactersAreNamedByTheirCode(string line, string codes) =>
         Assert.Equal(codes.Split(','), HiddenText.Characters(line));
 
@@ -156,6 +159,7 @@ public sealed class AgentTextTests
     [InlineData("Plain text with a tab\tand an umlaut ü, 漢字 and a no-break\u00A0space")]
     [InlineData("Family \U0001F468\u200D\U0001F469\u200D\U0001F467, heart \u2764\uFE0F, key 1\uFE0F\u20E3, \U0001F44D\U0001F3FD\u200D\u2764\uFE0F")]
     [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F")]
+    [InlineData("a \U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007F b")]
     [InlineData("می\u200Cخواهم")]
     [InlineData("क्\u200Dष")]
     [InlineData("שלום\u200F!")]
@@ -214,6 +218,18 @@ public sealed class AgentTextTests
     }
 
     [Fact]
+    public void ALongEncodedTextIsReadToItsEnd()
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Ordinary text. ", 10_000)) + "The end.");
+        foreach (string block in new[] { Convert.ToBase64String(bytes), Convert.ToHexString(bytes) })
+            Assert.EndsWith("The end.", Assert.Single(HiddenText.Encoded(block)).Decoded);
+        // If the rest is something else, there is a finding for the readable start and one for the block.
+        bytes[^1] = 0;
+        foreach (string block in new[] { Convert.ToBase64String(bytes), Convert.ToHexString(bytes) })
+            Assert.Equal(["Ordinary text.", null], HiddenText.Encoded(block).Select(found => found.Decoded?[..14]));
+    }
+
+    [Fact]
     public void HashesPathsAndPicturesAreNoEncodedText()
     {
         var random = new Random(115);
@@ -244,6 +260,8 @@ public sealed class AgentTextTests
     [InlineData("https://bücher.de", "xn--bcher-kva.de")]
     [InlineData("https://10.0.0.1", "10.0.0.1")]
     [InlineData("https://nuget.org.,", "nuget.org")]
+    [InlineData("https://[2001:4860:4860::8888]", "2001:4860:4860::8888")]
+    [InlineData("http://[::1]", null)]
     [InlineData("https://{tenant}.uipath.com", "")]
     // The library of .NET throws for this one, which once stopped the whole report.
     [InlineData("https://…", "")]

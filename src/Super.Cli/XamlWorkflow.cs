@@ -32,7 +32,7 @@ internal sealed partial class XamlWorkflow
 
     // Analyzer reports also cover libraries, children and workflows whose
     // start-node wiring is invalid. Index their source without enforcing placement.
-    internal static IEnumerable<(ActivityLocation Location, string? DisplayName, int Column, int EndColumn)>
+    internal static IEnumerable<(ActivityLocation Location, string? DisplayName, int Column, int EndColumn, string Namespace)>
         SourceLocations(string file, string text)
     {
         var root = new XamlSource(text).Root;
@@ -42,7 +42,7 @@ internal sealed partial class XamlWorkflow
                 element.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".DisplayName", StringComparison.Ordinal)
                     && !e.HasElements)?.Value;
             int column = ((IXmlLineInfo)element).LinePosition;
-            yield return (Location(file, element), display, column, column + XamlSource.QualifiedNameLength(element));
+            yield return (Location(file, element), display, column, column + XamlSource.QualifiedNameLength(element), element.Name.NamespaceName);
         }
     }
 

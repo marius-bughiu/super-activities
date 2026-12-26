@@ -49,8 +49,9 @@ internal static partial class TargetReader
         foreach (var (input, text) in record.Values)
         {
             string value = text.Trim();
-            var target = Read(kind, input, value);
+            var target = Read(kind, input, value, out bool partly);
             if (target != null) Add(target.Value);
+            open |= partly;
             // A share that nobody can read.
             if (value.StartsWith(@"\\", StringComparison.Ordinal) && !DrivePath().IsMatch(value) && target?.Kind != "share") open = true;
             // A local path is no other system, so a file operation needs no target if all its places are known.
@@ -108,13 +109,15 @@ internal static partial class TargetReader
     // A marker behind a drive does not hide the place. In any other path it can stand for a server.
     private static bool IsLocal(string path) => DrivePath().IsMatch(path) || LocalUrl().IsMatch(path) || LocalPath().IsMatch(path) && !SafeText.IsHidden(path);
 
-    private static Target? Read(string kind, string name, string value)
+    // Partly is true if the value names something else that nobody can read.
+    private static Target? Read(string kind, string name, string value, out bool partly)
     {
+        partly = false;
         // Super replaced the name. An unnamed read keeps every asset possible.
         if (SafeText.IsHidden(value) && IsName(name)) return Is(name, "AssetName") ? new("asset.read", null, AnyKind: true) : new(kind, null);
         if (Share(value) is { } share) return new("share", share);
         bool database = kind == "database.execute";
-        if (Is(name, "ConnectionString")) return new("database", Database(value));
+        if (Is(name, "ConnectionString")) return new("database", Database(value, out partly));
         if (Is(name, "QueueName") || Is(name, "QueueType")) return new("queue", value);
         if (Is(name, "BucketName") || Is(name, "StorageBucketName")) return new("bucket", value);
         if (Is(name, "AssetName")) return new("asset", value, AnyKind: true);
@@ -182,9 +185,12 @@ internal static partial class TargetReader
             ? $@"\\{host}\{parts[1].ToLowerInvariant()}" : null;
     }
 
-    /// <summary>Server and database of a connection string. Everything else in it stays out.</summary>
-    internal static string? Database(string text)
+    /// <summary>Server, port and database of a connection string. Everything else in it stays out.</summary>
+    /// <param name="text">The connection string.</param>
+    /// <param name="hidden">The string names a database, but this name is withheld, cut or not valid.</param>
+    internal static string? Database(string text, out bool hidden)
     {
+        hidden = false;
         // mongodb://, postgresql:// and jdbc:sqlserver:// carry the server like a URL.
         if (text.Contains("://", StringComparison.Ordinal)) return Host(text);
         var builder = new DbConnectionStringBuilder();
@@ -195,18 +201,27 @@ internal static partial class TargetReader
             .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
         string? source = Value("data source", "server", "address", "addr", "network address", "host", "hostname");
         if (source == null) return Value("dsn") is { } dsn && DatabaseName().IsMatch(dsn) ? "dsn:" + dsn : null;
-        string? name = Value("database", "initial catalog");
-        return (Share(source) ?? Server(source)) is not { } server ? null
-            : name != null && DatabaseName().IsMatch(name) ? $"{server}/{name}" : server;
+        string? name = Value("database", "initial catalog"), port = Value("port");
+        if ((Share(source) ?? Server(source)) is not { } server) return null;
+        // Two ports are two services. A share has none, and a server can already have its own.
+        if (port != null && Port().IsMatch(port) && server.AsSpan().IndexOfAny(',', ':', '\\') < 0) server += ":" + port;
+        hidden = name != null && !DatabaseName().IsMatch(name);
+        return name == null || hidden ? server : $"{server}/{name}";
     }
 
     private static string? Server(string text)
     {
         // Oracle: (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=db)(PORT=1521))...)
-        if (OracleHost().Match(text) is { Success: true } oracle) return Host(oracle.Groups[1].Value);
+        if (OracleHost().Match(text) is { Success: true } oracle)
+            return Host(oracle.Groups[1].Value + (OraclePort().Match(text) is { Success: true } port ? ":" + port.Groups[1].Value : ""));
         if (text.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) text = text[4..];
         return ServerName().IsMatch(text) ? text.ToLowerInvariant() : null;
     }
+
+    [GeneratedRegex(@"\A[1-9][0-9]{0,4}\z")]
+    private static partial Regex Port();
+    [GeneratedRegex(@"\(\s*PORT\s*=\s*([0-9]{1,5})\s*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OraclePort();
 
     // The name of a program without its folder. A command line can contain anything, so it is no name.
     private static string? Program(string text)
