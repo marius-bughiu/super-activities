@@ -45,7 +45,7 @@ and designer types, check embedded icons and match explicit designer bindings to
 For changes to these instructions or the issue forms, run `python3 tools/community/test_guidance.py`
 with [Mike Farah's yq v4](https://github.com/mikefarah/yq) on your path. The
 [contributor checks](.github/workflows/community.yml) also run the build commands above on
-fresh Windows and Linux checkouts.
+fresh Windows and Linux checkouts. Two jobs per system share the suites.
 
 ## Find the right project
 

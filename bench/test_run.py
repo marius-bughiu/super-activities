@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,7 +24,7 @@ class Benchmarks(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.cases = [case(name) for name in (*run.BUDGET, run.SEQUENCE, run.SCOPE)]
+        self.cases = [case(name) for name in (*run.BUDGET, run.SEQUENCE, run.SCOPE, run.CAPTURE)]
 
     def write(self, cases, directory=None):
         report = (directory or self.root) / "probe-report-full-compressed.json"
@@ -51,6 +52,18 @@ class Benchmarks(unittest.TestCase):
             summary, messages = run.assess({name: {"ns": 250, "bytes": 217}}, {})
             self.assertIn("one event construction", summary)
             self.assertTrue(messages[0].startswith(f"::error::{name}"))
+
+    def test_pr_gate_requires_each_class_that_binds_private_methods(self):
+        self.write([row for row in self.cases if "ArgumentCapture" not in row["FullName"]])
+        with self.assertRaisesRegex(ValueError, "ArgumentCaptureBenchmarks"):
+            run.measurements(self.root, True)
+        bound = set()
+        for source in (run.ROOT / run.PROJECT).glob("*.cs"):
+            for part in source.read_text(encoding="utf-8").split("[MemoryDiagnoser]")[1:]:
+                if ".Bind<" in part:
+                    bound.add(re.search(r"public class (\w+)", part)[1])
+        self.assertTrue(bound)
+        self.assertLessEqual(bound, {name.split(".")[0] for name in run.PR_CASES})
 
     def test_requires_both_scope_measurements(self):
         for dispatch_only in (True, False):
@@ -159,7 +172,8 @@ class Benchmarks(unittest.TestCase):
         def fake_process(command, **kwargs):
             if command[:2] == ["dotnet", "run"]:
                 filters = command[command.index("--filter") + 1:command.index("--job")]
-                expected = ["*DispatchBenchmarks*", "*SinkBenchmarks*", "*ScopeBenchmarks*"] if dispatch_only else ["*"]
+                expected = ["*ArgumentCaptureBenchmarks*", "*DispatchBenchmarks*", "*ScopeBenchmarks*",
+                            "*SinkBenchmarks*"] if dispatch_only else ["*"]
                 self.assertEqual(filters, expected)
                 (output / "results").mkdir()
                 self.write(self.cases, output / "results")

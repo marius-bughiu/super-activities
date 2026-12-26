@@ -88,5 +88,5 @@ If your policy requires a validated module, do not use this package without your
    [workflow](../.github/workflows/dependencies.yml) and in the [license check](../tools/dependencies/licenses.py).
 4. Run the [Kafka tests](../tests/Super.Messaging.Kafka.Activities.Tests). They load the library from the package
    folder, as a workflow host does, and use the simulated cluster.
-5. Check the CI job **Integration tests (Kafka and RabbitMQ)**, and the Kafka step in the Windows **Activity tests**.
+5. Check the CI job **Integration tests (Kafka and RabbitMQ)**, and the Kafka step in the Windows **Test suites**.
 6. Repeat the [checks on a Robot](robot-compatibility.md#verify-messaging-on-a-licensed-test-robot).

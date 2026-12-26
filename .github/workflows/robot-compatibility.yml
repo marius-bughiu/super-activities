@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   package:
-    name: UiPath CLI (${{ matrix.platform }})
+    name: UiPath CLI (${{ matrix.name || matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -22,6 +22,12 @@ jobs:
             platform: Portable
           - os: windows-latest
             platform: Windows
+            part: core
+          # The other half of the projects. All other checks run once, in the job above.
+          - os: windows-latest
+            platform: Windows
+            part: features
+            name: Windows, feature packages
     env:
       UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
       # Local packages only. Each run uses a distinct version to avoid a cached Super build.
@@ -55,33 +61,41 @@ jobs:
           dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
           dotnet build tools/robot-checks/observer -c Release --no-restore -p:MinVerVersionOverride="$PROBE_VERSION"
           dotnet pack -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride="$PROBE_VERSION"
-      - name: Check CLI output handling and project compatibility
-        env:
-          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+      - name: Check CLI output handling
+        if: matrix.part != 'features'
         run: |
-          uip --version
           python -B -m unittest discover tools/robot-checks
           python -B -m unittest discover tools/robot-checks/binding
+      - name: Check project compatibility
+        env:
+          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+          PART: ${{ matrix.part }}
+        run: |
+          uip --version
           python tools/robot-checks/check.py --feed artifacts/feed --version "$PROBE_VERSION" \
-            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
+            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/robot --target net6.0 --target net8.0 --target net10.0 ${PART:+--part "$PART"}
       - name: Install local Super CLI and build injected VB and C# projects
+        if: matrix.part != 'features'
         env:
           UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
         run: |
           python -B tools/robot-checks/inject.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/inject
       - name: Check the security rules in VB and C# projects
+        if: matrix.part != 'features'
         env:
           UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
         run: |
           python -B tools/robot-checks/rules.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/rules
       - name: Check GitHub and Azure Pipelines task inputs
+        if: matrix.part != 'features'
         run: node --test tools/sbom/test-action.js
       - name: Test NuGet authentication on a loopback feed
         if: runner.os == 'Linux'
         run: python -B tools/sbom/auth.py artifacts/inject/tools/super
       - name: Inventory the UiPath project with the local action
+        if: matrix.part != 'features'
         uses: ./.github/actions/super-sbom
         with:
           toolDirectory: ${{ github.workspace }}/artifacts/inject/tools
@@ -90,6 +104,7 @@ jobs:
           output: artifacts/action-sbom.json
           timestamp: '2026-03-04T05:06:07Z'
       - name: Verify package closure, assembly hashes and SBOM schemas
+        if: matrix.part != 'features'
         env:
           UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
         run: |
@@ -100,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uip-${{ matrix.platform }}
+          name: uip-${{ matrix.platform }}${{ matrix.part == 'features' && '-features' || '' }}
           path: |
             artifacts/robot/*.json
             artifacts/inject/*.json
