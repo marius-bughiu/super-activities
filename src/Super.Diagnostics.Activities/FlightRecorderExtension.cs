@@ -30,11 +30,11 @@ public sealed partial class FlightRecorderExtension : IWorkflowEventExtension, I
 
     /// <summary>
     /// Create a bounded, in-memory test recorder. The callback receives the JSON on completion,
-    /// including successful runs. Check dropped before making assertions about an entire execution.
+    /// including successful runs. Check complete before making assertions about an entire execution.
     /// No Robot log, sink or file target is enabled. The callback must return promptly.
     /// </summary>
-    public static FlightRecorderExtension CreateTestProfile(Action<string> onCompleted, int maxTransitions = 10_000,
-        int maxBytes = 4 * 1024 * 1024, bool captureArguments = false) =>
+    public static FlightRecorderExtension CreateTestProfile(Action<string> onCompleted, int maxTransitions = RecorderSettings.TestCount,
+        int maxBytes = RecorderSettings.TestBytes, bool captureArguments = false) =>
         new(RecorderSettings.Test(onCompleted, maxTransitions, maxBytes, captureArguments), onCompleted);
 
     /// <inheritdoc />
@@ -51,7 +51,9 @@ public sealed partial class FlightRecorderExtension : IWorkflowEventExtension, I
 
     /// <inheritdoc />
     public bool AppliesTo(Activity activity) =>
-        _settings.Enabled && activity is not (GetFlightRecorder or FlushFlightRecorder or SaveFailureSnapshot or GetRunSummary);
+        // A test can ask whether one of the recorder's own activities ran.
+        _settings.Enabled && (_settings.WholeRun || activity is not (GetFlightRecorder or FlushFlightRecorder or SaveFailureSnapshot
+            or GetRunSummary));
 
     /// <inheritdoc />
     public void OnActivityStarted(ExtensionExecutionContext context) => Observe(context);

@@ -122,6 +122,7 @@ case-insensitive hosts.
 | [`Super.Extensions.TraceIdFromJobKey`](trace-context.md#use-the-job-key) | `SUPER_EXTENSIONS_TRACE_ID_FROM_JOB_KEY` |
 | [`Super.Extensions.AutomaticAttach`](workflow-attachment.md#attach-without-super-initialize) | `SUPER_EXTENSIONS_AUTOMATIC_ATTACH` |
 | [`Super.Extensions.CaptureLevel`](capture-level.md) | `SUPER_EXTENSIONS_CAPTURE_LEVEL` |
+| [`Super.Extensions.TestProfile`](testing-activities.md#turn-on-the-test-profile) | `SUPER_EXTENSIONS_TEST_PROFILE` (turns it off only) |
 | [`Super.Extensions.OutboundHttp`](outbound-http.md) | `SUPER_EXTENSIONS_OUTBOUND_HTTP` |
 | `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |

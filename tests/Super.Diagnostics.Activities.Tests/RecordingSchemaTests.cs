@@ -113,6 +113,8 @@ public sealed class RecordingSchemaTests : IDisposable
         Reject(s => s["reason"] = "unknown");
         Reject(s => s["traceId"] = "invalid");
         Reject(s => s["count"] = -1);
+        Reject(s => s["complete"] = "yes");
+        Reject(s => s.Remove("complete"));
         Reject(s => s["unexpected"] = true);
         Reject(s => s["transitions"]![0]!.AsObject().Remove("reduced"));
         Reject(s => s["transitions"]![0]!["state"] = "Unknown");

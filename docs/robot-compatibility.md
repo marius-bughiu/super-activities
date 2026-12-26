@@ -192,6 +192,11 @@ restore check fails if the package starts to need anything from Super except Abs
 [IOC activities](ioc-toolkit.md) with expressions that use their types, in a branch that never runs.
 The [open checks](#check-the-ioc-activities) need Studio and a Robot.
 
+**Testing** references only `M.Super.Testing.Activities`. It compiles all four
+[testing activities](testing-activities.md) in a branch that never runs. The restore check covers Extensions and the JSON
+package. UiPath.Testing.Activities is not in the closed test feed, so the [test cases](../samples/test-cases/README.md) with
+Verify Expression run against a stand-in. The [open checks](#check-the-testing-activities) need Studio.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the
@@ -510,6 +515,32 @@ Attach the Studio and Robot versions with the result to
 4. **Threat platform.** Import a bundle from **Build STIX Bundle** into test instances of MISP, OpenCTI and Microsoft
    Sentinel. Check the values, the validity and the TLP 2.0 label. Import it twice and note which objects are
    duplicated. Export a bundle from each and read it with **Parse STIX Bundle**.
+
+## Check the testing activities
+
+The [tests](../tests/Super.Testing.Activities.Tests) run every activity and the
+[test cases](../samples/test-cases/README.md) in a workflow host with a Robot API double and a stand-in for UiPath's Verify
+Expression. **Every check below is unverified.** Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** In 2024.10, 2025.10 and 2026.10 check the icons, tooltips and required fields of all four activities, the
+   lists **Check** and **Match by** and the note on Inject Fault. Find **Test profile** under Super Extensions and both
+   settings under Super Testing. Save, close and reopen a workflow with each activity.
+2. **UiPath's activities.** Run the three test cases with the current UiPath.Testing.Activities on a Windows and on a
+   cross-platform project. Check the **Verify Expression** results and their messages in Test Explorer.
+3. **Test Manager.** Run the test cases as a test set from Orchestrator with Test Manager connected. Record which messages arrive. The
+   package itself reports nothing.
+4. **Who started the run.** Record `InitiatedBy` for Run and Debug in Studio, Test Explorer, an Orchestrator test set, a normal job,
+   the Assistant and the command line. **Update snapshots** must write files only for the first three.
+   If Test Explorer reports another value, the update is refused with `SUPER-D024`.
+5. **Run and Debug values.** Give **Test profile** different Run and Debug values. Record which one a test case, a debug run and
+   a published process use. The warning `SUPER-D023` shows the result.
+6. **Published process.** Publish a project with the test profile and the update mode on. Run it as an unattended job. Expect
+   `SUPER-D023` with "not started by Studio", a refused update and no changed file. Then set
+   `Super.Extensions.TestProfile` to `false` in the [machine file](machine-configuration.md) and expect no fault.
+7. **Golden files.** Check that a test case that Orchestrator starts finds the files in `Snapshots` of the published package.
+8. **Recording.** Compare **Check Activity Runs** for a step in the main file and for one in a file called with **Invoke Workflow
+   File**, isolated and not isolated. Record whether the second one is in the recording and whether the host keeps designer IDs.
 
 ## Check the coordination activities
 

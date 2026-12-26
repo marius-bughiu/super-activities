@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Testing.Activities](docs/testing-activities.md) helps to test workflows. **Diff Data Tables** compares tables by
+  key, **Verify Snapshot** compares text or JSON with a golden file, **Inject Fault** fails a step in test runs only
+  and **Check Activity Runs** checks a flight recording. Try the [test cases](samples/test-cases/README.md).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).

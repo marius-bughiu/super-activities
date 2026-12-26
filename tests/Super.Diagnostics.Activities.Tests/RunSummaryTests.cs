@@ -45,6 +45,46 @@ public sealed class RunSummaryTests : IDisposable
         Assert.True(summary.GetProperty("available"u8).GetBoolean());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""[{"displayName":"Broken","level":"Off"}]""")]
+    public void ATestRecordingHasTheSameActivities(string? rules)
+    {
+        string? json = null;
+        var root = Job();
+        root.Activities.Add(new GetRunSummary());
+        root.Activities.Add(new GetFlightRecorder());
+        new WorkflowInvoker(root).UseSuperExtensions(root,
+            [FlightRecorderExtension.CreateTestProfile(text => json = text), new RunSummaryExtension(new(true)), _sink],
+            projectSettings: rules == null ? null : new DictionarySettingsReader(new() { [SuperExtensionsSettingKeys.ActivityRules] = rules })).Invoke(Limit);
+
+        var summary = Summary();
+        var counts = summary.GetProperty("activities"u8);
+        using var document = JsonDocument.Parse(json!);
+        var recording = document.RootElement;
+        var steps = recording.GetProperty("transitions"u8).EnumerateArray().ToArray();
+        int Recorded(string state) => steps.Count(step => step.GetProperty("state"u8).GetString() == state);
+        // Each hidden step has a start and an end. The recording leaves them out and says so. The summary counts them.
+        int hidden = Number(counts, "hidden");
+        Assert.Equal(rules == null ? 0 : 1, hidden);
+        Assert.Equal((2 * hidden, hidden == 0), (Number(recording, "dropped"), recording.GetProperty("complete"u8).GetBoolean()));
+        Assert.Equal(Number(counts, "executed"), Recorded(ActivityStates.Executing) + hidden);
+        Assert.Equal(Number(counts, "closed"), Recorded(ActivityStates.Closed));
+        Assert.Equal(Number(counts, "faulted"), Recorded(ActivityStates.Faulted) + hidden);
+        Assert.Equal(Number(counts, "canceled") + Number(counts, "notStarted"), Recorded(ActivityStates.Canceled));
+        Assert.False(summary.GetProperty("gaps"u8).GetBoolean());
+        // Both name the same steps with the same times.
+        var times = steps.Where(step => step.GetProperty("durationMs"u8).ValueKind == JsonValueKind.Number)
+            .ToDictionary(step => step.GetProperty("instanceId"u8).GetString()!);
+        Assert.All(summary.GetProperty("slowest"u8).EnumerateArray(), item =>
+        {
+            var step = times[item.GetProperty("instanceId"u8).GetString()!];
+            Assert.Equal(Name(step), Name(item));
+            Assert.Equal(step.GetProperty("durationMs"u8).GetDouble(), item.GetProperty("durationMs"u8).GetDouble(), 3);
+        });
+        Assert.Contains("Get Run Summary", steps.Select(Name));
+    }
+
     [Fact]
     public void TheSlowestStepsAreOrderedByTheTimesOfTheirRecords()
     {
@@ -752,18 +792,33 @@ public sealed class RunSummaryTests : IDisposable
     [Fact]
     public async Task EachPartOfASuspendedJobHasItsOwnSummary()
     {
-        var store = new MemoryInstanceStore();
         var seen = new List<Reading>();
         Activity Root() => new Sequence
         {
             Activities = { new SuperInitialize(), Work("Before"), new WaitForSignal(), Read(seen), new WaitForSignal(), Work("After"), Read(seen) }
         };
+        var id = await RunInThreeParts(Root, SummaryRobot.Create(typeof(SharedReceiver)));
+
+        var parts = SharedReceiver.For(id).Select(Check).ToArray();
+        Assert.Equal([1, 2, 3], parts.Select(item => Number(item, "segment")));
+        Assert.Equal([true, true, false], parts.Select(item => item.GetProperty("suspended"u8).GetBoolean()));
+        Assert.Equal([null, null, "Closed"], parts.Select(item => item.GetProperty("outcome"u8).GetString()));
+        Assert.All(parts, item => Assert.False(item.GetProperty("partial"u8).GetBoolean() || item.GetProperty("gaps"u8).GetBoolean()));
+        Assert.Contains("Before", parts[0].GetProperty("slowest"u8).EnumerateArray().Select(Name));
+        Assert.DoesNotContain("Before", parts[2].GetProperty("slowest"u8).EnumerateArray().Select(Name));
+        Assert.Contains("After", parts[2].GetProperty("slowest"u8).EnumerateArray().Select(Name));
+        Assert.Equal([2, 3], seen.Select(item => Number(Check(item.Json), "segment")));
+    }
+
+    // Two WaitForSignal activities split the workflow. Each part is a new host, as on another Robot.
+    private static async Task<Guid> RunInThreeParts(Func<Activity> root, SummaryRobot robot)
+    {
+        var store = new MemoryInstanceStore();
         Guid id = default;
         for (int part = 1; part <= 3; part++)
         {
-            var root = Root();
-            var app = new WorkflowApplication(root) { InstanceStore = store };
-            app.Extensions.Add(SummaryRobot.Create(typeof(SharedReceiver)).Runtime);
+            var app = new WorkflowApplication(root()) { InstanceStore = store };
+            app.Extensions.Add(robot.Runtime);
             var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var unloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             app.Idle = _ => idle.TrySetResult();
@@ -786,16 +841,39 @@ public sealed class RunSummaryTests : IDisposable
             }
             await unloaded.Task.WaitAsync(Limit);
         }
+        return id;
+    }
 
-        var parts = SharedReceiver.For(id).Select(Check).ToArray();
-        Assert.Equal([1, 2, 3], parts.Select(item => Number(item, "segment")));
-        Assert.Equal([true, true, false], parts.Select(item => item.GetProperty("suspended"u8).GetBoolean()));
-        Assert.Equal([null, null, "Closed"], parts.Select(item => item.GetProperty("outcome"u8).GetString()));
-        Assert.All(parts, item => Assert.False(item.GetProperty("partial"u8).GetBoolean() || item.GetProperty("gaps"u8).GetBoolean()));
-        Assert.Contains("Before", parts[0].GetProperty("slowest"u8).EnumerateArray().Select(Name));
-        Assert.DoesNotContain("Before", parts[2].GetProperty("slowest"u8).EnumerateArray().Select(Name));
-        Assert.Contains("After", parts[2].GetProperty("slowest"u8).EnumerateArray().Select(Name));
-        Assert.Equal([2, 3], seen.Select(item => Number(Check(item.Json), "segment")));
+    [Fact]
+    public async Task ATestRecordingOfAResumedPartIsNotComplete()
+    {
+        var recordings = new List<string>();
+        Activity Read()
+        {
+            var json = new Variable<string>();
+            return new Sequence
+            {
+                Variables = { json },
+                Activities =
+                {
+                    new GetFlightRecorder { Json = json },
+                    new AddToCollection<string> { Collection = new InArgument<ICollection<string>>(_ => recordings), Item = json }
+                }
+            };
+        }
+        var robot = SummaryRobot.Create(typeof(FlightRecorderExtension), typeof(SharedReceiver));
+        robot.Settings[SuperExtensionsSettingKeys.TestProfile] = true;
+        var id = await RunInThreeParts(() => new Sequence
+        {
+            Activities = { new SuperInitialize(), Work("Before"), Read(), new WaitForSignal(), Read(), new WaitForSignal(), Work("After"), Read() }
+        }, robot);
+
+        var parts = recordings.Select(text => JsonDocument.Parse(text).RootElement).ToArray();
+        // Nothing is lost in a later part. Even so it cannot say what ran before it, and the summary counts its own part too.
+        Assert.Equal([true, false, false], parts.Select(part => part.GetProperty("complete"u8).GetBoolean()));
+        Assert.All(parts, part => Assert.Equal(0, Number(part, "dropped")));
+        Assert.DoesNotContain("Before", parts[2].GetProperty("transitions"u8).EnumerateArray().Select(Name));
+        Assert.Equal([1, 2, 3], SharedReceiver.For(id).Select(record => Number(Check(record), "segment")));
     }
 
     [Fact]

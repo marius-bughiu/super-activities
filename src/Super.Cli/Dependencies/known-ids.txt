@@ -270,3 +270,4 @@ M.Super.Mcp.Activities
 M.Super.OpenTelemetry.Activities
 M.Super.SecOps.Activities
 M.Super.Siem.Activities
+M.Super.Testing.Activities

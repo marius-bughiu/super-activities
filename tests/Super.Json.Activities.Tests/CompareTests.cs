@@ -139,6 +139,21 @@ public sealed class CompareTests
     }
 
     [Fact]
+    public void ToTokenKeepsTheDigitsThatADoubleLoses()
+    {
+        var token = JsonComparer.ToToken("""{"a":[9007199254740993.0,0.1,1e300,1E-30,1.0,12345678901234567890],"b":{"c":0.1234567890123456789012345678},"d":"2026-01-02T03:04:05Z"}""");
+        Assert.Equal([9007199254740993.0m, 0.1, 1e300, 1e-30, 1.0], token["a"]!.Take(5).Select(item => ((JValue)item).Value));
+        Assert.Equal(JTokenType.Integer, token["a"]![5]!.Type);
+        Assert.Equal(0.1234567890123456789012345678m, ((JValue)token["b"]!["c"]!).Value);
+        Assert.Equal("2026-01-02T03:04:05Z", ((JValue)token["d"]!).Value);
+        Assert.Equal(0.1234567890123456789m, ((JValue)JsonComparer.ToToken(new Dictionary<string, object> { ["a"] = 0.1234567890123456789m })["a"]!).Value);
+        // A Double is written with an exponent. Its text must stay the same Double.
+        Assert.Equal(1e28, ((JValue)JsonComparer.ToToken("1E+28")).Value);
+        Assert.Equal(1e28m, ((JValue)JsonComparer.ToToken("10000000000000000000000000000.0")).Value);
+        Assert.Empty(JsonComparer.Compare(JsonComparer.ToToken("[10000000000000000000000000000]"), JsonComparer.ToToken("[10000000000000000000000000000.0]")));
+    }
+
+    [Fact]
     public void ReturnsCopiesAndHandlesLargeUnorderedArrays()
     {
         var actual = Parse("""{"a":{"b":1}}""");

@@ -70,6 +70,7 @@ internal sealed class SummaryRobot
 {
     private static readonly string Project = Path.Combine(AppContext.BaseDirectory, "summary-project");
     internal IExecutorRuntime Runtime { get; } = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+    internal Dictionary<string, object> Settings { get; } = [];
     internal List<string> Messages => ((RecordingExecutorRuntime)Runtime).Messages;
 
     static SummaryRobot()
@@ -84,11 +85,9 @@ internal sealed class SummaryRobot
         var robot = new SummaryRobot();
         var runtime = (RecordingExecutorRuntime)robot.Runtime;
         runtime.JobInformation = FakeJobInformation.Create(Project);
-        runtime.Settings = new DictionarySettingsReader(new()
-        {
-            [SuperExtensionsSettingKeys.AllowedExtensionTypes] =
-                string.Join(",", others.Prepend(typeof(RunSummaryExtension)).Select(type => type.FullName))
-        });
+        runtime.Settings = new DictionarySettingsReader(robot.Settings);
+        robot.Settings[SuperExtensionsSettingKeys.AllowedExtensionTypes] =
+            string.Join(",", others.Prepend(typeof(RunSummaryExtension)).Select(type => type.FullName));
         return robot;
     }
 

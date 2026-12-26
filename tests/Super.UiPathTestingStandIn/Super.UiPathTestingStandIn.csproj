@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- The samples name UiPath's activity by this assembly. -->
+    <AssemblyName>UiPath.Testing.Activities</AssemblyName>
+    <PackageId>Super.UiPathTestingStandIn</PackageId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+  </ItemGroup>
+</Project>

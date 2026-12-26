@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": [
     "type", "schemaVersion", "reason", "workflowInstanceId", "jobId", "traceId",
-    "count", "dropped", "transitions"
+    "count", "dropped", "complete", "transitions"
   ],
   "properties": {
     "type": { "const": "io.github.marius_bughiu.super.diagnostics.flight" },
@@ -17,6 +17,7 @@
     "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$", "maxLength": 32 },
     "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
     "dropped": { "type": "integer", "minimum": 0 },
+    "complete": { "type": "boolean" },
     "transitions": {
       "type": "array",
       "maxItems": 100000,

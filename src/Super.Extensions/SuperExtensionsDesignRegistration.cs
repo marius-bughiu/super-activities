@@ -105,6 +105,14 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
             Validate = CaptureLevels.Validate,
         });
 
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = SuperExtensionsSettingKeys.TestProfile,
+            Label = "Test profile",
+            Description = "For test runs only. Inject Fault raises its faults and the flight recorder keeps the whole run. Every run with this setting logs a warning. Turn it off before you publish a production process.",
+            DefaultValue = false,
+        });
+
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
             Key = SuperExtensionsSettingKeys.OutboundHttp,

@@ -139,6 +139,8 @@ internal static class SuperAttacher
             settings = resolver;
             resolver.EnsureValid();
             using var scope = new RuntimeScope(runtime, settings, context, reload);
+            // Log it at the start of the run, also when no activity asks for it.
+            _ = resolver.TestProfile;
 
             step = "attach the dispatcher";
             var previous = resumed ?? SuperExtensions.DispatcherFor(context!);
