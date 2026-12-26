@@ -13,6 +13,9 @@ honor the levels and the type and depth filters. They skip the sampling, the min
 The [run summary](run-summary.md) counts every activity, whatever this policy selects. So do the [metrics](metrics.md), except for
 activities at the level `Off`.
 
+[Log messages](logs.md#which-messages-leave) follow the levels, the type and depth filters and the limits, which count them apart
+from activities. They skip the sampling and the minimum duration.
+
 ## Choose a policy
 
 Open **Project Settings → Super Extensions → Volume policy** and set the JSON in each
@@ -124,7 +127,7 @@ submitted for selection count. A producer can suppress an event before submissio
 In [Get Super Status](diagnostics.md), compare `Volume` with `Sinks` to distinguish
 selection from delivery. A sampled-out activity never counts as a sink drop.
 The job span of a trace, and an open activity that an earlier span already names as its
-parent, are sent outside sampling and limits.
+parent, are sent outside sampling and limits. So is a Start Span that a [log message](logs.md#which-span-a-message-names) names.
 Check each pipeline's `DroppedCount` and `FailedCount` separately. A full, closed or
 failing queue can still lose selected events. The default queue holds one 4,096-event
 tail when empty. Size custom queues for larger bursts. Process exit drains admitted

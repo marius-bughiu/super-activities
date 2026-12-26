@@ -253,13 +253,23 @@ public sealed class SettingsTests
     }
 
     [Theory]
-    [InlineData(Keys.CaptureArguments)]
-    [InlineData(Keys.CaptureExceptionMessages)]
-    public void AMissingAssetOfASettingForTracesDoesNotStopTheMetrics(string key)
+    [InlineData(OtlpSignal.Traces, Keys.CaptureArguments)]
+    [InlineData(OtlpSignal.Traces, Keys.CaptureExceptionMessages)]
+    [InlineData(OtlpSignal.Metrics, Keys.MetricSeriesLimit)]
+    [InlineData(OtlpSignal.Metrics, Keys.MetricTemporality)]
+    [InlineData(OtlpSignal.Metrics, Keys.MetricQueues)]
+    [InlineData(OtlpSignal.Logs, Keys.MinimumLogLevel)]
+    public void AMissingAssetStopsOnlyTheSignalThatNeedsIt(object needs, string key)
     {
-        var project = new Dictionary<string, object> { [key] = "asset:Missing" };
-        Assert.NotNull(Read([(Base, Collector)], project: project, signal: OtlpSignal.Metrics));
-        Assert.ThrowsAny<Exception>(() => Read([(Base, Collector)], project: project));
+        var project = new Dictionary<string, object> { [key] = "asset:Missing", [Keys.Logs] = true };
+        foreach (var signal in Enum.GetValues<OtlpSignal>())
+        {
+            if (signal.Equals(needs)) Assert.ThrowsAny<Exception>(() => Read([(Base, Collector)], project: project, signal: signal));
+            else Assert.NotNull(Read([(Base, Collector)], project: project, signal: signal));
+        }
+        // A signal that is off reads nothing.
+        project[Keys.Logs] = false;
+        if (needs is OtlpSignal.Logs) Assert.Null(Read([(Base, Collector)], project: project, signal: OtlpSignal.Logs));
     }
 
     [Theory]
@@ -388,6 +398,9 @@ public sealed class SettingsTests
         Assert.True(Setting<bool>(Keys.Enabled).DefaultValue);
         Assert.False(Setting<bool>(Keys.CaptureArguments).DefaultValue);
         Assert.False(Setting<bool>(Keys.CaptureExceptionMessages).DefaultValue);
+        Assert.False(Setting<bool>(Keys.Logs).DefaultValue);
+        var level = Assert.IsType<SingleValueSelectorDescription>(service.Settings.Single(static setting => setting.Key == Keys.MinimumLogLevel));
+        Assert.Equal(("Info", "Trace,Info,Warn,Error,Fatal"), (level.DefaultValue, string.Join(",", level.Values)));
         var headers = Setting<string>(Keys.Headers);
         Assert.Empty(headers.Validate("asset:Collector headers"));
         Assert.Empty(headers.Validate(""));

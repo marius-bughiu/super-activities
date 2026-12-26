@@ -125,7 +125,9 @@ Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Unit.get -> Syst
 Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Unit.set -> void
 Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<double>!
 Super.OpenTelemetry.Activities.ViewModels.RecordMetricViewModel.Value.set -> void
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Logs = "Super.OpenTelemetry.Logs" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricQueues = "Super.OpenTelemetry.MetricQueues" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricSeriesLimit = "Super.OpenTelemetry.MetricSeriesLimit" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MetricTemporality = "Super.OpenTelemetry.MetricTemporality" -> string!
 const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Metrics = "Super.OpenTelemetry.Metrics" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.MinimumLogLevel = "Super.OpenTelemetry.MinimumLogLevel" -> string!

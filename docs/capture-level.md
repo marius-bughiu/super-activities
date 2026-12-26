@@ -34,6 +34,8 @@ A few rules hold at every level:
   and [security events](security-events.md). Explicit events ignore it, such as **Track Event**
   and **Send Security Event**. A [custom span](custom-spans.md#what-always-holds) and its attributes follow it.
 - The [metrics](metrics.md) include activities at `Summary` and `Errors`, but not those at `Off`.
+- [Log messages](logs.md#private-data) are argument values, so they need `Span+Arguments` or no level at all. They do not
+  need **Capture arguments**.
 - The counts of the [run summary](run-summary.md#what-off-means) include every activity at any level. The names of
   activities at `Off` and `Summary` stay out of it.
 - `Off` and `Summary` also remove a failed activity from the recorder and the snapshot. Choose

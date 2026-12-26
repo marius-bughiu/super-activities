@@ -12,8 +12,8 @@ data into tickets or public reports.
 2. In Studio, clear **Project Settings → App Insights → Capture arguments** in both Debug
    and Runtime. In self-hosted code set `CaptureArguments = false`. Clear
    **Capture exception messages** on the same page. For the
-   [OpenTelemetry exporter](opentelemetry.md#private-data) clear **Capture arguments** and
-   **Capture exception messages**, and check the matching variables of the process. Check every
+   [OpenTelemetry exporter](opentelemetry.md#private-data) clear **Capture arguments**,
+   **Capture exception messages** and **Send log messages**, and check the matching variables of the process. Check every
    installed extension and any host-level capture setting. Remove unneeded extensions. Review
    [what can leave a workflow](telemetry-capture.md), including free text.
 3. Republish and deploy the corrected process. Check scheduled jobs and jobs that could resume
@@ -74,8 +74,10 @@ was on, review the exceptions of the same jobs.
 
 In a trace backend, look for span attributes that start with
 `io.github.marius_bughiu.super.activity.argument.` and for `exception.message` on span events.
-A failed span can also carry the message in its status. Include every collector on the way, its
-disk queue and its other destinations. Follow the backend's own process to delete spans.
+A failed span can also carry the message in its status. If **Send log messages** was on, also review the
+[log records](logs.md#what-a-record-contains) of the same jobs. Their body is the text of a Log Message.
+Include every collector on the way, its disk queue and its other destinations. Follow the backend's own
+process to delete spans and log records.
 
 ## Restrict or remove existing data
 

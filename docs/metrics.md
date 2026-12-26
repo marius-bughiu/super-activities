@@ -234,9 +234,9 @@ If the process ends abruptly, the values since the last interval are lost.
 | Metric series limit | `SUPER_OPENTELEMETRY_METRIC_SERIES_LIMIT` | 200 |
 | Queue names in metrics | `SUPER_OPENTELEMETRY_METRIC_QUEUES` | All |
 
-The [other settings](opentelemetry.md#settings) apply to both signals. For metrics, the variables with `METRICS` in the place of `TRACES`
+The [other settings](opentelemetry.md#settings) apply to all signals. For metrics, the variables with `METRICS` in the place of `TRACES`
 win, such as `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`. `SUPER_DISABLED`, `SUPER_DISABLED_EXTENSIONS`, `OTEL_SDK_DISABLED` and
-**Enabled** turn off traces and metrics. If the caller of a job does not record its trace, metrics still leave.
+**Enabled** turn off everything. If the caller of a job does not record its trace, metrics still leave.
 
 ## What UiPath already offers
 

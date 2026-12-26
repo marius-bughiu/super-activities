@@ -40,10 +40,14 @@ internal sealed class Receiver : IDisposable
         get { lock (_requests) return _requests.ToArray(); }
     }
 
-    internal ReceivedSpan[] Spans => Requests.Where(static request => request.Method == "POST" && !IsMetrics(request))
+    internal ReceivedSpan[] Spans => Requests.Where(static request => request.Method == "POST" && !IsMetrics(request) && !IsLogs(request))
         .SelectMany(static request => ReceivedSpan.Read(request.Body)).ToArray();
 
     internal ReceivedPoint[] Points => Requests.Where(IsMetrics).SelectMany(static request => ReceivedPoint.Read(request.Body)).ToArray();
+
+    internal ReceivedLog[] Logs => Requests.Where(IsLogs).SelectMany(static request => ReceivedLog.Read(request.Body)).ToArray();
+
+    internal static bool IsLogs(Request request) => request.Path.EndsWith("/v1/logs", StringComparison.Ordinal);
 
     internal static bool IsMetrics(Request request) => request.Path.EndsWith("/v1/metrics", StringComparison.Ordinal);
 

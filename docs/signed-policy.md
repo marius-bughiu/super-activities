@@ -109,7 +109,7 @@ rule that decides how the two values become one.
 | Rule | Settings |
 | --- | --- |
 | Only `true` | `Super.Extensions.CaptureLevelRequired`, `Super.Extensions.FailJobOnAttachFailure`, `Super.AppInsights.Enabled`, `Super.OpenTelemetry.Enabled`, `Super.Siem.Enabled`, `Super.Audit.Trail.Enabled`, `Super.Diagnostics.RunSummary.Enabled` |
-| Only `false` | `Super.Extensions.CaptureOutputArguments`, `Super.Extensions.AiPreviews`, `Super.Extensions.TestProfile`, `Super.AppInsights.CaptureArguments`, `Super.AppInsights.CaptureExceptionMessages`, `Super.OpenTelemetry.AllowPlainHttp`, `Super.OpenTelemetry.CaptureArguments`, `Super.OpenTelemetry.CaptureExceptionMessages`, `Super.Siem.CaptureInputs`, `Super.Audit.Trail.CaptureInputs`, `Super.Diagnostics.RunSummary.IncludeMessages`, `Super.Diagnostics.FlightRecorder.CaptureArguments`, `Super.Diagnostics.FailureSnapshot.IncludeMessages`, `Super.Diagnostics.FailureSnapshot.IncludeStack` |
+| Only `false` | `Super.Extensions.CaptureOutputArguments`, `Super.Extensions.AiPreviews`, `Super.Extensions.TestProfile`, `Super.AppInsights.CaptureArguments`, `Super.AppInsights.CaptureExceptionMessages`, `Super.OpenTelemetry.AllowPlainHttp`, `Super.OpenTelemetry.CaptureArguments`, `Super.OpenTelemetry.CaptureExceptionMessages`, `Super.OpenTelemetry.Logs`, `Super.Siem.CaptureInputs`, `Super.Audit.Trail.CaptureInputs`, `Super.Diagnostics.RunSummary.IncludeMessages`, `Super.Diagnostics.FlightRecorder.CaptureArguments`, `Super.Diagnostics.FailureSnapshot.IncludeMessages`, `Super.Diagnostics.FailureSnapshot.IncludeStack` |
 | The lower value | `Super.Extensions.CaptureLevelLimit`, `Super.Extensions.MaxValueLength`, `Super.Diagnostics.FlightRecorder.RetentionDays`, `Super.Diagnostics.FailureSnapshot.RetentionDays`, `Super.Audit.Trail.CheckpointRecords`, `Super.Audit.Trail.CheckpointSeconds` |
 | The higher value | `Super.Siem.File.RetentionDays`, `Super.Audit.Trail.LocalRetentionDays`, `Super.Audit.Trail.Aws.RetentionDays` |
 | Both lists together | `Super.Extensions.SensitiveNames`, `Super.Extensions.SensitiveTypes`, `Super.Extensions.RequiredExtensionTypes`, `Super.Extensions.ForbiddenExtensionTypes` |
@@ -129,7 +129,7 @@ A setting that the policy does not name keeps its normal sources. Lists are JSON
   needs a connection string and OpenTelemetry a collector address. `SUPER_SIEM_REGISTERED_SINKS` counts only if another extension of
   the job, such as App Insights, can take the records. The [audit trail](audit-trail.md#settings) needs its folder and
   signing key, and any storage that you want. Without it there is a gap.
-- `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER` and `OTEL_METRICS_EXPORTER` do not turn off the OpenTelemetry exporter that a policy requires.
+- `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` and `OTEL_LOGS_EXPORTER` do not turn off the OpenTelemetry exporter that a policy requires.
   `OTEL_SDK_DISABLED=true` still [turns off App Insights](app-insights-transactions.md#limits), because the SDK in that package obeys it.
   The job then reports a gap.
 - For the switches with only `true` or only `false`, Super does not need the project's value. It can be an asset that is missing.

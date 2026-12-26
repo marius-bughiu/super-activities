@@ -15,6 +15,9 @@ internal sealed class OtlpSettings
     internal const int DefaultTimeoutMs = 10_000;
     internal const int DefaultFlushTimeoutSeconds = 5;
     internal const int DefaultSeriesLimit = 200, MinSeriesLimit = 10, MaxSeriesLimit = 2000;
+    internal const LogSeverity DefaultMinimumSeverity = LogSeverity.Info;
+    /// <summary>The levels of Log Message, from the lowest.</summary>
+    internal static readonly LogSeverity[] LogLevels = Enum.GetValues<LogSeverity>()[1..];
     // The default of the OpenTelemetry SDKs.
     private const int DefaultExportIntervalMs = 60_000;
 
@@ -35,12 +38,15 @@ internal sealed class OtlpSettings
     /// <summary>The queues whose names may leave. Null allows all.</summary>
     internal IReadOnlySet<string>? Queues { get; private init; }
 
+    /// <summary>For logs only. Messages below it are not read.</summary>
+    internal LogSeverity MinimumSeverity { get; private init; }
+
     /// <summary>
     /// Returns null if this run does not send the signal. Each reason other than an explicit switch gives one warning.
     /// A failed asset lookup throws and leaves the decision to the run's attach policy.
     /// </summary>
     /// <param name="run">The settings of the run.</param>
-    /// <param name="signal">Traces or metrics.</param>
+    /// <param name="signal">Traces, metrics or logs.</param>
     /// <param name="warn">Receives the warnings.</param>
     /// <param name="refuse">Receives the reason instead if the backend of the preset does not take this signal.</param>
     internal static OtlpSettings? Read(RunConfiguration run, OtlpSignal signal, Action<string> warn, Action<string>? refuse = null)
@@ -50,7 +56,10 @@ internal sealed class OtlpSettings
             run.EnvironmentValue($"OTEL_{signal.ToString().ToUpperInvariant()}_EXPORTER") is { } exporters &&
                 !exporters.Split(',', StringSplitOptions.TrimEntries).Contains("otlp", StringComparer.OrdinalIgnoreCase));
         if (run.IsDisabled(typeof(OpenTelemetryExtension)) || switchedOff ||
-            !Flag(run, Keys.Enabled, true, warn) || signal == OtlpSignal.Metrics && !Flag(run, Keys.Metrics, true, warn)) return null;
+            !Flag(run, Keys.Enabled, true, warn) || signal == OtlpSignal.Metrics && !Flag(run, Keys.Metrics, true, warn) ||
+            signal == OtlpSignal.Logs && !Flag(run, Keys.Logs, false, warn)) return null;
+        var severity = signal == OtlpSignal.Logs ? Severity(run, warn) : LogSeverity.Unspecified;
+        if (severity == null) return null;
         if (OtlpTarget.Read(run, signal, warn, refuse) is not { } target) return null;
 
         foreach (var name in new[] { "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY" })
@@ -70,7 +79,7 @@ internal sealed class OtlpSettings
             warn("OpenTelemetry supports gzip or none for compression. It uses gzip.");
 
         int timeout = Number(run, Keys.TimeoutMs, DefaultTimeoutMs, 0, int.MaxValue, warn, OtlpTarget.Variable(run, signal, "TIMEOUT"));
-        bool metrics = signal == OtlpSignal.Metrics;
+        bool metrics = signal == OtlpSignal.Metrics, traces = signal == OtlpSignal.Traces;
         return new()
         {
             Endpoint = target.Address,
@@ -78,16 +87,28 @@ internal sealed class OtlpSettings
             Compress = !plain,
             Timeout = timeout == 0 ? TimeSpan.FromHours(1) : TimeSpan.FromMilliseconds(timeout),
             FlushTimeout = TimeSpan.FromSeconds(Number(run, Keys.FlushTimeoutSeconds, DefaultFlushTimeoutSeconds, 1, 30, warn)),
-            // A signal does not read the settings of the other one. A missing asset there would stop every extension of the run.
-            Arguments = !metrics && Flag(run, Keys.CaptureArguments, false, warn),
-            Messages = !metrics && Flag(run, Keys.CaptureExceptionMessages, false, warn),
+            // A signal does not read the settings of another one. A missing asset there would stop every extension of the run.
+            Arguments = traces && Flag(run, Keys.CaptureArguments, false, warn),
+            Messages = traces && Flag(run, Keys.CaptureExceptionMessages, false, warn),
             ExceptionEvents = events,
             Resource = OtlpResource.Read(run, warn),
             Cumulative = metrics && IsCumulative(run, target.Temporality, warn),
             SeriesLimit = metrics ? Number(run, Keys.MetricSeriesLimit, DefaultSeriesLimit, MinSeriesLimit, MaxSeriesLimit, warn) : 0,
             ExportInterval = TimeSpan.FromMilliseconds(metrics ? Interval(run, warn) : 0),
             Queues = metrics ? Names(run.Resolve(Keys.MetricQueues)?.GetValue()) : null,
+            MinimumSeverity = severity.Value,
         };
+    }
+
+    // As for a switch, a typing error never sends more messages than intended.
+    private static LogSeverity? Severity(RunConfiguration run, Action<string> warn)
+    {
+        var text = run.Resolve(Keys.MinimumLogLevel)?.GetValue().Trim();
+        if (string.IsNullOrEmpty(text)) return DefaultMinimumSeverity;
+        foreach (var level in LogLevels)
+            if (level.ToString().Equals(text, StringComparison.OrdinalIgnoreCase)) return level;
+        warn($"{Keys.MinimumLogLevel} must be {string.Join(", ", LogLevels)}. OpenTelemetry sends no log messages.");
+        return null;
     }
 
     // The specification's default is cumulative. Only a backend that needs delta names it in its preset.

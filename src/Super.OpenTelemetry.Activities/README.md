@@ -54,8 +54,8 @@ port. gRPC is not supported. Plain `http` to another computer needs
 ## Know what is sent
 
 A trace holds activity names, types, states and times, the type of an exception, the workflow's
-file name, the job key and the host name. Metrics also hold the names of queues. Argument values and exception messages are separate
-options, both off by default. Super filters them, but no filter recognizes every sensitive value.
+file name, the job key and the host name. Metrics also hold the names of queues. Argument values, exception messages and log messages are separate
+options, all off by default. Super filters them, but no filter recognizes every sensitive value.
 
 A failed activity has the status Error. With **Activity faults** it also names the exception. A job
 that handles its faults has no status, which means that it did not fail. By default a short
@@ -91,6 +91,13 @@ Prometheus works with its OTLP receiver and without a series for each job. The p
 values. **Send metrics** in the project settings turns metrics off. See the
 [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) with example queries and the
 [sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/metrics).
+
+## Add log messages
+
+Turn on **Send log messages** in the project settings to send the messages of **Log Message** activities. Each one has its level and the
+trace and span that it belongs to. This is off by default, because messages can hold personal data. They pass the redaction policy first,
+but no filter recognizes everything. If the project has activity rules, a rule must list the argument `Message`. See the
+[guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/logs.md).
 
 ## Connect several jobs
 

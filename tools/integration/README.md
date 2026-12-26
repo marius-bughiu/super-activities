@@ -23,9 +23,9 @@ It starts the service, waits up to a minute until it is ready and runs the comma
 the service and deletes the folder. After a failure it prints the service's log.
 
 Services listen on the loopback interface only and get unused ports for each run. The
-[configuration](otel-collector/config.yaml) of the collector writes the traces that it received to a file as JSON.
+[configuration](otel-collector/config.yaml) of the collector writes the traces and logs that it received to a file as JSON.
 The [test](../../tests/Super.OpenTelemetry.Activities.Tests/CollectorTests.cs) compares that file with
-the activities that the workflow runtime recorded.
+the activities that the workflow runtime recorded. A second test compares a [log message](../../docs/logs.md) with its span.
 
 ## Prometheus
 

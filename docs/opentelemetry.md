@@ -6,7 +6,8 @@ Use any collector or backend that accepts OTLP over HTTP. [Presets](opentelemetr
 
 **Super Initialize** finds the package through the project's dependencies. Four activities add
 [your own spans, attributes and events](custom-spans.md) to the trace. The package also sends
-[metrics of activities, jobs and queue transactions](metrics.md) to the same backend.
+[metrics of activities, jobs and queue transactions](metrics.md) to the same backend. On request it sends
+[log messages](logs.md) with the span that they belong to.
 
 ## Send a first trace
 
@@ -26,7 +27,7 @@ collector on your computer and the trace to expect. If you restrict
 
 ## Choose the address
 
-For metrics, replace `TRACES` with `METRICS` and `traces` with `metrics` in this table.
+For metrics, replace `TRACES` with `METRICS` and `traces` with `metrics` in this table. For log messages, use `LOGS` and `logs`.
 
 | Where you set it | Address that receives the traces |
 | --- | --- |
@@ -104,31 +105,31 @@ and [how to set variables in Orchestrator](configuration.md#set-variables-in-orc
 | Capture exception messages | `SUPER_OPENTELEMETRY_CAPTURE_EXCEPTION_MESSAGES` | false |
 | Flush timeout (seconds) | `SUPER_OPENTELEMETRY_FLUSH_TIMEOUT_SECONDS` | 5, from 1 to 30 |
 
-The [settings for metrics](metrics.md#settings) are in their own guide.
+The [settings for metrics](metrics.md#settings) and for [log messages](logs.md#settings) are in their own guides.
 
 An empty `OTEL_*` variable counts as unset. A `SUPER_OPENTELEMETRY_*` variable applies to this
 exporter only, so it wins over the standard one. The exporter reads its settings when a job
 initializes Super. Start a new job after a change.
 
-Any of these variables turns the exporter off without a warning, for traces and metrics:
+Any of these variables turns the exporter off without a warning, for traces, metrics and log messages:
 
 - `SUPER_DISABLED=true`, or `SUPER_DISABLED_EXTENSIONS` with the type name above
 - `OTEL_SDK_DISABLED=true`. This also turns [Application Insights](app-insights-transactions.md#limits) off, with a warning
 
 `OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`, turns off **traces only**. Metrics still leave.
 `OTEL_METRICS_EXPORTER` does the same for metrics, and so does the project setting [Send metrics](metrics.md#settings).
+Log messages are off unless you [turn them on](logs.md#settings). `OTEL_LOGS_EXPORTER=none` turns them off again.
 
 `OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans, also those of
 [Record Exception](custom-spans.md#record-exception). Their status and
-`error.type` stay. Super cannot send exceptions as log records
-[yet](https://github.com/marius-bughiu/super-activities/issues/138). With `logs/dup` or without
+`error.type` stay. Super does not send exceptions as log records, also if [log messages](logs.md) are on. With `logs/dup` or without
 the variable, spans keep their exception events.
 
 The sampler (`OTEL_TRACES_SAMPLER`), batch (`OTEL_BSP_*`) and span limit variables have no effect.
 Use the [volume policy](#choose-activities) instead.
 
-If a [signed policy](signed-policy.md) requires the exporter, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER`
-and `OTEL_METRICS_EXPORTER` have no effect.
+If a [signed policy](signed-policy.md) requires the exporter, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER`,
+`OTEL_METRICS_EXPORTER` and `OTEL_LOGS_EXPORTER` have no effect.
 `SUPER_DISABLED` and `SUPER_DISABLED_EXTENSIONS` still turn it off.
 
 ## Name the service
@@ -269,7 +270,7 @@ name and the resource fields above. Activity names can contain business data. Th
 **Capture arguments** adds filtered argument values. It also makes them visible to other
 extensions of the job. Read the [capture rules](telemetry-capture.md) first. **Capture exception
 messages** adds the filtered message to failed spans and to exceptions that you record. Both are off by default. Super never
-sends a stack trace. With either switch on, a text that repeats a credential from Super's own
+sends a stack trace. [Log messages](logs.md#private-data) are a third switch. With one of the first two on, a text that repeats a credential from Super's own
 settings reads `Configuration details withheld.`, and an input that holds an exception is left out.
 Header values with fewer than eight characters are not checked, because they would match other text.
 
@@ -290,13 +291,13 @@ Each one appears once for every workflow instance that runs Super Initialize.
 | --- | --- |
 | `OpenTelemetry` is not in `sinks` | Install the package directly in the process. Check the allowed extensions and the variables that turn the exporter off. |
 | `OpenTelemetry is dormant` | Correct the setting that the message names. |
-| `OpenTelemetry sends no traces` or `no metrics` | The [preset](opentelemetry-backends.md) is for a backend without this signal, and the other one is off. Select another preset or **Generic OTLP**. |
+| `OpenTelemetry sends no traces`, `no metrics` or `no logs` | The [preset](opentelemetry-backends.md) is for a backend without this signal. For traces and metrics it appears only if nothing else is on. Select another preset or **Generic OTLP**. |
 | `could not be reached` or `did not answer in time` | Run [Check Super Connections](diagnostics.md#check-connectivity-on-demand). The status 405 is a good sign. The collector answered and refused only the test request. |
 | `returned HTTP 401` or `403` | Check the header's name and value in the asset. With a preset, check that the key and the address belong to the same region or site. |
 | `returned HTTP 404` | Check the path. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` needs the complete URL, usually with `/v1/traces`. |
 | `answered with a web page` | The address leads to another service or to a sign-in page. Check host, port and path. |
 | `sent an invalid answer` | The server declared a protobuf answer, but the content was something else or incomplete. Check that the address belongs to an OTLP/HTTP endpoint. |
-| `rejected some of its spans` | Look in the collector's own log. Super does not repeat the server's text. |
+| `rejected some of its spans` or `log messages` | Look in the collector's own log. Super does not repeat the server's text. |
 | `flush timed out` | The collector is down or slow. Compare **Flush timeout** with its response time. |
 
 If a trace arrives but something in it is missing, check the following.
