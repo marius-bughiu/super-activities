@@ -203,7 +203,8 @@ By default no input is recorded. With `CaptureInputs`, the [redaction policy](re
   of the whole original text, before any length limit or [detector](redaction-policy.md). Two equal values have the same
   fingerprint, so you can find a known customer number again without storing it. Anyone with the key can test a guess.
 - Numbers, dates and other simple values use their invariant text. Lists, tables, secure strings and other objects have no
-  fingerprint. Neither has a text that contains a credential of the run or an input that a sensitive name hides.
+  fingerprint. Neither has a text that contains a credential of the run or a [secret of the workflow](secret-masking.md), a
+  text with more than 1,000,000 characters or an input that a sensitive name hides.
 - An input that an [activity rule](activity-rules.md) of the project lists is stored as readable, filtered text. This
   is the
   allow-list. As soon as the project has rules, inputs that no rule lists are left out.

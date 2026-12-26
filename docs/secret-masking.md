@@ -20,6 +20,7 @@ Super. In the `drop` mode of the redaction policy, Super leaves out the whole te
 | A step with the [security event](security-events.md#change-what-counts-as-an-event) `credential.read`, such as **Get Credential** or **Get Username/Password** | Outputs of type SecureString, NetworkCredential or String. A String output is left out if its name contains `user` or `name`, such as `Username`. |
 | A step with `secret.read`, such as **Get Secret** | All outputs of these three types |
 | A step with `asset.read`, such as **Get Asset** | Outputs of type SecureString or NetworkCredential. The text of an asset is often an address or a queue name, so Super does not mask it. |
+| **Get OAuth Token** and the secret of **Get Config Value** in Super | The same two types. The plain **BearerToken** holds the same token, so it is masked too. |
 | Credentials that Super itself reads for its settings | The whole value |
 
 Super reads the password of a NetworkCredential and not its user name. The outputs are read when the step ends, also
@@ -34,7 +35,9 @@ event `secret.read`:
 
 The first matching rule applies to all settings of a step. With this rule alone, the arguments of every step that no
 rule matches stay out of telemetry. To mark a type of activity in the whole project, use the
-[activity map](security-events.md#change-what-counts-as-an-event) `Super.Siem.ActivityMap`. No rule and no map can stop
+[activity map](security-events.md#change-what-counts-as-an-event) `Super.Siem.ActivityMap`. It also works without the
+SIEM package. One mistake makes the whole map invalid. Super then writes `SUPER-D055` and masks only the secrets of the
+activities that it knows itself or that a rule marks. No rule and no map can stop
 the masking for an activity that Super knows as a credential read.
 
 ## Limits
@@ -44,9 +47,13 @@ the masking for an activity that Super knows as a credential read.
 - A longer value that is also an ordinary word or name disappears wherever it occurs.
 - Super finds the exact value, its URL-encoded form and its form in JSON text. It does not find a part of the value,
   another case, Base64, XML escapes or a hash. A Basic authorization header is Base64, for example.
-- Super remembers the last 256 values of a workflow. After that it forgets the oldest one and writes `SUPER-D054`.
+- Super remembers the last 256 values of a workflow. After that it forgets the one that the workflow has not read for the
+  longest time and writes `SUPER-D054`.
+- A text with more than 1,000,000 characters is not searched. Super withholds it as a whole, and an
+  audit trail with the `hmac` mode writes no fingerprint of it.
 - A step that ends before Super attaches is not seen. Put **Super Initialize** first.
-- Text that an extension received before the value was read stays as it was.
+- Text that an extension received before the value was read stays as it was. If the extension sends it in an event
+  later, Super checks the event again.
 - Each workflow with its own Super Initialize has its own list. Super does not know a value that the workflow got as an
   argument. A job that [suspends](workflow-attachment.md) starts with an empty list after it resumes.
 - [Coded workflows](coded-workflows.md) can read credentials without an activity. Super does not see these reads.
@@ -63,8 +70,8 @@ written to disk or sent. Super converts a SecureString to text for as long as it
 keep this text in memory until its next garbage collection. Super keeps the credentials of its own settings as text for
 the run, because it needs them.
 
-A workflow that reads no secret has no key and no search. With secrets, Super checks a text once for each different
-length. This time counts towards the [one second](telemetry-capture.md#limits) for the searches in one value.
+A workflow that reads no secret and has no credential in its settings has no key and no search. With secrets, Super checks
+a text once for each different length. This time counts towards the [one second](telemetry-capture.md#limits) for the searches in one value.
 
 ## Find the place
 

@@ -85,6 +85,8 @@ internal sealed class SecurityActivityMap
     internal string? SecretKind(string clrType, string? rule)
     {
         string? own = _overrides.GetValueOrDefault(clrType), known = Known.GetValueOrDefault(clrType);
+        // Both have a SecureString output for the secret. Their String outputs hold the same value or ordinary data.
+        if (clrType is "Super.Http.Activities.GetOAuthToken" or "Super.Config.Activities.GetConfigValue") known = Asset;
         bool Is(string kind) => rule == kind || own == kind || known == kind;
         return Is(Secret) ? Secret : Is(Credential) ? Credential : Is(Asset) ? Asset : null;
     }

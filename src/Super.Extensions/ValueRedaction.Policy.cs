@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 using Super.Shared;
 using UiPath.Activities.Api.Base;
 
@@ -24,14 +26,19 @@ public sealed partial class ValueRedaction : IRedactionPolicy
     private readonly ref struct SearchTime
     {
         [ThreadStatic] private static TimeSpan? _left;
+        [ThreadStatic] private static int _known;
         private readonly bool _isOuter;
 
         internal SearchTime(ValueRedaction policy)
         {
             // A value inside another one has no time of its own.
             _isOuter = _left == null;
+            if (_isOuter) _known = policy._secrets?.Generation ?? 0;
             _left ??= policy.SearchLimit;
         }
+
+        /// <summary>The set of secrets when this value began. A value that came later was perhaps not looked for.</summary>
+        internal static int? Known => _left == null ? null : _known;
 
         public void Dispose()
         {
@@ -78,16 +85,67 @@ public sealed partial class ValueRedaction : IRedactionPolicy
     // Queue admission sees the very same immutable strings as the producer.
     // Recognize only our own newly allocated results by reference. Never trust a
     // marker in caller input or retain the workflow, its credentials or the text.
-    private static readonly ConditionalWeakTable<string, object> Prepared = new();
-    private readonly object _stamp = new();
+    private static readonly ConditionalWeakTable<string, Stamp> Prepared = new();
+    // A stamp names the policy and the set of secrets that were looked for. It must not hold the policy itself.
+    private sealed record Stamp(object Policy, int Known);
+    private volatile Stamp _stamp = new(new(), 0);
 
-    private bool AlreadyPrepared(string text) => Prepared.TryGetValue(text, out var stamp) &&
-        (ReferenceEquals(stamp, _stamp) || ReferenceEquals(this, Default));
+    private Stamp StampFor(int known) => _stamp is var stamp && stamp.Known == known ? stamp : _stamp = stamp with { Known = known };
+
+    private bool AlreadyPrepared(string text)
+    {
+        if (!Prepared.TryGetValue(text, out var stamp)) return false;
+        if (ReferenceEquals(this, Default)) return true;
+        if (!ReferenceEquals(stamp.Policy, _stamp.Policy)) return false;
+        int known = _secrets?.Generation ?? 0;
+        if (stamp.Known == known) return true;
+        // The workflow has read another secret since. A text that repeats it is filtered again as a whole.
+        using var time = new SearchTime(this);
+        if (RepeatsSecret(text)) return false;
+        Prepared.AddOrUpdate(text, StampFor(known));
+        return true;
+    }
 
     private string PreparedResult(string output)
     {
-        Prepared.Add(output, _stamp);
+        Prepared.Add(output, StampFor(SearchTime.Known ?? _secrets?.Generation ?? 0));
         return output;
+    }
+
+    // JSON can spell any character as an escape, also inside a text that holds JSON itself. A text that is too long or that
+    // cannot be checked in time counts as one with a secret.
+    private bool RepeatsSecret(string text)
+    {
+        if (_secrets is not { IsEmpty: false } secrets) return false;
+        for (int nesting = 0; ; nesting++)
+        {
+            if (text.Length > SecretFingerprints.MaxTextLength || SearchTime.FindSecrets(this, secrets, text) is not { Count: 0 }) return true;
+            if (!text.Contains('\\')) return false;
+            if (nesting > MaxNestedJson) return true;
+            text = Unescape(text);
+        }
+    }
+
+    private static string Unescape(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\\' && i + 1 < text.Length)
+            {
+                c = text[++i];
+                if (c == 'u' && i + 4 < text.Length &&
+                    ushort.TryParse(text.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ushort code))
+                {
+                    c = (char)code;
+                    i += 4;
+                }
+                else c = c switch { 'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', _ => c };
+            }
+            result.Append(c);
+        }
+        return result.ToString();
     }
 
     // Called only for a freshly serialized, typed companion record whose variable
@@ -189,11 +247,12 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         // names. Check before masking or clipping can split a credential.
         text = ScrubResolvedValue(text);
         if (AlreadyPrepared(text)) return text;
-        bool masked = false;
+        IReadOnlyList<RedactionMatch>? repeated = null;
         // The detectors withhold a longer text as a whole.
-        if (_secrets is { IsEmpty: false } secrets && text.Length <= MaxJsonTextLength)
+        if (_secrets is { IsEmpty: false } secrets && text.Length <= SecretFingerprints.MaxTextLength)
         {
-            if (SearchTime.FindSecrets(this, secrets, text) is not { } repeated)
+            repeated = SearchTime.FindSecrets(this, secrets, text);
+            if (repeated == null)
             {
                 Count("limit");
                 return Rules.Mode == "drop" ? null : RedactedValue;
@@ -203,17 +262,21 @@ public sealed partial class ValueRedaction : IRedactionPolicy
                 Count(SecretFingerprints.Detector);
                 secrets.Report();
                 if (Rules.Mode == "drop") return null;
-                text = SecretFingerprints.Replace(text, repeated);
-                masked = true;
             }
         }
+        // Both look at the original text. A detector would not know the rest of a token without its masked part.
         var matches = SearchTime.Find(this, text);
-        if (matches.Count == 0) return masked ? PreparedResult(text) : text;
+        if (matches.Count == 0 && repeated is not { Count: > 0 }) return text;
         for (int i = 0; i < matches.Count; i++) Count(matches[i].Detector);
         if (Rules.Mode == "drop") return null;
-        if (matches[0].Detector == "limit") return RedactedValue;
+        if (matches.Count > 0 && matches[0].Detector == "limit") return RedactedValue;
+        if (repeated is { Count: > 0 }) return PreparedResult(ReplaceAll(text, SecretFingerprints.Merge(repeated.Concat(matches))));
         return PreparedResult(Rules.Credential is { } key ? Hash(text, matches, key) : RedactedText.Replace(text, matches));
     }
+
+    private string ReplaceAll(string text, IReadOnlyList<RedactionMatch> matches) => RedactedText.Replace(text, matches, match =>
+        match.Detector == SecretFingerprints.Detector ? SecretFingerprints.Marker
+            : Rules.Credential is { } key ? Token(key, text.AsSpan(match.Index, match.Length)) : match.Mask(text));
 
     /// <summary>The keyed hash of a whole text, or null without an HMAC credential. Same form as Hash for Join.</summary>
     internal string? Fingerprint(string text) =>
@@ -230,9 +293,9 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         if (value is not string && !type.IsEnum && !IsPlainValue(type) || KindOf(type) == Kind.Sensitive) return null;
         string text = value as string ?? Render(value, serializeObjects: false);
         bool discloses = RuntimeScope.Settings is RunConfiguration settings && settings.Scrub(text, credentialsOnly: true) != text;
+        using var time = new SearchTime(this);
         // A hash of a secret would let somebody check a guess.
-        discloses = discloses || _secrets?.Contains(text) == true;
-        return text.Length > 0 && !discloses ? Fingerprint(text) : null;
+        return text.Length > 0 && !discloses && !RepeatsSecret(text) ? Fingerprint(text) : null;
     }
 
     private static string Hash(string text, IReadOnlyList<RedactionMatch> matches, ConfigurationValue key) =>

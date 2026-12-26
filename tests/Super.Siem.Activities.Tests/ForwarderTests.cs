@@ -268,9 +268,10 @@ public sealed class ForwarderTests
 
     // An input is cut to its limit when the step starts, so it can hold part of a credential that is resolved later.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnAbortedActionKeepsItsInputsUnlessACredentialBecameKnown(bool resolve)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AnAbortedActionKeepsItsInputsUnlessACredentialBecameKnown(bool resolve, bool read)
     {
         const string variable = "SUPER_SIEM_TEST_ABORT";
         Environment.SetEnvironmentVariable(variable, "synthetic-credential");
@@ -290,6 +291,7 @@ public sealed class ForwarderTests
                                 ? SuperExtensions.ConfigurationForRun(context).Resolve("Probe.Secret", secret: true, environmentVariable: variable) : null
 #pragma warning restore SUPEREXP001
                         },
+                        read ? new GetRobotCredential() : new Sequence(),
                         new Wait()
                     }
                 }
@@ -303,9 +305,9 @@ public sealed class ForwarderTests
             app.Abort();
             await done.Task.WaitAsync(Limit);
 
-            Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == 3, Limit));
-            Assert.Equal(["credential.read Aborted"], Actions);
-            Assert.Equal(resolve ? null : "Portal", _memory.Actions[0].Input("AssetName"));
+            Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == (read ? 4 : 3), Limit));
+            Assert.Equal("credential.read Aborted", Actions.Last());
+            Assert.Equal(resolve || read ? null : "Portal", _memory.Actions[^1].Input("AssetName"));
         }
         finally { Environment.SetEnvironmentVariable(variable, null); }
     }

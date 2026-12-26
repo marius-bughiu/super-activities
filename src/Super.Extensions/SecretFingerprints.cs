@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Super.Extensions;
 
@@ -19,6 +20,8 @@ internal sealed class SecretFingerprints
     internal const int MinLength = 8;
     internal const int MaxValues = 256;
     private const int MaxPlaces = 16;
+    /// <summary>A longer text is withheld without a search.</summary>
+    internal const int MaxTextLength = 1_000_000;
 
     /// <summary>The argument that the current thread filters, for the warning.</summary>
     [ThreadStatic] internal static (Activity Activity, string Name)? Place;
@@ -26,7 +29,7 @@ internal sealed class SecretFingerprints
     // A search reads one of these arrays without a lock. A new value replaces the array.
     private volatile Group[] _groups = [];
     private readonly object _gate = new();
-    private readonly Queue<byte[]> _order = new();
+    private readonly List<byte[]> _order = [];
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Queue<string> _pending = new();
     private byte[]? _key;
@@ -41,6 +44,10 @@ internal sealed class SecretFingerprints
     private sealed record Entry(uint Hint, byte[] Hash, byte[] Value);
 
     internal bool IsEmpty => _groups.Length == 0;
+
+    /// <summary>The number of changes. A text that was checked at an older number can repeat a newer value.</summary>
+    internal int Generation => Volatile.Read(ref _generation);
+    private int _generation;
 
     /// <summary>Whether older values had to make room for newer ones.</summary>
     internal bool Overflowed { get; private set; }
@@ -67,20 +74,29 @@ internal sealed class SecretFingerprints
                 _key = RandomNumberGenerator.GetBytes(32);
             }
             var id = Hash(text);
-            if (_order.Any(known => known.AsSpan().SequenceEqual(id))) return;
+            int place = _order.FindIndex(known => known.AsSpan().SequenceEqual(id));
+            if (place >= 0)
+            {
+                // A loop can read the same password in every round. It stays newer than the values of earlier rounds.
+                _order.RemoveAt(place);
+                _order.Add(id);
+                return;
+            }
 
             var entries = _groups.SelectMany(static group => group.Entries.Select(entry => (group.Length, Entry: entry))).ToList();
             if (_order.Count == MaxValues)
             {
                 // A long loop reads new values all the time. The last ones are the most likely to appear again.
-                var oldest = _order.Dequeue();
+                var oldest = _order[0];
+                _order.RemoveAt(0);
                 entries.RemoveAll(item => item.Entry.Value.AsSpan().SequenceEqual(oldest));
                 Overflowed = true;
             }
-            _order.Enqueue(id);
+            _order.Add(id);
             foreach (var spelling in Spellings(text)) entries.Add((spelling.Length, new(Hint(spelling), Hash(spelling), id)));
             _groups = [.. entries.GroupBy(static item => item.Length)
                 .Select(group => new Group(group.Key, Power(group.Key), [.. group.Select(static item => item.Entry)]))];
+            Interlocked.Increment(ref _generation);
         }
     }
 
@@ -100,18 +116,22 @@ internal sealed class SecretFingerprints
         return spellings;
     }
 
-    internal bool Contains(string text) => Find(text, static () => false) is not { Count: 0 };
+    /// <summary>
+    /// A text of Super itself with a marker in place of each known value. A text that is too long or that cannot be
+    /// checked within a second is withheld.
+    /// </summary>
+    internal string Mask(string text) => IsEmpty ? text : MaskKnown(text);
 
-    /// <summary>The text with a marker in place of each known value.</summary>
-    internal string Mask(string text)
+    // Its closure allocates, so a run without secrets stays out of it.
+    private string MaskKnown(string text)
     {
-        if (Find(text, static () => false) is not { Count: > 0 } matches) return text;
+        long start = Stopwatch.GetTimestamp();
+        if (text.Length > MaxTextLength || Find(text, () => Stopwatch.GetTimestamp() - start >= Stopwatch.Frequency) is not { } matches)
+            return ValueRedaction.RedactedValue;
+        if (matches.Count == 0) return text;
         Report();
-        return Replace(text, matches);
+        return Super.Shared.RedactedText.Replace(text, matches, static _ => Marker);
     }
-
-    internal static string Replace(string text, IReadOnlyList<RedactionMatch> matches) =>
-        Super.Shared.RedactedText.Replace(text, matches, static _ => Marker);
 
     /// <summary>
     /// The places that repeat a known value, in order and without overlaps. Null if the time ended before all of the text
@@ -120,51 +140,59 @@ internal sealed class SecretFingerprints
     internal IReadOnlyList<RedactionMatch>? Find(string text, Func<bool> expired)
     {
         var groups = _groups;
-        List<(int Start, int End)>? found = null;
+        List<RedactionMatch>? found = null;
         foreach (var group in groups)
         {
-            if (group.Length > text.Length) continue;
-            if (expired()) return null;
-            Search(text, group, ref found);
+            if (group.Length <= text.Length && !Search(text, group, expired, ref found)) return null;
         }
-        if (found == null) return Array.Empty<RedactionMatch>();
+        return found == null ? Array.Empty<RedactionMatch>() : Merge(found);
+    }
 
-        found.Sort();
-        var matches = new List<RedactionMatch>(found.Count);
-        var (start, end) = found[0];
-        foreach (var (nextStart, nextEnd) in found)
+    /// <summary>
+    /// Sort matches and join those that overlap. A detector never overlaps itself, so a joined match has a known value in it.
+    /// </summary>
+    internal static List<RedactionMatch> Merge(IEnumerable<RedactionMatch> found)
+    {
+        var matches = new List<RedactionMatch>();
+        foreach (var next in found.OrderBy(static match => match.Index))
         {
-            if (nextStart >= end)
-            {
-                matches.Add(new(Detector, start, end - start));
-                (start, end) = (nextStart, nextEnd);
-            }
-            else end = Math.Max(end, nextEnd);
+            if (matches.Count > 0 && matches[^1] is var last && next.Index < last.Index + last.Length)
+                matches[^1] = new(Detector, last.Index, Math.Max(last.Length, next.Index + next.Length - last.Index));
+            else matches.Add(next);
         }
-        matches.Add(new(Detector, start, end - start));
         return matches;
     }
 
-    private void Search(string text, Group group, ref List<(int, int)>? found)
+    // Returns false if the time ended.
+    private bool Search(string text, Group group, Func<bool> expired, ref List<RedactionMatch>? found)
     {
         ulong rolling = 0;
-        int next = group.Length - 1;
+        // The current match. Values of one length can overlap each other or themselves.
+        int from = -1, to = -1;
         for (int i = 0; i < text.Length; i++)
         {
+            if (i % 1024 == 0 && expired()) return false;
             rolling = rolling * _base + text[i];
             if (i >= group.Length) rolling -= text[i - group.Length] * group.Leaving;
-            if (i < next) continue;
+            int start = i - group.Length + 1;
+            if (start < 0) continue;
             uint hint = (uint)(rolling >> 44);
             foreach (var entry in group.Entries)
             {
                 if (entry.Hint != hint) continue;
-                int start = i - group.Length + 1;
+                if (expired()) return false;
                 if (!Matches(entry, text.AsSpan(start, group.Length))) continue;
-                (found ??= []).Add((start, i + 1));
-                next = i + group.Length;
+                if (start >= to)
+                {
+                    if (to > 0) (found ??= []).Add(new(Detector, from, to - from));
+                    from = start;
+                }
+                to = i + 1;
                 break;
             }
         }
+        if (to > 0) (found ??= []).Add(new(Detector, from, to - from));
+        return true;
     }
 
     private uint Hint(string text)

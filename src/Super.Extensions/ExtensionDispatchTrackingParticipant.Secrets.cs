@@ -9,7 +9,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 {
     // The activities of this workflow that read a secret, with the names of their inputs. Rebuilt for new settings.
     private Dictionary<Activity, (string Kind, HashSet<string> Inputs)>? _secretSteps;
-    private bool _warnedAboutSecrets;
+    private bool _warnedAboutSecrets, _warnedAboutMap;
 
     // Before any extension sees this record, and also if no extension asks for arguments. The values go nowhere else.
     private void RememberSecrets(ActivityStateRecord record, Activity activity)
@@ -39,8 +39,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         var map = SecurityActivityMap.Default;
         try { map = SecurityActivityMap.Parse(run.ResolveOptional(SecurityActivityMap.SettingKey)); }
-        // The packages that own the setting warn about it.
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // The security events and the audit trail read the map only if an operator turned them on.
+            if (!_warnedAboutMap) RunHealth.Warn("SUPER-D055", $"{SecurityActivityMap.SettingKey} is not valid or cannot be read. " +
+                "Super does not mask the secrets of activities that only this map names.");
+            _warnedAboutMap = true;
+        }
 
         var rules = Policy.Rules;
         var steps = new Dictionary<Activity, (string, HashSet<string>)>(ReferenceEqualityComparer.Instance);

@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Super.Extensions.Tests;
 
+#pragma warning disable SUPEREXP001 // The asset provider is experimental.
 /// <summary>Secret values that a workflow has read leave no Super text, wherever the workflow writes them.</summary>
 public sealed class SecretMaskingTests
 {
@@ -56,8 +57,10 @@ public sealed class SecretMaskingTests
     public void OverlappingValuesBecomeOneMarker()
     {
         var known = new SecretFingerprints();
-        foreach (var value in new[] { "abcdefgh", "abcdefghijkl", "ghijklmnop", "aaaaaaaa" }) known.Add(value);
-        Assert.Equal($"-{Marker}-{Marker}{Marker}{Marker}-", known.Mask($"-abcdefghijklmnop-{new string('a', 24)}-"));
+        foreach (var value in new[] { "abcdefgh", "abcdefghijkl", "ghijklmnop", "aaaaaaaa", "stuvwxyz", "yz012345" }) known.Add(value);
+        Assert.Equal($"-{Marker}-{Marker}-", known.Mask($"-abcdefghijklmnop-{new string('a', 24)}-"));
+        // Both have the same length.
+        Assert.Equal($"-{Marker}-{Marker}{Marker}-", known.Mask("-stuvwxyz012345-yz012345stuvwxyz-"));
     }
 
     [Fact]
@@ -65,13 +68,15 @@ public sealed class SecretMaskingTests
     {
         var known = new SecretFingerprints();
         for (int i = 0; i < SecretFingerprints.MaxValues; i++) known.Add($"secret value {i:D4}");
-        known.Add("secret value 0001");
+        // The workflow reads the oldest one again.
+        known.Add("secret value 0000");
         Assert.False(known.Overflowed);
-        Assert.True(known.Contains("secret value 0000"));
+        Assert.True(Knows("secret value 0000") && Knows("secret value 0001"));
         known.Add("one more value");
         Assert.True(known.Overflowed);
-        Assert.False(known.Contains("secret value 0000"));
-        Assert.True(known.Contains("secret value 0001") && known.Contains("one more value"));
+        Assert.False(Knows("secret value 0001"));
+        Assert.True(Knows("secret value 0000") && Knows("secret value 0002") && Knows("one more value"));
+        bool Knows(string value) => known.Mask(value) == Marker;
     }
 
     [Fact]
@@ -131,8 +136,8 @@ public sealed class SecretMaskingTests
         return (ValueRedaction.FromSettings(run), run);
     }
 
-    private static RunConfiguration Settings(Dictionary<string, string>? inputs = null, IExecutorRuntime? runtime = null) =>
-        new(inputs: inputs, runtime: runtime, environment: _ => null, machine: () => new Dictionary<string, string>());
+    private static RunConfiguration Settings(Dictionary<string, string>? inputs = null, IExecutorRuntime? runtime = null, IConfigurationAssetProvider? provider = null) =>
+        new(inputs: inputs, runtime: runtime, provider: provider, environment: _ => null, machine: () => new Dictionary<string, string>());
 
     [Fact]
     public void EveryKindOfValueIsMasked()
@@ -176,6 +181,91 @@ public sealed class SecretMaskingTests
         Assert.Equal(ValueRedaction.RedactedValue, policy.Redact(new string('a', 100)));
         Assert.Equal(1, policy.Counts["limit"]);
     }
+
+    // Many values can have the same length. The time also ends inside the search for one length.
+    [Fact]
+    public void TheTimeEndsInsideOneLongText()
+    {
+        var (policy, _) = Known(null, Secret);
+        long now = 0;
+        policy.Clock = () => now += System.Diagnostics.Stopwatch.Frequency / 100;
+        Assert.Equal("short", policy.Redact("short"));
+        Assert.Equal(ValueRedaction.RedactedValue, policy.Redact(new string('a', 900_000)));
+        Assert.Equal(1, policy.Counts["limit"]);
+    }
+
+    // A known value can be a part of a token. The rest of the token is as secret as before.
+    [Fact]
+    public void ADetectorSeesTheTextBeforeItIsMasked()
+    {
+        string rest = new('Z', 28), token = "ghp_abcdefgh" + rest;
+        var (policy, _) = Known(null, "abcdefgh");
+        Assert.Equal($"a {Marker} b", policy.Redact($"a {token} b"));
+        Assert.Equal((1L, 1L), (policy.Counts[SecretFingerprints.Detector], policy.Counts.Single(item => item.Key != SecretFingerprints.Detector).Value));
+        string other = "ghp_" + new string('Y', 36), both = policy.Redact($"{other} abcdefgh")!;
+        Assert.EndsWith(" " + Marker, both);
+        Assert.DoesNotContain("YYYYY", both);
+    }
+
+    private static (ValueRedaction Policy, RunConfiguration Run) WithKey(params string[] secrets)
+    {
+        var run = Settings(new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"h","mode":"hmac","patterns":["order-[0-9]+"]}""",
+            [SuperExtensionsSettingKeys.RedactionHmacKey] = "asset:Key"
+        }, provider: new KeyAsset());
+        var policy = ValueRedaction.FromSettings(run);
+        foreach (var secret in secrets) run.Secrets.Add(secret);
+        return (policy, run);
+    }
+
+    private sealed class KeyAsset : IConfigurationAssetProvider
+    {
+        public string? GetValue(string name) => Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray());
+    }
+
+    [Fact]
+    public void AFilteredTextIsCheckedAgainForANewerSecret()
+    {
+        var (policy, run) = WithKey("first-secret");
+        string first = policy.Redact($"order-12 first-secret {Secret}")!;
+        Assert.Contains($"] {Marker} {Secret}", first);
+        Assert.Same(first, policy.Redact(first));
+        string json = policy.Redact($$"""{"a":"first-secret","b":"{{Special.Replace("\"", "\\\"")}}","c":"order-12"}""")!;
+        string record = policy.PrepareRecord("""{"order-12":7}""");
+
+        run.Secrets.Add(Secret);
+        run.Secrets.Add(Special);
+        var item = policy.Prepare(new SinkEvent("late", new Dictionary<string, string> { ["Text"] = first, ["Json"] = json, ["Record"] = record }))!;
+        Assert.Equal(first.Replace(Secret, Marker), item.Properties["Text"]);
+        using var parsed = System.Text.Json.JsonDocument.Parse(item.Properties["Json"]);
+        Assert.Equal((Marker, Marker), (parsed.RootElement.GetProperty("a").GetString(), parsed.RootElement.GetProperty("b").GetString()));
+        Assert.StartsWith("[hmac:", parsed.RootElement.GetProperty("c").GetString());
+        // It repeats no secret, so nothing in it changes.
+        Assert.Same(record, item.Properties["Record"]);
+    }
+
+    [Fact]
+    public void AValueThatRepeatsASecretHasNoFingerprint()
+    {
+        var (policy, _) = WithKey("abcdefgh");
+        Assert.NotNull(policy.FingerprintValue("""{"url":"other","path":"C:\\temp"}"""));
+        Assert.Null(policy.FingerprintValue("x abcdefgh"));
+        Assert.Null(policy.FingerprintValue("""{"url":"\u0061bcdefgh"}"""));
+        string inner = """{"url":"\u0061bcdefgh"}""";
+        Assert.Null(policy.FingerprintValue(System.Text.Json.JsonSerializer.Serialize(new { body = inner })));
+
+        // A text over the limit is not searched at all. Each search reads the clock.
+        policy.Clock = () => throw new InvalidOperationException();
+        Assert.Null(policy.FingerprintValue(new string('a', SecretFingerprints.MaxTextLength + 1)));
+        long now = 0;
+        policy.Clock = () => now += System.Diagnostics.Stopwatch.Frequency * 2;
+        Assert.Null(policy.FingerprintValue("some other text"));
+    }
+
+    [Fact]
+    public void ADiagnosticThatIsTooLongIsWithheld() =>
+        Assert.Equal(ValueRedaction.RedactedValue, Known(null, Secret).Run.Scrub(new string('a', SecretFingerprints.MaxTextLength + 1)));
 
     [Fact]
     public void DiagnosticsMaskTheValueAndKeepTheRest()
@@ -247,6 +337,18 @@ public sealed class SecretMaskingTests
             Pipeline?.TryEnqueueExplicit(new SinkEvent("call", new Dictionary<string, string> { ["Address"] = Url.Get(context) }), context);
             if (Failure.Get(context) is { } message) throw new InvalidOperationException(message);
         }
+    }
+
+    private sealed class Snapshots : IActivityExtension, IFaultEvidenceConsumer
+    {
+        internal ValueRedaction? Policy { get; private set; }
+        public string Name => "Failure snapshots";
+        public bool AppliesTo(Activity activity)
+        {
+            Policy = RuntimeScope.Dispatcher?.Policy.Redaction;
+            return false;
+        }
+        FaultDetailOptions? IFaultEvidenceConsumer.FaultDetails => new(Messages: true, Stack: false);
     }
 
     private sealed class Observer : IActivityExtension, IWorkflowEventExtension
@@ -330,6 +432,34 @@ public sealed class SecretMaskingTests
         Assert.DoesNotContain(Secret, observer.All);
     }
 
+    // Failure snapshots check a text for the values of settings first. That check leaves the secrets to the policy.
+    [Theory]
+    [InlineData("mask")]
+    [InlineData("drop")]
+    public void FailureSnapshotsKeepTheModeOfThePolicy(string mode)
+    {
+        Observer observer = new();
+        Snapshots snapshots = new();
+        var run = Settings(new(Inputs(AsCredential)) { [SuperExtensionsSettingKeys.RedactionPolicy] = $$"""{"id":"d","mode":"{{mode}}"}""" });
+        var root = Workflow();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer, snapshots], true, run).Invoke();
+        Assert.Equal(mode == "mask", observer.Seen.Contains("https://host/?p=" + Marker));
+        Assert.Contains("Open the Vault of the finance team", observer.Seen);
+        Assert.DoesNotContain(Secret, observer.All);
+        Assert.True(snapshots.Policy!.Counts[SecretFingerprints.Detector] >= 3);
+    }
+
+    // The packages of these activities are not in the map of the security events.
+    [Theory]
+    [InlineData("Super.Http.Activities.GetOAuthToken", "asset.read")]
+    [InlineData("Super.Config.Activities.GetConfigValue", "asset.read")]
+    [InlineData("Super.Http.Activities.ClearTokenCache", null)]
+    public void ActivitiesOfSuperThatReturnASecretAreKnown(string type, string? kind)
+    {
+        Assert.Equal(kind, SecurityActivityMap.Default.SecretKind(type, null));
+        Assert.Null(SecurityActivityMap.Default.Classify(type));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not a map")]
@@ -396,6 +526,32 @@ public sealed class SecretMaskingTests
     }
 
     [Fact]
+    public void AMapThatCannotBeReadIsReportedOnce()
+    {
+        const string type = "UiPath.Core.Activities.GetSecret";
+        string valid = $$"""{"{{type}}":"secret.read"}""", typo = $$"""{"{{type}}":"secret.read","My.Vault.GetPin":"secrets.read"}""";
+        Assert.DoesNotContain(MapLog(valid), message => message.EndsWith("[SUPER-D055]"));
+        foreach (var map in new[] { typo, "asset:Missing" })
+        {
+            var warning = Assert.Single(MapLog(map), message => message.EndsWith("[SUPER-D055]"));
+            Assert.Contains(SecurityActivityMap.SettingKey, warning);
+            Assert.DoesNotContain("GetPin", warning);
+        }
+
+        static IEnumerable<string> MapLog(string map)
+        {
+            var robot = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+            var host = (RecordingExecutorRuntime)robot;
+            host.Settings = new DictionarySettingsReader(new() { [SecurityActivityMap.SettingKey] = map });
+            var root = new Sequence { Activities = { new SuperInitialize(), new CallService(), new CallService() } };
+            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [new Observer()], true);
+            invoker.Extensions.Add(robot);
+            invoker.Invoke();
+            return host.Messages;
+        }
+    }
+
+    [Fact]
     public void AnOverflowIsReportedOnce()
     {
         var steps = Enumerable.Range(0, SecretFingerprints.MaxValues / 3 + 3).Select(i => new ReadVault { Value = $"value number {i}" });
@@ -412,3 +568,4 @@ public sealed class SecretMaskingTests
         }
     }
 }
+#pragma warning restore SUPEREXP001

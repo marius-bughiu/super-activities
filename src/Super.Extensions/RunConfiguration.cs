@@ -748,14 +748,18 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only
     // credentials. An ordinary setting can be as short as "1" and would hide unrelated text.
     // That data passes the redaction of the run afterwards, which masks the secrets of the workflow and keeps the rest.
-    internal string Scrub(string message, bool credentialsOnly = false)
+    // This overload does not look for them, so that the policy can count a text or drop it.
+    internal string Scrub(string message, bool credentialsOnly)
     {
         lock (_sensitive)
         {
             foreach (var value in credentialsOnly ? _secrets : _sensitive)
                 if (message.Contains(value, StringComparison.Ordinal)) return "Configuration details withheld.";
         }
-        return credentialsOnly ? message : Secrets.Mask(message);
+        return message;
     }
+
+    /// <summary>A diagnostic without the values of settings and without the secrets of the workflow.</summary>
+    internal string Scrub(string message) => Secrets.Mask(Scrub(message, credentialsOnly: false));
 }
 #pragma warning restore SUPEREXP001
