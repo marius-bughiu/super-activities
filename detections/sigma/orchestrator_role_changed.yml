@@ -1,0 +1,49 @@
+title: UiPath Orchestrator role or role assignment changed
+id: b0504efc-39c2-42d3-9a41-b8b96111acd6
+status: experimental
+description: |
+    Somebody created, changed, deleted, assigned or switched a role in the tenant, or changed the roles of a user.
+    A role decides who can start processes, read assets and change robots. The audit entry does not say whether
+    the account belongs to a robot.
+
+    What to do: Read the message of the entry and compare it with an approved request. Undo an unknown change and
+    check what the account did since then.
+references:
+    - 'https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-audit'
+    - 'https://attack.mitre.org/techniques/T1098/003/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1098.003
+falsepositives:
+    - 'Planned changes by administrators'
+    - 'An import of users or a deployment script that repeats its assignments'
+level: medium
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of Forward Orchestrator Events with the source TenantAudit. See docs/orchestrator-events.md.'
+detection:
+    selection_event:
+        io.github.marius_bughiu.super.security.event: orchestrator.audit
+    selection_role:
+        io.github.marius_bughiu.super.orchestrator.component: Roles
+        io.github.marius_bughiu.super.orchestrator.action:
+            - Create
+            - Update
+            - Delete
+            - Associate
+            - Toggle
+    selection_user:
+        io.github.marius_bughiu.super.orchestrator.component: Users
+        io.github.marius_bughiu.super.orchestrator.action: Associate
+    condition: selection_event and (selection_role or selection_user)
+fields:
+    - user.name
+    - io.github.marius_bughiu.super.orchestrator.action
+    - io.github.marius_bughiu.super.orchestrator.component
+    - io.github.marius_bughiu.super.orchestrator.entity_name
+    - io.github.marius_bughiu.super.orchestrator.message
+    - io.github.marius_bughiu.super.orchestrator.url

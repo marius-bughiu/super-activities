@@ -1,0 +1,44 @@
+title: Signed Super policy refused as changed or foreign
+id: 6b2b587a-d576-47f5-a2e7-83e9f7b6b7ca
+status: experimental
+description: |
+    Super refused the policy of the operator because of its signature or its key, because it is another policy, or
+    because it is older than the last one. Somebody can have replaced the policy to weaken the settings of all
+    robots.
+
+    What to do: Compare the policy in the asset, bucket or file with the one that you signed. Check who changed it
+    last. Publish the correct policy again.
+references:
+    - 'https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#reasons'
+    - 'https://attack.mitre.org/techniques/T1685/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+falsepositives:
+    - 'A policy that was signed with a new key before the robots knew it'
+    - 'An old version that was published by mistake'
+level: high
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of the Security Event Forwarder. See docs/security-events.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: policy.rejected
+        io.github.marius_bughiu.super.security.policy_reason:
+            - bad_signature
+            - unknown_key
+            - unsupported
+            - malformed
+            - wrong_id
+            - old_version
+    condition: selection
+fields:
+    - service.name
+    - host.name
+    - io.github.marius_bughiu.super.security.policy_reason
+    - io.github.marius_bughiu.super.security.policy_source
+    - io.github.marius_bughiu.super.security.policy_applied
+    - io.github.marius_bughiu.super.policy.id

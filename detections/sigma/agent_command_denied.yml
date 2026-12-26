@@ -1,0 +1,33 @@
+title: UiPath command of a coding agent denied
+id: 9533c933-0d97-43ab-80ac-ff9548ed2252
+status: experimental
+description: |
+    The super guard hook denied a uip command of a coding agent, for example one that deletes objects or reads a
+    credential. The command did not run through this hook.
+
+    What to do: Read the command and the rule. One denied command is normal. Many different ones in one session
+    can mean that the agent follows instructions from a file or a web page.
+references:
+    - 'https://github.com/marius-bughiu/super-activities/blob/main/docs/agent-guard.md#audit-records'
+author: Super Activities
+date: 2026-12-26
+falsepositives:
+    - 'Commands that the command table does not know yet'
+    - 'An agent that tries a command and then asks its user'
+level: low
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Files of super guard. The Security Event Forwarder does not send them. See docs/agent-guard.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: agent.command
+        io.github.marius_bughiu.super.agent.decision: deny
+    condition: selection
+fields:
+    - host.name
+    - user.name
+    - io.github.marius_bughiu.super.agent.name
+    - io.github.marius_bughiu.super.agent.session.id
+    - io.github.marius_bughiu.super.agent.command
+    - io.github.marius_bughiu.super.agent.rule

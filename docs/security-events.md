@@ -238,6 +238,11 @@ missing event log or an outage of Splunk or Azure does not stop the others.
 | [Microsoft Sentinel](sentinel.md) | `SUPER_SIEM_SENTINEL_ENDPOINT` and `SUPER_SIEM_SENTINEL_RULE_ID` | All |
 | Other Super extensions, such as [App Insights](app-insights-connection.md) | `SUPER_SIEM_REGISTERED_SINKS=true` | All |
 
+## Find suspicious actions
+
+The [detection rules](../detections/README.md) in Sigma, KQL and SPL find, for example, a credential that a process has never
+read before, many deletions in Orchestrator, and jobs and robots that send no security events.
+
 ## Settings
 
 Set all keys except the last two in the environment or in the machine file. Workflows, assets and

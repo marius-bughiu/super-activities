@@ -1,0 +1,21 @@
+// Machines that sent security events before and sent none for a day, while Orchestrator started jobs there.
+// Needs the job events of Forward Orchestrator Events and the events of the Security Event Forwarder in this table.
+let Silence = 24h;
+let MinimumJobs = 3;
+// Only events from a workflow have the ID of an instance. Orchestrator events never do.
+let LastEvents = SuperSecurity_CL
+    | where isnotempty(WorkflowInstanceId) and isnotempty(HostName)
+    | extend Machine = tolower(tostring(split(HostName, ".")[0]))
+    | summarize LastEvent = max(EventTime) by Machine;
+SuperSecurity_CL
+| where EventName == "job.started" and isnotempty(HostName) and EventTime > ago(Silence)
+| extend Machine = tolower(tostring(split(HostName, ".")[0]))
+| summarize Jobs = dcount(JobKey), Processes = make_set(ServiceName, 20), TimeGenerated = max(TimeGenerated), HostName = take_any(HostName) by Machine
+| where Jobs >= MinimumJobs
+| lookup kind=leftouter (LastEvents) on Machine
+// Windows shortens a machine name to 15 characters, and Orchestrator can show the long one.
+| extend ShortName = substring(Machine, 0, 15)
+| lookup kind=leftouter (LastEvents | where strlen(Machine) == 15 | project ShortName = Machine, ShortEvent = LastEvent) on ShortName
+| extend LastEvent = coalesce(LastEvent, ShortEvent)
+| where LastEvent < ago(Silence)
+| project TimeGenerated, HostName, Jobs, Processes, LastEvent

@@ -1,0 +1,34 @@
+title: Super audit trail lost records or ended early
+id: 090b74bd-7598-4231-8af6-816f4e0c56d3
+status: experimental
+description: |
+    A Robot could not write audit records, or a later run found and signed records that an ended process had left
+    behind. The evidence for this time is incomplete.
+
+    What to do: Check the free space and the size limit of the folder and whether the process was killed. Run
+    super audit verify on the chain.
+references:
+    - 'https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md#behavior-when-something-fails'
+author: Super Activities
+date: 2026-12-26
+falsepositives:
+    - 'A machine that was restarted during a job'
+    - 'A full disk'
+level: medium
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Files of the audit trail. The other destinations do not get these records. See docs/audit-trail.md.'
+detection:
+    selection_gap:
+        io.github.marius_bughiu.super.security.event: audit.gap
+    selection_abandoned:
+        io.github.marius_bughiu.super.security.event: audit.checkpoint
+        io.github.marius_bughiu.super.audit.checkpoint.end: abandoned
+    condition: 1 of selection_*
+fields:
+    - host.name
+    - service.name
+    - io.github.marius_bughiu.super.audit.chain.id
+    - io.github.marius_bughiu.super.audit.lost_records
+    - io.github.marius_bughiu.super.job.key
