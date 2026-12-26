@@ -229,7 +229,7 @@ internal sealed class ExtensionFailureTracker
 
         // Check the whole message before a length limit can split a credential.
         if (RuntimeScope.Settings is RunConfiguration configuration)
-            message = configuration.Scrub(message);
+            message = configuration.Scrub(message, credentialsOnly: false);
         message = ValueRedaction.FromSettings(RuntimeScope.Settings).Redact(message) ?? ValueRedaction.RedactedValue;
         if (message.Length > MaxMessageLength)
         {

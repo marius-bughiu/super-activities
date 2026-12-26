@@ -102,6 +102,7 @@ can lose the summary.
 | `password` | The value after `Password=` or `Pwd=` with its quotes or braces, and the password in `://user:password@host`. A value without quotes or braces ends at a semicolon or the end of the line, so the mask can cover the rest of a form body. |
 | `regex-1` through `regex-8` | Additional culture-invariant .NET regular expressions in configuration order. Each must consume the text to protect, with at most 512 characters per pattern. |
 | `overlap` | Intersecting matches coalesce. A partial card mask cannot expose an overlapping match. |
+| `secret` | A value that this workflow [read as a secret](secret-masking.md). The replacement is `[redacted:secret]`, also in the `hmac` mode. |
 | `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match, a regex timeout or after one second of searches in the same value. |
 
 Some unusual passwords can stay readable, completely or in part:

@@ -33,7 +33,7 @@ internal sealed class SpanDetails
     // The default counts of the OpenTelemetry SDKs. They have no limit for text, but a request to a collector has.
     internal const int MaxAttributes = 128, MaxEvents = 128, MaxCharacters = 200_000;
 
-    private readonly List<KeyValuePair<string, object>> _attributes = new();
+    private List<KeyValuePair<string, object>> _attributes = new();
     private readonly List<SpanEvent> _events = new();
     private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
     private int _secrets;
@@ -74,18 +74,21 @@ internal sealed class SpanDetails
         if (secrets == _secrets) return;
         _secrets = secrets;
         if (Name != null) Name = Check(Name);
-        for (int i = 0; i < _attributes.Count; i++) _attributes[i] = CheckPair(_attributes[i]);
+        _attributes = CheckAll(_attributes);
         for (int i = 0; i < _events.Count; i++)
             _events[i] = _events[i] with
             {
                 Name = Check(_events[i].Name),
-                Attributes = _events[i].Attributes.Select(CheckPair).ToArray(),
+                Attributes = CheckAll(_events[i].Attributes),
                 Exception = _events[i].Exception is { Message: { } message } fault ? fault with { Message = Check(message) } : _events[i].Exception
             };
         _changed.Clear();
         Characters = _attributes.Sum(Size) + _events.Sum(Size);
 
         string Check(string text) => _changed.Contains(text) ? ValueRedaction.RedactedValue : scrub(text);
+        // As in the first filter, a name that repeats a credential takes its value with it.
+        List<KeyValuePair<string, object>> CheckAll(IEnumerable<KeyValuePair<string, object>> pairs) =>
+            pairs.Where(pair => scrub(pair.Key) == pair.Key).Select(CheckPair).ToList();
         KeyValuePair<string, object> CheckPair(KeyValuePair<string, object> pair)
         {
             string text = Convert.ToString(pair.Value, CultureInfo.InvariantCulture)!, safe = Check(text);

@@ -4,6 +4,10 @@
 
 - The dispatcher gives the messages of Log Message activities to M.Super.OpenTelemetry.Activities if a project
   [turns them on](https://github.com/marius-bughiu/super-activities/blob/main/docs/logs.md). The new code is `SUPER-D057`.
+- Super [masks secret values](https://github.com/marius-bughiu/super-activities/blob/main/docs/secret-masking.md) that a workflow reads with Get Credential,
+  Get Secret and similar activities, wherever they occur in arguments, names, exception messages and events. Values of 8 characters
+  or more become `[redacted:secret]`. The credentials in the settings of Super count too, such as the header values for
+  OpenTelemetry. New codes are `SUPER-D053` to `SUPER-D055`.
 - `SuperCode.RecordMetric` and `SuperCode.IncrementCounter`, also on `CodedRun`, record [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) in coded
   workflows for M.Super.OpenTelemetry.Activities. The enum `MetricInstrument` and the names of the metrics in
   `TelemetryConventions` are new.

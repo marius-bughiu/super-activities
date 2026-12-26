@@ -765,17 +765,19 @@ public sealed class MetricTests
         Assert.Empty(receiver.Spans);
     }
 
-    [Fact]
-    public void NoCredentialLeavesWithAMetric()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoCredentialLeavesWithAMetric(bool read)
     {
         const string secret = "Pq7-synthetic-Zk9";
         using var receiver = new Receiver();
         using var job = Job(receiver);
         job.Settings[Keys.MetricTemporality] = "delta";
         var root = Workflow(Count("orders", 1, ("password", "hunter"), ("place", "north")), Record("amount", 1, ("note", "token " + secret)),
-            Transaction("Queue " + secret, ProcessingStatus.Successful));
-        // The attributes above were recorded before the workflow learned the credential.
-        root.Activities.Add(new CustomSpanTests.Learn(secret));
+            Count("parts", 1, (secret, "x")), Count(secret), Transaction("Queue " + secret, ProcessingStatus.Successful));
+        // The names and attributes above were recorded before the workflow learned the credential.
+        root.Activities.Add(new CustomSpanTests.Learn(secret, read));
         root.Activities.Add(Count("orders", 1, ("place", secret)));
         job.Run(root);
 
@@ -786,6 +788,24 @@ public sealed class MetricTests
         Assert.Contains(orders, static point => "north".Equals(point.Attributes.GetValueOrDefault("place")));
         // The number stays, without the text.
         Assert.Equal([new(Overflow, true)], One(receiver, "amount").Attributes);
+        Assert.Equal([new(Overflow, true)], One(receiver, "parts").Attributes);
+    }
+
+    // Super Initialize can bring other rules than the host, so an attribute from before it stays out.
+    [Fact]
+    public void AfterOtherSettingsOnlyTheNumberOfAnEarlierValueLeaves()
+    {
+        using var receiver = new Receiver();
+        using var job = Job(receiver);
+        var root = new Sequence { Activities = { Count("orders", 1, ("place", "north")), Initialize(), Count("orders", 2, ("place", "south")) } };
+        using (var supplied = new OpenTelemetryExtension(new ProjectSettings(new() { [Keys.Endpoint] = receiver.Address, [Keys.MetricTemporality] = "delta" })))
+        {
+            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [supplied]);
+            invoker.Extensions.Add(job.Executor);
+            invoker.Invoke(Limit);
+        }
+        Assert.Equal(["True=1", "south=2"], Of(receiver, "orders").OrderBy(static point => point.Value)
+            .Select(static point => $"{Assert.Single(point.Attributes).Value}={point.Value}"));
     }
 
     [Fact]

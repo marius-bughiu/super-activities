@@ -48,7 +48,8 @@ HMAC-SHA-256 of the [redaction policy](redaction-policy.md), in the same form as
 - Numbers, dates and other simple values use their invariant text. A decimal keeps its trailing zeros, so 5 and 5.0 are different.
 - Nothing and an empty text have the same hash.
 - A list, a table, a secure string or another object has no hash. Convert it to text first, for example to JSON. A text that contains a
-  credential of the run and a [sensitive name](telemetry-capture.md) such as `Password` have no hash either.
+  credential of the run or a [secret of the workflow](secret-masking.md), a text with more than 1,000,000 characters and a value with a
+  [sensitive name](telemetry-capture.md) such as `Password` have no hash either.
 
 A value without a hash is `null` in the record, and `hash_state` is `partial`. Without a key it is `no_key`. **Sealed** is then False and
 the log has `SUPER-D058`. The record is still there, so an auditor sees that the control ran without proof of its values.

@@ -2,6 +2,7 @@ using System.Activities.Tracking;
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Super.Extensions;
 
 namespace Super.Diagnostics.Activities;
@@ -42,15 +43,34 @@ internal sealed class Recording(RecorderSettings settings)
     private bool _shortened;
     private int _sensitiveValueCount;
 
-    // Never attempt to match newly resolved credentials against clipped
-    // strings. Retire the bytes before any further append, read or publish.
+    // Never attempt to match newly learned credentials against clipped strings. Check the
+    // others before any further append, read or publish. A transition whose names are whole
+    // and repeat none stays, because the steps before a failure often read a credential.
     private void CheckCredentials()
     {
         int current = RuntimeScope.Dispatcher?.Configuration?.SensitiveValueCount ?? 0;
         if (_sensitiveValueCount == current) return;
-        _sensitiveValueCount = current;
-        _lastFault = null;
+        var bytes = new ArrayBufferWriter<byte>(_ring.BytesUsed + Envelope);
+        using (var json = new Utf8JsonWriter(bytes)) _ring.WriteTo(json);
         _ring.DiscardHistory();
+        bool kept = false;
+        foreach (var item in JsonNode.Parse(bytes.WrittenSpan)!.AsArray())
+        {
+            bool reduced = (bool)item!["reduced"]!;
+            kept = !(reduced && _shortened) && IsSafe(item["displayName"]) && IsSafe(item["activityType"]) &&
+                IsSafe(item["workflowFile"]) && IsSafe(item["idRef"]);
+            if (!kept) continue;
+            if (reduced || !item["arguments"]!.AsObject().All(argument => IsSafe(argument.Key) && IsSafe(argument.Value)))
+            {
+                item["arguments"] = new JsonObject();
+                item["reduced"] = true;
+            }
+            _ring.Restore(Encoding.UTF8.GetBytes(item.ToJsonString()));
+        }
+        if (!kept) _lastFault = null;
+        _sensitiveValueCount = current;
+
+        static bool IsSafe(JsonNode? text) => (string?)text is var value && Safe(value, int.MaxValue) == value;
     }
 
     // Another extension can keep the public RunContext after completion.
@@ -163,7 +183,7 @@ internal sealed class Recording(RecorderSettings settings)
                         reduced = true;
                         continue;
                     }
-                    if (text.Length > 512) reduced = true;
+                    if (text.Length > 512 || ValueRedaction.OriginalLength(text) != null) reduced = true;
                     writer.WriteString(name, Safe(text, 512));
                     count++;
                 }

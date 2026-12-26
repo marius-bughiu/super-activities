@@ -165,6 +165,21 @@ public sealed class PresetTests
         });
     }
 
+    // The list spells a value for a header. A workflow can spell the same value for an address.
+    [Fact]
+    public void AValueOfTheHeaderListIsFoundInAnotherSpelling()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.CaptureArguments] = true;
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer%20My%26key%21long")))
+            job.Run(Workflow(Work("Step", "https://host/?q=My%26key%21long&n=1")));
+
+        Assert.All(receiver.Requests, request => Assert.Equal("Bearer My&key!long", request.Headers["Authorization"]));
+        Assert.Equal("https://host/?q=[redacted:secret]&n=1",
+            Assert.Single(receiver.Spans, span => span.Name == "Step").Attributes[TelemetryConventions.ArgumentPrefix + "Message"]);
+    }
+
     [Theory]
     [InlineData("Sentry", "x-sentry-auth=sentry%20sentry_key=" + Token, "sentry sentry_key=" + Token)]
     [InlineData("Sentry", "X-Sentry-Auth=Sentry%20sentry_version%3D7%2C%20sentry_key%3D" + Token + "%2C%20sentry_client%3Drpa",

@@ -130,15 +130,16 @@ internal sealed class RunTotals(RunSummaryExtension source)
         }
         _binding = run;
         _sensitiveValueCount = secrets;
-        // The report removes a new secret from whole names. A shortened text can hold a part of it.
-        int limit = owner.Policy.Redaction.MaxLength;
+        // The report removes a new secret from whole texts. A shortened one can hold a part of it.
         for (int i = 0; i < _listed; i++)
-            if (rebound || _slowest[i].Name.Length >= limit) _slowest[i].Name = ValueRedaction.RedactedValue;
+            if (Discard(_slowest[i].Name)) _slowest[i].Name = ValueRedaction.RedactedValue;
         foreach (var group in _groups.Values)
         {
-            group.Message = null;
-            if (rebound || group.Activity?.Length >= limit) group.Activity = ValueRedaction.RedactedValue;
+            if (Discard(group.Message)) group.Message = null;
+            if (Discard(group.Activity)) group.Activity = ValueRedaction.RedactedValue;
         }
+
+        bool Discard(string? text) => text != null && (rebound || ValueRedaction.OriginalLength(text) != null);
     }
 
     internal SummaryReport Report(RunContext run, ExtensionDispatchTrackingParticipant owner, SuperStatus status, RunEnd? end)
@@ -148,9 +149,8 @@ internal sealed class RunTotals(RunSummaryExtension source)
         {
             Protect(run, owner);
             var policy = owner.Policy.Redaction;
-            string Safe(string? text) =>
-                text == null ? ValueRedaction.RedactedValue : owner.Configuration?.Scrub(text, credentialsOnly: true) ?? text;
-            string Type(string name) => Safe(policy.Redact(name));
+            string Safe(string? text) => (text == null ? null
+                : policy.Redact(owner.Configuration?.Scrub(text, credentialsOnly: true) ?? text)) ?? ValueRedaction.RedactedValue;
             return new()
             {
                 Available = true, Partial = end == null, Run = run, ProcessName = run.ProcessName is { } process ? Safe(process) : null,
@@ -160,11 +160,11 @@ internal sealed class RunTotals(RunSummaryExtension source)
                 Gaps = owner.MissedRecords || owner.Segment == 1 && !_rootStarted,
                 Executed = _executed, Closed = _closed, Faulted = _faulted, Canceled = _canceled, NotStarted = _notStarted,
                 Retried = _retried, Hidden = _hidden,
-                Slowest = _slowest.Take(_listed).Select(item => new SlowActivity(Safe(item.Name), Type(item.Type),
+                Slowest = _slowest.Take(_listed).Select(item => new SlowActivity(Safe(item.Name), Safe(item.Type),
                     item.Instance, item.State, item.Start, item.Duration)).ToArray(),
                 FaultsObserved = owner.ObservesFaults, Handled = _handled, Unhandled = _unhandled,
                 Undecided = owner.PendingFaults, Withheld = _withheld, OtherExceptions = _other,
-                Exceptions = _groups.Select(pair => new ExceptionGroup(Type(pair.Key.Type), pair.Value.Kind,
+                Exceptions = _groups.Select(pair => new ExceptionGroup(Safe(pair.Key.Type), pair.Value.Kind,
                     Safe(pair.Value.Activity), pair.Value.Handled, pair.Value.Unhandled,
                     pair.Value.Message is { } message ? Safe(message) : null))
                     .OrderByDescending(group => group.Handled + group.Unhandled).ToArray(),

@@ -3,7 +3,9 @@ using System.Activities.DesignViewModels;
 using System.Activities.Statements;
 using System.Activities.XamlIntegration;
 using System.ComponentModel;
+using System.Net;
 using System.Reflection;
+using System.Security;
 using System.Text.Json;
 using System.Xml.Linq;
 using Super.Activities;
@@ -38,6 +40,18 @@ public sealed class MetadataTests
             foreach (var registration in registrations)
                 await Validate(assembly, registration, icons);
         }
+    }
+
+    // Super masks a secret only if it knows that the step returns one.
+    [Fact]
+    public void EveryActivityWithASecretOutputIsKnownToTheMasking()
+    {
+        var found = ShippingAssemblies.Select(Assembly.Load).SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(Activity)) && type.GetProperties().Any(property =>
+                property.PropertyType == typeof(OutArgument<SecureString>) || property.PropertyType == typeof(OutArgument<NetworkCredential>)))
+            .Select(type => type.FullName!).ToArray();
+        Assert.Contains("Super.Http.Activities.GetOAuthToken", found);
+        Assert.Empty(found.Where(type => SecurityActivityMap.Default.SecretKind(type, null) == null));
     }
 
     [Fact]

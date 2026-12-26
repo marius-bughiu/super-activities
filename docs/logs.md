@@ -68,7 +68,8 @@ A Log Message that fails, for example because its expression throws an exception
 
 Super filters each message like an argument value. The [redaction policy](redaction-policy.md) removes what it recognizes, such as card
 numbers and passwords in JSON. Random digits of an ID can look like a card number. Super then masks a part of the ID.
-A message that repeats a credential from Super's own settings reads `Configuration details withheld.`
+A message that repeats a credential from Super's own settings reads `Configuration details withheld.` A
+[secret that the workflow read](secret-masking.md), such as a password from **Get Credential**, becomes `[redacted:secret]` in it.
 **No filter recognizes everything.** A name, an address or an order number in a sentence leaves the Robot. Read your messages before you turn
 this on.
 

@@ -76,6 +76,27 @@ public sealed class PrivacyTests
         Assert.Equal(("Portal", "Training"), (_memory.Actions[0].Input("AssetName"), _memory.Actions[0].Input("FolderPath")));
     }
 
+    // The project joins the password into an address. The name of the argument says nothing about it.
+    [Fact]
+    public void APasswordThatAStepReadIsMaskedInLaterRecords()
+    {
+        var password = new Variable<SecureString>();
+        InArgument<string> address = new(context => "https://example.invalid/?p=" + new System.Net.NetworkCredential("", password.Get(context)).Password);
+        Run(new Sequence
+        {
+            Variables = { password },
+            Activities =
+            {
+                new GetRobotCredential { AssetName = "Portal", Secret = Canary, Password = password },
+                new NetHttpRequest { RequestUrl = address },
+                SecurityActivityTests.Send(Canary, [])
+            }
+        }, rules: """[{"displayName":"*","arguments":["AssetName","RequestUrl"]}]""");
+        Assert.Equal("https://example.invalid/?p=[redacted:secret]", _memory.Actions[1].Input("RequestUrl"));
+        Assert.Contains("https://example.invalid/?p=[redacted:secret]", _observer.Seen);
+        Assert.DoesNotContain(Canary, _memory.Text + string.Join('\n', _observer.Seen));
+    }
+
     // These activities name the credential in another input. Their real argument names are in tools/siem.
     [Theory]
     [InlineData("Get Username/Password", null)]

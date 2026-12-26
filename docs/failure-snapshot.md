@@ -103,10 +103,11 @@ or sink submissions. Both features can run together.
   copied into a new string still require care. [Capture levels](capture-level.md) Off and Summary
   omit the individual source. No exception Data, file paths from stack frames,
   line numbers or original exception objects are serialized.
-- Resolve credentials early. If Catch resolves a new secret through Super
-  configuration, the recorder discards earlier transitions, including clipped
-  arguments. A fault captured before that change has `sourceStatus` set to
-  `unavailable`, empty path and exception lists and `truncated` set to true.
+- Read credentials early. If Catch reads a new secret, Super removes it from
+  the details of the fault, and the recorder [checks earlier transitions](flight-recorder.md#keep-values-private).
+  Details that were already shortened could contain a part of the secret. Then
+  `sourceStatus` is `unavailable`, the path and exception lists are empty and
+  `truncated` is true.
   A successful manual save still suppresses a duplicate on rethrow. Earlier
   exports and copies already returned to a workflow cannot be recalled.
 - For **Variables**, pass a dictionary of deliberately selected named scalar

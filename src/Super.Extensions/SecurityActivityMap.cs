@@ -75,7 +75,21 @@ internal sealed class SecurityActivityMap
     internal static string TypeName(Type type) =>
         (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? string.Empty;
 
-    private static bool IsSecretRead(string? kind) => kind is "credential.read" or "asset.read" or "secret.read";
+    internal const string Secret = "secret.read", Credential = "credential.read", Asset = "asset.read";
+    private static bool IsSecretRead(string? kind) => kind is Secret or Credential or Asset;
+
+    /// <summary>
+    /// How a step reads secrets, or null. A label that names more secret outputs wins over the one of the default map, and
+    /// no label can hide that a step reads them.
+    /// </summary>
+    internal string? SecretKind(string clrType, string? rule)
+    {
+        string? own = _overrides.GetValueOrDefault(clrType), known = Known.GetValueOrDefault(clrType);
+        // Each has a SecureString output for the secret. Their String outputs hold the same value or ordinary data.
+        if (clrType is "Super.Http.Activities.GetOAuthToken" or "Super.Http.Activities.CreateJwt" or "Super.Config.Activities.GetConfigValue") known = Asset;
+        bool Is(string kind) => rule == kind || own == kind || known == kind;
+        return Is(Secret) ? Secret : Is(Credential) ? Credential : Is(Asset) ? Asset : null;
+    }
 
     // No UiPath type identifies an MCP call by itself, so mcp.invoke is available to overrides only.
     internal static string Kind(string value) =>

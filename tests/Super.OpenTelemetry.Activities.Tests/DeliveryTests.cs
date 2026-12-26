@@ -159,25 +159,25 @@ public sealed class DeliveryTests
     [Fact]
     public async Task ConcurrentJobsKeepTheirOwnCollectorHeadersAndResource()
     {
-        var jobs = Enumerable.Range(0, 6).Select(i => (Receiver: new Receiver(), Name: $"Service {i}")).ToArray();
+        var jobs = Enumerable.Range(0, 6).Select(i => (Receiver: new Receiver(), Name: $"Service {i}", Key: $"collector-key-{i}")).ToArray();
         await Task.WhenAll(jobs.Select(item => Task.Run(() =>
         {
             using var job = new TestJob(item.Receiver.Address);
             job.Settings[Keys.ServiceName] = item.Name;
             job.Settings[Keys.Headers] = "asset:Collector";
             var root = Workflow(Work(item.Name), new Delay { Duration = TimeSpan.FromMilliseconds(20) });
-            var secret = new Dictionary<string, SecureString> { ["Collector"] = new NetworkCredential("", "x-key=" + item.Name).SecurePassword };
+            var secret = new Dictionary<string, SecureString> { ["Collector"] = new NetworkCredential("", "x-key=" + item.Key).SecurePassword };
             ((SuperInitialize)root.Activities[0]).Credentials = new InArgument<Dictionary<string, SecureString>>(_ => secret);
             job.Run(root);
 
-            Assert.All(item.Receiver.Requests, request => Assert.Equal(item.Name, request.Headers["x-key"]));
+            Assert.All(item.Receiver.Requests, request => Assert.Equal(item.Key, request.Headers["x-key"]));
             Assert.Equal([job.Id.ToString("N")], item.Receiver.Spans.Select(span => span.TraceId).Distinct());
             Assert.All(item.Receiver.Spans, span => Assert.Equal(item.Name, span.Resource["service.name"]));
             Assert.Single(item.Receiver.Spans, span => span.Name == item.Name);
             Assert.Empty(job.Warnings);
-            Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(item.Name));
+            Assert.DoesNotContain(job.Robot.Messages, message => message.Contains(item.Key));
         })));
-        foreach (var (receiver, _) in jobs) receiver.Dispose();
+        foreach (var (receiver, _, _) in jobs) receiver.Dispose();
     }
 
     [Fact]

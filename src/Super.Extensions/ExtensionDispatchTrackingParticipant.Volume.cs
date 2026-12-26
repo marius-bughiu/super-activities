@@ -9,15 +9,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     // Only detached, already-redacted snapshots and their destinations may cross callbacks.
     private sealed class ActivityGroup
     {
-        internal List<(SinkPipeline Target, SinkEvent Snapshot)>? Pending;
+        internal List<(SinkPipeline Target, SinkEvent Snapshot, Action<SinkEvent>? OnPrepared)>? Pending;
         internal SpanTree.Node? Span;
+        internal int Secrets;
         internal bool Selected;
 
-        internal void Send()
+        // The workflow can have learned a credential while the events waited.
+        internal void Send(int secrets)
         {
             Selected = true;
             if (Pending == null) return;
-            foreach (var (target, item) in Pending) target.AdmitDeferred(item);
+            foreach (var (target, item, onPrepared) in Pending)
+                if (secrets == Secrets) target.AdmitDeferred(item);
+                else target.FilterAndAdmitDeferred(item, onPrepared);
             Pending = null;
         }
     }
@@ -51,7 +55,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private readonly record struct Completed(string Type, string State, bool Root, TimeSpan? Duration,
         ActivitySettings Settings, RunContext Run);
 
-    internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item)
+    internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item, Action<SinkEvent>? onPrepared)
     {
         var activity = new Completed(context.TypeName, SelectionState(context.InstanceId, context.State), context.IsRoot,
             context.Duration, context.Settings, context.Run);
@@ -60,7 +64,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
         // Immediate and overflow decisions can already have released this group.
         if (_group!.Selected) return target.AdmitPrepared(item);
-        if (_tail!.BufferedCount > 0) (_group.Pending ??= new()).Add((target, item));
+        if (_tail!.BufferedCount > 0) (_group.Pending ??= new()).Add((target, item, onPrepared));
         return true;
     }
 
@@ -92,7 +96,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             return;
         }
 
-        _group = new() { Span = span };
+        _group = new() { Span = span, Secrets = SecretCount };
         Tail(activity.Run).Add(_group, bytes, activity.Root || _definitionActivity is ISpanScope,
             activity.State == ActivityStates.Faulted, activity.Duration);
     }
@@ -112,7 +116,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private void Release(ActivityGroup group)
     {
-        group.Send();
+        group.Send(SecretCount);
         KeepSpan(group.Span);
     }
 

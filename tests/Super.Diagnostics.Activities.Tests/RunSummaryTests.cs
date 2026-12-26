@@ -535,6 +535,34 @@ public sealed class RunSummaryTests : IDisposable
         Assert.DoesNotContain("argument-canary", record);
     }
 
+    // A message or a name that was whole loses only the value itself.
+    [Theory]
+    [InlineData("mask", "[redacted:secret]")]
+    [InlineData("drop", null)]
+    public void ASecretThatAStepReadsLaterLeavesTheRestOfTheReport(string mode, string? marker)
+    {
+        Run(new Sequence
+        {
+            Activities =
+            {
+                Recover(new Fail(new InvalidOperationException("Refused vault-canary-value")) { DisplayName = "Use vault-canary-value" }),
+                Recover(new Fail(new TimeoutException("Slow answer")) { DisplayName = "Call" }),
+                Recover(new Fail(new ArgumentException(new string('a', ValueRedaction.DefaultMaxLength - 5) + "vault-canary-value")) { DisplayName = "Long" }), new ReadSecret()
+            }
+        }, new(true, Messages: true), new() { [SuperExtensionsSettingKeys.RedactionPolicy] = $$"""{"id":"late","mode":"{{mode}}"}""" });
+        Assert.DoesNotContain("vault", Assert.Single(_sink.Records));
+        var groups = Summary().GetProperty("exceptions"u8).GetProperty("groups"u8).EnumerateArray().ToDictionary(group => Name(group)!);
+        Assert.Equal(marker == null ? "[redacted]" : "Refused " + marker, groups[marker == null ? "[redacted]" : "Use " + marker].GetProperty("message"u8).GetString());
+        Assert.Equal("Slow answer", groups["Call"].GetProperty("message"u8).GetString());
+        Assert.Null(groups["Long"].GetProperty("message"u8).GetString());
+    }
+
+    private sealed class ReadSecret : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Secrets.Add("vault-canary-value");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

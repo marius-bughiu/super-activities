@@ -184,7 +184,7 @@ checks remain pending.
 If one extension enables argument capture, every applicable extension can see
 the redacted string snapshots. Read `context.Arguments` as strings even for numeric inputs.
 Choose masking, omission or credential-backed tokens in the
-[redaction policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md). Review the [capture rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md)
+[redaction policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md). Super also [masks the passwords and secrets](https://github.com/marius-bughiu/super-activities/blob/main/docs/secret-masking.md) that the workflow reads. Review the [capture rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md)
 before enabling capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.

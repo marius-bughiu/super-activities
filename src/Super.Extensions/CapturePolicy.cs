@@ -130,7 +130,7 @@ internal sealed class CapturePolicy
             }
 
             // Never hand an extension a live object or mutable collection.
-            if (Redaction.TryWrite(pair.Value) is not { } text) continue;
+            if (Write(activity, pair.Key, pair.Value) is not { } text) continue;
             kept[pair.Key] = text;
             // The written text can be cut or hold a token in place of a detected part, so two different values can
             // look the same there. Only here is the original still at hand.
@@ -138,6 +138,15 @@ internal sealed class CapturePolicy
                 (hashes ??= new(StringComparer.Ordinal))[pair.Key] = hash;
         }
         return kept.Count == 0 ? Empty : hashes == null ? new ReadOnlyDictionary<string, object?>(kept) : new FingerprintedArguments(kept, hashes);
+    }
+
+    // A masked secret is reported with its place.
+    private string? Write(Activity activity, string name, object? value)
+    {
+        if (!Redaction.KnowsSecrets) return Redaction.TryWrite(value);
+        SecretFingerprints.Place = (activity, name);
+        try { return Redaction.TryWrite(value); }
+        finally { SecretFingerprints.Place = null; }
     }
 
     internal void Forget(Activity activity)
@@ -206,7 +215,7 @@ internal sealed class CapturePolicy
     /// Names of the activity's In arguments: its argument properties, the arguments of a workflow
     /// loaded from XAML (<see cref="DynamicActivity"/>), and argument dictionaries such as Invoke Workflow File's.
     /// </summary>
-    private static HashSet<string> InputNames(Activity activity)
+    internal static HashSet<string> InputNames(Activity activity)
     {
         var inputs = new HashSet<string>(StringComparer.Ordinal);
         if (activity is DynamicActivity dynamic)

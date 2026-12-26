@@ -86,9 +86,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         string? Limit(string? text)
         {
             if (text != null && Configuration != null) text = Configuration.Scrub(text);
-            if (text == null || text.Length <= 512) return text;
+            if (text == null || text.Length <= 512 && ValueRedaction.OriginalLength(text) == null) return text;
             truncated = true;
-            return text[..(char.IsHighSurrogate(text[511]) ? 511 : 512)];
+            return text.Length <= 512 ? text : text[..(char.IsHighSurrogate(text[511]) ? 511 : 512)];
         }
         string Label(string text) => Limit(redaction.Redact(text)) ?? ValueRedaction.RedactedValue;
 

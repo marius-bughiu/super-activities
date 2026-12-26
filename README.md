@@ -342,7 +342,8 @@ out of display names, event names, property names, free text and exception messa
 
 Both paths filter sensitive property names and replace recognized sensitive types with markers.
 The [redaction policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md) masks recognized
-values before observers and delivery. For regulated workflows, use `allowListOnly` with reviewed
+values before observers and delivery. Super also
+[masks the passwords and secrets](https://github.com/marius-bughiu/super-activities/blob/main/docs/secret-masking.md) that a workflow reads with **Get Credential** or **Get Secret**. For regulated workflows, use `allowListOnly` with reviewed
 activity rules and a list of explicit properties. Extension authors upgrading from 1.0.1 should
 read `context.Arguments` as string snapshots. Remove casts to the original input types.
 You can add name fragments and type names and change the default 1,024-character length limit in

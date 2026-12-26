@@ -123,8 +123,8 @@ Tracking delivery can lag execution. A read reflects records already delivered.
 
 The ring reserves 512 bytes for the envelope and four bytes per transition
 for framing. Oldest entries leave first when either limit is reached.
-`dropped` counts evictions, records that could not fit and history discarded
-when the run learns a new credential. Oversized records
+`dropped` counts evictions, records that could not fit and transitions removed
+[because of a new credential](#keep-values-private). Oversized records
 can retain a shorter identity with no arguments. A transition marked
 `reduced` lost detail. The limit covers retained data and the compact
 UTF-8 snapshot. Serialization, returned strings, sink queues and workflow
@@ -147,10 +147,12 @@ sensitive. Check [Studio's Private setting](https://docs.uipath.com/studio/stand
 and configure exclusions on targets where that checkbox is unavailable.
 Explicit logging and manual exports remain the workflow author's responsibility.
 
-Resolve credentials through Super configuration before recording sensitive
-steps. When the run learns a new secret, the recorder discards older transitions
-before its next append, read or export. A clipped value could contain just
-part of the secret. This cannot recall copies already returned or published.
+Read credentials before the steps that use them. When the run learns a new
+secret, the recorder checks the older transitions before its next append, read
+or export. It removes a transition if one of its names repeats the secret, and
+only the arguments if one of them does. A clipped name or value could contain
+just part of the secret, so it does not stay either. This cannot recall copies
+already returned or published.
 
 ## Record a test
 
