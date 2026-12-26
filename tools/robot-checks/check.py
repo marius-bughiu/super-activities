@@ -54,7 +54,7 @@ TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
-BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
+BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate", "Template")}
 # Two jobs share these projects on Windows, where they take longer.
 PARTS = {"core": ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Evidence"),
          "features": tuple(FEATURES)}

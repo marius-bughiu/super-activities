@@ -177,8 +177,9 @@ changes for 2.0. The compatibility exceptions below predate the deprecation wind
 The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions,
 Core, Extensions and App Insights in that order. Test the four together. Verify the
 standalone [Retry With Backoff](../tools/robot-checks/retry/README.md),
-[Poll Until](../tools/robot-checks/poll/README.md) and
-[validation](../tools/robot-checks/validate/README.md) activities separately before release.
+[Poll Until](../tools/robot-checks/poll/README.md),
+[validation](../tools/robot-checks/validate/README.md) and
+[template](../tools/robot-checks/template/README.md) activities separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |

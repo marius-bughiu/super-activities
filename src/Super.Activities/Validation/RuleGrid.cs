@@ -50,21 +50,11 @@ internal static class RuleGrid
             .Where(key => key.Count() == 1).Select(key =>
                 $"{ValueText.Describe(key.First().Field)}: no other column has the rule unique {ValueText.Describe(key.Key)}."));
 
-        var name = culture?.Get(context)?.Trim();
-        var reader = new ValueReader(CultureInfo.InvariantCulture);
-        try
-        {
-            if (!string.IsNullOrEmpty(name)) reader = new(CultureInfo.GetCultureInfo(name, predefinedOnly: true));
-        }
-        catch (CultureNotFoundException) { mistakes.Add($"Culture: {ValueText.Describe(name)} is not a known name. Use one such as de-DE."); }
-
+        var reader = new ValueReader(StepSettings.Culture(context, culture, out var mistake) ?? CultureInfo.InvariantCulture);
+        if (mistake != null) mistakes.Add(mistake);
         if (mistakes.Count == 0) return (fields, reader);
         throw new ArgumentException($"{activity} has invalid settings." + string.Concat(mistakes.Select(mistake => Environment.NewLine + mistake)));
     }
-
-    // Studio can keep a cleared field as null or as an empty argument. Neither may turn the exception off.
-    internal static bool Throws(CodeActivityContext context, InArgument<bool>? throwOnInvalid) =>
-        throwOnInvalid?.Expression == null || throwOnInvalid.Get(context);
 
     internal static string NotInScope(string name) => $"{ValueText.Describe(name)}: no argument or variable in scope has this name.";
 }

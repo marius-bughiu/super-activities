@@ -2,7 +2,9 @@ Use Retry With Backoff to repeat a safe step with a bounded wait between
 attempts. Use Poll Until to wait for a file, a remote job or another value to
 reach the state you need within a time limit. Use Validate Arguments and Validate
 Data Table to find every problem in the input of a workflow. They raise one business
-exception or return a list. The package works independently of Super Initialize and
+exception or return a list. Use Render Template or Render Template File to build the
+text of an email, a ticket or a file from a template and data. Use Validate Template to
+find mistakes in a template. The package works independently of Super Initialize and
 the telemetry packages. It targets Windows and cross-platform projects. Live Robot
 and Studio designer verification is pending.
 

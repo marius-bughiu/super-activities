@@ -51,7 +51,7 @@ fresh Windows and Linux checkouts. Two jobs per system share the suites.
 
 | Directory | What to change here |
 | --- | --- |
-| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [retries, polling and input validation](tests/Super.Activities.Tests) |
+| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [retries, polling, input validation and templates](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), [AI audit records](docs/ai-audit-records.md), the signed [audit trail](docs/audit-trail.md) with [evidence](docs/audit-evidence.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
 | [Super.Banking.Activities](src/Super.Banking.Activities) | [Bank statements and SEPA payment files](docs/bank-files.md) with own readers for camt, MT940 and BAI2, checks before a payment file is written and [tests with invented files](tests/Super.Banking.Activities.Tests) |
 | [Super.Calendar.Activities](src/Super.Calendar.Activities) | Standalone [business calendar](docs/business-calendar.md) with holiday sources, deadlines, cron times and [workflow tests](tests/Super.Calendar.Activities.Tests) |

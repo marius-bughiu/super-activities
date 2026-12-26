@@ -1,0 +1,15 @@
+<h1>{{Title}}</h1>
+{{! One row for each row of the data table. }}
+{{#each Orders}}
+{{#if @first}}
+<table>
+  <tr><th>#</th><th>Customer</th><th>Due</th><th>Amount</th></tr>
+{{/if}}
+  <tr{{#if Late}} class="late"{{/if}}><td>{{@number}}</td><td>{{Customer}}</td><td>{{[Due Date]:yyyy-MM-dd}}</td><td>{{Amount:N2}} {{../Currency}}</td></tr>
+{{#if @last}}
+</table>
+{{/if}}
+{{else}}
+<p>There are no open orders.</p>
+{{/each}}
+{{> parts/footer.html}}

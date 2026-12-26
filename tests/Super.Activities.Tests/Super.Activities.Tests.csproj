@@ -20,7 +20,9 @@
     <None Include="../../tools/robot-checks/retry/*.xaml" Link="Retry/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/robot-checks/poll/*.xaml" Link="Poll/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/robot-checks/validate/*" Link="Validate/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/robot-checks/template/*" Link="Template/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/poll-*/*.xaml" Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/reframework-validation/*" Link="Samples/reframework-validation/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/html-report/**" LinkBase="Samples/html-report" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

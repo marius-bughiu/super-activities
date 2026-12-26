@@ -84,6 +84,6 @@ public sealed class ValidateDataTable : CodeActivity
         Errors?.Set(context, errors);
         ValidRows?.Set(context, check.Copy(withErrors: false));
         ErrorRows?.Set(context, check.Copy(withErrors: true));
-        if (errors.Length > 0 && RuleGrid.Throws(context, ThrowOnInvalid)) throw ValidationReport.Failure(Name, errors);
+        if (errors.Length > 0 && StepSettings.IsOn(context, ThrowOnInvalid)) throw ValidationReport.Failure(Name, errors);
     }
 }

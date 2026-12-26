@@ -808,6 +808,18 @@ class RobotCheckTests(unittest.TestCase):
                 raised, separated = main.findall(".//{*}ValidateDataTable")
                 self.assertEqual((raised.get("ThrowOnInvalid"), separated.get("ThrowOnInvalid")), (None, "False"))
 
+    def test_template_uses_only_the_standalone_activities_package(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                project = check.project(self.root, "Template", "net8.0", platform, "2.0.0-probe.1")
+                manifest = json.loads((project / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
+                path = project / manifest["main"]
+                self.assertEqual(path.read_bytes(), check.BUILDING_BLOCKS["Template"].read_bytes())
+                main = ET.parse(path)
+                self.assertEqual([len(main.findall(f".//{{*}}{name}"))
+                                  for name in ("RenderTemplate", "RenderTemplateFile", "ValidateTemplate")], [3, 1, 1])
+
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, *check.FEATURES.values(), *check.PROVIDERS):

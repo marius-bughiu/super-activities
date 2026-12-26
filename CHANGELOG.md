@@ -254,6 +254,10 @@ for affected and patched versions.
   [Validate Arguments](src/Super.Activities/Documentation/activities/ValidateArguments.md)
   and [Validate Data Table](src/Super.Activities/Documentation/activities/ValidateDataTable.md)
   collect every problem in the input and raise one business exception or return the list.
+  [Render Template](src/Super.Activities/Documentation/activities/RenderTemplate.md),
+  [Render Template File](src/Super.Activities/Documentation/activities/RenderTemplateFile.md) and
+  [Validate Template](src/Super.Activities/Documentation/activities/ValidateTemplate.md)
+  build text and HTML from a template and the data of a workflow.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.

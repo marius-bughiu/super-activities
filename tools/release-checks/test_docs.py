@@ -60,6 +60,19 @@ class GeneratorTests(unittest.TestCase):
                     "`IncludeRejectedValues` | `InArgument<Boolean>` | No | `False` |",
                     "`ErrorRows` | `OutArgument<DataTable>` | No | `unset` |",
                 ],
+                "RenderTemplate": [
+                    "`Template` | `InArgument<string>` | Yes | `unset` |",
+                    "`Data` | `InArgument<Object>` | Yes | `unset` |",
+                    "`EncodeHtml` | `InArgument<Boolean>` | No | `True` |",
+                    "`Strict` | `InArgument<Boolean>` | No | `True` |",
+                    "`Result` | `OutArgument<string>` | No | `unset` |",
+                ],
+                "RenderTemplateFile": [
+                    "`TemplateFile` | `InArgument<string>` | Yes | `unset` |",
+                ],
+                "ValidateTemplate": [
+                    "`Errors` | `OutArgument<TemplateError[]>` | No | `unset` |",
+                ],
             }.items():
                 page = (Path(temp) / f"activities/{name}.md").read_text(encoding="utf-8")
                 for line in lines:
