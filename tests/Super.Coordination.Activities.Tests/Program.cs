@@ -49,9 +49,13 @@ internal static class Program
 
     private static void Call(CoordinationProvider provider, string circuit, int hold, long repaired, long end)
     {
+        var robot = Robot.Create();
         var body = Step(() =>
         {
-            Console.WriteLine($"enter {Stopwatch.GetTimestamp()}");
+            var start = Stopwatch.GetTimestamp();
+            // The scope has already logged if this call tests the dependency.
+            if (robot.Texts(TraceEventType.Information).Any(text => text.EndsWith("after its break."))) Console.WriteLine($"test {start}");
+            Console.WriteLine($"enter {start}");
             Thread.Sleep(hold);
             var time = Stopwatch.GetTimestamp();
             Console.WriteLine($"exit {time}");
@@ -59,7 +63,10 @@ internal static class Program
         });
         do
         {
-            try { WorkflowInvoker.Invoke(Backend.Circuit(provider, circuit, threshold: 5, body)); }
+            robot.Lines.Clear();
+            var invoker = new WorkflowInvoker(Backend.Circuit(provider, circuit, threshold: 5, body));
+            invoker.Extensions.Add(robot.Runtime);
+            try { invoker.Invoke(); }
             catch (DependencyException) { }
             catch (CircuitOpenException) { Thread.Sleep(50); }
         }
