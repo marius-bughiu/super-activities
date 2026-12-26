@@ -113,7 +113,7 @@ flowchart TB
 | --- | --- | --- |
 | 1, 2 | Packages from a feed to the package folder, and from there into the job | [SUPER-H004 to H009](host-hardening.md#super-h004) |
 | 3 | Settings and secrets of the operator | [Order of the sources](../configuration.md#choose-a-source) |
-| 4 | Activity names, states and times. Argument values only if someone turns capture on. | [What can leave a workflow](../telemetry-capture.md) |
+| 4 | Activity names, states and times. Argument values and log messages only if someone turns them on. | [What can leave a workflow](../telemetry-capture.md) |
 | 5 | A request for the job, its activities and its faults, over HTTPS | [Data](M.Super.AppInsights.Activities.md#data) |
 | 6 | A client ID with a secret or a federated token, or a request to the Azure host, in exchange for a token | [Destinations](M.Super.AppInsights.Activities.md#destinations) |
 | 7 | Usage statistics of the SDK. **On by default** until you set two variables. | [How to stop them](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) |
@@ -121,7 +121,7 @@ flowchart TB
 | 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
 | 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
-| 13 | Spans, metrics or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
+| 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, and signed records | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
 | 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
 

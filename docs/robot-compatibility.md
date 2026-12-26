@@ -900,6 +900,21 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    with the [guide](custom-spans.md#application-insights).
 4. **Pause.** Put a **Wait for** activity of a long-running workflow into Start Span. Expect one span with the same name in each part.
 
+### Verify log messages
+
+**Every check below is unverified.** Turn on **Send log messages** and use a test collector and synthetic texts.
+
+1. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Send log messages** and the list of **Minimum log level** in Project Settings. Values must
+   survive save and reopen for Debug and Run.
+2. **Robot.** On Robot 24.10 and 2026.10 run one Log Message for each level, one without a level and one with a number as its message.
+   Compare the text, the level and the span with the Robot log. The Robot log must not change. Repeat with the logging level of the
+   Robot set to **Error**. The messages must still arrive.
+3. **Private.** Set **Private** on a Log Message and on a container around another one. Neither text may leave.
+4. **Invoke Workflow File.** Log in a file that is invoked without **Isolated** and in an isolated one. Record which messages arrive and which
+   span they name.
+5. **Backends.** With a test account send messages to each [backend that takes logs](opentelemetry-backends.md). Open a message from its
+   span and the span from its message.
+
 ### Verify metrics
 
 **Every check below is unverified.** Use the [metrics sample](../samples/metrics/README.md) with synthetic data.

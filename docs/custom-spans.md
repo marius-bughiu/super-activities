@@ -112,7 +112,8 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
   have only a part of the credential, so it becomes `[redacted]` then. Texts, numbers and dates that no rule
   changed stay. What was already sent, such as a finished step inside, cannot be changed anymore.
 - **Selection.** You asked for a Start Span, so it is sent even if the volume policy leaves out other
-  successful activities. It counts towards `perJob` and `perMinute`.
+  successful activities. It counts towards `perJob` and `perMinute`. Beyond these limits it is sent only if a step
+  or a [log message](logs.md#which-span-a-message-names) inside it was already sent.
 - **Rules.** An [activity rule](activity-rules.md) or a [capture level](capture-level.md) can hide a Start Span. `Off` and
   `Summary` always hide it, `Errors` unless it fails. A fault that a **Try Catch** around the scope handles counts as a failure too.
   What its steps add goes to the next span that no rule can hide, because the outcome is still open at that time. The

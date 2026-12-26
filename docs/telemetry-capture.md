@@ -63,6 +63,10 @@ messages even with capture off. The [App Insights](app-insights-transactions.md#
 [OpenTelemetry](opentelemetry.md#private-data) exporters send the type of an exception. They send
 argument values and filtered messages only after a separate opt-in for each, and never a stack trace.
 
+**Log messages** leave the Robot only if [Send log messages](logs.md#private-data) of the OpenTelemetry package is on,
+in the project or through the variable `SUPER_OPENTELEMETRY_LOGS`. The same policy and rules filter them, but they need
+no argument capture. A logged exception then leaves with its type and message, also without the opt-in for exception messages.
+
 **Install only trusted extensions.** They execute in the workflow process and can access
 activity definitions and [run metadata](run-context.md). For new properties, call
 `context.Redaction.SerializeProperties` with the complete set so Super can check label pairs.

@@ -453,6 +453,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
         }
 
+        SpanTree.Node? node = null;
         if (_spans != null)
         {
             try
@@ -462,10 +463,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 {
                     Prepare(capture: _spanArguments);
                     // Another extension can have captured them. They would only count towards the volume limits.
-                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null);
+                    node = EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null);
                 }
             }
             catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
+        }
+
+        // After its span, because only now it is known whether the volume policy keeps that one.
+        if (_logSinks.Length > 0 && asr.State == ActivityStates.Closed && !neverRan && asr.Activity.TypeName == LogMessage)
+        {
+            try
+            {
+                Prepare(capture: false);
+                SendLog(asr, time, activity, settings!, safeName!, node);
+            }
+            catch (Exception ex) { Failures.RecordDispatcherFailure("log message", ex); }
         }
 
         _group = null;
@@ -485,7 +497,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null && _metricSinks.Length == 0 &&
+            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null && _metricSinks.Length == 0 && _logSinks.Length == 0 &&
                 !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }

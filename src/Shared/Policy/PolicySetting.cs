@@ -94,6 +94,7 @@ internal sealed record PolicySetting(string Key, PolicyMerge Merge, int Default 
         new("Super.OpenTelemetry.AllowPlainHttp", PolicyMerge.OnlyFalse),
         new("Super.OpenTelemetry.CaptureArguments", PolicyMerge.OnlyFalse),
         new("Super.OpenTelemetry.CaptureExceptionMessages", PolicyMerge.OnlyFalse),
+        new("Super.OpenTelemetry.Logs", PolicyMerge.OnlyFalse),
         new("Super.Siem.Enabled", PolicyMerge.OnlyTrue, Extension: "Super.Siem.Activities.SecurityEventForwarder", Invalid: Ignored),
         new("Super.Siem.CaptureInputs", PolicyMerge.OnlyFalse),
         new("Super.Siem.File.RetentionDays", PolicyMerge.Highest, Default: 7, Max: 3650),

@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.OpenTelemetry.Activities</PackageId>
     <MinVerTagPrefix>M.Super.OpenTelemetry.Activities-v</MinVerTagPrefix>
-    <Description>Send each UiPath job as one OpenTelemetry trace to any OTLP/HTTP collector, with a span per workflow activity, and its durations, faults and queue transactions as metrics. Add your own spans, attributes, events and metrics. Does not load the OpenTelemetry SDK.</Description>
+    <Description>Send each UiPath job as one OpenTelemetry trace to any OTLP/HTTP collector, with a span per workflow activity, and its durations, faults and queue transactions as metrics. Can add log messages to the trace. Add your own spans, attributes, events and metrics. Does not load the OpenTelemetry SDK.</Description>
     <PackageTags>UiPathActivities UiPath RPA OpenTelemetry OTLP tracing spans metrics collector observability</PackageTags>
   </PropertyGroup>
   <ItemGroup>

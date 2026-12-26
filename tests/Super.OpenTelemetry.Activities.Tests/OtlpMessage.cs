@@ -7,7 +7,7 @@ using Xunit;
 namespace Super.OpenTelemetry.Activities.Tests;
 
 /// <summary>
-/// Decodes OTLP traces and metrics with the names, numbers and types of the official definitions. Google's reader
+/// Decodes OTLP traces, metrics and logs with the names, numbers and types of the official definitions. Google's reader
 /// handles the protobuf format. Shares no code or constant with the encoder. An unknown field or a
 /// wrong wire type fails the test.
 /// </summary>
@@ -35,6 +35,10 @@ internal sealed class OtlpMessage
         Histogram: 1 data_points HistogramDataPoint*, 2 aggregation_temporality enum
         NumberDataPoint: 2 start_time_unix_nano fixed64, 3 time_unix_nano fixed64, 4 as_double double, 7 attributes KeyValue*, 8 flags uint32
         HistogramDataPoint: 2 start_time_unix_nano fixed64, 3 time_unix_nano fixed64, 4 count fixed64, 5 sum double, 6 bucket_counts fixed64+, 7 explicit_bounds double+, 9 attributes KeyValue*, 10 flags uint32, 11 min double, 12 max double
+        ExportLogsServiceRequest: 1 resource_logs ResourceLogs*
+        ResourceLogs: 1 resource Resource, 2 scope_logs ScopeLogs*, 3 schema_url string
+        ScopeLogs: 1 scope InstrumentationScope, 2 log_records LogRecord*, 3 schema_url string
+        LogRecord: 1 time_unix_nano fixed64, 2 severity_number enum, 3 severity_text string, 5 body AnyValue, 6 attributes KeyValue*, 7 dropped_attributes_count uint32, 8 flags fixed32, 9 trace_id bytes, 10 span_id bytes, 11 observed_time_unix_nano fixed64, 12 event_name string
         KeyValue: 1 key string, 2 value AnyValue
         AnyValue: 1 string_value string, 2 bool_value bool, 3 int_value int64, 4 double_value double, 5 array_value ArrayValue, 6 kvlist_value KeyValueList, 7 bytes_value bytes
         ArrayValue: 1 values AnyValue*
@@ -165,6 +169,31 @@ internal sealed class ReceivedSpan(OtlpMessage group, OtlpMessage scope, OtlpMes
 
 internal sealed record SpanReference(string TraceId, string SpanId, string? TraceState, uint Flags,
     Dictionary<string, object> Attributes);
+
+/// <summary>One decoded log record with the resource and the scope that enclose it.</summary>
+internal sealed class ReceivedLog(OtlpMessage group, OtlpMessage scope, OtlpMessage log)
+{
+    internal string TraceId => Convert.ToHexString(log.Get<byte[]>("trace_id")!).ToLowerInvariant();
+    internal string? SpanId => log.Get<byte[]>("span_id") is { } id ? Convert.ToHexString(id).ToLowerInvariant() : null;
+    internal uint Flags => log.Get<uint>("flags");
+    internal ulong Time => log.Get<ulong>("time_unix_nano");
+    internal ulong Observed => log.Get<ulong>("observed_time_unix_nano");
+    internal int Severity => log.Get<int>("severity_number");
+    internal string? Level => log.Get<string>("severity_text");
+    internal string Text => log.Get<OtlpMessage>("body")!.Get<string>("string_value")!;
+    internal Dictionary<string, object> Attributes => log.Attributes;
+    internal Dictionary<string, object> Resource => group.Get<OtlpMessage>("resource")!.Attributes;
+    internal string? ScopeName => scope.Get<OtlpMessage>("scope")!.Get<string>("name");
+    internal (string? Resource, string? Scope) SchemaUrls => (group.Get<string>("schema_url"), scope.Get<string>("schema_url"));
+
+    internal static IEnumerable<ReceivedLog> Read(byte[] body) => Read(OtlpMessage.Decode("ExportLogsServiceRequest", body));
+
+    internal static IEnumerable<ReceivedLog> Read(OtlpMessage request) =>
+        from resourceLogs in request.All("resource_logs")
+        from scopeLogs in resourceLogs.All("scope_logs")
+        from log in scopeLogs.All("log_records")
+        select new ReceivedLog(resourceLogs, scopeLogs, log);
+}
 
 /// <summary>One decoded data point with everything that encloses it.</summary>
 internal sealed class ReceivedPoint(OtlpMessage group, OtlpMessage metric, OtlpMessage data, OtlpMessage point)

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Send the messages of Log Message activities as [log records](https://github.com/marius-bughiu/super-activities/blob/main/docs/logs.md) with
+  their level and the trace and span that they belong to. This is off by default, because messages can hold personal data. They pass
+  the redaction rules first. New settings are **Send log messages** and **Minimum log level**. The new code is `SUPER-D057`.
 - Send [metrics](https://github.com/marius-bughiu/super-activities/blob/main/docs/metrics.md) of activities, faults, jobs, queue
   transactions and retries. They are on by default and go to `v1/metrics` below the same address. The preset decides between
   cumulative and delta values. Many short jobs share a few identities in the backend instead of adding series for each job.

@@ -6,7 +6,7 @@ public static class OpenTelemetrySettingKeys
     /// <summary>Studio category for OpenTelemetry.</summary>
     public const string Category = "Super.OpenTelemetry";
 
-    /// <summary>Whether traces and metrics are sent. Defaults to <c>true</c>.</summary>
+    /// <summary>Whether traces, metrics and logs are sent. Defaults to <c>true</c>.</summary>
     public const string Enabled = "Super.OpenTelemetry.Enabled";
 
     /// <summary>
@@ -15,7 +15,7 @@ public static class OpenTelemetrySettingKeys
     /// </summary>
     public const string Preset = "Super.OpenTelemetry.Preset";
 
-    /// <summary>Base address of the collector. Traces go to <c>v1/traces</c> and metrics to <c>v1/metrics</c> below it.</summary>
+    /// <summary>Base address of the collector. Traces go to <c>v1/traces</c>, metrics to <c>v1/metrics</c> and logs to <c>v1/logs</c> below it.</summary>
     public const string Endpoint = "Super.OpenTelemetry.Endpoint";
 
     /// <summary>
@@ -48,10 +48,10 @@ public static class OpenTelemetrySettingKeys
     /// <summary>Whether to add filtered exception messages to failed spans.</summary>
     public const string CaptureExceptionMessages = "Super.OpenTelemetry.CaptureExceptionMessages";
 
-    /// <summary>Maximum time in seconds to wait for unsent spans and metrics at workflow completion.</summary>
+    /// <summary>Maximum time in seconds to wait for unsent spans, metrics and log messages at workflow completion.</summary>
     public const string FlushTimeoutSeconds = "Super.OpenTelemetry.FlushTimeoutSeconds";
 
-    /// <summary>Whether metrics are sent. Defaults to <c>true</c>. <see cref="Enabled"/> turns off both.</summary>
+    /// <summary>Whether metrics are sent. Defaults to <c>true</c>. <see cref="Enabled"/> turns off all signals.</summary>
     public const string Metrics = "Super.OpenTelemetry.Metrics";
 
     /// <summary><c>cumulative</c> or <c>delta</c>. By default the preset decides, and <c>cumulative</c> applies without one.</summary>
@@ -62,4 +62,13 @@ public static class OpenTelemetrySettingKeys
 
     /// <summary>Queue names that metrics may contain, separated by commas. Others appear as <c>_OTHER</c>. Blank allows all.</summary>
     public const string MetricQueues = "Super.OpenTelemetry.MetricQueues";
+
+    /// <summary>
+    /// Whether the filtered messages of Log Message activities are sent as log records. Defaults to <c>false</c>, because
+    /// they can contain personal data.
+    /// </summary>
+    public const string Logs = "Super.OpenTelemetry.Logs";
+
+    /// <summary>Lowest level of the messages that are sent: <c>Trace</c>, <c>Info</c>, <c>Warn</c>, <c>Error</c> or <c>Fatal</c>. Defaults to <c>Info</c>.</summary>
+    public const string MinimumLogLevel = "Super.OpenTelemetry.MinimumLogLevel";
 }

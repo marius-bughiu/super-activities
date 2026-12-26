@@ -63,7 +63,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private bool Shown(Definition item) => SettingsFor(item).ShouldEmit(ActivityStates.Closed);
 
-    private void EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
+    private SpanTree.Node? EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
         bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
     {
         var node = _spans!.Observe(record.Activity, time);
@@ -71,11 +71,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         bool step = definition.Activity is ISpanStep;
         if (step) _spans.Apply(record.Activity.InstanceId, node, Shown);
         else _spans.Take(record.Activity.InstanceId, node);
-        if (node == null) return;
+        if (node == null) return null;
         if (step && record.State != ActivityStates.Faulted)
         {
             _spans.Close(node, null, awaitFault: false);
-            return;
+            return node;
         }
         var run = ContextFor(record.InstanceId);
         // The runtime reports a default value for an input that it did not evaluate.
@@ -93,6 +93,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _spans.Close(node, eligible || neverRan || node.Kept ? ending : null,
             awaitFault: failed || Has(WorkflowEvents.Faults), faulted: record.State == ActivityStates.Faulted);
         _spans.Commit(run);
+        return node;
     }
 
     private long Charge(SpanTree.Ending item)
