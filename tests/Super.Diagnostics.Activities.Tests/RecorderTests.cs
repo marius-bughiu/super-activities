@@ -140,7 +140,11 @@ public sealed class RecorderTests
         Assert.DoesNotContain("Hidden step", json.RootElement.GetRawText());
     }
 
-    private sealed class LongTexts : CodeActivity
+    private sealed class LongTextsOfAnActivityWithALongName : LongTexts { }
+
+    private sealed class LongTexts<T> : LongTexts { }
+
+    private class LongTexts : CodeActivity
     {
         public InArgument<string> First { get; set; } = new();
         public InArgument<string> Second { get; set; } = new();
@@ -160,6 +164,26 @@ public sealed class RecorderTests
         using var document = JsonDocument.Parse(json!);
         Assert.Contains(document.RootElement.GetProperty("transitions"u8).EnumerateArray(), step => step.GetProperty("displayName"u8).GetString()!.Length == Math.Min(length, 64));
         Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+    }
+
+    // Check Activity Runs looks at the type of a step that has no designer ID.
+    [Theory]
+    [InlineData(false, 4 * 1024 * 1024, true)]
+    [InlineData(false, 4096, false)]
+    // Only the names of the type arguments are cut.
+    [InlineData(true, 4096, true)]
+    public void ACutTypeNameMakesATestRecordingIncomplete(bool generic, int bytes, bool complete)
+    {
+        string? json = null;
+        var recorder = FlightRecorderExtension.CreateTestProfile(text => json = text, maxBytes: bytes, captureArguments: true);
+        LongTexts root = generic ? new LongTexts<string>() : new LongTextsOfAnActivityWithALongName();
+        root.DisplayName = "a";
+        (root.First, root.Second) = (new string('"', 512), new string('"', 512));
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true).Invoke(Limit);
+        using var document = JsonDocument.Parse(json!);
+        Assert.Equal((0, complete), (document.RootElement.GetProperty("dropped"u8).GetInt64(), document.RootElement.GetProperty("complete"u8).GetBoolean()));
+        Assert.Contains(document.RootElement.GetProperty("transitions"u8).EnumerateArray(),
+            step => step.GetProperty("activityType"u8).GetString()!.Length == 64 == (bytes == 4096) && step.GetProperty("displayName"u8).GetString() == "a");
     }
 
     [Theory]

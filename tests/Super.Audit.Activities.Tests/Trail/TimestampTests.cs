@@ -97,7 +97,7 @@ public sealed class TimestampTests : IDisposable
         for (int i = 0; i < 300; i++) root.Activities.Add(new StartProcess());
         var service = new Silent();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(_job.Run(root, _job.Settings(records: 50, flush: 4, timestamps: Client(service))));
+        Assert.Null(_job.Run(root, _job.Settings(records: 50, flush: 6, timestamps: Client(service))));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
         Assert.Equal(1, service.Requests);
         Assert.True(_job.Store.Segments.Length > 3);
