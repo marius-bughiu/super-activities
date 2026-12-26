@@ -138,4 +138,79 @@ public sealed class AcknowledgmentTests
     [Fact]
     public void AnUnreadableFileIsAnErrorAndNoAcknowledgment() =>
         Assert.Throws<InvalidDataException>(() => X12(Make.X12.Replace("BEG*", "b*")));
+
+    /// <summary>The steps in docs/edi.md.</summary>
+    private static string[] ReferencesToReject(string text, string map)
+    {
+        var issues = (DataTable)Make.Run(new ParseX12 { Text = text, Map = map, FailOnIssues = false })["Issues"];
+        return issues.Rows.Cast<DataRow>().Select(row => row["Reference"]).OfType<string>().Distinct().ToArray();
+    }
+
+    [Fact]
+    public void ManyIssuesDoNotHideARejectedTransaction()
+    {
+        const string map = """{"transaction":"1","segments":[{"id":"BEG","fields":{"Number":1}}]}""";
+        var many = string.Concat(Enumerable.Repeat("REF*x~", Limits.Issues + 500));
+        var text = Make.IsaStart + $"000000042*0*T*:~GS*PO*A*B*20261201*0930*7*X*005010~ST*1*0001~BEG*1~{many}SE*{Limits.Issues + 503}*0001~"
+            + "ST*1*0002~BEG*2~SE*3*0002~ST*1*0003~BEG*3~REF*x~REF*y~SE*5*0003~GE*3*7~IEA*1*000000042~";
+        var references = ReferencesToReject(text, map);
+        Assert.Equal(["7/0001", "7/0003"], references);
+        Assert.Contains("AK2*1*0001~AK5*R*5~AK2*1*0002~AK5*A~AK2*1*0003~AK5*R*5~AK9*P*3*3*1~", X12(text, references).Text);
+        // The table keeps its limit apart from the first row of each transaction.
+        Assert.Equal(Limits.Issues + 1, ((DataTable)Make.Run(new ParseX12 { Text = text, Map = map, FailOnIssues = false })["Issues"]).Rows.Count);
+    }
+
+    [Fact]
+    public void ADuplicateNumberIsRejectedByItsReference()
+    {
+        var text = Make.X12.Replace("0002", "0001");
+        var references = ReferencesToReject(text, Make.X12Map);
+        Assert.Equal(["42/0001"], references);
+        Assert.Contains("AK2*850*0001~\r\nAK5*R*5~\r\nAK2*850*0001~\r\nAK5*R*7~\r\nAK9*R*2*2*0~", X12(text, references).Text);
+        Assert.Contains("AK5*R*5~\r\nAK2*850*0001~\r\nAK5*R*7~", X12(text, ["0001"]).Text);
+        // The same reference in two interchanges can mean a transaction without a problem.
+        Assert.Contains("split the input by interchange", Assert.Throws<ArgumentException>(() => X12(Make.X12 + Make.X12, ["42/0001"])).Message);
+    }
+
+    [Fact]
+    public void GroupsOfOtherSendersAndVersionsGetTheirOwnGroup()
+    {
+        static string Group(string type, string sender, int number, string version) =>
+            $"GS*{type}*{sender}*TESTCO*20261201*0930*{number}*X*{version}~\r\nST*850*0001~\r\nSE*2*0001~\r\nGE*1*{number}~\r\n";
+        var isa = Make.X12[..Make.X12.IndexOf("GS*")];
+        var text = isa + Group("PO", "DIVA", 1, "004010") + Group("IN", "DIVB", 2, "005010") + Group("PO", "DIVA", 3, "004010") + Group("PO", "DIVA", 4, "005010") + "IEA*4*000000042~\r\n";
+        var answer = X12(text + Make.X12).Text;
+        Assert.Contains("GS*FA*TESTCO*DIVA*20261202*0805*9*X*004010~\r\nST*997*0001~\r\nAK1*PO*1~", answer);
+        Assert.Contains("ST*997*0002~\r\nAK1*PO*3~", answer);
+        Assert.Contains("GE*2*9~\r\nGS*FA*TESTCO*DIVB*20261202*0805*10*X*005010~\r\nST*997*0001~\r\nAK1*IN*2~", answer);
+        Assert.Contains("GS*FA*TESTCO*DIVA*20261202*0805*11*X*005010~\r\nST*997*0001~\r\nAK1*PO*4~", answer);
+        Assert.Contains("IEA*3*000000009~", answer);
+        // The next interchange goes on after the groups.
+        Assert.Contains("GS*FA*TESTCO*NORTHWIND*20261202*0805*12*X*005010~", answer);
+        Assert.Equal(["000000009", "000000012"], Make.Read(answer).Interchanges.Select(one => one.Header.Text(13)));
+        Assert.Equal(2, Make.Read(X12(text, version: "V").Text).Interchanges[0].Groups.Count);
+        Assert.Contains("too large", Assert.Throws<ArgumentException>(() => X12(text, number: "999999998")).Message);
+    }
+
+    [Theory]
+    [InlineData("NORTHWIND      *ZZ*TEST", "NORTHWIND*ZZ*TEST", 6)]
+    [InlineData("GE*2*42~\r\nIEA*1", "GE*2*42~\r\nGS*PO*A*B*20261201*0930*43*X*005010~\r\nGE*0*43~\r\nIEA*2", 0)]
+    [InlineData("GE*2*42~\r\nIEA*1", "GE*2*42~\r\nGS*PO*A*B*20261201*0930*0042*X*005010~\r\nST*850*0001~\r\nSE*2*0001~\r\nGE*1*42~\r\nIEA*2", 6)]
+    public void IsAcceptedIsFalseForEveryIssue(string old, string changed, int element)
+    {
+        var (text, accepted, issues) = X12(Make.X12.Replace(old, changed));
+        Assert.False(accepted);
+        Assert.Equal(element > 0 ? element.ToString() : "", Make.Column(issues, "Element"));
+        Assert.Contains("AK9*A*2*2*2~", text);
+        Assert.Equal(element == 0, text.Contains("AK9*R*0*0*0~"));
+        Assert.Equal(changed.Contains("*0042*"), text.Contains("AK1*PO*0042~\r\nAK9*R*1*1*0*6~"));
+    }
+
+    [Fact]
+    public void AContrlNumberCanHaveMoreThanNineDigits()
+    {
+        var text = (string)Make.Run(new CreateContrlAcknowledgment { Text = Make.Edifact + Make.Edifact, ControlNumber = "999999999", Timestamp = Time })["Acknowledgment"];
+        Assert.Equal(["999999999", "1000000000"], Make.Read(text).Interchanges.Select(one => one.Header.Text(5)));
+        Assert.Contains("too large", Assert.Throws<ArgumentException>(() => Make.Run(new CreateContrlAcknowledgment { Text = Make.Edifact + Make.Edifact, ControlNumber = new string('9', 14) })).Message);
+    }
 }

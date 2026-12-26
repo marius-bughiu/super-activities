@@ -15,7 +15,8 @@ A missing value is null.
 ## Problems in the file
 
 The activity checks the counts and control numbers of all trailers, and the segments against your map. With **Fail on issues**, the first
-problem stops the activity with its segment number and element. Without it, **Issues** has one row per problem, up to 1,000.
+problem stops the activity with its segment number and element. Without it, **Issues** has one row per problem. After 1,000 rows, it has only the
+first problem of each further transaction.
 A file that cannot be divided into segments always stops the activity. Neither messages nor issues contain values of the file.
 
 ## Encoding

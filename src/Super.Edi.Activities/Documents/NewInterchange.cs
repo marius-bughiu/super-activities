@@ -45,14 +45,18 @@ internal static class NewInterchange
         if (format == EdiFormat.X12)
         {
             interchange.Header = interchange.Header.With(9, Time("yyMMdd")).With(10, Time("HHmm")).With(13, controlNumber);
-            // Versions before 4010 have six digits in the date of a group.
-            group.Header = group.Header!.With(4, Time(group.Header!.Text(4).Length == 6 ? "yyMMdd" : "yyyyMMdd")).With(5, Time("HHmm")).With(6, controlNumber);
+            group.Header = FillGroup(group.Header!, controlNumber, time);
             return;
         }
         var stamp = new Element([[Time(SegmentReader.IsVersion4(interchange.Header) ? "yyyyMMdd" : "yyMMdd"), Time("HHmm")]]);
         interchange.Header = interchange.Header.With(4, stamp).With(5, controlNumber);
         if (group.Header is { } header) group.Header = header.With(4, stamp).With(5, controlNumber);
     }
+
+    /// <summary>Versions before 4010 have six digits in the date of a group.</summary>
+    internal static Segment FillGroup(Segment gs, string controlNumber, DateTime time) =>
+        gs.With(4, time.ToString(gs.Text(4).Length == 6 ? "yyMMdd" : "yyyyMMdd", CultureInfo.InvariantCulture))
+            .With(5, time.ToString("HHmm", CultureInfo.InvariantCulture)).With(6, controlNumber);
 
     private static Interchange Read(string header, EdiFormat format)
     {

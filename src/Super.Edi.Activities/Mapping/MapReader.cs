@@ -17,6 +17,8 @@ internal sealed class MapReader
     private readonly string _reference;
     private readonly Issues _issues;
     private readonly List<Frame> _frames = [];
+    /// <summary>Depth of the outermost loop that ended without a new one, and the identifier of the segment that ended it.</summary>
+    private (int Depth, string Id) _ended = (int.MaxValue, "");
 
     private MapReader(EdiMap map, string reference, Issues issues) => (_map, _reference, _issues) = (map, reference, issues);
 
@@ -38,8 +40,15 @@ internal sealed class MapReader
             if (Take(depth, _frames[depth].Position, _frames[depth].Level.Entries.Count)) return;
         for (int depth = _frames.Count - 1; depth >= 0; depth--)
             if (Take(depth, 0, _frames[depth].Position)) return;
+        // N1 with an unknown qualifier starts a loop that the map does not have. The next segments belong to it, and not to the N1 loop before it.
+        // Loops with the same identifier inside each other, such as HL, end together.
+        int ended = _frames.FindLastIndex(one => Starts(one, segment.Id));
+        while (ended > 1 && Starts(_frames[ended - 1], segment.Id)) ended--;
+        if (ended > 0 && ended < _ended.Depth) _ended = (ended, segment.Id);
         if (!_map.IgnoreUnmapped)
             _issues.Add(segment.Number, segment.Id, 0, _reference, "The map has no entry for this segment here. Add it, or set ignoreUnmapped in the map.");
+
+        static bool Starts(Frame frame, string id) => frame.Level.Entries[0].Id == id;
 
         bool Take(int depth, int from, int to)
         {
@@ -48,8 +57,12 @@ internal sealed class MapReader
             {
                 var entry = frame.Level.Entries[at];
                 if (entry.Loop is null && frame.Used[at] || !entry.Matches(segment)) continue;
+                // An ended loop takes only the start of another inner loop with the same identifier.
+                if (depth >= _ended.Depth && (entry.Loop is null || segment.Id != _ended.Id)) continue;
                 CloseAbove(depth, segment);
+                _ended = (int.MaxValue, "");
                 (frame.Position, frame.Used[at]) = (at, true);
+                bool starts = entry.Loop is not null;
                 if (entry.Loop is { } loop)
                 {
                     _frames.Add(new Frame(loop));
@@ -57,18 +70,22 @@ internal sealed class MapReader
                     (frame, entry) = (_frames[^1], loop.Entries[0]);
                     frame.Used[0] = true;
                 }
-                Apply(segment, entry, frame.Item);
+                Apply(segment, entry, frame.Item, written: starts || entry.Required);
                 return true;
             }
             return false;
         }
     }
 
-    private void Apply(Segment segment, MapEntry entry, MapItem item)
+    /// <summary>Copies the fields. A required segment and the start of a loop are written without a value too.</summary>
+    private void Apply(Segment segment, MapEntry entry, MapItem item, bool written)
     {
         foreach (var (path, field) in entry.Fields)
-            if (segment[path.Element].Get(path.Component, path.Repetition) is { Length: > 0 } value) item.Fields[field] = value;
+            if (segment[path.Element].Get(path.Component, path.Repetition) is { Length: > 0 } value) (item.Fields[field], written) = (value, true);
         if (_map.IgnoreUnmapped) return;
+        if (!written)
+            _issues.Add(segment.Number, segment.Id, 0, _reference,
+                "The data has no trace of this segment, because no field of the map has a value here. Set required if the segment always occurs, or set ignoreUnmapped in the map.");
         for (int element = 1; element <= segment.Elements.Count; element++)
         {
             var repetitions = segment[element].Repetitions;

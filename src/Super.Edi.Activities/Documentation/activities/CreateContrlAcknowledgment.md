@@ -12,7 +12,7 @@ A message is accepted if its trailer is present and its count and control number
 is rejected as a whole. The package has no dictionary, so it does not check codes or lengths, and it does not list single segments with errors.
 
 To reject messages after your own checks, set **Rejected references** to their numbers. The `Reference` column of **Issues** in
-Parse EDIFACT has the right form.
+Parse EDIFACT has the right form. If a number occurs twice in one group or interchange, both messages are rejected.
 
 ## No answer
 

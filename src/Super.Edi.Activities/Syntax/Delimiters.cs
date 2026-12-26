@@ -10,6 +10,9 @@ internal sealed record Delimiters(char Element, char Component, char Segment)
     /// <summary>Control characters that syntax level B uses without a UNA.</summary>
     internal static readonly Delimiters EdifactControl = new('\x1D', '\x1F', '\x1C');
 
+    /// <summary>Repetition separator of EDIFACT syntax version 4 without a UNA.</summary>
+    internal const char StandardRepetition = '*';
+
     internal char? Repetition { get; init; }
     internal char? Release { get; init; }
     /// <summary>Decimal mark of the UNA. The activities return numbers as they are written.</summary>
@@ -21,6 +24,10 @@ internal sealed record Delimiters(char Element, char Component, char Segment)
 
     internal bool IsSpecial(char value) =>
         value == Element || value == Component || value == Segment || value == Repetition || value == Release;
+
+    /// <summary>Without a UNA, a reader expects one of these two sets.</summary>
+    internal bool IsStandardEdifact => Repetition is null or StandardRepetition
+        && new[] { Edifact, EdifactControl }.Any(one => (Element, Component, Segment, Release) == (one.Element, one.Component, one.Segment, one.Release));
 
     internal static Delimiters Default(EdiFormat format) => format == EdiFormat.X12 ? X12 : Edifact;
 

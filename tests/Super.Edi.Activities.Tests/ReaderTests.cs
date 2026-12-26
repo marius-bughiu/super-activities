@@ -91,6 +91,7 @@ public sealed class ReaderTests
     [InlineData("ISAAC", "ends before")]
     [InlineData("UNA:+", "Segment 1 (UNA): The input ends")]
     [InlineData("UNA::.? 'UNB:", "delimiters are not different")]
+    [InlineData("UNA:+.?:'UNB+UNOC:4+A+B+20261201:0930+1'", "delimiters are not different")]
     [InlineData("UNA:+.? 'UIB+UNOA:4'", "Interactive EDIFACT")]
     [InlineData("UNA:+.? 'UNH+1'", "A UNB segment was expected")]
     public void AnInputWithoutAHeaderIsRefused(string text, string message) =>
@@ -163,8 +164,11 @@ public sealed class ReaderTests
         var issues = new Issues();
         Make.Read(Make.IsaStart + "000000042*0*T*:~GS*PO*A*B*20261201*0930*1*X*005010~"
             + string.Concat(Enumerable.Range(1, 3000).Select(at => $"ST*850*{at}~SE*9*{at}~")) + "GE*3000*1~IEA*1*000000042~", issues);
-        Assert.Equal((3000, Limits.Issues), (issues.Count, issues.ToTable().Rows.Count));
-        Assert.Contains("2999 more problems", Assert.Throws<InvalidDataException>(issues.ThrowIfAny).Message);
+        // Every transaction keeps its first row.
+        Assert.Equal((3000, 3000), (issues.Count, issues.ToTable().Rows.Count));
+        for (int at = 0; at < 10; at++) issues.Add(1, "SE", 0, "1/1", "");
+        Assert.Equal((3010, 3000), (issues.Count, issues.ToTable().Rows.Count));
+        Assert.Contains("3009 more problems", Assert.Throws<InvalidDataException>(issues.ThrowIfAny).Message);
     }
 
     [Fact]

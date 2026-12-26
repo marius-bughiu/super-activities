@@ -29,12 +29,17 @@ internal sealed class SegmentWriter
     /// <summary>Writes the header of an interchange and uses its delimiters from now on.</summary>
     internal void Start(Segment header, Delimiters delimiters)
     {
-        _delimiters = delimiters.Check();
+        // The reader finds the repetition separator with the same rules, so the writer must treat it as a delimiter.
+        var repetition = _format == EdiFormat.X12 ? delimiters.Repetition ?? SegmentReader.IsaRepetition(header)
+            : !SegmentReader.IsVersion4(header) ? null : delimiters.HasUna ? delimiters.Repetition : delimiters.Repetition ?? Delimiters.StandardRepetition;
+        _delimiters = delimiters = (delimiters with { Repetition = repetition }).Check();
         if (_format == EdiFormat.X12)
         {
             Isa(header);
             return;
         }
+        if (!delimiters.HasUna && !delimiters.IsStandardEdifact)
+            throw EdiError.At(_number + 1, "UNB", 0, "The delimiters are not the standard ones, so the interchange needs a UNA.");
         if (delimiters.HasUna)
         {
             _text.Append("UNA").Append(delimiters.Component).Append(delimiters.Element).Append(delimiters.Decimal)
@@ -50,6 +55,7 @@ internal sealed class SegmentWriter
     {
         _number++;
         if (!Segment.IsId(segment.Id, _format)) throw EdiError.At(_number, "", 0, "The segment identifier is not valid.");
+        if (Segment.IsBinary(segment.Id, _format)) throw EdiError.At(_number, segment.Id, 0, EdiError.Binary);
         _text.Append(segment.Id);
         for (int at = 0; at < segment.Elements.Count; at++)
         {

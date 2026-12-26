@@ -72,8 +72,16 @@ internal static class Input
         try
         {
             // The provider knows Windows code pages. It returns null for the encodings that .NET has itself.
-            return CodePagesEncodingProvider.Instance.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)
+            var found = CodePagesEncodingProvider.Instance.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)
                 ?? System.Text.Encoding.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            // The Unicode encodings of .NET write a byte order mark by default.
+            return found.CodePage switch
+            {
+                65001 => new UTF8Encoding(false, throwOnInvalidBytes: true),
+                1200 or 1201 => new UnicodeEncoding(found.CodePage == 1201, byteOrderMark: false, throwOnInvalidBytes: true),
+                12000 or 12001 => new UTF32Encoding(found.CodePage == 12001, byteOrderMark: false, throwOnInvalidCharacters: true),
+                _ => found
+            };
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException)
         {

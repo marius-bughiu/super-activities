@@ -34,9 +34,8 @@ internal sealed class Acknowledgment : EnvelopeHandler
 
     internal Acknowledgment(EdiFormat format, Issues issues) : base(format, issues) { }
 
-    /// <summary>Every group and transaction without a problem that nobody rejected.</summary>
-    internal bool IsAccepted => _received.All(one => one.Error == EnvelopeError.None
-        && one.Parts.All(part => part.Error == EnvelopeError.None && part.Items.All(item => item.Accepted)));
+    /// <summary>No problem was found and nobody rejected a transaction.</summary>
+    internal bool IsAccepted => Issues.Count == 0 && !_received.Any(one => one.Parts.Any(part => part.Items.Any(item => item.Rejected)));
 
     protected override void OnOpen(int level, Segment header)
     {
@@ -54,22 +53,29 @@ internal sealed class Acknowledgment : EnvelopeHandler
     protected override void OnClose(int level, Segment? trailer, Scope scope)
     {
         if (level == Level.Interchange) _received[^1].Error = scope.Error;
-        else if (level == Level.Group) (_received[^1].Parts[^1].Error, _received[^1].Parts[^1].Trailer) = (scope.Error, trailer);
+        else if (level == Level.Group)
+        {
+            (_received[^1].Parts[^1].Error, _received[^1].Parts[^1].Trailer) = (scope.Error, trailer);
+            // AK9 cannot accept a group without a transaction.
+            if (Format == EdiFormat.X12 && scope.Count == 0) Issues.Add(scope.Header.Number, scope.Header.Id, 0, null, "The group has no transactions.");
+        }
         else _received[^1].Parts[^1].Items[^1].Error = scope.Error;
     }
 
-    /// <summary>Marks the transactions that a later check of the workflow refused. Every reference must name exactly one.</summary>
+    /// <summary>Marks the transactions that a later check of the workflow refused. A reference names one, or all with the same number in one group.</summary>
     internal void Reject(IReadOnlyList<string> references)
     {
         if (references.Count == 0) return;
-        var known = _received.SelectMany(one => one.Parts).SelectMany(one => one.Items)
-            .SelectMany(item => new[] { item.Reference, item.FullReference }.Distinct().Select(name => (name, item))).ToLookup(one => one.name, one => one.item);
+        var known = _received.SelectMany((one, at) => one.Parts.SelectMany(part => part.Items).Select(item => (Interchange: at, Item: item)))
+            .SelectMany(one => new[] { one.Item.Reference, one.Item.FullReference }.Distinct().Select(name => (name, one))).ToLookup(one => one.name, one => one.one);
         for (int at = 0; at < references.Count; at++)
         {
-            var found = known[references[at]?.Trim() ?? ""].Take(2).ToArray();
-            if (found.Length != 1)
-                throw new ArgumentException($"Item {at + 1} of RejectedReferences names {(found.Length == 0 ? "no transaction" : "several transactions. Use the form group/transaction, or split the input first")}.", "RejectedReferences");
-            found[0].Rejected = true;
+            var found = known[references[at]?.Trim() ?? ""].ToArray();
+            // Issues has the same reference for duplicates in one interchange, so it is not known which one is meant.
+            int places = found.Select(one => (one.Interchange, one.Item.FullReference)).Distinct().Take(2).Count();
+            if (places != 1)
+                throw new ArgumentException($"Item {at + 1} of RejectedReferences names {(places == 0 ? "no transaction" : "several transactions. Use the form group/transaction, or split the input by interchange first")}.", "RejectedReferences");
+            foreach (var (_, item) in found) item.Rejected = true;
         }
     }
 
@@ -78,26 +84,32 @@ internal sealed class Acknowledgment : EnvelopeHandler
     {
         bool is999 = type == X12AcknowledgmentType.Implementation999;
         var document = new EdiDocument(EdiFormat.X12, []);
+        int groups = 0;
         foreach (var received in _received)
         {
             var parts = received.Parts.Where(one => one.Header!.Text(1) != "FA").ToArray();
             if (parts.Length == 0) continue;
-            var (isa, gs) = (received.Header, parts[0].Header!);
-            var used = version ?? gs.Text(8);
+            var isa = received.Header;
+            // A group header has room for one sender, receiver and version.
+            var answers = parts.ToLookup(one => (Receiver: one.Header!.Text(3), Sender: one.Header.Text(2), Version: version ?? one.Header.Text(8)));
             var answer = new Interchange
             {
                 Delimiters = received.Delimiters,
                 // The new ISA has no authorization and security values, because those of the partner can be secret.
                 Header = new Segment("ISA", "00", "", "00", "", isa.Text(7), isa.Text(8), isa.Text(5), isa.Text(6), "", "", isa.Text(11), isa.Text(12), "", "0", isa.Text(15), isa.Text(16)),
-                Groups = [new Group { Header = new Segment("GS", "FA", gs.Text(3), gs.Text(2), gs.Text(4), "", "", "X", used) }]
+                Groups = answers.Select(one => new Group { Header = new Segment("GS", "FA", one.Key.Receiver, one.Key.Sender, one.First().Header!.Text(4), "", "", "X", one.Key.Version) }).ToList()
             };
-            NewInterchange.Fill(answer, EdiFormat.X12, Next(controlNumber, document.Interchanges.Count), time);
-            foreach (var part in parts)
+            // The interchange has the number of its first group.
+            NewInterchange.Fill(answer, EdiFormat.X12, Next(controlNumber, groups), time);
+            foreach (var (group, answered) in answer.Groups.Zip(answers))
             {
-                var number = (answer.Groups[0].Transactions.Count + 1).ToString("D4", CultureInfo.InvariantCulture);
-                var transaction = new Transaction { Header = is999 ? new Segment("ST", "999", number, used) : new Segment("ST", "997", number) };
-                transaction.Segments = X12Segments(part, is999);
-                answer.Groups[0].Transactions.Add(transaction);
+                group.Header = NewInterchange.FillGroup(group.Header!, Next(controlNumber, groups++), time);
+                foreach (var part in answered)
+                {
+                    var number = (group.Transactions.Count + 1).ToString("D4", CultureInfo.InvariantCulture);
+                    var header = is999 ? new Segment("ST", "999", number, answered.Key.Version) : new Segment("ST", "997", number);
+                    group.Transactions.Add(new Transaction { Header = header, Segments = X12Segments(part, is999) });
+                }
             }
             document.Interchanges.Add(answer);
         }
@@ -186,13 +198,13 @@ internal sealed class Acknowledgment : EnvelopeHandler
         return place.Length > 0 ? segment.With(segment.Elements.Count + 1, place) : segment;
     }
 
-    /// <summary>Counts up for a file with several interchanges.</summary>
-    private static string Next(string controlNumber, int step)
+    /// <summary>Counts up if the input needs several answers.</summary>
+    private string Next(string controlNumber, int step)
     {
         if (step == 0) return controlNumber;
         if (!long.TryParse(controlNumber, NumberStyles.None, CultureInfo.InvariantCulture, out long number))
-            throw new ArgumentException("ControlNumber must be a number, because the input has several interchanges and each gets its own answer.", "ControlNumber");
+            throw new ArgumentException("ControlNumber must be a number, because the input needs several answers and each gets its own number.", "ControlNumber");
         var next = (number + step).ToString(CultureInfo.InvariantCulture).PadLeft(controlNumber.Length, '0');
-        return next.Length <= Math.Max(9, controlNumber.Length) ? next : throw new ArgumentException("ControlNumber is too large for the number of interchanges.", "ControlNumber");
+        return next.Length <= (Format == EdiFormat.X12 ? 9 : 14) ? next : throw new ArgumentException("ControlNumber is too large for the number of answers.", "ControlNumber");
     }
 }

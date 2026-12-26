@@ -33,7 +33,7 @@ internal sealed class CharSource : IDisposable
     }
 
     /// <summary>Returns the next character, or -1 at the end.</summary>
-    internal int Read() => _position < _end || Fill() ? _characters[_position++] : -1;
+    internal int Read() => Peek() < 0 ? -1 : _characters[_position++];
 
     /// <summary>Returns the character at a small distance without reading it, or -1.</summary>
     internal int Peek(int distance = 0)

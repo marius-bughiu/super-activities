@@ -13,8 +13,9 @@ internal sealed record Level(string Header, string Trailer, int Reference, strin
     internal static Level[] Of(EdiFormat format) => format == EdiFormat.X12 ? X12 : Edifact;
 
     /// <summary>Group control numbers of X12 are numbers, so 1 and 0001 are the same.</summary>
-    internal bool SameReference(string one, string other) => one == other
-        || Header == "GS" && one.Length > 0 && other.Length > 0 && (one + other).All(IsDigit) && one.TrimStart('0') == other.TrimStart('0');
+    internal bool SameReference(string one, string other) => one == other || one.Length > 0 && other.Length > 0 && Normal(one) == Normal(other);
+
+    internal string Normal(string reference) => Header == "GS" && reference.All(IsDigit) ? reference.TrimStart('0') : reference;
 
     internal static bool IsDigit(char one) => one is >= '0' and <= '9';
 
@@ -118,7 +119,7 @@ internal abstract class EnvelopeHandler
         if (level == 2) open.TransactionReference = open.FullReference;
         if (level == 0 && header.Id == "ISA" && SegmentWriter.WrongIsaElement(header) is > 0 and var wrong)
             Issues.Add(header.Number, header.Id, wrong, null, "The element does not have the fixed length.");
-        if (reference.Length == 0 || parent?.References.Add(reference) == false)
+        if (reference.Length == 0 || parent?.References.Add(rule.Normal(reference)) == false)
         {
             open.BadReference = true;
             Issues.Add(header.Number, header.Id, rule.Reference, open.TransactionReference,

@@ -5,15 +5,17 @@ namespace Super.Edi.Activities;
 /// <summary>Collects problems that do not stop the reader, such as a wrong count.</summary>
 internal sealed class Issues
 {
+    private readonly HashSet<string> _references = new(StringComparer.Ordinal);
     private readonly List<(int Segment, string Id, int Element, string? Reference, string Message)> _found = [];
 
-    /// <summary>Number of all problems. The table keeps the first ones only.</summary>
+    /// <summary>Number of all problems. The table keeps the first ones, and at least one for every transaction.</summary>
     internal int Count { get; private set; }
 
     internal void Add(int segment, string id, int element, string? reference, string message)
     {
         Count++;
-        if (_found.Count < Limits.Issues) _found.Add((segment, id, element, reference, message));
+        // The workflow rejects the transactions of this table, so none of them may be missing.
+        if (reference is not null && _references.Add(reference) || _found.Count < Limits.Issues) _found.Add((segment, id, element, reference, message));
     }
 
     internal void ThrowIfAny()

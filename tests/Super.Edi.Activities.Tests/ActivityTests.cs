@@ -266,4 +266,97 @@ public sealed class ActivityTests : IDisposable
             Assert.Contains($"PO-{at}-", json);
         })));
     }
+
+    private const string PlainX12 = """
+        {"interchanges":[{"header":["ISA","00","","00","","ZZ","A","ZZ","B","261201","0930","^","00501","7","0","T",":"],
+          "groups":[{"header":["GS","XX","A","B","20261201","0930",7,"X","005010"],"transactions":[{"header":["ST","100","0001"],"segments":[["REF",VALUE]]}]}]}]}
+        """;
+    private const string PlainEdifact = """
+        {"interchanges":[{"header":["UNB",["UNOC",4],"A","B",["20261201","0930"],"1"],"groups":[{"transactions":[{"header":["UNH","1",["X","D","1","UN"]],"segments":[["FTX",VALUE]]}]}]}]}
+        """;
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"delimiters\":{\"repetition\":null},")]
+    public void TheHeaderGivesTheRepetitionSeparator(string delimiters)
+    {
+        string x12 = PlainX12.Replace("{\"header\":[\"ISA\"", "{" + delimiters + "\"header\":[\"ISA\""), edifact = PlainEdifact.Replace("{\"header\":[\"UNB\"", "{" + delimiters + "\"header\":[\"UNB\"");
+        Assert.Contains("REF*a^b~", (string)Make.Run(new BuildX12 { Json = x12.Replace("VALUE", """{"repeats":["a","b"]}""") })["Output"]);
+        Assert.Contains("element 1: The value contains a delimiter", Assert.Throws<InvalidDataException>(() => Make.Run(new BuildX12 { Json = x12.Replace("VALUE", "\"a^b\"") })).Message);
+        Assert.Contains("FTX+a*b'", (string)Make.Run(new BuildEdifact { Json = edifact.Replace("VALUE", """{"repeats":["a","b"]}""") })["Output"]);
+        var output = (string)Make.Run(new BuildEdifact { Json = edifact.Replace("VALUE", "\"A*B\"") })["Output"];
+        Assert.Contains("FTX+A?*B'", output);
+        Assert.Equal("A*B", Make.Read(output).Interchanges[0].Groups[0].Transactions[0].Segments[0].Text(1));
+        // Syntax version 3 has no repetitions, with or without a separator in the JSON text.
+        edifact = edifact.Replace("[\"UNOC\",4]", "[\"UNOC\",3]").Replace("null", "\"*\"");
+        Assert.Contains("FTX+A*B'", (string)Make.Run(new BuildEdifact { Json = edifact.Replace("VALUE", "\"A*B\"") })["Output"]);
+        Assert.Contains("no repetition separator", Assert.Throws<InvalidDataException>(() => Make.Run(new BuildEdifact { Json = edifact.Replace("VALUE", """{"repeats":["a","b"]}""") })).Message);
+    }
+
+    [Fact]
+    public void TablesWithoutInterchangesUseTheHeaderToo()
+    {
+        foreach (var text in new[] { "UNB+UNOC:4+A+B+20261201:0930+1'UNH+1+X:D:1:UN'FTX+a?*b+c*d'UNT+3+1'UNZ+1+1'",
+            (string)Make.Run(new BuildX12 { Json = PlainX12.Replace("VALUE", """{"repeats":["a","b"]}""") })["Output"] })
+        {
+            var document = Make.Read(text);
+            var tables = DocumentTables.Write(document);
+            tables.Tables.Remove("Interchanges");
+            Assert.Equal(text, DocumentTables.Read(tables, document.Format).ToText());
+        }
+    }
+
+    [Theory]
+    [InlineData("\"repetition\":\"^\"")]
+    [InlineData("\"release\":null")]
+    [InlineData("\"element\":\"|\"")]
+    public void OtherDelimitersNeedAUna(string delimiter)
+    {
+        var json = PlainEdifact.Replace("VALUE", "\"a?*^b\"").Replace("{\"header\":[\"UNB\"", "{\"delimiters\":{\"una\":false," + delimiter + "},\"header\":[\"UNB\"");
+        Assert.Contains("needs a UNA", Assert.Throws<InvalidDataException>(() => Make.Run(new BuildEdifact { Json = json })).Message);
+        if (!delimiter.Contains("null"))
+            Assert.Equal("a?*^b", Make.Read((string)Make.Run(new BuildEdifact { Json = json.Replace("false", "true") })["Output"]).Interchanges[0].Groups[0].Transactions[0].Segments[0].Text(1));
+    }
+
+    [Theory]
+    [InlineData("BIN")]
+    [InlineData("BDS")]
+    [InlineData("UNO")]
+    public void BinarySegmentsAreNotWritten(string id)
+    {
+        Activity build = id == "UNO" ? new BuildEdifact { Json = PlainEdifact.Replace("FTX", id).Replace("VALUE", "\"6\",\"secret\"") }
+            : new BuildX12 { Json = PlainX12.Replace("REF", id).Replace("VALUE", "\"6\",\"secret\"") };
+        var error = Assert.Throws<InvalidDataException>(() => Make.Run(build)).Message;
+        Assert.EndsWith($"({id}): Binary data is not supported.", error);
+    }
+
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("unicode-1-1-utf-8")]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-32")]
+    [InlineData("utf-32BE")]
+    public void FilesHaveNoByteOrderMark(string name)
+    {
+        var expected = Encoding.GetEncoding(name).GetBytes(Make.X12);
+        var path = Path.Combine(_folder, "in.edi");
+        File.WriteAllBytes(path, expected);
+        var target = Path.Combine(_folder, "out.edi");
+        Make.Run(new BuildX12 { Json = (string)Make.Run(new ParseX12 { FilePath = path, Encoding = name })["Json"], OutputPath = target, Encoding = name });
+        Assert.Equal(expected, File.ReadAllBytes(target));
+        Make.Run(new SplitEdiInterchange { FilePath = path, Encoding = name, OutputFolder = Path.Combine(_folder, "parts"), SplitBy = EdiSplitLevel.Interchange });
+        Assert.Equal(expected, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Path.Combine(_folder, "parts")))));
+        // A byte that does not fit is still an error.
+        File.WriteAllBytes(path, [.. expected, 0xC3]);
+        Assert.Contains("does not match its encoding", Assert.Throws<InvalidDataException>(() => Make.Run(new ParseX12 { FilePath = path, Encoding = name })).Message);
+    }
+
+    [Fact]
+    public void HalfOfACharacterAtTheStartOfABlockIsAnEncodingError()
+    {
+        var path = Path.Combine(_folder, "in.edi");
+        File.WriteAllBytes(path, [.. Encoding.UTF8.GetBytes(Make.X12.Replace("Blue cup", new string('x', 40_000)))[..(32 * 1024)], 0xC3]);
+        Assert.Contains("does not match its encoding", Assert.Throws<InvalidDataException>(() => Make.Run(new ParseX12 { FilePath = path })).Message);
+    }
 }

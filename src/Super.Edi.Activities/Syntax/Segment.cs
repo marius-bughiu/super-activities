@@ -48,6 +48,9 @@ internal sealed record Segment(int Number, string Id, IReadOnlyList<Element> Ele
 
     internal Segment With(int number, string value) => With(number, new Element(value));
 
+    /// <summary>Binary data can contain any delimiter.</summary>
+    internal static bool IsBinary(string id, EdiFormat format) => format == EdiFormat.X12 ? id is "BIN" or "BDS" : id == "UNO";
+
     /// <summary>X12 uses two or three characters and EDIFACT three.</summary>
     internal static bool IsId(string text, EdiFormat format) => text.Length is 2 or 3 && (format == EdiFormat.X12 || text.Length == 3)
         && text[0] is >= 'A' and <= 'Z' && text.All(one => one is (>= 'A' and <= 'Z') or (>= '0' and <= '9'));
@@ -55,6 +58,8 @@ internal sealed record Segment(int Number, string Id, IReadOnlyList<Element> Ele
 
 internal static class EdiError
 {
+    internal const string Binary = "Binary data is not supported.";
+
     /// <summary>Describes the place and never the content.</summary>
     internal static InvalidDataException At(int segment, string id, int element, string message) => new(Place(segment, id, element) + message);
 

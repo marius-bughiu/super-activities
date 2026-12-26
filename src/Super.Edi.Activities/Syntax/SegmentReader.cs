@@ -64,15 +64,17 @@ internal sealed class SegmentReader
         }
         var (component, terminator) = (Next("ISA"), Next("ISA"));
         elements.Add(new Element(component.ToString()));
-        // Older versions have a letter in this element.
-        var repetition = elements[10].Simple is [var one] && !char.IsLetterOrDigit(one) && one != ' ' ? one : default(char?);
-        Delimiters = new Delimiters(separator, component, terminator) { Repetition = repetition }.Check();
-        return new Segment(_number, "ISA", elements);
+        var isa = new Segment(_number, "ISA", elements);
+        Delimiters = new Delimiters(separator, component, terminator) { Repetition = IsaRepetition(isa) }.Check();
+        return isa;
     }
+
+    /// <summary>Older versions have a letter in this element.</summary>
+    internal static char? IsaRepetition(Segment isa) => isa[11].Simple is [var one] && !char.IsLetterOrDigit(one) && one != ' ' ? one : null;
 
     private Segment ReadUnb()
     {
-        char repetition = '*';
+        char repetition = Delimiters.StandardRepetition;
         if (_source.StartsWith("UNA"))
         {
             for (int at = 0; at < 3; at++) Next("UNA");
@@ -88,7 +90,7 @@ internal sealed class SegmentReader
         if (segment.Id != "UNB")
             throw EdiError.At(_number, segment.Id, 0, segment.Id == "UIB" ? "Interactive EDIFACT is not supported." : "A UNB segment was expected.");
         // The repetition separator exists since syntax version 4. A space in the UNA means that it is not used.
-        if (IsVersion4(segment) && repetition != ' ' && !Delimiters.IsSpecial(repetition))
+        if (IsVersion4(segment) && repetition != ' ')
             Delimiters = (Delimiters with { Repetition = repetition }).Check();
         return segment;
     }
@@ -116,8 +118,7 @@ internal sealed class SegmentReader
                 }
                 id = Take();
                 if (!Segment.IsId(id, Format)) throw NoId();
-                if (id is "BIN" or "BDS" && Format == EdiFormat.X12 || id == "UNO" && Format == EdiFormat.Edifact)
-                    throw EdiError.At(_number, id, 0, "Binary data is not supported.");
+                if (Segment.IsBinary(id, Format)) throw EdiError.At(_number, id, 0, EdiError.Binary);
                 if (ends) return new Segment(_number, id, []);
             }
             else if (next == delimiters.Component) components.Add(Take());

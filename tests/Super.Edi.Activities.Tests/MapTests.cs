@@ -236,4 +236,56 @@ public sealed class MapTests
         var issues = (DataTable)Make.Run(new ParseX12 { Text = Make.X12, Map = Make.X12Map.Replace("850", "855"), FailOnIssues = false })["Issues"];
         Assert.Equal("Map has no map for this transaction type.|Map has no map for this transaction type.", Make.Column(issues, "Message"));
     }
+
+    private static string Body(string segments) =>
+        Make.IsaStart + $"000000042*0*T*:~GS*XX*A*B*20261201*0930*1*X*005010~ST*1*0001~{segments}SE*{segments.Count(one => one == '~') + 2}*0001~GE*1*1~IEA*1*000000042~";
+
+    private const string PartyMap = """
+        {"transaction":"1","ignoreUnmapped":true,"segments":[
+          {"loop":"Buyer","segments":[{"id":"N1","fixed":{"1":"BY"},"fields":{"Name":2}},{"id":"N3","fields":{"Address":1}},{"loop":"Contacts","segments":[{"id":"PER","fields":{"Phone":1}}]}]},
+          {"loop":"Seller","segments":[{"id":"N1","fixed":{"1":"SE"},"fields":{"SellerName":2}},{"id":"N3","fields":{"SellerAddress":1}}]},
+          {"id":"CTT","fields":{"Count":1}}]}
+        """;
+
+    [Fact]
+    public void SegmentsOfAnIgnoredLoopDoNotMoveIntoTheLoopBeforeIt()
+    {
+        const string body = "N1*BY*Office~PER*1~N1*ST*Warehouse~N3*Dock Road 5~PER*2~N3*Gate 6~N1*SE*Shop~N3*Main Street 1~N1*BY*Branch~N3*Side Street 2~N1*ZZ~PER*3~CTT*4~";
+        var (data, issues) = Parse(Body(body), PartyMap);
+        Assert.Empty(issues.Rows);
+        Assert.Equal("""{"Count":"4","Buyer":[{"Name":"Office","Address":null,"Contacts":[{"Phone":"1"}]},{"Name":"Branch","Address":"Side Street 2","Contacts":[]}],"Seller":[{"SellerName":"Shop","SellerAddress":"Main Street 1"}]}""",
+            JsonSerializer.Serialize(data));
+        // Without ignoreUnmapped every segment of the unknown loop is an issue.
+        (_, issues) = Parse(Body(body), PartyMap.Replace("\"ignoreUnmapped\":true,", ""));
+        Assert.Equal("6|7|8|9|14|15", Make.Column(issues, "Segment"));
+    }
+
+    [Fact]
+    public void AnIgnoredLevelBetweenLoopsWithTheSameIdentifierKeepsTheInnerOnes()
+    {
+        const string map = """
+            {"transaction":"1","ignoreUnmapped":true,"segments":[{"loop":"Shipments","segments":[{"id":"HL","fixed":{"3":"S"},"fields":{"S":1}},{"id":"REF","fields":{"ShipmentRef":1}},
+              {"loop":"Orders","segments":[{"id":"HL","fixed":{"3":"O"},"fields":{"O":1}},{"id":"PRF","fields":{"Number":1}},
+                {"loop":"Items","segments":[{"id":"HL","fixed":{"3":"I"},"fields":{"I":1}},{"id":"LIN","fields":{"Sku":1}}]}]}]}]}
+            """;
+        var (data, _) = Parse(Body("HL*1**S~HL*2*1*O~HL*3*2*T~REF*carton~PRF*wrong~HL*4*3*I~LIN*A~HL*5*2*T~LIN*wrong~HL*6*5*I~LIN*B~HL*7*1*O~PRF*P2~"), map);
+        Assert.Equal("""[{"S":"1","ShipmentRef":null,"Orders":[{"O":"2","Number":null,"Items":[{"I":"4","Sku":"A"},{"I":"6","Sku":"B"}]},{"O":"7","Number":"P2","Items":[]}]}]""",
+            JsonSerializer.Serialize(data.GetProperty("Shipments")));
+    }
+
+    [Theory]
+    [InlineData("""{"id":"UNS","fixed":{"1":"S"}}""", "UNS+S'")]
+    [InlineData("""{"id":"NAD","fixed":{"1":"BY"},"fields":{"Buyer":2}}""", "NAD+BY'")]
+    [InlineData("""{"id":"UNS"}""", "UNS'")]
+    public void ASegmentWithoutAFieldIsNotLostWithoutAnIssue(string entry, string segment)
+    {
+        var text = $"UNB+UNOC:3+A+B+261201:0930+1'UNH+1+X:D:1:UN'BGM+7'{segment}UNT+4+1'UNZ+1+1'";
+        var map = $$$"""{"transaction":"X","segments":[{"id":"BGM","fields":{"No":1}},{{{entry}}}]}""";
+        Assert.Contains($"Segment 4 ({segment[..3]}): The data has no trace of this segment", Assert.Throws<InvalidDataException>(() => Make.Run(new ParseEdifact { Text = text, Map = map })).Message);
+        Assert.Empty(Parse(text, map.Replace("\"segments\"", "\"ignoreUnmapped\":true,\"segments\""), EdiFormat.Edifact).Issues.Rows);
+        if (entry == """{"id":"UNS"}""") return;
+        map = map.Replace(entry, entry.Replace("\"fixed\"", "\"required\":true,\"fixed\""));
+        var json = (string)Make.Run(new ParseEdifact { Text = text, Map = map })["Json"];
+        Assert.Equal(text, Make.Run(new BuildEdifact { Json = json, Map = map })["Output"]);
+    }
 }

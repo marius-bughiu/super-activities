@@ -39,7 +39,7 @@ gave you. An array of maps reads files with several types.
 | `segments` | Segments with `id`, or loops with `loop` and their own `segments` |
 | `fields` | Your names with the position: `3`, `3.2` for the second component, `3[2]` for the second repetition |
 | `fixed` | Positions with a value that must be equal when reading and is written when building |
-| `required` | `true` reports a missing segment or loop |
+| `required` | `true` reports a missing segment or loop, and writes a segment with `fixed` values even if its fields are empty |
 
 The first entry of a loop is the segment that starts each repetition. A segment that repeats is a loop with one entry.
 
