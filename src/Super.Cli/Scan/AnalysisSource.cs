@@ -28,6 +28,9 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
         {
             if (file != null)
             {
+                // A link can lead to a file outside the folder.
+                for (string path = file, root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder!)); path.Length > root.Length; path = Path.GetDirectoryName(path)!)
+                    SourceFile.RequireOrdinaryPath(path);
                 // File.Exists is also false in a folder without permission.
                 await using var stream = File.OpenRead(file);
                 _used[file] = true;

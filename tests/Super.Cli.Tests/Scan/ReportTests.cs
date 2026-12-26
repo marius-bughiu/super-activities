@@ -124,14 +124,35 @@ public sealed class ReportTests : IDisposable
         _fixture.Write("P/Data/large.json", "\"" + new string('a', 3 * 1024 * 1024) + "\"");
         _fixture.Write("P/Data/Config.xlsx", new byte[3 * 1024 * 1024]);
         _fixture.Write("P/Long.cs", new string(' ', 250_001));
+        string text = new('a', 250_001);
+        _fixture.Write("P/Data/value.json", $$"""{ "Note": "{{text}}", "Other": "{{text}}" }""");
+        _fixture.Write("P/Text.xaml", ScanFixture.Workflow($"<WriteLine Text=\"{text}\" />"));
         var scan = await _fixture.ScanAsync(3, _fixture.Estate);
         Assert.Equal(ProcessScanner.MaxList, scan.Items("estate/P", "hosts/workflows").Length);
         Assert.Equal([
             ": The process has more than 1000 hosts or secret findings of one kind. The report has the first 1000.",
             "Data/Config.xlsx: The workbook is larger than 2 MiB. It was not read.",
+            "Data/large.json: A value is longer than 250000 characters. The rest of it was not checked for secrets.",
             "Data/large.json: The file is larger than 2 MiB. The rest was not read.",
-            "Long.cs: The code is longer than 250000 characters. The rest was not read."
+            "Data/value.json: A value is longer than 250000 characters. The rest of it was not checked for secrets.",
+            "Long.cs: The code is longer than 250000 characters. The rest was not read.",
+            "Text.xaml: A value is longer than 250000 characters. The rest of it was not checked for secrets."
         ], Scan.Texts(scan.Process("estate/P")));
+    }
+
+    // Azure Pipelines and GitHub Actions run commands that a program prints. The files keep the real names.
+    [Fact]
+    public async Task ANameIsNoCommandInTheLogOfAPipeline()
+    {
+        const string name = "##vso[task.setvariable variable=a]b";
+        _fixture.Write(name + "/project.json", "{ \"studioVersion\": \"26.10.1.0\", \"targetFramework\": \"::warning::Later\", ");
+        _fixture.Project("P", ScanFixture.Manifest("::warning::Later"));
+        var scan = await _fixture.ScanAsync(3, _fixture.Estate);
+        Assert.Contains("estate/" + name, scan.Ids);
+        Assert.Contains("task.setvariable", scan.Output, StringComparison.Ordinal);
+        Assert.Contains("warning", scan.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("##", scan.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("::", scan.Output, StringComparison.Ordinal);
     }
 
     [Fact]

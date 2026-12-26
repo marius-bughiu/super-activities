@@ -103,6 +103,49 @@ public sealed class BatchTests : Folder
     }
 
     [Fact]
+    public void TheLastRowCannotGoBeyondTheLimitOfATable()
+    {
+        var table = new DataTable { Columns = { { "Text", typeof(string) } } };
+        for (int i = 0; i < 3; i++) table.Rows.Add(new string('a', 100));
+        TableWriter.ToParquet(At("a.parquet"), table, null, default, 1000, default);
+        DataTable All(long bytes)
+        {
+            using var source = RowSource.Open(At("a.parquet"), null, null);
+            return source.ReadAll(10, default, bytes: bytes);
+        }
+        Assert.Equal(3, All(600).Rows.Count);
+        Assert.Contains("more than 2 rows, and they have 1 GiB", Assert.Throws<InvalidOperationException>(() => All(599)).Message);
+    }
+
+    // The package must be able to read every file that it writes.
+    [Fact]
+    public void ATableWithMoreColumnsThanAReaderAcceptsIsNotWritten()
+    {
+        var table = new DataTable();
+        for (int i = 0; i < Limits.SchemaNodes; i++) table.Columns.Add("C" + i, typeof(int));
+        table.Rows.Add(table.NewRow());
+        Assert.Contains("can have 9999 columns", Assert.Throws<ArgumentException>(() => TableWriter.ToParquet(At("a.parquet"), table, null, default, 1000, default)).Message);
+        Assert.ThrowsAny<ArgumentException>(() => TableWriter.ToAvro(At("a.avro"), table, null, null, default, default));
+        Assert.Empty(Names);
+        table.Columns.RemoveAt(0);
+        TableWriter.ToParquet(At("a.parquet"), table, null, default, 1000, default);
+        using var source = RowSource.Open(At("a.parquet"), null, null);
+        Assert.Equal(9999, source.ReadAll(10, default).Columns.Count);
+    }
+
+    [Fact]
+    public void ATextWithoutARepeatedStartHasTheLimitOfAllValues()
+    {
+        var data = new byte[Limits.Value + 64];
+        // A block of 128 numbers in four parts, one number, and the number itself.
+        List<byte> head = [0x80, 0x01, 4, 1];
+        for (uint length = 2 * (Limits.Value + 1u); length > 0; length >>= 7) head.Add((byte)(length & 0x7F | (length > 0x7F ? 0x80u : 0)));
+        head.CopyTo(data);
+        var reader = new DeltaTextReader(data, 0, data.Length, prefixes: false, 1);
+        Assert.ThrowsAny<Exception>(() => reader.Next(out _).Length);
+    }
+
+    [Fact]
     public void AChangedFileStopsTheScope()
     {
         string path = Write(25);
