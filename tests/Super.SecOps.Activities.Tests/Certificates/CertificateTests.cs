@@ -29,6 +29,19 @@ public sealed class CertificateTests
         Assert.Equal(("", ""), (info.Protocol, info.CipherSuite));
     }
 
+    /// <summary>For a certificate like this, GetECDsaPublicKey of X509Certificate2 returns null.</summary>
+    [Fact]
+    public void AKeyThatIsOnlyForKeyAgreementHasItsSize()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP521);
+        var request = new CertificateRequest("CN=Agreement", key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyAgreement, true));
+        using var certificate = request.Create(request.SubjectName, X509SignatureGenerator.CreateForECDsa(key),
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), [1]);
+        var info = CertificateReader.Read(certificate, "file", DateTime.UtcNow);
+        Assert.Equal(("ECC", 521), (info.KeyAlgorithm, info.KeySize));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("30")]

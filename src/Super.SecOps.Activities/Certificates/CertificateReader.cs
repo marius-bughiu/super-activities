@@ -139,7 +139,8 @@ internal static class CertificateReader
         {
             using var rsa = certificate.GetRSAPublicKey();
             if (rsa is not null) return rsa.KeySize;
-            using var curve = certificate.GetECDsaPublicKey();
+            // The method of the certificate itself returns null for a key that is only for key agreement.
+            using var curve = certificate.PublicKey.GetECDsaPublicKey();
             return curve?.KeySize ?? 0;
         }
         catch (Exception error) when (error is CryptographicException or PlatformNotSupportedException) { return 0; }

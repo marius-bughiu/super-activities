@@ -58,7 +58,7 @@ public sealed record CertificateInfo
     /// <summary>Kind of the public key, such as RSA or ECC.</summary>
     public string KeyAlgorithm { get; init; } = "";
 
-    /// <summary>Size of the public key in bits. Zero when the robot does not support this kind of key.</summary>
+    /// <summary>Size of an RSA or ECC key in bits. Zero for other kinds of keys and for a curve that the robot does not support.</summary>
     public int KeySize { get; init; }
 
     /// <summary>Algorithm of the signature, such as sha256RSA.</summary>

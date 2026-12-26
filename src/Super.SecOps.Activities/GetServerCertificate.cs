@@ -61,7 +61,7 @@ public sealed class GetServerCertificate : AsyncCodeActivity
     {
         string host = ReadName(Host.Get(context), "Host");
         string? other = ServerName.Get(context);
-        string serverName = string.IsNullOrWhiteSpace(other) ? host : ReadName(other, "Server name");
+        string serverName = (string.IsNullOrWhiteSpace(other) ? host : ReadName(other, "Server name")).TrimEnd('.');
         int port = Port.Get(context);
         if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(Port), "Port must be between 1 and 65535.");
         var timeout = Timeout.Get(context);
@@ -110,10 +110,14 @@ public sealed class GetServerCertificate : AsyncCodeActivity
         // .NET ignores a port after a bracket.
         bool cut = text.StartsWith('[') && !text.EndsWith(']');
         if (!cut && text.Contains(':') && IPAddress.TryParse(text, out var address)) return address.ToString();
-        // The system reads 010 as 8 and 192.168.1 as 192.168.0.1, so the step would check another server. The last part
-        // of a name is never a number, so only an ordinary address passes with one.
-        if (HostName.ToAscii(text) is { } name && (!IndicatorScanner.EndsInNumber(name)
-            || IpNetwork.TryParseIPv4(name, fourParts: true, out _, out bool unusual) && !unusual)) return name;
+        if (HostName.ToAscii(text) is { } name)
+        {
+            // Without the dot at the end, the system can add a domain of its own and find another server.
+            if (!IndicatorScanner.EndsInNumber(name)) return text.EndsWith('.') ? name + "." : name;
+            // The system reads 010 as 8 and 192.168.1 as 192.168.0.1, so the step would check another server. The last
+            // part of a name is never a number, so only an ordinary address passes with one.
+            if (IpNetwork.TryParseIPv4(name, fourParts: true, out _, out bool unusual) && !unusual) return name;
+        }
         throw new ArgumentException($"{input} must be a name such as shop.example or an IP address, without https:// and without a port. Write an IPv4 address with four decimal numbers and without leading zeros.");
     }
 }

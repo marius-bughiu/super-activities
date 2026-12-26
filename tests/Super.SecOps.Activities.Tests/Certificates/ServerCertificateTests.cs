@@ -69,6 +69,18 @@ public sealed class ServerCertificateTests : IDisposable
         Assert.Equal("other.example", Assert.Single(await server.ClosedAsync()).Name);
     }
 
+    /// <summary>RFC 6066 has no dot at the end of a server name. On macOS, .NET would send it.</summary>
+    [Fact]
+    public async Task TheServerNameHasNoDotAtTheEnd()
+    {
+        using var certificate = TestCertificates.Server(_root);
+        await using var server = new TlsServer(certificate);
+        var step = Step(server);
+        step.ServerName = "Shop.Example.";
+        Assert.Equal(true, Make.Run(step)["IsValid"]);
+        Assert.Equal("shop.example", Assert.Single(await server.ClosedAsync()).Name);
+    }
+
     [Fact]
     public async Task TheAddressIsComparedWhenThereIsNoServerName()
     {
@@ -325,6 +337,7 @@ public sealed class ServerCertificateTests : IDisposable
     [InlineData("::1", "::1")]
     [InlineData("[2001:DB8:0::1]", "2001:db8::1")]
     [InlineData("Shop.Example", "shop.example")]
+    [InlineData("Shop.Example.", "shop.example.")]
     [InlineData("10.shop.example", "10.shop.example")]
     [InlineData("0.0.0.0", "0.0.0.0")]
     [InlineData("server1", "server1")]
