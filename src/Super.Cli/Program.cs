@@ -23,6 +23,8 @@ internal static class Program
         super audit --help   Verify signed audit chains and find jobs without one.
         super access --help  Compare the access of robot accounts with what their processes used.
         super policy --help  Sign, check and try out the policy that operators set for Super.
+        super trace --help   Show the activities and faults of a job from your telemetry or failure snapshots.
+        super mcp --help     Offer the same traces to coding agents through a read-only MCP server.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
@@ -32,7 +34,7 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         if (args is ["guard", ..]) return Guard.GuardCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
-        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit" or "access", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit" or "access" or "trace" or "mcp", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -49,6 +51,8 @@ internal static class Program
                 "diff" => await Review.DiffCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "digest" => await Review.DigestCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "access" => await Access.AccessCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "trace" => await Trace.TraceCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "mcp" => await Mcp.McpCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "audit" => await Trail.TrailCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)

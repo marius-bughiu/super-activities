@@ -36,7 +36,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
-| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions and the NuGet client libraries. |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions, the NuGet client libraries, Azure.Identity and the MCP SDK. |
 
 ## Versioning (MinVer)
 
@@ -333,7 +333,8 @@ source check. Preview Abstractions, Core, Extensions and App Insights together f
 The CLI references Core at build time. Its tool archive includes Core and Abstractions under
 `tools/net10.0/any/`, so the CLI has no NuGet dependency pins. The archive also holds Microsoft's
 NuGet client libraries and `System.Security.Cryptography.Pkcs` for the [dependency audit](docs/dependency-audit.md)
-and the timestamps of an [audit trail](docs/audit-trail.md#verify-a-trail).
+and the timestamps of an [audit trail](docs/audit-trail.md#verify-a-trail),
+and Azure.Identity and the MCP SDK for [`super trace` and `super mcp`](docs/trace-command.md).
 [manifest.py](tools/release-checks/manifest.py) lists every library it may contain. Check that list and both Super
 libraries when reviewing a CLI release. Each Super DLL has its own symbols, XML documentation and SBOM hash.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
@@ -351,7 +352,7 @@ the check and train preview also include `src/Shared/*.cs`. Extensions also comp
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
 includes `src/Shared/Secrets/*.cs`. Extensions and the CLI compile `src/Shared/Policy/*.cs`, which holds the
 [signed policy](docs/signed-policy.md). Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
-`src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+`src/Shared/Redaction/*.cs`, and the CLI only `RedactedText.cs` in it. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP and Audit compile `src/Shared/OAuth/*.cs`. HTTP and Audit also compile `src/Shared/OAuthClient/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP

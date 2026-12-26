@@ -50,6 +50,10 @@ that look like a secret and read Git commits without a checkout. See the
 Set one policy for all robots. `super policy lint` checks it, `super policy sign` signs it and `super policy test`
 shows what it makes of a project's settings. See the [policy guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md).
 
+See why a job failed with `super trace failure --job-key <GUID>`. It names the exception, workflow file and IdRef from Application Insights,
+Log Analytics, Tempo, Jaeger or a folder of failure snapshots. `super mcp --tools trace` offers this to coding agents through a read-only MCP server.
+The [trace guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-command.md) has the setup and the limits.
+
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

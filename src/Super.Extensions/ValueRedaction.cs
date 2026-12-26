@@ -97,8 +97,7 @@ public sealed partial class ValueRedaction
     private static readonly char[] LineBreaks = { '\n', '\r' };
 
     /// <summary>Name fragments that always mark a value as secret.</summary>
-    public static IReadOnlyList<string> DefaultSensitiveNames { get; } =
-        new[] { "password", "pwd", "secret", "token", "key", "credential", "authorization", "cookie" };
+    public static IReadOnlyList<string> DefaultSensitiveNames { get; } = Array.AsReadOnly(Super.Shared.SensitiveNames.Default);
 
     /// <summary>The default rules, with no names or types added.</summary>
     public static ValueRedaction Default { get; } = new() { Totals = null };

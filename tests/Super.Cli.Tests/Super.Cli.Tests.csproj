@@ -27,6 +27,7 @@
     <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/siem/packages.json" Link="siem-packages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/access/*.json" LinkBase="access-schemas" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/1.2.0.md;../../docs/telemetry/failure-snapshot/1.0.0.schema.json" LinkBase="telemetry" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/workflow-review/**" LinkBase="workflow-review" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every workflow of this repository, for the tests of super diff and super digest. -->

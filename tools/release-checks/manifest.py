@@ -14,9 +14,18 @@ CLI = "M.Super.Cli"
 CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 CLI_BUNDLE = (CORE, ABSTRACTIONS)
-# NuGet's own readers for configurations, licenses, versions and signatures in super deps audit.
-CLI_LIBRARIES = ("Newtonsoft.Json.dll", "NuGet.Common.dll", "NuGet.Configuration.dll", "NuGet.Frameworks.dll",
-                 "NuGet.Packaging.dll", "NuGet.Versioning.dll", "System.Security.Cryptography.Pkcs.dll",
+# NuGet's own readers for configurations, licenses, versions and signatures in super deps audit, and
+# Azure.Identity and the MCP SDK with their dependencies for super trace and super mcp.
+CLI_LIBRARIES = ("Azure.Core.dll", "Azure.Identity.dll", "Microsoft.Bcl.AsyncInterfaces.dll",
+                 "Microsoft.Extensions.AI.Abstractions.dll", "Microsoft.Extensions.Configuration.Abstractions.dll",
+                 "Microsoft.Extensions.DependencyInjection.Abstractions.dll", "Microsoft.Extensions.Diagnostics.Abstractions.dll",
+                 "Microsoft.Extensions.FileProviders.Abstractions.dll", "Microsoft.Extensions.Hosting.Abstractions.dll",
+                 "Microsoft.Extensions.Logging.Abstractions.dll", "Microsoft.Extensions.Options.dll",
+                 "Microsoft.Extensions.Primitives.dll", "Microsoft.Identity.Client.dll",
+                 "Microsoft.Identity.Client.Extensions.Msal.dll", "Microsoft.IdentityModel.Abstractions.dll",
+                 "ModelContextProtocol.Core.dll", "Newtonsoft.Json.dll", "NuGet.Common.dll", "NuGet.Configuration.dll",
+                 "NuGet.Frameworks.dll", "NuGet.Packaging.dll", "NuGet.Versioning.dll", "System.ClientModel.dll",
+                 "System.Diagnostics.DiagnosticSource.dll", "System.Memory.Data.dll", "System.Security.Cryptography.Pkcs.dll",
                  "System.Security.Cryptography.ProtectedData.dll",
                  "runtimes/win/lib/net10.0/System.Security.Cryptography.Pkcs.dll")
 PACKAGE = re.compile(r"M\.Super(?:\.[A-Z][A-Za-z0-9]*)+")

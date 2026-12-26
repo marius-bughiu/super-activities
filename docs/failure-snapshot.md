@@ -130,6 +130,8 @@ The embedded `flightRecorder` uses its own [schema](telemetry/flight-recorder/1.
 Check `truncated` for lost details and `flightRecorder.dropped` for evictions.
 Use `jobId` when present to find the corresponding job. The host can omit it.
 
+[`super trace failure`](trace-command.md) does the first two steps for a folder of snapshots.
+
 1. Read `sourceStatus`, then inspect the last frame in `activityPath`.
    The path runs from the outer definition to the fault source. It contains
    up to 64 available definitions in the current workflow. A source
