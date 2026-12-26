@@ -93,7 +93,8 @@ Try the other form if one returns HTTP 404.
 
 The [record format](telemetry/security/1.2.0.md#orchestrator-events) lists the fields. `security.time` is the time that
 Orchestrator reports. Compare the job key of these events with the `run.started` events of the
-[Security Event Forwarder](security-events.md) to find jobs that ran without it.
+[Security Event Forwarder](security-events.md) to find jobs that ran without it. The
+[detection rules](../detections/README.md#jobs-without-security-events) have a query for this.
 
 - A job changes after it was created. Each of its events belongs to the time window with its own time, whatever the job
   looks like when it is read. That is why each one is found once.

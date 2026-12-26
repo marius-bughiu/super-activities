@@ -1,0 +1,46 @@
+title: UiPath job ran without a part of the signed Super policy
+id: dcf8911f-15af-46de-a1be-fe49c77c54ed
+status: experimental
+description: |
+    A job continued without any policy, or a required extension was missing, turned off or without a destination.
+    Its security events and its audit can be incomplete.
+
+    What to do: Read the reason and the subject. Install or turn on the extension. If the store did not answer,
+    check it and the network of the machine.
+references:
+    - 'https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#gaps'
+    - 'https://attack.mitre.org/techniques/T1685/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+falsepositives:
+    - 'An outage of Orchestrator or of the bucket'
+    - 'The first job of a new robot account while the store is away'
+level: medium
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of the Security Event Forwarder. See docs/security-events.md.'
+detection:
+    selection_none:
+        io.github.marius_bughiu.super.security.event:
+            - policy.rejected
+            - policy.unavailable
+            - policy.gap
+        io.github.marius_bughiu.super.security.policy_applied: none
+        io.github.marius_bughiu.super.security.policy_blocked: false
+    selection_extension:
+        io.github.marius_bughiu.super.security.event: policy.gap
+        io.github.marius_bughiu.super.security.policy_reason:
+            - extension_missing
+            - extension_inactive
+            - extension_disabled
+    condition: 1 of selection_*
+fields:
+    - service.name
+    - host.name
+    - io.github.marius_bughiu.super.security.policy_reason
+    - io.github.marius_bughiu.super.security.policy_subject
+    - io.github.marius_bughiu.super.policy.id

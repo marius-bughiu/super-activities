@@ -1,0 +1,9 @@
+[]
+access = read : [ * ], write : [ admin, sc_admin ]
+
+# Other apps can use the field names and the macro.
+[props]
+export = system
+
+[macros]
+export = system

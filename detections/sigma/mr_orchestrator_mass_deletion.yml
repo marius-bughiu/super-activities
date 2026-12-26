@@ -1,0 +1,46 @@
+title: Many deletions in UiPath Orchestrator by one user
+id: 6d030f6e-53d0-4ee3-b12c-d8eb669f6d7b
+status: experimental
+description: |
+    One user deleted at least 10 objects of a tenant within 10 minutes, such as assets, queues, processes or
+    users. Orchestrator can write one entry for an action on several objects, so the real number can be higher.
+
+    What to do: Ask the user. If the deletion was not planned, block the account, export the audit and restore the
+    objects from your backup or your deployment scripts.
+references:
+    - 'https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-audit'
+    - 'https://attack.mitre.org/techniques/T1485/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.impact
+    - attack.t1485
+falsepositives:
+    - 'Cleaning up a test tenant'
+    - 'A deployment script that replaces its objects'
+level: high
+correlation:
+    type: value_count
+    rules:
+        - super_orchestrator_deletion
+    group-by:
+        - user.name
+        - io.github.marius_bughiu.super.orchestrator.url
+    timespan: 10m
+    condition:
+        field: io.github.marius_bughiu.super.security.id
+        gte: 10
+---
+title: Deletion in UiPath Orchestrator
+id: 56d581c6-de79-4781-b7e0-8c12085e8c9f
+name: super_orchestrator_deletion
+status: experimental
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of Forward Orchestrator Events with the source TenantAudit. See docs/orchestrator-events.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: orchestrator.audit
+        io.github.marius_bughiu.super.orchestrator.action: Delete
+    condition: selection

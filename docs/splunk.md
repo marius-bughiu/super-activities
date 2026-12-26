@@ -98,8 +98,9 @@ Names in the first part follow the
 | `event_outcome` | `security.outcome` | No |
 | `job_key` | `job.key` | No |
 
-Use the following names when you write your own `props.conf` or search macros. A ready add-on
-is planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22).
+Use the following names when you write your own `props.conf` or search macros. The
+[detection rules](../detections/README.md#install-them-in-splunk) contain an add-on with the fields above and saved searches.
+It has no tags for the CIM.
 
 | Events | Machine | CIM data model | Suggested `action` | More CIM fields |
 | --- | --- | --- | --- | --- |

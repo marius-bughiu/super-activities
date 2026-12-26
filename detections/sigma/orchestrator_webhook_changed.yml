@@ -1,0 +1,40 @@
+title: UiPath Orchestrator webhook created or changed
+id: 08981770-25f3-47aa-beb4-73e5aa97a9c8
+status: experimental
+description: |
+    Somebody created or changed a webhook. A webhook sends events of the tenant to an address outside
+    Orchestrator.
+
+    What to do: Open the webhook in Orchestrator and check that its address belongs to you. The audit entry does
+    not contain the address. Remove an unknown webhook.
+references:
+    - 'https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-audit'
+    - 'https://attack.mitre.org/techniques/T1567/004/'
+author: Super Activities
+date: 2026-12-26
+tags:
+    - attack.exfiltration
+    - attack.t1567.004
+falsepositives:
+    - 'A new integration'
+    - 'A renewed secret of a webhook'
+level: medium
+logsource:
+    product: super_activities
+    service: security
+    definition: 'Events of Forward Orchestrator Events with the source TenantAudit. See docs/orchestrator-events.md.'
+detection:
+    selection:
+        io.github.marius_bughiu.super.security.event: orchestrator.audit
+        io.github.marius_bughiu.super.orchestrator.component: Webhooks
+        io.github.marius_bughiu.super.orchestrator.action:
+            - Create
+            - Update
+    condition: selection
+fields:
+    - user.name
+    - io.github.marius_bughiu.super.orchestrator.action
+    - io.github.marius_bughiu.super.orchestrator.component
+    - io.github.marius_bughiu.super.orchestrator.entity_name
+    - io.github.marius_bughiu.super.orchestrator.message
+    - io.github.marius_bughiu.super.orchestrator.url
