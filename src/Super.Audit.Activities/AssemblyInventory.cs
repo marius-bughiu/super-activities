@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Super.Shared;
 
 namespace Super.Audit.Activities;
 
@@ -159,7 +160,7 @@ internal sealed class AssemblyInventory : IDisposable
             bool Marker(string name)
             {
                 var file = new FileInfo(Path.Combine(package.FullName, name));
-                return file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0;
+                return file.Exists && !DiskPaths.IsLink(file);
             }
         }
         catch (Exception ex) when (!Guard.IsFatal(ex)) { return null; }
@@ -174,7 +175,7 @@ internal sealed class AssemblyInventory : IDisposable
         string item = Path.TrimEndingDirectorySeparator(root);
         while (true)
         {
-            if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0) return true;
+            if (DiskPaths.IsLink(item)) return true;
             if (item.Length == path.Length) return false;
             int end = path.IndexOf(Path.DirectorySeparatorChar, item.Length + 1);
             item = end < 0 ? path : path[..end];

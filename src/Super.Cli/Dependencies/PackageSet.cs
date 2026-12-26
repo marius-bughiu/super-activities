@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NuGet.Versioning;
 using Super.Cli.Sbom;
+using Super.Shared;
 using IOPath = System.IO.Path;
 
 namespace Super.Cli.Dependencies;
@@ -96,18 +97,14 @@ internal sealed class PackageSet(string workspace, RestoreOptions source)
     internal async Task AddFolderAsync(string folder, CancellationToken token, IReadOnlyDictionary<string, (string Id, string Version)>? listed = null)
     {
         if (!Directory.Exists(folder)) throw new InvalidDataException("The feed folder does not exist.");
-        var files = Directory.EnumerateFiles(folder, "*.nupkg", new EnumerationOptions
-        {
-            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false,
-            MatchCasing = MatchCasing.CaseInsensitive
-        }).Take(MaxArchives + 1).Order(StringComparer.Ordinal).ToArray();
+        var files = DiskPaths.Files(folder, "*.nupkg", below: true).Take(MaxArchives + 1).Order(StringComparer.Ordinal).ToArray();
         if (files.Length > MaxArchives)
             Gaps.Add(new("feed", "feed", $"The folder has more than {MaxArchives} packages. The rest was not read."));
         if (files.Length == 0) throw new InvalidDataException("The feed has no packages.");
         foreach (string file in files.Take(MaxArchives))
         {
             token.ThrowIfCancellationRequested();
-            string name = IOPath.GetRelativePath(folder, file).Replace('\\', '/');
+            string name = DiskPaths.Relative(folder, file);
             InventoryPackage package;
             try
             {

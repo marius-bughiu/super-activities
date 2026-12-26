@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Super.Cli.Dependencies;
 using Super.Cli.Sbom;
 using Super.Extensions;
+using Super.Shared;
 using IOPath = System.IO.Path;
 
 namespace Super.Cli.AgentDocs;
@@ -133,7 +134,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
     {
         for (var level = new DirectoryInfo(project); level != null; level = level.Parent)
         {
-            string prefix = IOPath.GetRelativePath(root, level.FullName).Replace('\\', '/');
+            string prefix = DiskPaths.Relative(root, level.FullName);
             foreach (var (name, _) in ProjectFolders)
             {
                 var folder = new DirectoryInfo(IOPath.Combine(level.FullName, name));
@@ -155,7 +156,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { gap(path, Unreadable); }
                 foreach (var skill in found.OrderBy(item => item.Name, StringComparer.Ordinal))
                 {
-                    if (!SourceFile.IsLink(skill)) yield return (new($"{path}/{skill.Name}", null, $"{path}/{skill.Name}"), skill, true);
+                    if (!DiskPaths.IsLink(skill)) yield return (new($"{path}/{skill.Name}", null, $"{path}/{skill.Name}"), skill, true);
                     else if (!LeadsToSkills(skill, project, root)) gap($"{path}/{skill.Name}", "The skill is a link to a folder that this command does not read.");
                 }
                 yield return (new(path, null, path), folder, !skills);
@@ -163,7 +164,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
             if (IOPath.GetRelativePath(root, level.FullName) == ".") yield break;
         }
 
-        static bool Link(DirectoryInfo folder) => folder.Exists && SourceFile.IsLink(folder);
+        static bool Link(DirectoryInfo folder) => folder.Exists && DiskPaths.IsLink(folder);
     }
 
     private const string Unreadable = "A folder cannot be read.";
@@ -199,7 +200,7 @@ internal sealed record AgentSource(string Name, string? Version, string Folder)
             {
                 string path = next.Path + item.Name;
                 if (item is DirectoryInfo && !deep) continue;
-                if (SourceFile.IsLink(item)) gap("The folder has a link. It was not followed.");
+                if (DiskPaths.IsLink(item)) gap("The folder has a link. It was not followed.");
                 else if (item is DirectoryInfo child)
                 {
                     if (next.Depth == MaxDepth) gap($"The folder has more than {MaxDepth} levels. The rest was not read.");

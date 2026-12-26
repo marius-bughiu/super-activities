@@ -125,6 +125,19 @@ public sealed class AssemblyInventoryTests : IDisposable
     }
 
     [Fact]
+    public void AMarkerInTheCloudBelongsToItsPackage()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var content = _root.CreateSubdirectory($"{Package}/content");
+        string marker = Path.Combine(content.Parent!.FullName, ".nupkg.metadata");
+        File.WriteAllText(marker, "synthetic");
+        CloudFile.Mark(marker);
+        using var inventory = new AssemblyInventory(content.FullName, []);
+        inventory.Enqueue(Image($"{Package}/lib/net8.0/Orders.dll", "Orders"));
+        Assert.Equal("Orders", Assert.Single(inventory.Drain()).Name);
+    }
+
+    [Fact]
     public void LoaderQueuesNoMetadataAndOnlyNewIdentitiesReachTheDispatcher()
     {
         var first = Image("project/Widget.dll", "Widget");

@@ -112,7 +112,8 @@ IDs, preserves ViewState and keeps source encoding and line endings. Use UTF-8
 or BOM-marked UTF-16. Each source file is limited to 32 MiB. XAML is limited
 to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
 nodes, unsupported roots, DTDs, links in project paths and paths outside the
-project require manual review.
+project require manual review. A project can be in OneDrive. Windows downloads
+a file that is only in the cloud when the tool reads it.
 
 Dry runs show a text preview with no context lines. The preview uses terminal
 line endings and marks a changed final line without a newline. To keep the

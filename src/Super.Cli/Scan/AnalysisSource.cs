@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Super.Cli.Sarif;
+using Super.Shared;
 
 namespace Super.Cli.Scan;
 
@@ -65,7 +66,7 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
         return problems.OrderBy(problem => problem.Subject, StringComparer.Ordinal).ToArray();
 
         void Add(string path, string reason) =>
-            problems.Add(new(path == folder ? "" : ScanText.Path(Path.GetRelativePath(folder, path).Replace('\\', '/')), reason));
+            problems.Add(new(path == folder ? "" : ScanText.Path(DiskPaths.Relative(folder, path)), reason));
     }
 
     private static AnalysisResult Result(string json, Fact<string> version, ProcessFiles files)
@@ -83,9 +84,14 @@ internal sealed partial class AnalysisSource(string? folder, string? program, st
     // The report has the full path on the machine that wrote it. Some rules name only the folder.
     private static string FileOf(string path, ProcessFiles files)
     {
-        path = "/" + path.Replace('\\', '/');
-        for (int slash = 0; slash >= 0; slash = path.IndexOf('/', slash + 1))
-            if (files.Paths.Contains(path[(slash + 1)..])) return path[(slash + 1)..];
+        path = "/" + path;
+        for (int slash = 0; slash >= 0; slash = path.AsSpan(slash + 1).IndexOfAny('/', '\\') is >= 0 and var next ? slash + 1 + next : -1)
+        {
+            string file = path[(slash + 1)..], normal = file.Replace('\\', '/');
+            // A backslash is a part of the name on Linux and macOS, or it separates the folders in a report of Windows.
+            if (files.Paths.Contains(file)) return file;
+            if (files.Paths.Contains(normal)) return normal;
+        }
         return "";
     }
 

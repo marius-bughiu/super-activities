@@ -5,6 +5,7 @@ using NuGet.Versioning;
 using Super.Cli.Dependencies;
 using Super.Cli.Sbom;
 using Super.Extensions;
+using Super.Shared;
 
 namespace Super.Cli.Scan;
 
@@ -131,7 +132,7 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
             try { entries = [.. new DirectoryInfo(current).EnumerateFileSystemInfos().OrderByDescending(entry => entry.Name, StringComparer.Ordinal)]; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable(current); }
             foreach (var entry in entries)
-                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (DiskPaths.IsLink(entry)) continue;
                 else if (entry is DirectoryInfo) folders.Push(entry.FullName);
                 else if (entry.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) yield return entry.FullName;
         }
@@ -252,7 +253,7 @@ internal sealed partial class ScanInputs(string workspace, AnalysisSource analys
     }
 
     private static string Id(string label, string root, string path) =>
-        Path.GetRelativePath(root, path) is var relative && relative == "." ? label : $"{label}/{relative.Replace('\\', '/')}";
+        DiskPaths.Relative(root, path) is var relative && relative == "." ? label : $"{label}/{relative}";
 
     internal static bool IsAddress(string line) => line.Contains("://", StringComparison.Ordinal) || Ssh().IsMatch(line);
 

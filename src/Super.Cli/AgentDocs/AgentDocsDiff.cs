@@ -5,6 +5,7 @@ using NuGet.Versioning;
 using Super.Cli.Dependencies;
 using Super.Cli.Review;
 using Super.Cli.Sbom;
+using Super.Shared;
 using IOPath = System.IO.Path;
 
 namespace Super.Cli.AgentDocs;
@@ -74,10 +75,8 @@ internal sealed partial record AgentDocsDiff(string Id, string Before, string Af
         if (!NuGetVersion.TryParse(version, out var number)) throw new InvalidDataException("The version is not valid.");
         string normal = number.ToNormalizedString().ToLowerInvariant(), name = id.ToLowerInvariant();
         string cached = IOPath.Combine(folder, name, normal, $"{name}.{normal}.nupkg");
-        string file = File.Exists(cached) ? cached : Directory.EnumerateFiles(folder, "*.nupkg", new EnumerationOptions
-        {
-            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, MatchCasing = MatchCasing.CaseInsensitive
-        }).Order(StringComparer.Ordinal).FirstOrDefault(file => IOPath.GetFileNameWithoutExtension(file) is var candidate
+        string file = File.Exists(cached) ? cached : DiskPaths.Files(folder, "*.nupkg", below: true, ignoreInaccessible: true)
+            .Order(StringComparer.Ordinal).FirstOrDefault(file => IOPath.GetFileNameWithoutExtension(file) is var candidate
             && candidate.StartsWith(id + ".", StringComparison.OrdinalIgnoreCase)
             && NuGetVersion.TryParse(candidate[(id.Length + 1)..], out var found) && found == number)
             ?? throw new InvalidDataException($"{id} {number.ToNormalizedString()} is not in the package folder.");

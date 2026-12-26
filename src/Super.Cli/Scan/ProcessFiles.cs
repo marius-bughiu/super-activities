@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Super.Cli.Sbom;
+using Super.Shared;
 
 namespace Super.Cli.Scan;
 
@@ -63,7 +64,7 @@ internal sealed class FolderFiles : ProcessFiles
             {
                 foreach (var entry in new DirectoryInfo(current).EnumerateFileSystemInfos().OrderBy(entry => entry.Name, StringComparer.Ordinal))
                 {
-                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) Unread.Add(Relative(entry.FullName));
+                    if (DiskPaths.IsLink(entry)) Unread.Add(Relative(entry.FullName));
                     else if (entry is FileInfo)
                     {
                         if (!Relative(entry.FullName).Equals(Manifest, StringComparison.OrdinalIgnoreCase)) Add(Relative(entry.FullName));
@@ -80,11 +81,11 @@ internal sealed class FolderFiles : ProcessFiles
 
         static bool IsLink(string file)
         {
-            try { return (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0; }
+            try { return DiskPaths.IsLink(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } // Reading it tells what is wrong.
         }
 
-        string Relative(string path) => Path.GetRelativePath(folder, path).Replace('\\', '/');
+        string Relative(string path) => DiskPaths.Relative(folder, path);
     }
 
     internal override Task<byte[]?> ReadAsync(string path, int limit, CancellationToken token) => ReadFileAsync(Path.Combine(_folder, path), limit, token);
