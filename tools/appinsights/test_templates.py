@@ -72,8 +72,12 @@ def evaluate(query, parameters=(), **tables):
             else:
                 kind, right, keys = re.match(r"kind=(\w+) (\(.*\)|\w+) on (.*)$", rest, re.S).groups()
                 right, keys = pipeline(right), templates.split(keys)
-                match = {tuple(row[key] for key in keys) for row in right}
-                rows = [row for row in rows if (tuple(row[key] for key in keys) in match) == {"inner": True, "leftanti": False}[kind]]
+                match = {tuple(row[key] for key in keys): row for row in right}  # The right side of these queries has one row for each key.
+                pairs = [(row, match.get(tuple(row[key] for key in keys))) for row in rows]
+                if kind == "leftouter":
+                    rows = [{**(other or dict.fromkeys(right[0], "")), **row} for row, other in pairs]
+                else:
+                    rows = [row for row, other in pairs if (other is not None) == {"inner": True, "leftanti": False}[kind]]
         return rows
 
     *statements, last = query.split(";")
@@ -232,6 +236,21 @@ class TemplateTests(unittest.TestCase):
     def test_each_job_has_its_own_row(self):
         rows = self.jobs(run("a", 0, 1, "Closed"), run("a", 3, 1, "Faulted", trace="0c1d", Job="0c-1d"))
         self.assertEqual(["Closed", "Faulted"], sorted(row[0] for row in rows))
+
+    def test_a_failed_job_shows_the_exception_that_ended_it(self):
+        def reason(error, *faults):
+            job = {**run("p", 0, 10, "Faulted"), "ErrorType": error}
+            jobs = evaluate((folder / "SuperJobs.kql").read_text(encoding="utf-8"), SuperRuns=[job, run("c", 5, 1, "Faulted", parent="p", instance="child")])
+            faults = [dict(TimeGenerated=start, ExceptionType=exception, Activity=activity, Handled=handled, Job="0a-1b", FaultKind="System", ActivityType="Throw", Message="")
+                      for start, exception, activity, handled in faults]
+            found, = evaluate((folder / "SuperFailedJobs.kql").read_text(encoding="utf-8"), SuperJobs=jobs, SuperFaults=faults)
+            return found["ExceptionType"], found["Activity"]
+
+        folder, child = templates.FOLDER / "functions", (5, "System.Exception", "In the isolated workflow", "false")
+        # The caller handled this exception and ended itself with Terminate Workflow, or with an exception of its own.
+        self.assertEqual(("Terminated", ""), reason("Terminated", child))
+        self.assertEqual(("My.Exception", "Own"), reason("My.Exception", (4, "My.Exception", "Own", "false"), child))
+        self.assertEqual(("System.Exception", "Own"), reason("System.Exception", (9, "System.Exception", "Own", "false"), child, (10, "System.Exception", "Handled", "true")))
 
     def timeline(self, job="0A-1B", **tables):
         query = (templates.FOLDER / "functions/SuperJobTimeline.kql").read_text(encoding="utf-8")

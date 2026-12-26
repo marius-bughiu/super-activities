@@ -70,7 +70,7 @@ picker above the query, and with the Azure CLI it is `--timespan`.
 | `SuperActivities(component)` | Activity or custom span that was sent |
 | `SuperFaults(component)` | Exception, with its activity, the workflow file of the run and whether it was handled |
 | `SuperQueueItems(component)` | Container in which Link Trace From Item ran |
-| `SuperFailedJobs(component)` | Failed job, with the last exception that nothing handled |
+| `SuperFailedJobs(component)` | Failed job, with the exception that ended it |
 | `SuperJobTimeline(job, component)` | Item that one job sent, in the order of time |
 | `SuperActivityDurations(component)` | Activity by process, with its median and 95th percentile |
 | `SuperErrorRate(component)` | Process, computer and robot, with the share of failed jobs |
@@ -93,8 +93,9 @@ SuperJobTimeline("813bc423-dc95-4196-9094-f0dca4d57a4e")
 ```
 
 - **`TimeGenerated` is the start** of a job or activity, and `EndTime` is the end. The time range selects by the start.
-- **Failures.** A handled exception does not make a job fail. Without **Activity faults** on Super Initialize the columns of the
-  exception stay empty.
+- **Failures.** A handled exception does not make a job fail. `ExceptionType` is the type of the exception that ended the job. If there was none, it is
+  the result, such as `Terminated` after **Terminate Workflow**, and the other columns of the exception are empty. They are also empty without
+  **Activity faults** on Super Initialize.
 - **Jobs without a request.** A job sends its request at its end or before a pause. If its [caller does not record the trace](app-insights-transactions.md#callers),
   the job sends events only. The workbook, the alert rules and `SuperFailedJobs` then do not know the job, also if it fails.
   `SuperJobTimeline` still shows its events.
@@ -112,7 +113,8 @@ SuperJobTimeline("813bc423-dc95-4196-9094-f0dca4d57a4e")
   workflow. [Give the isolated workflow the trace context](trace-context.md#start-an-isolated-or-separate-workflow) of its caller. While the
   caller runs, the job is then **Unfinished**. This also needs a trace ID that comes from the job key, which is the default.
   Without both, `SuperJobs` takes the instance with the earliest start. Until the request of the caller arrives, that can be the
-  isolated workflow, so **a job that still runs can show a failure and raise an alert**.
+  isolated workflow, so **a job that still runs can show a failure and raise an alert**. An exception that leaves an isolated workflow counts as not
+  handled, also if the caller handles it. `SuperFailedJobs` shows it only if the job failed with an exception of the same type.
 
 ### Queries on legacy events
 
@@ -187,8 +189,8 @@ An alert contains the name of the process, and its action group sends it to the 
 - each function, parameter and column that another query, the workbook or this page uses.
 
 It also compiles the template with Bicep, and a warning fails the job. It does not find a wrong type or a wrong result, because it does not run
-the queries. [Tests](../tools/appinsights/test_templates.py) run only `SuperJobs`, `SuperJobTimeline` and two queries of the workbook, with a small model of
-their operators in Python. They check the rules for pauses, isolated workflows and jobs without a request, and not whether Azure accepts the queries.
+the queries. [Tests](../tools/appinsights/test_templates.py) run only `SuperJobs`, `SuperFailedJobs`, `SuperJobTimeline` and two queries of the workbook, with
+a small model of their operators in Python. They check the rules for pauses, isolated workflows and jobs without a request, and not whether Azure accepts the queries.
 To repeat the first part, run `python3 -B tools/appinsights/templates.py` from the repository root.
 
 Each function names the version of the conventions that it targets, now 1.2.0. A later version with the same major number keeps

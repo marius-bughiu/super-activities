@@ -213,6 +213,8 @@ public sealed class TransactionTests
             Dependencies(items).Where(item => !item.Success).Select(item => item.Name).Order());
         var exception = Assert.Single(Exceptions(items));
         Assert.Equal("false", exception[Names.FaultHandled]);
+        // SuperFailedJobs.kql finds the exception that ended the job by this type.
+        Assert.Equal(request[Names.ErrorType], Assert.Single(exception.Data.GetProperty("exceptions").EnumerateArray()).GetProperty("typeName").GetString());
         Assert.Equal(Dependencies(items).Single(item => item.Name == "Call the service").Id, exception.Parent);
     }
 
