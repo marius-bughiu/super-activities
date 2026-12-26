@@ -224,6 +224,7 @@
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )",
           "M.Super.Extensions.Core": "[1.0.0, )",
+          "Microsoft.CodeAnalysis.CSharp": "(, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
@@ -472,6 +473,7 @@
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )",
           "M.Super.Extensions.Core": "[1.0.0, )",
+          "Microsoft.CodeAnalysis.CSharp": "(, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
