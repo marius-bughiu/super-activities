@@ -21,13 +21,17 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
     /// Every exporter of a signal asks this first. Null means that the run must not send the signal, and one message
     /// says why.
     /// </summary>
-    internal static OtlpTarget? Read(RunConfiguration run, OtlpSignal signal, Action<string> warn)
+    /// <param name="run">The settings of the run.</param>
+    /// <param name="signal">What the exporter sends.</param>
+    /// <param name="warn">Receives the message.</param>
+    /// <param name="refuse">Receives it instead if the preset's backend does not take this signal at all.</param>
+    internal static OtlpTarget? Read(RunConfiguration run, OtlpSignal signal, Action<string> warn, Action<string>? refuse = null)
     {
         if (OtlpPreset.Read(run, warn) is not { } preset) return null;
         if (preset.For(signal) is not { } accepted)
         {
             var others = Enum.GetValues<OtlpSignal>().Where(other => preset.For(other) != null);
-            warn($"OpenTelemetry sends no {Lower(signal)}. {preset.Name} accepts only {string.Join(" and ", others.Select(Lower))} over OTLP.");
+            (refuse ?? warn)($"OpenTelemetry sends no {Lower(signal)}. {preset.Name} accepts only {string.Join(" and ", others.Select(Lower))} over OTLP.");
             return null;
         }
         // An unsupported protocol needs no address, so a missing asset cannot fail the job.
@@ -78,7 +82,7 @@ internal sealed record OtlpTarget(Uri Address, IReadOnlyList<KeyValuePair<string
         if (address is { Scheme: "http", IsLoopback: false } &&
             !(bool.TryParse(run.ResolveOperator(PlainHttp), out bool allowed) && allowed))
         {
-            warn("OpenTelemetry is dormant. The collector address sends traces and headers to another host " +
+            warn("OpenTelemetry is dormant. The collector address sends telemetry and headers to another host " +
                 $"without encryption. Use https or set {RunConfiguration.Variable(PlainHttp)}=true on the Robot.");
             return null;
         }

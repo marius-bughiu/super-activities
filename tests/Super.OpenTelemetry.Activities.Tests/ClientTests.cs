@@ -81,7 +81,7 @@ public sealed class ClientTests
             Answer = _ => Receiver.Reply(status, "private detail"u8.ToArray(), RetrySoon + "Location: /elsewhere\r\n")
         };
         using var client = Client(receiver.Address);
-        Assert.Equal(new($"returned HTTP {status}"), await client.SendAsync(Body, default));
+        Assert.Equal(new($"returned HTTP {status}", Refused: status == 400), await client.SendAsync(Body, default));
         Assert.Single(receiver.Requests);
     }
 

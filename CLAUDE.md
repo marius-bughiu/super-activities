@@ -32,7 +32,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Messaging.Kafka.Activities` | `src/Super.Messaging.Kafka.Activities` | Kafka connection with a [native client](docs/kafka-client.md). **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.RabbitMQ.Activities` | `src/Super.Messaging.RabbitMQ.Activities` | RabbitMQ connection. **Depends on `M.Super.Messaging.Activities`.** |
 | `M.Super.Messaging.ServiceBus.Activities` | `src/Super.Messaging.ServiceBus.Activities` | Azure Service Bus connection. **Depends on `M.Super.Messaging.Activities`.** |
-| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP with [backend presets](docs/opentelemetry-backends.md) and [custom spans](docs/custom-spans.md), and [metrics](docs/metrics.md) of activities, jobs and transactions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with [Splunk](docs/splunk.md) and [Microsoft Sentinel](docs/sentinel.md) destinations and a forwarder for [Orchestrator events](docs/orchestrator-events.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Testing.Activities` | `src/Super.Testing.Activities` | [Test helpers](docs/testing-activities.md) for tables, snapshots, faults and recordings. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
@@ -124,6 +124,8 @@ an isolated project with `dotnet list package --deprecated`.
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
   [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
   workflow, so a failed download blocks them too. See [the runner](tools/integration/README.md).
+  It then sends the metrics of several jobs to a real [Prometheus](tools/integration/README.md#prometheus), pinned in the same
+  way, and compares the sums and the number of series.
   The `splunk` job does the same with a Splunk Enterprise container. It is skipped until the owner accepts Splunk's
   terms with the repository variable [`SUPER_SPLUNK_LICENSE`](tools/integration/README.md#splunk-enterprise).
   Report the skipped job as unverified.
@@ -316,7 +318,8 @@ Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** de
 First [review the backend presets](docs/opentelemetry-backends.md#keep-the-presets-current).
 Check that the archive depends only on Extensions and the designer library, send the
 [sample](samples/opentelemetry/README.md) and the [custom spans](samples/custom-spans/README.md)
-to a test collector and compare the traces.
+to a test collector and compare the traces. Send the [metrics sample](samples/metrics/README.md) twice and check that the
+number of series stays the same. The names in the [conventions](docs/telemetry/1.2.0.md#metrics) are a contract for dashboards.
 
 Release **M.Super.SecOps.Activities** independently. It depends on no other Super package.
 First [refresh the Public Suffix List](tools/secops/README.md) and check that the archive has its

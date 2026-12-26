@@ -36,6 +36,10 @@ for affected and patched versions.
 - [M.Super.Testing.Activities](docs/testing-activities.md) helps to test workflows. **Diff Data Tables** compares tables by
   key, **Verify Snapshot** compares text or JSON with a golden file, **Inject Fault** fails a step in test runs only
   and **Check Activity Runs** checks a flight recording. Try the [test cases](samples/test-cases/README.md).
+- [Metrics](docs/metrics.md) of activities, faults, jobs, queue transactions and retries go from M.Super.OpenTelemetry.Activities to any
+  OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
+  values. A run with a real Prometheus and on a Robot is
+  [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
   Application Insights. Try the [sample](samples/custom-spans/README.md).

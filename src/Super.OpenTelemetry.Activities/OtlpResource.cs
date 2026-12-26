@@ -90,5 +90,19 @@ internal sealed class OtlpResource
         foreach (var (key, value) in _configured) result[key] = value;
         return result;
     }
+
+    /// <summary>
+    /// The resource of the job without what is different for each job. Every other value of <c>service.instance.id</c>
+    /// is one more set of series in Prometheus, so it names the slot and not the job. See docs/metrics-identity.md.
+    /// </summary>
+    internal IReadOnlyCollection<KeyValuePair<string, string>> ForMetrics(RunContext run, MetricSlot slot)
+    {
+        var result = new Dictionary<string, string>(For(run), StringComparer.Ordinal);
+        result.Remove(Names.JobKey);
+        // Two jobs with the same configured ID would still mix their numbers.
+        result[Names.ServiceInstanceId] = _configured.TryGetValue(Names.ServiceInstanceId, out var given)
+            ? $"{given}-{slot.Suffix}" : $"{run.MachineName ?? "host"}-{slot.Id[..8]}";
+        return result;
+    }
 }
 #pragma warning restore SUPEREXP001

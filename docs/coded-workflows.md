@@ -81,6 +81,7 @@ using (SuperCode.Scope("Post invoices"))
 | `Step(name, action)` | Runs the code, returns its result and reports its start, duration and outcome. Accepts `Action`, `Func<T>`, `Func<Task>` and `Func<Task<T>>`. |
 | `Scope(name)` | Groups everything up to its disposal. Extensions see it in `context.Scope`, like a [Super Scope](super-scope.md). |
 | `Track(name, properties)` | Sends a business event to each sink that implements `IRunRecordSink`, currently Application Insights. Returns `false` if none accepted it. |
+| `RecordMetric(name, value)`, `IncrementCounter(name)` | Records a [metric of your own](metrics.md#record-your-own-values). Returns `false` if no destination took it. |
 | `TryRecordAiCall(call)` | Writes one [audit record of an AI call](ai-audit-records.md#record-a-call-in-code). Returns `false` if no destination accepted it. |
 | `SuperCode.Run` | The current run with its [`Context`](run-context.md) and `Status`, or null. |
 
@@ -89,7 +90,7 @@ the step that started it as its parent. Return the task of asynchronous code fro
 `ValueTask` with `AsTask()`, otherwise the step ends before the work does.
 
 Your code always runs. When Super is disabled, could not attach or has no open run, the calls add
-nothing, `SuperCode.Run` is null and `Track` and `TryRecordAiCall` return `false`. The project setting **Fail the job if Super can't attach** makes
+nothing, `SuperCode.Run` is null and `Track`, `RecordMetric`, `IncrementCounter` and `TryRecordAiCall` return `false`. The project setting **Fail the job if Super can't attach** makes
 `Begin` throw a `SuperAttachException`.
 
 ## Connect the traces of several systems

@@ -9,7 +9,8 @@ internal sealed class OtlpClient : IDisposable
 {
     /// <param name="Error">Why the request was not delivered, or null. Never contains server text, headers or the address.</param>
     /// <param name="Rejected">Records that the collector dropped from a delivered request.</param>
-    internal readonly record struct Reply(string? Error, long Rejected = 0);
+    /// <param name="Refused">The collector found the content of the request wrong and stored nothing of it.</param>
+    internal readonly record struct Reply(string? Error, long Rejected = 0, bool Refused = false);
 
     private const string ProtobufType = "application/x-protobuf";
     private const int MaxReplyBytes = 4 * 1024 * 1024;
@@ -52,7 +53,7 @@ internal sealed class OtlpClient : IDisposable
                 error = $"returned HTTP {(int)response.StatusCode}";
                 if (response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
-                    return new(error);
+                    return new(error, Refused: response.StatusCode == HttpStatusCode.BadRequest);
                 pause = Math.Max(MinWaitMs, RetryAfter(response.Headers.RetryAfter) ?? pause);
             }
             catch (HttpRequestException) { error = "could not be reached"; }

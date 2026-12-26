@@ -160,10 +160,29 @@ public static class TelemetryConventions
     public const string QueueDefinitionId = TelemetrySchema.Prefix + "queue.definition.id";
     /// <summary>Draft field for the queue item's own GUID. Use <see cref="JobKey"/> to correlate jobs.</summary>
     public const string TransactionKey = TelemetrySchema.Prefix + "transaction.key";
-    /// <summary>Draft field for the queue item's reported status, independent of the workflow outcome.</summary>
+    /// <summary>
+    /// Status that a Set Transaction Status activity assigned. Metrics have it. As a field of another record it is a draft.
+    /// </summary>
     public const string TransactionStatus = TelemetrySchema.Prefix + "transaction.status";
     /// <summary>Draft field for the retry number supplied by the queue item event.</summary>
     public const string TransactionRetryNumber = TelemetrySchema.Prefix + "transaction.retry_number";
-    /// <summary>Draft field for the queue item's processing exception category.</summary>
+    /// <summary>
+    /// Error type of a failed queue transaction, Business or Application. Metrics have it. As a field of another record it is a draft.
+    /// </summary>
     public const string TransactionExceptionType = TelemetrySchema.Prefix + "transaction.exception_type";
+
+    /// <summary>Histogram of the seconds that activities took, by type, state and workflow file.</summary>
+    public const string MetricActivityDuration = TelemetrySchema.Prefix + "activity.duration";
+    /// <summary>Counter of exceptions at the activity that raised them, by exception and activity type.</summary>
+    public const string MetricActivityFaults = TelemetrySchema.Prefix + "activity.faults";
+    /// <summary>Histogram of the seconds that each part of a run took, by outcome and workflow file.</summary>
+    public const string MetricJobDuration = TelemetrySchema.Prefix + "job.duration";
+    /// <summary>Histogram of the seconds from Get Transaction Item to Set Transaction Status, by queue and status.</summary>
+    public const string MetricTransactionDuration = TelemetrySchema.Prefix + "transaction.duration";
+    /// <summary>Counter of queue transactions that got a status, by queue and status.</summary>
+    public const string MetricTransactionsCompleted = TelemetrySchema.Prefix + "transactions.completed";
+    /// <summary>Counter of the attempts of Retry Scope and Retry With Backoff.</summary>
+    public const string MetricRetryAttempts = TelemetrySchema.Prefix + "retry.attempts";
+    /// <summary>False for the first attempt of a retry scope and true for every further one.</summary>
+    public const string RetryRepeated = TelemetrySchema.Prefix + "retry.repeated";
 }

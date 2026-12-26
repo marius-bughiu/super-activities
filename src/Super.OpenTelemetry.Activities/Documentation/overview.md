@@ -1,4 +1,4 @@
-Send each job as a trace to an OpenTelemetry collector or backend. The job is the root span. Its
+Send each job as a trace and as metrics to an OpenTelemetry collector or backend. The job is the root span. Its
 activities are the spans below it, nested as in the workflow. Four activities add your own
 spans and values. Install the package directly in a Windows or cross-platform project.
 
@@ -17,6 +17,13 @@ activities also work if `M.Super.AppInsights.Activities` is the only destination
 Settings → OpenTelemetry → Enabled** to **False**. Without a destination they do nothing and warn
 once with `SUPER-D026`.
 
+## Measure jobs and transactions
+
+Metrics go to the same address: durations of activities, jobs and queue transactions, exceptions,
+transactions by queue and retries. **Record Metric** and **Increment Counter** add your own numbers.
+Use attributes with few different values. Beyond a limit Super combines them under
+`otel.metric.overflow` and writes `SUPER-D046`. Set **Send metrics** to **False** to turn metrics off.
+
 ## Configure a job
 
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and the other standard
@@ -28,8 +35,8 @@ secret asset. Only HTTP with protobuf is supported. Plain `http` to another comp
 
 Select it in **Preset** or `SUPER_OPENTELEMETRY_PRESET`. Enter the address that it shows in **Endpoint** and the key alone in
 `SUPER_OPENTELEMETRY_API_KEY` or as `asset:Name` in **API key asset**. The preset adds the path and the header. Your own
-headers and the `OTEL_*` variables win over it. Azure Monitor needs your own Collector. Prometheus takes no
-traces, so the exporter stays dormant with it.
+headers and the `OTEL_*` variables win over it. Azure Monitor needs your own Collector. Prometheus takes
+only metrics.
 
 ## Protect trace data
 
