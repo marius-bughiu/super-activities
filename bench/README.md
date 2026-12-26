@@ -43,8 +43,9 @@ python3 -B -m unittest discover bench
   scheduling, record creation, registration and network I/O. Setup and cleanup check callback
   counts, states, input visibility, outstanding timings and failure counters.
 - **CaptureInput** reads one live input from the retained close record through the dispatcher's
-  argument reader. The private delegates bind once in setup. The capture path reads arguments
-  on demand. The tracking profile does not subscribe to variables or arguments.
+  argument reader. The private delegates bind once in setup. This case has no budget. Pull requests
+  run it too, because only a run shows that the delegate still fits the private method. The capture
+  path reads arguments on demand. The tracking profile does not subscribe to variables or arguments.
 - **Enqueue** constructs one minimal immutable event and calls `TryEnqueue` on a warm
   [sink pipeline](../docs/sink-delivery.md). Each measured iteration makes 8,192 attempts
   against either an empty or full 8,192-slot queue with its reader parked in a prior batch.
@@ -74,7 +75,7 @@ JIT decisions can move the mean substantially. Repeat on the same host and inspe
 distributions before acting on a change. Document repeated measurements and the reason in
 the PR before raising a limit.
 
-The job **Tools and packages (ubuntu-latest)** in [CI](../.github/workflows/ci.yml) runs all six cases
+The job **Tools and packages (ubuntu-latest)** in [CI](../.github/workflows/ci.yml) runs all seven cases
 on PRs touching `src/Super.Extensions/`, the harness, shared build settings, feeds or CI itself.
 Download `dispatch-results` from that run, including on budget failure.
 [Workflow benchmarks](../.github/workflows/benchmarks.yml) runs all cases every Tuesday at

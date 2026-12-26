@@ -77,8 +77,10 @@ public class ArgumentCaptureBenchmarks
 {
     private RecordPair _records = null!;
     private ExtensionDispatchTrackingParticipant _dispatcher = null!;
-    private delegate IReadOnlyDictionary<string, object?> Read(ActivityStateRecord record, Activity step, CapturePolicy policy);
+    private delegate IReadOnlyDictionary<string, object?> Read(ActivityStateRecord record, Activity step, CapturePolicy policy,
+        ActivitySettings settings);
     private Read _read = null!;
+    private ActivitySettings _settings = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -86,12 +88,14 @@ public class ArgumentCaptureBenchmarks
         _records = RecordPair.Create();
         _dispatcher = new ExtensionDispatchTrackingParticipant(_records.Root, captureArguments: true);
         _read = RecordPair.Bind<Read>(_dispatcher, "ReadArguments");
+        // The dispatcher looks these up once per record, also without capture.
+        _settings = _dispatcher.Policy.Rules.For(_records.Step).SafeFor(_dispatcher.Policy.Redaction);
         Verify();
     }
 
     [Benchmark]
     public IReadOnlyDictionary<string, object?> CaptureInput() =>
-        _read(_records.Close, _records.Step, _dispatcher.Policy);
+        _read(_records.Close, _records.Step, _dispatcher.Policy, _settings);
 
     [GlobalCleanup]
     public void Verify()

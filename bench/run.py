@@ -21,8 +21,10 @@ BUDGET = {
 SCOPE_STEPS = 100
 SEQUENCE = f"ScopeBenchmarks.Sequence(Steps: {SCOPE_STEPS})"
 SCOPE = f"ScopeBenchmarks.NoInterceptors(Steps: {SCOPE_STEPS})"
-PR_CASES = set(BUDGET) | {SEQUENCE, SCOPE}
-SUITE = PR_CASES | {"ArgumentCaptureBenchmarks.CaptureInput"} | {
+# No budget. A PR runs it because it binds a private method of the dispatcher, which no compiler checks.
+CAPTURE = "ArgumentCaptureBenchmarks.CaptureInput"
+PR_CASES = set(BUDGET) | {SEQUENCE, SCOPE, CAPTURE}
+SUITE = PR_CASES | {
     f"WorkflowBenchmarks.{method}(Steps: 100)"
     for method in ("Plain", "Super0", "Super1", "Super8", "Super0Capture", "Super1Capture", "Super8Capture",
                    "Existing", "ExistingSuper1", "ExistingSuper1Capture")
@@ -106,7 +108,7 @@ def assess(results, previous):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dispatch-only", action="store_true", help="Run the dispatch, sink and scope PR cases")
+    parser.add_argument("--dispatch-only", action="store_true", help="Run the dispatch, capture, sink and scope PR cases")
     parser.add_argument("--previous", type=Path, help="Previous full run's metrics.json for comparison")
     parser.add_argument("--output", type=Path, help="Fresh artifact directory")
     args = parser.parse_args()
@@ -115,7 +117,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     subprocess.run(["dotnet", "restore", PROJECT, "--locked-mode", "--configfile", "nuget.config",
                     "-warnaserror:NU1603"], cwd=ROOT, check=True)
-    filters = ["*DispatchBenchmarks*", "*SinkBenchmarks*", "*ScopeBenchmarks*"] if args.dispatch_only else ["*"]
+    filters = [f"*{name}*" for name in sorted({case.split(".")[0] for case in PR_CASES})] if args.dispatch_only else ["*"]
     subprocess.run(["dotnet", "run", "--project", PROJECT, "--no-restore", "-c", "Release", "--",
                     "--filter", *filters,
                     "--job", "Short", "--exporters", "JSON", "--artifacts", str(output)], cwd=ROOT, check=True)
