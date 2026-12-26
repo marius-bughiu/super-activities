@@ -1,0 +1,133 @@
+{
+  "type": "io.github.marius_bughiu.super.access.inventory",
+  "schemaVersion": "1.0.0",
+  "window": {
+    "start": "2026-01-01T00:00:00.0000000Z",
+    "end": "2026-04-01T00:00:00.0000000Z",
+    "days": 90,
+    "coveredDays": 90,
+    "firstEvent": "2026-01-01T06:00:00.0000000Z",
+    "lastEvent": "2026-03-31T20:00:00.0000000Z",
+    "complete": true
+  },
+  "processes": [
+    {
+      "name": "InvoiceExport",
+      "events": 90,
+      "daysWithEvents": 90,
+      "firstSeen": "2026-01-01T06:00:00.0000000Z",
+      "lastSeen": "2026-03-31T06:00:00.0000000Z",
+      "targets": [
+        {
+          "kind": "credential",
+          "name": "InvoicePortal",
+          "folder": "Finance/Invoices",
+          "count": 23,
+          "firstSeen": "2026-01-01T06:00:00.0000000Z",
+          "lastSeen": "2026-03-30T06:00:00.0000000Z"
+        },
+        {
+          "kind": "database",
+          "name": "sql01.example.com/Invoices",
+          "folder": null,
+          "count": 22,
+          "firstSeen": "2026-01-03T06:00:00.0000000Z",
+          "lastSeen": "2026-03-28T06:00:00.0000000Z"
+        },
+        {
+          "kind": "folder",
+          "name": "Finance/Invoices",
+          "folder": null,
+          "count": 90,
+          "firstSeen": "2026-01-01T06:00:00.0000000Z",
+          "lastSeen": "2026-03-31T06:00:00.0000000Z"
+        },
+        {
+          "kind": "host",
+          "name": "portal.example.com",
+          "folder": null,
+          "count": 23,
+          "firstSeen": "2026-01-02T06:00:00.0000000Z",
+          "lastSeen": "2026-03-31T06:00:00.0000000Z"
+        },
+        {
+          "kind": "share",
+          "name": "\\\\files.example.com\\invoices",
+          "folder": null,
+          "count": 22,
+          "firstSeen": "2026-01-04T06:00:00.0000000Z",
+          "lastSeen": "2026-03-29T06:00:00.0000000Z"
+        }
+      ],
+      "withoutTarget": []
+    },
+    {
+      "name": "MonthlyReport",
+      "events": 3,
+      "daysWithEvents": 3,
+      "firstSeen": "2026-01-31T20:00:00.0000000Z",
+      "lastSeen": "2026-03-31T20:00:00.0000000Z",
+      "targets": [
+        {
+          "kind": "folder",
+          "name": "Finance/Reports",
+          "folder": null,
+          "count": 3,
+          "firstSeen": "2026-01-31T20:00:00.0000000Z",
+          "lastSeen": "2026-03-31T20:00:00.0000000Z"
+        },
+        {
+          "kind": "host",
+          "name": "mail.example.com",
+          "folder": null,
+          "count": 3,
+          "firstSeen": "2026-01-31T20:00:00.0000000Z",
+          "lastSeen": "2026-03-31T20:00:00.0000000Z"
+        }
+      ],
+      "withoutTarget": []
+    },
+    {
+      "name": "OrderReview",
+      "events": 26,
+      "daysWithEvents": 13,
+      "firstSeen": "2026-01-05T09:00:00.0000000Z",
+      "lastSeen": "2026-03-30T10:00:00.0000000Z",
+      "targets": [
+        {
+          "kind": "ai",
+          "name": "ai.example.com",
+          "folder": null,
+          "count": 13,
+          "firstSeen": "2026-01-05T09:00:00.0000000Z",
+          "lastSeen": "2026-03-30T09:00:00.0000000Z"
+        },
+        {
+          "kind": "asset",
+          "name": "ReviewLimit",
+          "folder": "Orders",
+          "count": 13,
+          "firstSeen": "2026-01-05T10:00:00.0000000Z",
+          "lastSeen": "2026-03-30T10:00:00.0000000Z"
+        },
+        {
+          "kind": "folder",
+          "name": "Orders",
+          "folder": null,
+          "count": 26,
+          "firstSeen": "2026-01-05T09:00:00.0000000Z",
+          "lastSeen": "2026-03-30T10:00:00.0000000Z"
+        },
+        {
+          "kind": "model",
+          "name": "example/demo-model",
+          "folder": null,
+          "count": 13,
+          "firstSeen": "2026-01-05T09:00:00.0000000Z",
+          "lastSeen": "2026-03-30T09:00:00.0000000Z"
+        }
+      ],
+      "withoutTarget": []
+    }
+  ]
+}

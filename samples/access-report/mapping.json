@@ -1,0 +1,6 @@
+{
+  "accounts": {
+    "svc-invoice": "invoice-robot",
+    "svc-order": "order-robot"
+  }
+}

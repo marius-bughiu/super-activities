@@ -5,6 +5,9 @@
 - `super verify` and `super inject` recognize an initial Load Configuration
   and keep it immediately before Super Initialize.
 
+- Report which systems each process used and which access of a robot account no event used with `super access usage-report`.
+  It reads security events of Super as JSON Lines or as results of Log Analytics and Splunk, and writes CSV and JSON.
+  `super access grants` reads the folders, accounts, roles and asset names from Orchestrator.
 - Check the `uip` commands of coding agents with `super guard`, a hook for Claude Code, Codex, Copilot CLI,
   Gemini CLI and Antigravity. A policy allows, asks or denies each command. Unknown commands are denied. Each
   decision writes one audit record without secrets. No agent has run it live yet.

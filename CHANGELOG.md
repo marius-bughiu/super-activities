@@ -6,6 +6,11 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [`super access usage-report`](docs/access-report.md) lists the systems that each process used, with counts and the first
+  and last time, from the security events of a SIEM or a file. With the grants of Orchestrator it finds access of robot accounts
+  that no event used. The CSV files can go into an access review. Live systems are
+  [not verified yet](docs/robot-compatibility.md#verify-the-access-report-on-live-systems). Try the
+  [sample](samples/access-report/README.md).
 - [M.Super.Messaging.Activities](docs/messaging.md) publishes and receives messages through
   Kafka, RabbitMQ and Azure Service Bus. Each broker has its own package and connection
   scope. A message stays with the broker until the workflow acknowledges it. The

@@ -36,6 +36,10 @@ records each decision. The [guard guide](https://github.com/marius-bughiu/super-
 has the default policy, templates for five agents and the limits. A hook is a guardrail and no security boundary.
 Check a signed audit trail with `super audit verify ./trail --key key.pem`. See the
 [audit trail guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md).
+Use `super access usage-report ./events --grants grants.json --output ./report` to see which systems each
+process used and which access of a robot account no security event used. See the
+[access report guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/access-report.md)
+for exports of Microsoft Sentinel and Splunk, the grants of Orchestrator and the limits of such a report.
 
 Compare two versions with `super diff main HEAD`. It leaves out moved boxes and other layout changes and exits with 1 for a
 change and 3 if it found none but could not compare a file. Add `--commits` for a checkout of somebody else's branch. `super digest ./Orders` prints a short outline of all workflows. Both hide values

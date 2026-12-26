@@ -1,0 +1,296 @@
+{
+  "type": "io.github.marius_bughiu.super.access.report",
+  "schemaVersion": "1.0.0",
+  "complete": true,
+  "window": {
+    "start": "2026-01-01T00:00:00.0000000Z",
+    "end": "2026-04-01T00:00:00.0000000Z",
+    "days": 90,
+    "coveredDays": 90,
+    "firstEvent": "2026-01-01T06:00:00.0000000Z",
+    "lastEvent": "2026-03-31T20:00:00.0000000Z",
+    "complete": true
+  },
+  "warnings": [
+    "1 robot accounts have no event of an action. Check their mapping, whether their processes use Super and whether the export has all events before you remove an access."
+  ],
+  "input": {
+    "events": 119,
+    "outsideWindow": 0,
+    "ignored": 0,
+    "unreadable": 0,
+    "withheldNames": 0,
+    "partialFiles": 0
+  },
+  "processes": [
+    {
+      "name": "InvoiceExport",
+      "events": 90,
+      "daysWithEvents": 90,
+      "daysWithoutEvents": 0
+    },
+    {
+      "name": "MonthlyReport",
+      "events": 3,
+      "daysWithEvents": 3,
+      "daysWithoutEvents": 87
+    },
+    {
+      "name": "OrderReview",
+      "events": 26,
+      "daysWithEvents": 13,
+      "daysWithoutEvents": 77
+    }
+  ],
+  "integrations": [
+    {
+      "process": "InvoiceExport",
+      "account": "invoice-robot",
+      "kind": "credential",
+      "folder": "Finance/Invoices",
+      "target": "InvoicePortal",
+      "count": 23,
+      "firstSeen": "2026-01-01T06:00:00.0000000Z",
+      "lastSeen": "2026-03-30T06:00:00.0000000Z"
+    },
+    {
+      "process": "InvoiceExport",
+      "account": "invoice-robot",
+      "kind": "database",
+      "folder": null,
+      "target": "sql01.example.com/Invoices",
+      "count": 22,
+      "firstSeen": "2026-01-03T06:00:00.0000000Z",
+      "lastSeen": "2026-03-28T06:00:00.0000000Z"
+    },
+    {
+      "process": "InvoiceExport",
+      "account": "invoice-robot",
+      "kind": "folder",
+      "folder": "Finance/Invoices",
+      "target": "Finance/Invoices",
+      "count": 90,
+      "firstSeen": "2026-01-01T06:00:00.0000000Z",
+      "lastSeen": "2026-03-31T06:00:00.0000000Z"
+    },
+    {
+      "process": "InvoiceExport",
+      "account": "invoice-robot",
+      "kind": "host",
+      "folder": null,
+      "target": "portal.example.com",
+      "count": 23,
+      "firstSeen": "2026-01-02T06:00:00.0000000Z",
+      "lastSeen": "2026-03-31T06:00:00.0000000Z"
+    },
+    {
+      "process": "InvoiceExport",
+      "account": "invoice-robot",
+      "kind": "share",
+      "folder": null,
+      "target": "\\\\files.example.com\\invoices",
+      "count": 22,
+      "firstSeen": "2026-01-04T06:00:00.0000000Z",
+      "lastSeen": "2026-03-29T06:00:00.0000000Z"
+    },
+    {
+      "process": "MonthlyReport",
+      "account": "invoice-robot",
+      "kind": "folder",
+      "folder": "Finance/Reports",
+      "target": "Finance/Reports",
+      "count": 3,
+      "firstSeen": "2026-01-31T20:00:00.0000000Z",
+      "lastSeen": "2026-03-31T20:00:00.0000000Z"
+    },
+    {
+      "process": "MonthlyReport",
+      "account": "invoice-robot",
+      "kind": "host",
+      "folder": null,
+      "target": "mail.example.com",
+      "count": 3,
+      "firstSeen": "2026-01-31T20:00:00.0000000Z",
+      "lastSeen": "2026-03-31T20:00:00.0000000Z"
+    },
+    {
+      "process": "OrderReview",
+      "account": "order-robot",
+      "kind": "ai",
+      "folder": null,
+      "target": "ai.example.com",
+      "count": 13,
+      "firstSeen": "2026-01-05T09:00:00.0000000Z",
+      "lastSeen": "2026-03-30T09:00:00.0000000Z"
+    },
+    {
+      "process": "OrderReview",
+      "account": "order-robot",
+      "kind": "asset",
+      "folder": "Orders",
+      "target": "ReviewLimit",
+      "count": 13,
+      "firstSeen": "2026-01-05T10:00:00.0000000Z",
+      "lastSeen": "2026-03-30T10:00:00.0000000Z"
+    },
+    {
+      "process": "OrderReview",
+      "account": "order-robot",
+      "kind": "folder",
+      "folder": "Orders",
+      "target": "Orders",
+      "count": 26,
+      "firstSeen": "2026-01-05T09:00:00.0000000Z",
+      "lastSeen": "2026-03-30T10:00:00.0000000Z"
+    },
+    {
+      "process": "OrderReview",
+      "account": "order-robot",
+      "kind": "model",
+      "folder": null,
+      "target": "example/demo-model",
+      "count": 13,
+      "firstSeen": "2026-01-05T09:00:00.0000000Z",
+      "lastSeen": "2026-03-30T09:00:00.0000000Z"
+    }
+  ],
+  "grants": {
+    "collected": "2026-03-31T22:15:00Z",
+    "unread": [],
+    "skippedAccounts": 1,
+    "unknownAccounts": [],
+    "unknownFolders": [],
+    "entitlements": [
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Archive",
+        "type": "credential",
+        "name": "ArchiveKeyVault",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Archive",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Invoices",
+        "type": "credential",
+        "name": "InvoicePortal",
+        "status": "used",
+        "count": 23,
+        "lastUsed": "2026-03-30T06:00:00.0000000Z"
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Invoices",
+        "type": "credential",
+        "name": "OldPortal",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Invoices",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "used",
+        "count": 90,
+        "lastUsed": "2026-03-31T06:00:00.0000000Z"
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Reports",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "used",
+        "count": 3,
+        "lastUsed": "2026-03-31T20:00:00.0000000Z"
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Orders",
+        "type": "asset",
+        "name": "ReviewLimit",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "invoice-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Orders",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "legacy-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Archive",
+        "type": "credential",
+        "name": "ArchiveKeyVault",
+        "status": "account-not-observed",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "legacy-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Finance/Archive",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "account-not-observed",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "order-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Orders",
+        "type": "asset",
+        "name": "ReviewLimit",
+        "status": "used",
+        "count": 13,
+        "lastUsed": "2026-03-30T10:00:00.0000000Z"
+      },
+      {
+        "account": "order-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Orders",
+        "type": "credential",
+        "name": "OrderDatabase",
+        "status": "unused",
+        "count": 0,
+        "lastUsed": null
+      },
+      {
+        "account": "order-robot",
+        "accountType": "DirectoryRobot",
+        "folder": "Orders",
+        "type": "folder-role",
+        "name": "Automation User",
+        "status": "used",
+        "count": 26,
+        "lastUsed": "2026-03-30T10:00:00.0000000Z"
+      }
+    ]
+  }
+}

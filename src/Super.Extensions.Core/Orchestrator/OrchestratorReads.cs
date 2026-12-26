@@ -57,6 +57,7 @@ public sealed partial class OrchestratorClient
     public async Task<JobList> ListJobsAsync(OrchestratorFolder folder, int pageSize = 100,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(folder);
         var jobs = new List<OrchestratorJob>();
         var count = await ReadPagesAsync("Jobs", "Id,Key,State", folder, pageSize, 100, Add, cancellationToken).ConfigureAwait(false);
         return new(count, jobs.AsReadOnly());
@@ -114,8 +115,9 @@ public sealed partial class OrchestratorClient
         return "'" + value.Replace("'", "''") + "'";
     }
 
-    private async Task<long> ReadPagesAsync(string entity, string fields, OrchestratorFolder folder, int pageSize, int cap,
-        Action<JsonElement> add, CancellationToken cancellation, string? filter = null, int maximum = int.MaxValue)
+    private async Task<long> ReadPagesAsync(string entity, string? fields, OrchestratorFolder? folder, int pageSize, int cap,
+        Action<JsonElement> add, CancellationToken cancellation, string? filter = null, int maximum = int.MaxValue,
+        string? expand = null)
     {
         if (pageSize < 1 || pageSize > cap) throw new ArgumentOutOfRangeException(nameof(pageSize));
         long? total = null;
@@ -123,7 +125,9 @@ public sealed partial class OrchestratorClient
         do
         {
             // Advance by the actual response length. Never follow a server-supplied URL with a bearer.
-            var path = FormattableString.Invariant($"{entity}?$top={pageSize}&$skip={seen}&$count=true&$orderby=Id%20asc&$select={fields}");
+            var path = FormattableString.Invariant($"{entity}?$top={pageSize}&$skip={seen}&$count=true&$orderby=Id%20asc");
+            if (fields != null) path += "&$select=" + fields;
+            if (expand != null) path += "&$expand=" + expand;
             if (filter != null) path += "&$filter=" + Uri.EscapeDataString(filter);
             using var page = await ReadAsync(path, folder, cancellation).ConfigureAwait(false);
             try
@@ -154,6 +158,7 @@ public sealed partial class OrchestratorClient
     public async Task<RobotAsset> GetRobotAssetAsync(OrchestratorFolder folder, long robotId, string name,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(folder);
         if (robotId <= 0) throw new ArgumentOutOfRangeException(nameof(robotId));
         if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl))
             throw new ArgumentException("Supply an asset name.");

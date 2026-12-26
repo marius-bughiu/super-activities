@@ -1,0 +1,110 @@
+{
+  "type": "io.github.marius_bughiu.super.access.grants",
+  "schemaVersion": "1.0.0",
+  "collected": "2026-03-31T22:15:00Z",
+  "folders": [
+    {
+      "path": "Finance/Archive",
+      "unread": [],
+      "accounts": [
+        {
+          "name": "invoice-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        },
+        {
+          "name": "legacy-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        }
+      ],
+      "assets": [
+        {
+          "name": "ArchiveKeyVault",
+          "type": "Credential"
+        }
+      ]
+    },
+    {
+      "path": "Finance/Invoices",
+      "unread": [],
+      "accounts": [
+        {
+          "name": "Finance Team",
+          "type": "DirectoryGroup",
+          "roles": [
+            "Folder Administrator"
+          ]
+        },
+        {
+          "name": "invoice-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        }
+      ],
+      "assets": [
+        {
+          "name": "InvoicePortal",
+          "type": "Credential"
+        },
+        {
+          "name": "OldPortal",
+          "type": "Credential"
+        }
+      ]
+    },
+    {
+      "path": "Finance/Reports",
+      "unread": [],
+      "accounts": [
+        {
+          "name": "invoice-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        }
+      ],
+      "assets": []
+    },
+    {
+      "path": "Orders",
+      "unread": [],
+      "accounts": [
+        {
+          "name": "invoice-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        },
+        {
+          "name": "order-robot",
+          "type": "DirectoryRobot",
+          "roles": [
+            "Automation User"
+          ]
+        }
+      ],
+      "assets": [
+        {
+          "name": "OrderDatabase",
+          "type": "Credential",
+          "accounts": [
+            "order-robot"
+          ]
+        },
+        {
+          "name": "ReviewLimit",
+          "type": "Integer"
+        }
+      ]
+    }
+  ]
+}

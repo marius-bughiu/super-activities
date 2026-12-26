@@ -161,3 +161,16 @@ disk cache** explicitly allows storage under the Robot's Windows account.
   The activity removes it when it releases the certificate. An executor that
   is stopped before then can leave the file behind. To avoid it, install the
   certificate in the Windows store and select it by thumbprint.
+
+## Access reports
+
+[`super access`](../access-report.md) writes only to the path in `--output`, on the computer of the person who runs
+the tool. It creates a new file or folder and never replaces one.
+
+- `super access grants` writes one JSON file with folder paths, account names, roles and asset names.
+  It holds no value of an asset.
+- `super access usage-report` writes up to five CSV and JSON files with the names of processes, accounts, hosts,
+  databases and shares. They show how the robots work, so restrict their readers.
+- A temporary file or folder whose name starts with `.` and ends with `.tmp` lies next to the output while the
+  command writes. A process that is killed can leave it behind.
+- The tool deletes no report. Apply the retention of your access reviews.
