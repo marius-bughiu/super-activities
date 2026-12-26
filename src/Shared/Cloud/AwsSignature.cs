@@ -56,15 +56,16 @@ internal static class AwsSignature
         return [.. added];
     }
 
-    // Encode each part once, as S3 expects.
+    // Encode the path once, as S3 expects. A slash of the object key stays a slash, also if the address has it as %2F.
     internal static string Path(Uri uri) =>
-        string.Join('/', uri.AbsolutePath.Split('/').Select(part => Uri.EscapeDataString(Uri.UnescapeDataString(part))));
+        string.Join('/', Uri.UnescapeDataString(uri.AbsolutePath).Split('/').Select(Uri.EscapeDataString));
 
     // Other services encode the path of the request once more and see several slashes as one.
     internal static string PathTwice(Uri uri) =>
         string.Join('/', Regex.Replace(uri.AbsolutePath, "/+", "/").Split('/').Select(Uri.EscapeDataString));
 
-    private static string Query(Uri uri) => string.Join('&', uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+    // Only the first question mark is a separator. A name can start with another one.
+    private static string Query(Uri uri) => string.Join('&', uri.Query[Math.Min(1, uri.Query.Length)..].Split('&', StringSplitOptions.RemoveEmptyEntries)
         .Select(pair => pair.Split('=', 2)).Select(pair => (Name: Encode(pair[0]), Value: Encode(pair.Length == 2 ? pair[1] : "")))
         .OrderBy(pair => pair.Name, StringComparer.Ordinal).ThenBy(pair => pair.Value, StringComparer.Ordinal)
         .Select(pair => $"{pair.Name}={pair.Value}"));

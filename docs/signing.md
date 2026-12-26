@@ -103,10 +103,12 @@ It sends nothing. The request itself needs another activity, such as
 The signature covers the address, the body and the signed headers. If one of them changes on the way, AWS answers with
 `SignatureDoesNotMatch`. Note these points.
 
-- Write a space in the query as `%20` and a plus sign as `%2B`. A plain `+` is an error, because services read it in different ways.
+- Write a space in the address as `%20` and a plus sign as `%2B`. A plain `+` in the query is an error, because services read it in
+  different ways. For Amazon S3 it is an error in the path too, because S3 reads it as a space.
 - Leave out a header that the client can change, such as `Content-Type` or `User-Agent`. Whether HTTP Request changes a signed
   header is [not checked yet](robot-compatibility.md#check-the-signature-activities).
-- Amazon S3 reads the encoded path once and the other services read it twice. The step follows the name of the service.
+- Amazon S3 reads the encoded path once and the other services read it twice. The step follows the name of the service. For S3 it
+  signs `%2F` in the path as a slash.
 - S3 and OpenSearch Serverless (`aoss`) need the hash of the body in `x-amz-content-sha256`. The step adds this header for them. For
   another service that needs it, put it into **Headers** with the SHA-256 hash of the body in lower case.
 - With the value `UNSIGNED-PAYLOAD` in `x-amz-content-sha256`, the signature does not cover the body. Use it only where the service asks for

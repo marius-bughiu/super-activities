@@ -31,7 +31,7 @@ The activity sends nothing. Pass all entries of **Signed headers** to the
 request, together with the same URL, method and body. A change to one of them
 makes the signature invalid.
 
-Write a space in the query as `%20` and a plus sign as `%2B`. Leave out headers
+Write a space in the address as `%20` and a plus sign as `%2B`. Leave out headers
 that the client can change. The activity adds `x-amz-content-sha256` for S3 and
 OpenSearch Serverless. For another service you can set it in **Headers**. The result contains the session token, so keep it in
 the smallest scope and out of logs.

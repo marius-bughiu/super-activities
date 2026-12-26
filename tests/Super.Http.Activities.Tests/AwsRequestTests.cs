@@ -58,6 +58,43 @@ public sealed class AwsRequestTests
         Assert.EndsWith("Signature=a702c66adc964d462b1f3e61b52c25559bc668fa8846ea516431b02670366e6d",
             Sign("GET", "https://example.amazonaws.com" + path, "execute-api", Suite, SuiteTime)["Authorization"]);
 
+    // By the S3 API Reference, the canonical request never encodes the slash of an object key. An address can have it as %2F,
+    // for example if a workflow encodes the whole key at once.
+    [Fact]
+    public void ASlashOfAnObjectKeyIsSignedAsASlash()
+    {
+        string Of(string service, string path) => Sign("GET", Bucket + path, service, Storage, StorageTime)["Authorization"];
+        foreach (string service in new[] { "s3", "s3-object-lambda", "s3-outposts" })
+        {
+            Assert.Equal(Of(service, "/photos/Jan/a%20b.jpg"), Of(service, "/photos%2FJan%2fa%20b.jpg"));
+            Assert.Equal(Of(service, "/photos//a/"), Of(service, "/photos%2F%2Fa%2F"));
+            // A key can also contain the text %2F itself.
+            Assert.NotEqual(Of(service, "/photos/a"), Of(service, "/photos%252Fa"));
+        }
+        // For the other services these are two different paths.
+        Assert.NotEqual(Of("execute-api", "/photos/a"), Of("execute-api", "/photos%2Fa"));
+    }
+
+    // S3 reads a plain plus sign in the path as a space, so the request would be for another object.
+    [Fact]
+    public void APlainPlusSignInAnObjectKeyIsAnError()
+    {
+        string Of(string service, string path) => Sign("GET", Bucket + path, service, Storage, StorageTime)["Authorization"];
+        Assert.Equal("Write a space in the address as %20 and a plus sign as %2B.",
+            Assert.Throws<SignatureSettingsException>(() => Of("s3", "/a+b.txt")).Message);
+        Assert.NotEqual(Of("s3", "/a%20b.txt"), Of("s3", "/a%2Bb.txt"));
+        Assert.NotEmpty(Of("execute-api", "/a+b"));
+    }
+
+    [Fact]
+    public void AQuestionMarkInTheQueryIsSigned()
+    {
+        string Of(string query) => Sign("GET", "https://example.amazonaws.com/" + query, "service", Suite, SuiteTime)["Authorization"];
+        Assert.Equal(Of("?%3Fa=1"), Of("??a=1"));
+        Assert.NotEqual(Of("?a=1"), Of("??a=1"));
+        Assert.Equal(Of(""), Of("?"));
+    }
+
     // An own calculation in Python made these two signatures of a request with a body.
     private const string Document = "{\"title\":\"a\"}", DocumentHash = "c66a6f9e3a6339f6c80c5fb40a9c15c11878e8aae519469861478ff8643b0f4f";
 

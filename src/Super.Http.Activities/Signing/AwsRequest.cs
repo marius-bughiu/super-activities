@@ -25,7 +25,9 @@ internal static class AwsRequest
         Uri url;
         try { url = OAuthEndpoint.Https(address); }
         catch (OAuthFailure) { throw Invalid("The URL is not an HTTPS address, or it contains a space, a user name or a fragment."); }
-        if (url.Query.Contains('+')) throw Invalid("Write a space in the query as %20 and a plus sign as %2B.");
+        bool storage = Storage.Contains(service);
+        // Services read a plain plus sign in the query in different ways. S3 reads one in the path as a space.
+        if ((storage ? url.PathAndQuery : url.Query).Contains('+')) throw Invalid("Write a space in the address as %20 and a plus sign as %2B.");
         if (!Regex.IsMatch(method ?? "", @"^[A-Z]{1,20}\z")) throw Invalid("Write the method in capital letters, such as GET.");
         if (!Regex.IsMatch(region ?? "", @"^[a-z0-9-]{1,64}\z") || !Regex.IsMatch(service ?? "", @"^[a-z0-9-]{1,64}\z"))
             throw Invalid("Check the region and the service, such as eu-central-1 and execute-api.");
@@ -41,7 +43,6 @@ internal static class AwsRequest
             if (Reserved.Contains(name, StringComparer.OrdinalIgnoreCase)) throw Invalid($"Leave out the header {name.ToLowerInvariant()}. This step adds it.");
             if (!result.TryAdd(name, value)) throw Invalid("A header is there more than once.");
         }
-        bool storage = Storage.Contains(service);
         string payload = AwsSignature.Hex(SHA256.HashData(body));
         if (result.TryGetValue(AwsSignature.ContentHash, out string? given))
         {
