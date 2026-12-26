@@ -39,6 +39,9 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
     internal Func<TcpClient, IPAddress, int, CancellationToken, ValueTask> Connect { get; init; } =
         static (client, address, port, limit) => client.ConnectAsync(address, port, limit);
 
+    /// <summary>Makes the TLS connection. Tests replace it.</summary>
+    internal Func<Stream, SslStream> Secure { get; init; } = static stream => new(stream);
+
     internal static SinkOptions Options(TimeSpan flushTimeout) => new()
     {
         DiagnosticName = Name,
@@ -142,36 +145,36 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
         SslStream? secure = null;
         if (settings.Tls != null)
         {
-            stream = secure = new SslStream(stream);
+            stream = secure = Secure(stream);
             await secure.AuthenticateAsClientAsync(settings.Tls, attempt.Token).ConfigureAwait(false);
         }
         using var owned = stream;
         // The wait below is no part of the time to connect.
         attempt.CancelAfter(_limits.Write);
-        var end = ReadToEndAsync(stream, limit);
+        using var pause = CancellationTokenSource.CreateLinkedTokenSource(limit);
+        var early = ReadToEndAsync(stream, pause.Token);
         // A receiver can check the client certificate or its number of connections only now. It then closes without a word, and
         // that would look like the end after the last message.
-        await Task.WhenAny(end, Task.Delay(_limits.Settle + trip, limit)).ConfigureAwait(false);
+        await Task.WhenAny(early, Task.Delay(_limits.Settle + trip, limit)).ConfigureAwait(false);
         limit.ThrowIfCancellationRequested();
-        await ThrowIfEnded().ConfigureAwait(false);
-        await stream.WriteAsync(messages, attempt.Token).ConfigureAwait(false);
-        await ThrowIfEnded().ConfigureAwait(false);
+        if (!early.IsCompleted) await stream.WriteAsync(messages, attempt.Token).ConfigureAwait(false);
+        // SslStream can read while it writes, but not while it ends its side. OpenSSL then frees memory twice, and the process crashes.
+        pause.Cancel();
+        try
+        {
+            await early.ConfigureAwait(false);
+            throw new IOException("The receiver ended the connection too early.");
+        }
+        catch (OperationCanceledException) { limit.ThrowIfCancellationRequested(); }
         if (secure != null) await secure.ShutdownAsync().WaitAsync(attempt.Token).ConfigureAwait(false);
         client.Client.Shutdown(SocketShutdown.Send);
 
         // If messages are still unread at the receiver, its system resets the connection, and this fails.
-        try { await end.WaitAsync(_limits.Close, limit).ConfigureAwait(false); }
+        try { await ReadToEndAsync(stream, limit).WaitAsync(_limits.Close, limit).ConfigureAwait(false); }
         // The end of the run can come first. The messages are on their way then, and only the answer is missing.
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { return false; }
         _first = address;
         return true;
-
-        async Task ThrowIfEnded()
-        {
-            if (!end.IsCompleted) return;
-            await end.ConfigureAwait(false);
-            throw new IOException("The receiver ended the connection too early.");
-        }
     }
 
     /// <summary>Connect to the first address that answers.</summary>
