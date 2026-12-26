@@ -11,6 +11,7 @@ The project needs Super Initialize first. Check it with `super verify`, or use t
 
 - Never ask for a key, a connection string or a password, and never write one into a file, a command or the chat. The user enters it in Orchestrator.
 - Do not open or edit the folder `.settings`. Studio owns these files, and they can hold values that you should not see.
+  Ask the user to look at the project settings or to change them in Studio.
 - Do not change Orchestrator. Prepare the list of variables and let the user enter them.
 
 ## Steps
@@ -39,7 +40,7 @@ The project needs Super Initialize first. Check it with `super verify`, or use t
    ```
 
    For an older Robot, follow [Supply assets from the workflow](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md#supply-assets-from-the-workflow).
-6. Values that are the same everywhere and are no secret can go into **Project Settings** in Studio. A variable wins over them.
+6. The user can enter values that are the same everywhere and are no secret in **Project Settings** in Studio. A variable wins over them.
 7. Leave **Capture arguments** and **Capture exception messages** off. Turn them on only if the user decides so after reading
    [what can leave a workflow](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md).
 
@@ -53,7 +54,7 @@ super scan ./Orders
 `super scan` reports hardcoded secrets with exit code 1. Its output is confidential.
 
 After a test job, ask the user for the startup line of the Robot log. It has `status=Attached`, and `sinks` contains the name from the table.
-If the name is missing, compare the direct dependency, the variable and **Allowed extension types** under **Super Extensions**.
+If the name is missing, compare the direct dependency and the variable. Ask the user for **Allowed extension types** under **Super Extensions** in Studio.
 
 ## Turn it off
 

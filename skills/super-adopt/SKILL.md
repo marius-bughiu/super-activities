@@ -24,6 +24,8 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
    ```
 
 2. Preview the change. The preview can show expressions of the project, so keep it out of shared logs.
+   Leave `--version` out here and in step 3 if the project already has `M.Super.Extensions`. The command never changes an existing version
+   and stops if you name another one.
 
    ```sh
    super inject ./Orders --version <version> --dry-run
@@ -31,14 +33,14 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
 
 3. Show the user which files change. Look at the direct dependencies in `project.json` too, because Super Initialize starts their extensions.
    With `M.Super.AppInsights.Activities`, `M.Super.OpenTelemetry.Activities`, `M.Super.Siem.Activities` or `M.Super.Audit.Activities`,
-   telemetry can leave the robot with the first job. The address can already be set in the project settings, on the robot or in Orchestrator,
-   where you do not see it. Say so. Continue when they agree.
+   telemetry can leave the robot with the first job. A package that is not from Super can have such an extension too.
+   Ask the user about the packages that you do not know. The address can already be set in the project settings, on the robot
+   or in Orchestrator, where you do not see it. Say so. Continue when they agree.
 
    ```sh
    super inject ./Orders --version <version>
    ```
 
-   Leave `--version` out if the project already has `M.Super.Extensions`. The command never changes an existing version.
    Do the manual steps that it prints. If it stops, tell the user why. Do not place the activity by hand in another position to get around it.
 4. If the project has coded workflows, follow the [guide for them](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md#add-the-adapter).
    Super Initialize works in XAML only.

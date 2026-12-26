@@ -131,6 +131,32 @@ public sealed class SkillsTests
         string[] destinations = [.. Regex.Matches(Read("super-configure-sink"), @"\| `(M\.Super\.\w+\.Activities)` \|").Select(row => row.Groups[1].Value)];
         Assert.NotEmpty(destinations);
         Assert.All(destinations.Append("M.Super.Siem.Activities").Append("M.Super.Audit.Activities"), package => Assert.Contains($"`{package}`", before));
+        // Super starts the extensions of every direct dependency.
+        Assert.Contains("A package that is not from Super can have such an extension too.", before);
+    }
+
+    // The command stops if the project has another version, so the skill has to say what to do before the preview.
+    [Fact]
+    public async Task AdoptKeepsTheVersionThatAProjectHas()
+    {
+        string text = Read("super-adopt"), preview = Assert.Single(Blocks(text), line => line.EndsWith(" --dry-run", StringComparison.Ordinal));
+        using var fixture = new ReviewFixture();
+        WriteOrders(fixture, """{"M.Super.Extensions":"[1.9.0]"}""");
+        var (code, output) = await ReviewFixture.ProcessAsync(fixture.Root, preview.Replace("<version>", "2.0.0").Split(' ')[1..]);
+        Assert.Equal(2, code);
+        Assert.Contains("omit --version", output);
+        Assert.InRange(text.IndexOf("Leave `--version` out", StringComparison.Ordinal), 0, text.IndexOf(preview, StringComparison.Ordinal));
+        (code, _) = await ReviewFixture.ProcessAsync(fixture.Root, preview.Replace(" --version <version>", "").Split(' ')[1..]);
+        Assert.Equal(0, code);
+    }
+
+    // Studio saves them in .settings, which the agent must not open.
+    [Fact]
+    public void OnlyThePersonOpensTheProjectSettings()
+    {
+        string[] labels = [.. Regex.Matches(Source, "Label = \"([^\"]+)\"").Select(match => match.Groups[1].Value), "Project Settings"];
+        Assert.Contains("Allowed extension types", labels);
+        Assert.All(Names.SelectMany(name => Read(name).Split('\n')).Where(line => labels.Any(label => line.Contains($"**{label}**", StringComparison.Ordinal))), line => Assert.Contains("user", line));
     }
 
     [Fact]
@@ -159,14 +185,7 @@ public sealed class SkillsTests
     public async Task TheCommandsWorkOnASampleProject()
     {
         using var fixture = new ReviewFixture();
-        fixture.Write("Orders/project.json", """{"name":"Orders","main":"Main.xaml","dependencies":{},"targetFramework":"Windows","expressionLanguage":"VisualBasic"}""");
-        fixture.Write("Orders/Main.xaml", """
-            <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-              <Sequence>
-                <WriteLine Text="Ready" />
-              </Sequence>
-            </Activity>
-            """);
+        WriteOrders(fixture, "{}");
         fixture.Git("init", "--quiet", "--initial-branch=main");
         fixture.Commit("Start");
 
@@ -257,6 +276,18 @@ public sealed class SkillsTests
             var anchors = Regex.Matches(Doc(target.Groups[1].Value), "^#+ (.+)$", RegexOptions.Multiline).Select(heading => Regex.Replace(heading.Groups[1].Value.ToLowerInvariant(), @"[^\w\- ]", "").Replace(' ', '-'));
             if (target.Groups[2].Success) Assert.Contains(target.Groups[2].Value, anchors);
         }
+    }
+
+    private static void WriteOrders(ReviewFixture fixture, string dependencies)
+    {
+        fixture.Write("Orders/project.json", $$"""{"name":"Orders","main":"Main.xaml","dependencies":{{dependencies}},"targetFramework":"Windows","expressionLanguage":"VisualBasic"}""");
+        fixture.Write("Orders/Main.xaml", """
+            <Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Sequence>
+                <WriteLine Text="Ready" />
+              </Sequence>
+            </Activity>
+            """);
     }
 
     // Runs the lines of a skill in the order in which it has them.
