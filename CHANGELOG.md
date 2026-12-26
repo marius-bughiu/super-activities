@@ -169,6 +169,9 @@ for affected and patched versions.
   settings before work starts, reports the winning source and checks assets
   and queues. Try the [REFramework migration](samples/reframework-config/README.md).
 
+- [Feature flags](docs/feature-flags.md) turn steps of a process on or off without a new version, for all jobs or for a
+  share of the Robots. If the flags cannot be read, the job continues with a default value.
+
 - [M.Super.Guardrails.Activities](docs/guardrails.md) screens prompts, marks
   untrusted text, checks reply policies and produces plain text previews offline.
   The checks can miss harmful content. Keep independent authorization controls.

@@ -144,3 +144,126 @@ Super.Config.Activities.ValidateConfiguration.RequiredQueues.get -> System.Activ
 Super.Config.Activities.ValidateConfiguration.RequiredQueues.set -> void
 Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.RequiredQueues.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
 Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.RequiredQueues.set -> void
+Super.Config.Activities.ConfigDesignRegistration
+Super.Config.Activities.ConfigDesignRegistration.ConfigDesignRegistration() -> void
+Super.Config.Activities.ConfigDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Config.Activities.ConfigSettingKeys
+Super.Config.Activities.FlagValueType
+Super.Config.Activities.FlagValueType.Boolean = 0 -> Super.Config.Activities.FlagValueType
+Super.Config.Activities.FlagValueType.Json = 3 -> Super.Config.Activities.FlagValueType
+Super.Config.Activities.FlagValueType.Number = 2 -> Super.Config.Activities.FlagValueType
+Super.Config.Activities.FlagValueType.String = 1 -> Super.Config.Activities.FlagValueType
+Super.Config.Activities.GetFeatureFlag
+Super.Config.Activities.GetFeatureFlag.Attributes.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Config.Activities.GetFeatureFlag.Attributes.set -> void
+Super.Config.Activities.GetFeatureFlag.BooleanValue.get -> System.Activities.OutArgument<bool>?
+Super.Config.Activities.GetFeatureFlag.BooleanValue.set -> void
+Super.Config.Activities.GetFeatureFlag.DefaultValue.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.DefaultValue.set -> void
+Super.Config.Activities.GetFeatureFlag.Flags.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.Flags.set -> void
+Super.Config.Activities.GetFeatureFlag.GetFeatureFlag() -> void
+Super.Config.Activities.GetFeatureFlag.JsonValue.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.JsonValue.set -> void
+Super.Config.Activities.GetFeatureFlag.Key.get -> System.Activities.InArgument<string!>!
+Super.Config.Activities.GetFeatureFlag.Key.set -> void
+Super.Config.Activities.GetFeatureFlag.NumberValue.get -> System.Activities.OutArgument<decimal>?
+Super.Config.Activities.GetFeatureFlag.NumberValue.set -> void
+Super.Config.Activities.GetFeatureFlag.Reason.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.Reason.set -> void
+Super.Config.Activities.GetFeatureFlag.Refresh.get -> System.Activities.InArgument<bool>?
+Super.Config.Activities.GetFeatureFlag.Refresh.set -> void
+Super.Config.Activities.GetFeatureFlag.Source.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.Source.set -> void
+Super.Config.Activities.GetFeatureFlag.StringValue.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.StringValue.set -> void
+Super.Config.Activities.GetFeatureFlag.TargetingKey.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.TargetingKey.set -> void
+Super.Config.Activities.GetFeatureFlag.ValueType.get -> Super.Config.Activities.FlagValueType
+Super.Config.Activities.GetFeatureFlag.ValueType.set -> void
+Super.Config.Activities.GetFeatureFlag.Variant.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetFeatureFlag.Variant.set -> void
+Super.Config.Activities.IfFeatureEnabled
+Super.Config.Activities.IfFeatureEnabled.Attributes.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Config.Activities.IfFeatureEnabled.Attributes.set -> void
+Super.Config.Activities.IfFeatureEnabled.DefaultValue.get -> System.Activities.InArgument<bool>?
+Super.Config.Activities.IfFeatureEnabled.DefaultValue.set -> void
+Super.Config.Activities.IfFeatureEnabled.Else.get -> System.Activities.ActivityAction?
+Super.Config.Activities.IfFeatureEnabled.Else.set -> void
+Super.Config.Activities.IfFeatureEnabled.Enabled.get -> System.Activities.OutArgument<bool>?
+Super.Config.Activities.IfFeatureEnabled.Enabled.set -> void
+Super.Config.Activities.IfFeatureEnabled.Flags.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.IfFeatureEnabled.Flags.set -> void
+Super.Config.Activities.IfFeatureEnabled.IfFeatureEnabled() -> void
+Super.Config.Activities.IfFeatureEnabled.Key.get -> System.Activities.InArgument<string!>!
+Super.Config.Activities.IfFeatureEnabled.Key.set -> void
+Super.Config.Activities.IfFeatureEnabled.Reason.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.IfFeatureEnabled.Reason.set -> void
+Super.Config.Activities.IfFeatureEnabled.Refresh.get -> System.Activities.InArgument<bool>?
+Super.Config.Activities.IfFeatureEnabled.Refresh.set -> void
+Super.Config.Activities.IfFeatureEnabled.Source.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.IfFeatureEnabled.Source.set -> void
+Super.Config.Activities.IfFeatureEnabled.TargetingKey.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.IfFeatureEnabled.TargetingKey.set -> void
+Super.Config.Activities.IfFeatureEnabled.Then.get -> System.Activities.ActivityAction?
+Super.Config.Activities.IfFeatureEnabled.Then.set -> void
+Super.Config.Activities.IfFeatureEnabled.Variant.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.IfFeatureEnabled.Variant.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Attributes.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Attributes.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.BooleanValue.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.BooleanValue.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.DefaultValue.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.DefaultValue.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Flags.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Flags.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.GetFeatureFlagViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.JsonValue.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.JsonValue.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Key.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.NumberValue.get -> System.Activities.DesignViewModels.DesignOutArgument<decimal>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.NumberValue.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Reason.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Reason.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Refresh.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Refresh.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Source.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Source.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.StringValue.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.StringValue.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.TargetingKey.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.TargetingKey.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.ValueType.get -> System.Activities.DesignViewModels.DesignProperty<Super.Config.Activities.FlagValueType>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.ValueType.set -> void
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Variant.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetFeatureFlagViewModel.Variant.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Attributes.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Attributes.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.DefaultValue.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.DefaultValue.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Else.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Else.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Enabled.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Enabled.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Flags.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Flags.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.IfFeatureEnabledViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Key.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Reason.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Reason.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Refresh.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Refresh.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Source.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Source.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.TargetingKey.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.TargetingKey.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Then.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Then.set -> void
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Variant.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.IfFeatureEnabledViewModel.Variant.set -> void
+const Super.Config.Activities.ConfigSettingKeys.Category = "Super.Config" -> string!
+const Super.Config.Activities.ConfigSettingKeys.FeatureFlags = "Super.Config.FeatureFlags" -> string!
