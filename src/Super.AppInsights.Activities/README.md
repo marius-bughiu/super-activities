@@ -58,6 +58,11 @@ caller. If the caller does not record that trace, only custom events leave. The
 [transaction guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)
 has the fields, more queries and the effect on cost.
 
+For a workbook, query functions and alert rules, an administrator deploys the Azure template in
+`tools/azure-monitor` of this package. The alert rules are off by default and cost money when they are on.
+The [workbook guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-workbook.md)
+has the steps, the functions and the limits. Nobody has deployed the template or run its queries in Azure yet.
+
 ## Record a named event
 
 Place **Track Event** at the business step. Set **Event Name** to the string

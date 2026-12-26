@@ -47,6 +47,32 @@ exceptions
 | top 50 by timestamp desc
 ```
 
+## Workbook, query functions and alert rules
+
+The package has an Azure template in `tools/azure-monitor`. After an administrator has deployed it to the
+Log Analytics workspace, these functions work in **Logs** of the workspace. The value in brackets is
+the name of the Application Insights resource and optional.
+
+| Function | Rows |
+| --- | --- |
+| `SuperJobs()` | Jobs with `Process`, `State`, `Failed`, `RunTimeMs`, `EndTime` and `Job`, the job key |
+| `SuperFailedJobs()` | Failed jobs with `ExceptionType`, `Activity`, `FaultFile` and `FaultKind` of the last unhandled exception |
+| `SuperJobTimeline(job)` | Everything that one job sent, in the order of time. Give the job key first. |
+| `SuperActivityDurations()` | `P50Ms` and `P95Ms` by `Process`, `ActivityType` and `Activity` |
+| `SuperErrorRate()` | `ErrorRatePercent` by `Process`, `Computer` and `Robot` |
+| `SuperRuns()`, `SuperActivities()`, `SuperFaults()`, `SuperQueueItems()` | Single requests, activities, exceptions and queue items |
+| `SuperLegacyActivities()` | The automatic events per activity. Only this function needs **Legacy events**. |
+
+```kusto
+SuperFailedJobs()
+| project EndTime, Process, Job, ExceptionType, Activity, FaultFile
+| top 20 by EndTime desc
+```
+
+Nobody has deployed the template or run these functions in Azure yet. The
+[workbook guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-workbook.md)
+has the deployment, all functions, the alert rules and their cost.
+
 ## Custom events
 
 The automatic event per activity is sent only while **Legacy events** is on. Track Event

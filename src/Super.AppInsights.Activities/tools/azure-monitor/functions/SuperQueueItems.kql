@@ -1,0 +1,20 @@
+// Telemetry conventions 1.2.0.
+// One row for each container in which Link Trace From Item ran. Queue and Item are empty if the workflow did not supply them.
+AppDependencies
+| where isempty(component) or _ResourceId endswith strcat("/", component)
+| where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])
+| where isnotempty(Properties["messaging.operation.name"])
+| extend JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"])
+| project TimeGenerated,
+    EndTime = TimeGenerated + DurationMs * 1ms,
+    Process = AppRoleName,
+    Computer = AppRoleInstance,
+    Job = iff(isempty(JobKey), OperationId, JobKey),
+    Queue = tostring(Properties["io.github.marius_bughiu.super.queue.name"]),
+    Item = tostring(Properties["messaging.message.id"]),
+    State = ResultCode,
+    Success,
+    DurationMs,
+    ErrorType = tostring(Properties["error.type"]),
+    OperationId,
+    SpanId = Id

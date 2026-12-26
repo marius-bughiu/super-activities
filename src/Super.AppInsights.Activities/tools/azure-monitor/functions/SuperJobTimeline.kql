@@ -1,0 +1,23 @@
+// Telemetry conventions 1.2.0.
+// Everything that one job sent, in the order of time. job is the key of the job as Orchestrator shows it.
+let Runs = materialize(SuperRuns(component) | where Job =~ job);
+let Operations = Runs | distinct OperationId;
+union
+    (Runs
+    | project TimeGenerated, Item = "Job", Name = Process, Type = WorkflowFile, State, DurationMs, Detail = ErrorType, SpanId, ParentId),
+    (SuperActivities(component)
+    | where Job =~ job
+    | project TimeGenerated, Item = "Activity", Name = Activity, Type = ActivityType, State, DurationMs, Detail = ErrorType, SpanId, ParentId),
+    (SuperFaults(component)
+    | where Job =~ job
+    | project TimeGenerated, Item = "Fault", Name = Activity, Type = ExceptionType, State = iff(Handled == "true", "Handled", ""),
+        DurationMs = real(null), Detail = Message, SpanId = "", ParentId),
+    (AppEvents
+    | where isempty(component) or _ResourceId endswith strcat("/", component)
+    | where OperationId in (Operations)
+    // One trace can contain several jobs. An event without versioned dimensions does not name its job.
+    | extend JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"])
+    | where isempty(JobKey) or JobKey =~ job
+    | project TimeGenerated, Item = "Event", Name, Type = "", State = "", DurationMs = real(null), Detail = "", SpanId = "", ParentId)
+| project TimeGenerated, Item, Name, Type, State, DurationMs, Detail, SpanId, ParentId
+| order by TimeGenerated asc

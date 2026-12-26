@@ -524,6 +524,11 @@ jobs:
           python3 -B -m unittest discover tools/siem
           python3 -B tools/siem/bicep.py
 
+      - name: Check the workbook, queries and alert rules for Application Insights
+        run: |
+          python3 -B -m unittest discover tools/appinsights
+          python3 -B tools/appinsights/templates.py --bicep
+
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12

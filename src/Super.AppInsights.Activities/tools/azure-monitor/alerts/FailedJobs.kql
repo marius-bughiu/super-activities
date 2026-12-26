@@ -1,0 +1,4 @@
+// Failed jobs of each process that ended in the last hour. TimeGenerated is the start of a job, so the rule reads two days.
+SuperJobs("__COMPONENT__")
+| where Failed and EndTime > ago(1h)
+| summarize Items = count() by Process

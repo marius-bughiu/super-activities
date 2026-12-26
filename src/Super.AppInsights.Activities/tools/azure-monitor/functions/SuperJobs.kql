@@ -1,0 +1,21 @@
+// Telemetry conventions 1.2.0.
+// One row for each job. The parts of a job that paused are added up. The result is the one of the workflow instance in which the
+// job started, because its caller can handle the failure of an isolated workflow. If the data does not say which instance was
+// first, the one with the earliest start counts. A job whose first request is outside the time range can have a wrong result.
+let Runs = materialize(SuperRuns(component));
+let Own = Runs
+    | join kind=leftanti (Runs | project Job, ParentId = SpanId) on Job, ParentId;
+let Results = Own
+    | where State != "Unfinished"
+    | summarize arg_min(TimeGenerated, State, Success, ErrorType) by Job
+    | project Job, Result = State, Succeeded = Success, ResultError = ErrorType;
+Own
+| summarize TimeGenerated = min(TimeGenerated), EndTime = max(EndTime), RunTimeMs = sum(DurationMs), Parts = count(),
+    Process = take_any(Process), Version = take_any(Version), Computer = take_any(Computer), Robot = take_any(Robot),
+    Folder = take_any(Folder), WorkflowFile = take_any(WorkflowFile), OperationId = take_any(OperationId) by Job
+| join kind=leftouter Results on Job
+| project TimeGenerated, EndTime, Process, Version, Computer, Robot, Folder, Job,
+    State = iff(isempty(Result), "Unfinished", Result),
+    Failed = coalesce(Succeeded == false, false),
+    ErrorType = ResultError,
+    RunTimeMs, Parts, WorkflowFile, OperationId

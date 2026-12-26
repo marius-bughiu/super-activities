@@ -34,15 +34,19 @@ def check(template, folder):
             raise ValueError(f"The template does not deploy {query.name}.")
 
 
-def main():
-    file = str(FOLDER / "main.bicep")
+def compiled(file):
+    """The ARM template of a Bicep file. Exits with the findings if there is a warning or an error."""
     subprocess.run(["bicep", "--version"], check=True)
     build = subprocess.run(["bicep", "build", "--stdout", file], capture_output=True, text=True)
     lint = subprocess.run(["bicep", "lint", file], capture_output=True, text=True)
     problems = findings(build.stderr) + findings(lint.stderr + lint.stdout)
     if build.returncode or lint.returncode or problems:
         sys.exit("\n".join(problems) or build.stderr + lint.stderr)
-    check(json.loads(build.stdout), FOLDER)
+    return json.loads(build.stdout)
+
+
+def main():
+    check(compiled(str(FOLDER / "main.bicep")), FOLDER)
     print("The Azure template compiles without a warning.")
 
 

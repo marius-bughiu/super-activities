@@ -1,0 +1,13 @@
+// Telemetry conventions 1.2.0.
+// One row for each failed job, with the last exception that nothing handled. The columns of the exception are empty without
+// Activity faults on Super Initialize.
+let LastFaults = SuperFaults(component)
+    | where Handled == "false"
+    | summarize arg_max(TimeGenerated, ExceptionType, FaultKind, Activity, ActivityType, WorkflowFile, Message) by Job
+    | project Job, ExceptionType, FaultKind, Activity, ActivityType, FaultFile = WorkflowFile, Message;
+SuperJobs(component)
+| where Failed
+| join kind=leftouter LastFaults on Job
+| project TimeGenerated, EndTime, Process, Version, Computer, Robot, Job, State,
+    ExceptionType = coalesce(ExceptionType, ErrorType),
+    FaultKind, Activity, ActivityType, FaultFile, Message, RunTimeMs, OperationId

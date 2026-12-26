@@ -1,0 +1,23 @@
+// Telemetry conventions 1.2.0.
+// One row for each dependency, which is an activity that the volume policy selected or a custom span. TimeGenerated is the start.
+// The state Executing means that the job paused or ended before the activity did.
+AppDependencies
+| where isempty(component) or _ResourceId endswith strcat("/", component)
+| where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])
+| extend JobKey = tostring(Properties["io.github.marius_bughiu.super.job.key"])
+| project TimeGenerated,
+    EndTime = TimeGenerated + DurationMs * 1ms,
+    Process = AppRoleName,
+    Version = AppVersion,
+    Computer = AppRoleInstance,
+    Job = iff(isempty(JobKey), OperationId, JobKey),
+    Activity = Name,
+    ActivityType = tostring(Properties["io.github.marius_bughiu.super.activity.type"]),
+    State = ResultCode,
+    Success,
+    DurationMs,
+    ErrorType = tostring(Properties["error.type"]),
+    Milestone = tostring(Properties["io.github.marius_bughiu.super.activity.milestone"]),
+    OperationId,
+    SpanId = Id,
+    ParentId

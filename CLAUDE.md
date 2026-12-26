@@ -16,7 +16,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
-| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
+| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md), Track Event and an [Azure workbook with alert rules](docs/app-insights-workbook.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
@@ -108,6 +108,8 @@ an isolated project with `dotnet list package --deprecated`.
   [guardrail kit](samples/agent-guardrails/README.md). A test keeps its actions, npm lock and rules equal to ours, so update both together.
   The job also compiles and lints the [Azure template](docs/sentinel.md#what-the-template-creates) with the Bicep CLI of the runner
   image. A warning fails it.
+  A second step does the same for the [Application Insights template](docs/app-insights-workbook.md#what-is-checked) and compares the names in its queries
+  with the telemetry conventions. No query runs.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
   after the build. Its two parts together run every suite. The `suites` jobs set `SUPER_TEST_EVENT_LOG=1`. On Windows,
   `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
@@ -261,6 +263,8 @@ on the intended executors and test resource. The legacy query, [transaction](doc
 authentication and runtime checks are still pending on live systems. The query needs **Legacy events**, which the
 3.0 release removes. The binding probe reproduces conflicts when an older
 DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
+Before announcing the workbook and the alert rules, deploy the packed `tools/azure-monitor/main.bicep` and run the
+[checks with a real workspace](docs/robot-compatibility.md#verify-the-application-insights-workbook).
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports
 provenance and AI records. Check Get Job Provenance and Write AI Audit Record with and without a registered sink.
