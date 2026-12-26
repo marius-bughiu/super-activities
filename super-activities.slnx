@@ -9,6 +9,7 @@
     <Project Path="src/Super.Banking.Activities/Super.Banking.Activities.csproj" />
     <Project Path="src/Super.Calendar.Activities/Super.Calendar.Activities.csproj" />
     <Project Path="src/Super.Cli/Super.Cli.csproj" />
+    <Project Path="src/Super.CodingAgents.Activities/Super.CodingAgents.Activities.csproj" />
     <Project Path="src/Super.Config.Activities/Super.Config.Activities.csproj" />
     <Project Path="src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
     <Project Path="src/Super.Data.Activities/Super.Data.Activities.csproj" />
@@ -41,6 +42,8 @@
     <Project Path="tests/Super.Banking.Activities.Tests/Super.Banking.Activities.Tests.csproj" />
     <Project Path="tests/Super.Calendar.Activities.Tests/Super.Calendar.Activities.Tests.csproj" />
     <Project Path="tests/Super.Cli.Tests/Super.Cli.Tests.csproj" />
+    <Project Path="tests/Super.CodingAgents.Activities.Tests/Super.CodingAgents.Activities.Tests.csproj" />
+    <Project Path="tests/Super.CodingAgents.TestAgent/Super.CodingAgents.TestAgent.csproj" />
     <Project Path="tests/Super.Config.Activities.Tests/Super.Config.Activities.Tests.csproj" />
     <Project Path="tests/Super.Coordination.Activities.Tests/Super.Coordination.Activities.Tests.csproj" />
     <Project Path="tests/Super.Data.Activities.Tests/Super.Data.Activities.Tests.csproj" />

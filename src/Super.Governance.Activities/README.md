@@ -36,7 +36,7 @@ each job. The package adds fifteen rules to Workflow Analyzer in Studio and in t
 
 SUPER-SUP-001 and SUPER-SUP-002 report nothing until you set `ApprovedFeeds` and `ProductionProjects`.
 
-The SUPER-AI rules know the AI steps in the
+The SUPER-AI rules know **Run Coding Agent** and the AI steps in the
 [lists for AI usage](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) and need no Super Initialize. SUPER-AI-005 compares MCP servers with
 your list once you set `AllowedMcpServers`.
 
@@ -52,7 +52,7 @@ has a sample ruleset and the command for CI.
    files and your own sinks get the usage if they are installed and on.
 3. To set a budget, enter `{"job": {"calls": 20}}` under **Project Settings → Super AI Usage → AI budget**.
 4. Place **Get AI Usage Summary** with **Fail if a budget is used up** before each AI step. Super cannot stop
-   such a step itself. The activities of M.Super.Mcp.Activities check the budget on their own.
+   such a step itself. The activities of M.Super.Mcp.Activities and **Run Coding Agent** check the budget on their own.
 
 **The numbers are estimates by Super and not billing data.** Counting is on by default and there is no budget. An operator
 can set a limit for all projects of a machine. The

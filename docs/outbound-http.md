@@ -37,6 +37,9 @@ The API call that uses the token follows the settings of UiPath's HTTP Request.
 identity connection for its access tokens. It connects to a loopback address without any proxy. Its own
 **Request timeout** replaces `requestTimeoutMs` for calls to the server.
 
+[Coding Agent Scope](coding-agents.md#reach-the-model) does not pass this profile on to the agent. Set the variables that the agent
+reads for a proxy in the scope.
+
 The [coordination activities](coordination.md) and the [messaging activities](messaging.md)
 do not depend on Super Extensions and do not read this profile. Azure Blob uses the system
 proxy and trust store.

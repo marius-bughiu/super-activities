@@ -93,11 +93,15 @@ for affected and patched versions.
   without Integration Service. **MCP Client Scope** starts or connects to a server. **List MCP Tools**, **Call MCP
   Tool**, **List MCP Resources**, **Read MCP Resource** and **Get MCP Prompt** use it. A project must first allow the
   server and each tool in its settings. Each call leaves an audit record. Try the [sample](samples/mcp-client/README.md).
+- [M.Super.CodingAgents.Activities](docs/coding-agents.md) runs Claude Code and the Codex CLI in a workflow. **Coding Agent Scope**
+  sets the folder, the access and the limits. **Run Coding Agent** gives a prompt to the agent and returns the text, a
+  structured answer, the usage and the session. The agent can only read files by default, and it gets
+  only the variables of the robot that programs need to start. Try the [sample](samples/coding-agents/README.md).
 - [AI usage and budgets](docs/ai-usage.md) in **M.Super.Governance.Activities** count the AI calls of each job and
   estimate their UiPath units. The numbers are estimates and not billing data. They reach Application Insights,
   OpenTelemetry, the security event files and your own sinks. A budget for a job or a process is reported when it is
-  used up. **Get AI Usage Summary** can stop a workflow before its next AI step then, and the MCP activities stop on
-  their own. Try the [sample](samples/ai-budget/README.md).
+  used up. **Get AI Usage Summary** can stop a workflow before its next AI step then, and the MCP activities and
+  **Run Coding Agent** stop on their own. Try the [sample](samples/ai-budget/README.md).
 - [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
   rules for hardcoded credentials, insecure transport, SQL and commands built from values,
   and credentials that reach a log. Five more report risky use of AI, such as AI output that becomes a command or a query

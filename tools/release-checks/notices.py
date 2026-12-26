@@ -187,6 +187,8 @@ def verify_archive(path, projects):
                     "m.super.siem.activities": common,
                     # The MCP SDK needs a newer DiagnosticSource than executors load. See docs/mcp-client.md.
                     "m.super.mcp.activities": common,
+                    # The agents are programs of the user, so no library of a vendor belongs here.
+                    "m.super.codingagents.activities": common,
                     "m.super.diagnostics.activities": common,
                     # The recording is text, so the recorder package stays a choice of the project.
                     "m.super.testing.activities": common | {"m.super.json.activities"},

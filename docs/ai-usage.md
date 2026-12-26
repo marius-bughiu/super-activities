@@ -21,7 +21,7 @@ Super counts a call in two ways.
 | Source | Examples | What Super knows |
 | --- | --- | --- |
 | A listed activity ends | GenAI Activities, Document Understanding, OpenAI and Azure OpenAI activities, **HTTP Request** to a known AI host | One call, its duration and the unit cost from the list |
-| An activity or a workflow [reports a call](ai-audit-records.md) | **Write AI Audit Record**, `TryRecordAiCall`, the [MCP activities](mcp.md#follow-each-call) | One call with the tokens, cost and duration that were reported |
+| An activity or a workflow [reports a call](ai-audit-records.md) | **Write AI Audit Record**, `TryRecordAiCall`, the [MCP activities](mcp.md#follow-each-call), [Run Coding Agent](coding-agents.md#follow-each-run) | One call with the tokens, cost and duration that were reported |
 
 One call is counted once. If a listed activity reports its own call, the report adds its tokens and cost to the call.
 A report with the outcome **Blocked** and without usage is no call. A listed activity that reports nothing else before
@@ -136,14 +136,15 @@ same machine and account.
 
 ### When a budget is used up
 
-**A budget stops a workflow at Get AI Usage Summary and at the MCP activities.** More activities that will ask for the
-budget themselves are planned in [#39](https://github.com/marius-bughiu/super-activities/issues/39) and
+**A budget stops a workflow at Get AI Usage Summary, at the MCP activities and at Run Coding Agent.** More activities that will ask for the
+budget themselves are planned in
 [#45](https://github.com/marius-bughiu/super-activities/issues/45).
 
 | Step | What happens |
 | --- | --- |
 | **Get AI Usage Summary** with **Fail if a budget is used up** | It throws `Super.Extensions.AiBudgetExceededException`. Place it before each AI step to protect that step. |
 | An activity inside [MCP Client Scope](mcp.md) | It throws the same exception before it sends anything. Its audit record has the outcome `blocked`. |
+| [Run Coding Agent](coding-agents.md) | It throws the same exception and starts no agent. A run that has started goes on, also above the budget. |
 | An AI activity of UiPath or another vendor | It runs. **Super cannot stop it.** |
 
 Super also logs `SUPER-D032` and sends one [`ai.budget` event](telemetry/security/1.2.0.md#ai-budgets) for each budget and
@@ -157,7 +158,7 @@ transaction, and the item can succeed tomorrow or with a larger budget. Do not r
 
 - **A budget can be exceeded by one call.** Tokens and cost are known only after a call. Calls that run at the same time
   can add more.
-- **A budget that cannot be read counts as used up.** Both kinds of steps then throw the exception with the budget
+- **A budget that cannot be read counts as used up.** The first three steps in the table then throw the exception with the budget
   `configuration`, and Super sends one `ai.budget` event with this name. The log has `SUPER-D033`. UiPath's activities still run.
 - **A budget needs Super.** A job without Super Initialize or without this package has none. So does a job where the
   operator turned Super off.

@@ -305,6 +305,8 @@ public sealed class ProcessTests
     [InlineData("first\nsecond-line\nthird-line\nrest", true, "\nrest", "the-first\nsecond-line\nthird-line")]
     [InlineData("secret-1 and secret-1-long", false, "*** and ***", "secret-1", "secret-1-long")]
     [InlineData("a b c", false, "a b c", "b")]
+    // Nothing of a secret stays when another one starts inside it. The same value can be in two variables.
+    [InlineData("the abcdefgh end", false, "the *** end", "abcd", "cdefgh", "abcd")]
     public void AnErrorOutputLosesItsSecrets(string text, bool cut, string expected, params string[] secrets)
     {
         if (secrets.Length == 0) secrets = ["secret-1"];

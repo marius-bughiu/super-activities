@@ -167,7 +167,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
     if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
-                "Governance", "OpenTelemetry", "Siem", "Mcp", "Testing"):
+                "Governance", "OpenTelemetry", "Siem", "Mcp", "Testing", "CodingAgents"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         # App Insights and OpenTelemetry warn at every attach without these events.
@@ -219,6 +219,15 @@ def project(output, kind, target, platform, version):
             ET.SubElement(body, "mcp:ListMcpResources")
             ET.SubElement(body, "mcp:ReadMcpResource", Uri="example://note", Text="[text]")
             ET.SubElement(body, "mcp:GetMcpPrompt", Prompt="review", Text="[text]")
+    elif kind == "CodingAgents":
+        main.set("xmlns:agent", "clr-namespace:Super.CodingAgents.Activities;assembly=Super.CodingAgents.Activities")
+        steps = compile_only(main, root, secret="sec:SecureString", text="x:String", cost="x:Decimal")
+        reference_assemblies(main, "Super.CodingAgents.Activities")
+        for inputs in ({"Agent": "ClaudeCode", "MaxTurns": "5", "MaxCostUsd": "1"}, {"Agent": "Codex", "Access": "EditFiles"}):
+            scope = ET.SubElement(steps, "agent:CodingAgentScope", inputs, WorkingFolder="C:\\Probe", ApiKey="[secret]")
+            action = ET.SubElement(ET.SubElement(scope, "agent:CodingAgentScope.Body"), "ActivityAction")
+            ET.SubElement(action, "agent:RunCodingAgent", Prompt="Probe", OutputSchema='{}{"type":"object"}', Text="[text]",
+                          CostUsd="[cost]")
     elif kind == "Coordination":
         main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
         main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")

@@ -87,9 +87,9 @@ time for its first answer. Pin 2025-11-25 for a server that hangs on the first q
 
 | Folder | Contents | Also in |
 | --- | --- | --- |
-| [OAuth](../src/Shared/OAuth) | Token request and response | HTTP, Audit |
-| [Scopes](../src/Shared/Scopes) | Work outside the workflow thread, and the check against suspension | Coordination |
-| [Processes](../src/Shared/Processes) | Child processes, their environment and their end | |
+| [OAuth](../src/Shared/OAuth) | Token request and response | HTTP, Audit, SIEM |
+| [Scopes](../src/Shared/Scopes) | Work outside the workflow thread, and the check against suspension | Coordination, Messaging, CodingAgents |
+| [Processes](../src/Shared/Processes) | Child processes, their environment and their end | CodingAgents. Governance takes only `PackageLauncher.cs`. |
 
 ### Child processes
 

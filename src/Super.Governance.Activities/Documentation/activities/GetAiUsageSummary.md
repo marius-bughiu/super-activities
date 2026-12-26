@@ -5,7 +5,7 @@ Summary** wherever you want to read the counts so far, for example at the end of
 
 To protect an AI step of UiPath, place the activity right before the step and select **Fail if a budget is
 used up**. Super cannot stop such a step itself. Do this before each AI step. The activities
-of M.Super.Mcp.Activities check the budget on their own.
+of M.Super.Mcp.Activities and **Run Coding Agent** check the budget on their own.
 
 ## Read the result
 

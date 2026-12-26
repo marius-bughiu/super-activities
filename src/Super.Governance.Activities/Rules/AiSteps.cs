@@ -8,6 +8,9 @@ namespace Super.Governance.Activities;
 // runtime packages, so this reads the two files itself. The settings of a project can extend the lists only at run time.
 internal static class AiSteps
 {
+    // It reports its own calls, so the lists for the counter do not have it.
+    private const string CodingAgent = "Super.CodingAgents.Activities.RunCodingAgent";
+
     private sealed record Entry(string Kind, string? HostIn, string? ConnectorIn);
 
     private static readonly Lazy<(Dictionary<string, Entry> Activities, Dictionary<string, Entry> Connectors, string[] Hosts)> Lists = new(static () =>
@@ -21,8 +24,11 @@ internal static class AiSteps
     // The kind of the step, such as model or agent, or null for any other activity. Run Job can start any process, so it is not listed.
     internal static string? Kind(WorkflowScan scan, IActivityModel activity)
     {
+        string type = AnalyzerModels.TypeName(activity);
+        if (type == CodingAgent)
+            return "agent";
         var (activities, connectors, hosts) = Lists.Value;
-        if (!activities.TryGetValue(AnalyzerModels.TypeName(activity), out var entry) || entry.HostIn is { } address && !IsHost(address))
+        if (!activities.TryGetValue(type, out var entry) || entry.HostIn is { } address && !IsHost(address))
             return null;
         // Every step of Integration Service has the same type. Its design names the connector.
         return entry.ConnectorIn is not { } design ? entry.Kind

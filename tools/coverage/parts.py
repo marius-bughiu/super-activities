@@ -27,6 +27,7 @@ SECONDS = {
     "Super.Banking.Activities.Tests": (9, 14),
     "Super.Calendar.Activities.Tests": (11, 13),
     "Super.Cli.Tests": (270, 370),
+    "Super.CodingAgents.Activities.Tests": (25, 45),
     "Super.Config.Activities.Tests": (8, 14),
     "Super.Coordination.Activities.Tests": (240, 70),
     "Super.Data.Activities.Tests": (33, 70),

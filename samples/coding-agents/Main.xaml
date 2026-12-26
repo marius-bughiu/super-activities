@@ -1,0 +1,52 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:agent="clr-namespace:Super.CodingAgents.Activities;assembly=Super.CodingAgents.Activities">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+    <x:Property Name="in_ApiKey" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="in_Question" Type="InArgument(x:String)" />
+    <x:Property Name="out_Answer" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.Collections.Generic</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>Super.CodingAgents.Activities</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+      <AssemblyReference>Super.CodingAgents.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Ask Claude Code about a folder">
+    <super:SuperInitialize DisplayName="Super Initialize" />
+    <agent:CodingAgentScope DisplayName="Claude Code, read only" Agent="ClaudeCode" WorkingFolder="[in_Folder]" ApiKey="[in_ApiKey]"
+        Access="ReadOnly" Timeout="00:05:00" MaxTurns="20" MaxCostUsd="1">
+      <agent:CodingAgentScope.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Private: Ask">
+            <Sequence.Variables>
+              <Variable x:TypeArguments="x:Int64" Name="tokens" />
+              <Variable x:TypeArguments="x:Decimal" Name="cost" />
+            </Sequence.Variables>
+            <agent:RunCodingAgent DisplayName="Private: Run Coding Agent" Prompt="[in_Question]"
+                OutputSchema="{}{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;answer&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;files&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;string&quot;}}},&quot;required&quot;:[&quot;answer&quot;,&quot;files&quot;],&quot;additionalProperties&quot;:false}"
+                StructuredOutput="[out_Answer]" OutputTokens="[tokens]" CostUsd="[cost]" />
+            <WriteLine DisplayName="Show the usage" Text="[&quot;Output tokens: &quot; &amp; tokens.ToString() &amp; &quot;, estimated US dollars: &quot; &amp; cost.ToString()]" />
+          </Sequence>
+        </ActivityAction>
+      </agent:CodingAgentScope.Body>
+    </agent:CodingAgentScope>
+  </Sequence>
+</Activity>

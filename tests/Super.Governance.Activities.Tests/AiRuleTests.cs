@@ -52,6 +52,19 @@ public sealed class AiRuleTests
         """.Replace("NAME", activity)));
 
     [Fact]
+    public void RunCodingAgentIsAnAiStep()
+    {
+        const string agent = """
+            <ca:RunCodingAgent DisplayName="Agent" Prompt="[copy]" xmlns:ca="clr-namespace:Super.CodingAgents.Activities">
+              <ca:RunCodingAgent.Text><OutArgument x:TypeArguments="x:String">[answer]</OutArgument></ca:RunCodingAgent.Text>
+            </ca:RunCodingAgent>
+            """;
+        Assert.Single(Find("SUPER-AI-003", agent + Run));
+        Assert.Single(Find("SUPER-AI-004", """<pdf:ReadPDFText DisplayName="Read" Text="[copy]" xmlns:pdf="clr-namespace:UiPath.PDF.Activities" />""" + agent));
+        Assert.Single(Find("SUPER-AI-007", $"""<While DisplayName="Again" Condition="[valid]">{agent}</While>"""));
+    }
+
+    [Fact]
     public void AFindingNamesTheAiStepTheVariableAndTheUse()
     {
         Assert.Equal(["\"Run\": Arguments uses answer, which holds output of the AI step \"Ask\". The workflow does not check it."], Find("SUPER-AI-003", Ask + Run));

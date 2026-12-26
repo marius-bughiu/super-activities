@@ -10,6 +10,7 @@
     "M.Super.Banking.Activities": [],
     "M.Super.Calendar.Activities": [],
     "M.Super.Guardrails.Activities": ["M.Super.Extensions"],
+    "M.Super.CodingAgents.Activities": ["M.Super.Extensions"],
     "M.Super.Config.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
     "M.Super.Coordination.Activities": [],
     "M.Super.Data.Activities": [],

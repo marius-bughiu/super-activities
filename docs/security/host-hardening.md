@@ -25,7 +25,7 @@ Try them on one test Robot first. A wrong signature setting stops every job.
 | [SUPER-H011](#super-h011) | Control the environment variables | All |
 | [SUPER-H012](#super-h012) | Stop the extra traffic of the Azure SDK | App Insights |
 | [SUPER-H013](#super-h013) | Protect the folders for reports and security events | Diagnostics, Siem and Audit |
-| [SUPER-H014](#super-h014) | Protect the profile of the Robot account | App Insights, Http, Governance and a signed policy |
+| [SUPER-H014](#super-h014) | Protect the profile of the Robot account | App Insights, Http, Governance, CodingAgents and a signed policy |
 | [SUPER-H015](#super-h015) | Allow only known outbound connections | All |
 
 ## Robot and account
@@ -244,8 +244,9 @@ The commands and the default permissions come from Microsoft's documentation and
 ### SUPER-H014
 
 **Protect the profile of the Robot account.** It can hold [unsent events](local-artifacts.md#application-insights-offline-events)
-and the [token cache](local-artifacts.md#oauth-token-cache). The copy of a [signed policy](local-artifacts.md#signed-policy) and the
-[AI usage](local-artifacts.md#ai-usage-of-a-process) are also there.
+and the [token cache](local-artifacts.md#oauth-token-cache). The copy of a [signed policy](local-artifacts.md#signed-policy), the
+[AI usage](local-artifacts.md#ai-usage-of-a-process) and the [conversations of a coding agent](M.Super.CodingAgents.Activities.md#local-files)
+with **Keep sessions** are also there.
 
 - **Why:** Any program under this account can read both, even though the token cache is encrypted.
 - **Check:** No person signs in with this account for other work. The profile is not a roaming profile and is not copied to a share.

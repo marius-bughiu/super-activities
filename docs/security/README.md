@@ -29,6 +29,7 @@ ask for it.
 | [M.Super.Audit.Activities](M.Super.Audit.Activities.md) | Your key service, storage and time-stamping authority, on request | Signed records and copies of attached files, on request | The job continues |
 | [M.Super.Banking.Activities](M.Super.Banking.Activities.md) | Nothing | The payment file of a step | The step fails |
 | [M.Super.Calendar.Activities](M.Super.Calendar.Activities.md) | Nothing | Nothing | The step fails |
+| [M.Super.CodingAgents.Activities](M.Super.CodingAgents.Activities.md) | A coding agent on the same computer, which contacts its vendor | A schema during a run | The step fails |
 | [M.Super.Guardrails.Activities](M.Super.Guardrails.Activities.md) | Nothing | Nothing | The text is rejected or flagged |
 | [M.Super.Config.Activities](M.Super.Config.Activities.md) | Orchestrator, on request | Nothing | The step fails. A feature flag gives its default value. |
 | [M.Super.Coordination.Activities](M.Super.Coordination.Activities.md) | The database, Redis or blob container in the step | Nothing | The step fails |
@@ -73,6 +74,7 @@ flowchart TB
             azureSdk["Azure SDK"]
         end
         mcpProgram["Local MCP server"]
+        codingAgent["Coding agent"]
         localFiles["Local files"]
     end
     subgraph buildMachine["Build machine"]
@@ -111,6 +113,7 @@ flowchart TB
     superPackages -->|"15"| shared
     superPackages -->|"15"| mcpProgram
     superPackages -->|"16"| checked
+    superPackages -->|"15"| codingAgent
 ```
 
 | Flow | What moves | Details |
@@ -127,7 +130,7 @@ flowchart TB
 | 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
 | 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk, Microsoft Sentinel or syslog](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, signed records, and the files of **Attach Evidence File** | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
-| 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
+| 15 | What the workflow sends: messages, hashed names of locks, arguments of tools, and the prompt and the API key for a coding agent. Messages, calls of tools and coding agents also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations), [MCP](M.Super.Mcp.Activities.md#destinations) and [coding agents](M.Super.CodingAgents.Activities.md#destinations) |
 | 16 | A TLS handshake with the server name, to a host and port in the workflow. No data follows. | [Certificate checks](M.Super.SecOps.Activities.md#destinations) |
 
 By default the requests in flows 5 to 9 and 12 to 14 go through the [proxy of the machine](M.Super.Extensions.Core.md#proxy). For flow 15 the
@@ -171,6 +174,7 @@ Super trusts three things and cannot protect a job from them:
 | T14 | Tampering | Somebody changes a release | Protected tags, an approval, fixed action versions, and publishing without a stored key | [check-settings.sh](../../tools/release-checks/check-settings.sh) and the [workflow check](../../.github/workflows/ci.yml) | One maintainer tags and approves releases. |
 | T15 | Elevation of privilege | An MCP server or a message from a broker makes the workflow do something else | Calls only the servers and tools on a list and limits sizes and times. Returns the content as data. | [`AServerOutsideOfTheListDoesNotStart`](../../tests/Super.Mcp.Activities.Tests/PolicyTests.cs), [`AMessageAboveTheLimitEndsTheConnection`](../../tests/Super.Mcp.Activities.Tests/ProcessTests.cs) | The author decides what the workflow does with the answer. Treat it as untrusted text. A local server has the rights of the Robot account. |
 | T16 | Denial of service | Another job holds a lock or a shared limit | Gives up after a time limit and ends a lock when its holder is gone | [`KilledHolderFreesTheLockWithinTheDocumentedBound`](../../tests/Super.Coordination.Activities.Tests/BackendTests.cs) | Everyone with write access to the store can block or release locks. |
+| T17 | Elevation of privilege | Text in a file or a prompt makes a coding agent do something else | Gives it only the variables of the Robot that programs need to start. It can only read, unless the scope and the setting **Most access** permit changes. Stops it after a time limit. | [`MoreAccessThanTheProjectPermitsStartsNothing`](../../tests/Super.CodingAgents.Activities.Tests/SettingTests.cs), [`TheAgentGetsNoVariablesOfTheJob`](../../tests/Super.CodingAgents.Activities.Tests/RunTests.cs) | The agent runs with the rights of the Robot account and enforces the access itself. Codex can read every file of this account. |
 
 ## Keep this pack current
 

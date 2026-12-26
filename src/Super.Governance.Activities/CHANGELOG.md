@@ -20,7 +20,8 @@
   a project cannot raise. A budget counts as used up if Super cannot read it or the total of its process.
   A [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#settings-with-their-own-rule) can lower it for all robots.
 - Add **Get AI Usage Summary** to read the counts, and to stop a workflow before an AI step with
-  `AiBudgetExceededException`. The activities of M.Super.Mcp.Activities check the budget themselves.
+  `AiBudgetExceededException`. The activities of M.Super.Mcp.Activities and **Run Coding Agent** of
+  M.Super.CodingAgents.Activities check the budget themselves.
 - Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Governance.Activities.md)
   that lists the connections, data, local files, secrets and permissions of this package.
 

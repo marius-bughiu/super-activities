@@ -38,8 +38,9 @@ SHA-256 for the file name of a process.
 
 - A rule finds known patterns only. A project without findings can still contain a secret.
 - When a [budget is used up](../ai-usage.md#when-a-budget-is-used-up) or cannot be read, the activities of
-  [M.Super.Mcp.Activities](M.Super.Mcp.Activities.md) and **Get AI Usage Summary** with **Fail if a budget is used up** raise
-  `AiBudgetExceededException`. **An AI activity of UiPath or another vendor still runs.**
+  [M.Super.Mcp.Activities](M.Super.Mcp.Activities.md), **Run Coding Agent** of
+  [M.Super.CodingAgents.Activities](M.Super.CodingAgents.Activities.md) and **Get AI Usage Summary** with **Fail if a budget is used up**
+  raise `AiBudgetExceededException`. **An AI activity of UiPath or another vendor still runs.**
 - The operator's limit in `SUPER_GOVERNANCE_AI_BUDGET_LIMIT` or the machine file counts together with the project's. The lower one
   wins. **A budget is no protection against code in the job**, because the account can change the file, and code can call a model
   without Super.
