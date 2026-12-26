@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Governance.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Governance.Activities-v</MinVerTagPrefix>
-    <Description>Workflow Analyzer rules for UiPath projects. Find hardcoded secrets, insecure transport, SQL and commands built from values, credentials that reach logs, unapproved package feeds and prerelease dependencies. Count the AI calls of a job, estimate their units and stop at a budget.</Description>
+    <Description>Workflow Analyzer rules for UiPath projects. Find hardcoded secrets, insecure transport, SQL and commands built from values, credentials that reach logs, unapproved package feeds, prerelease dependencies and risky use of AI steps, coding agents and MCP servers. Count the AI calls of a job, estimate their units and stop at a budget.</Description>
     <PackageTags>UiPathActivities UiPath RPA workflow analyzer governance security rules secrets AI usage budget</PackageTags>
     <!-- Extensions lets this package see its internal types and compiles the same shared files. The rules must use
          the copies in this assembly, because Studio can load them without Extensions. -->
@@ -13,6 +13,9 @@
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Analyzer/*.cs" Link="Shared/Analyzer/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Secrets/*.cs" Link="Shared/Secrets/%(Filename)%(Extension)" />
+    <!-- SUPER-AI-005 reads commands and the allow-list exactly as MCP Client Scope does. -->
+    <Compile Include="../Shared/Processes/PackageLauncher.cs" Link="Shared/PackageLauncher.cs" />
+    <Compile Include="../Shared/Policy/McpServerList.cs" Link="Shared/McpServerList.cs" />
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <!-- Studio and the CLI supply the analyzer. -->

@@ -8,7 +8,10 @@
   credentials that reach a log or leave their protected type.
 - Add SUPER-SUP-001 for package feeds in `nuget.config` that a policy does not approve, and SUPER-SUP-002 for
   prerelease dependencies in production projects.
-- Set severity, credential names, the entropy threshold, approved hosts, approved feeds, production projects and suppressions in
+- Add SUPER-AI-003 to SUPER-AI-007 for [AI steps, coding agents and MCP servers](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-rules.md#super-ai-003).
+  They report AI output that becomes a command or a query without a check, mail and documents that reach an AI step without a
+  guardrail, MCP servers without an exact version or outside your list, coding agents that never ask, and AI steps in a loop without a limit.
+- Set severity, credential names, the entropy threshold, approved hosts, approved MCP servers, approved feeds, production projects and suppressions in
   Studio or in an [Automation Ops policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md).
 - Count the [AI calls](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of each job with their duration, tokens and estimated UiPath units, and send them to
   Application Insights, OpenTelemetry, the security event files and your own sinks. The numbers are estimates and not billing data. Counting is on by default. The package now depends on

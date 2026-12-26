@@ -1,0 +1,124 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:gov="clr-namespace:Super.Governance.Activities;assembly=Super.Governance.Activities"
+    xmlns:http="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:openai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities;assembly=UiPath.OpenAI.IntegrationService.Activities"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="answer" />
+      <Variable x:TypeArguments="x:Boolean" Name="finished" />
+      <Variable x:TypeArguments="x:Int32" Name="attempts" />
+    </Sequence.Variables>
+    <While DisplayName="Until the model is done">
+      <While.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
+      </While.Condition>
+      <While.Body>
+        <openai:GenerateChatCompletion DisplayName="Review: loop until the answer fits">
+          <openai:GenerateChatCompletion.Prompt>
+            <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+          </openai:GenerateChatCompletion.Prompt>
+          <openai:GenerateChatCompletion.Response>
+            <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+          </openai:GenerateChatCompletion.Response>
+        </openai:GenerateChatCompletion>
+      </While.Body>
+    </While>
+    <ui:InterruptibleDoWhile DisplayName="Until the document is read" MaxIterations="0">
+      <ui:InterruptibleDoWhile.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">!finished</mca:CSharpValue>
+      </ui:InterruptibleDoWhile.Condition>
+      <ui:InterruptibleDoWhile.Body>
+        <openai:GenerateTextCompletion DisplayName="Review: loop with a flag" />
+      </ui:InterruptibleDoWhile.Body>
+    </ui:InterruptibleDoWhile>
+    <ui:InterruptibleWhile DisplayName="With a maximum" MaxIterations="5">
+      <ui:InterruptibleWhile.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
+      </ui:InterruptibleWhile.Condition>
+      <ui:InterruptibleWhile.Body>
+        <openai:GenerateChatCompletion DisplayName="Limited by the loop">
+          <openai:GenerateChatCompletion.Prompt>
+            <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+          </openai:GenerateChatCompletion.Prompt>
+          <openai:GenerateChatCompletion.Response>
+            <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+          </openai:GenerateChatCompletion.Response>
+        </openai:GenerateChatCompletion>
+      </ui:InterruptibleWhile.Body>
+    </ui:InterruptibleWhile>
+    <While DisplayName="With a counter">
+      <While.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done" &amp;&amp; attempts &lt; 3</mca:CSharpValue>
+      </While.Condition>
+      <While.Body>
+        <openai:GenerateChatCompletion DisplayName="Limited by a counter">
+          <openai:GenerateChatCompletion.Prompt>
+            <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+          </openai:GenerateChatCompletion.Prompt>
+          <openai:GenerateChatCompletion.Response>
+            <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+          </openai:GenerateChatCompletion.Response>
+        </openai:GenerateChatCompletion>
+      </While.Body>
+    </While>
+    <While DisplayName="With a budget">
+      <While.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
+      </While.Condition>
+      <While.Body>
+        <Sequence DisplayName="Protected">
+          <gov:GetAiUsageSummary DisplayName="Check the budget" FailIfBudgetUsedUp="True" />
+          <openai:GenerateChatCompletion DisplayName="Limited by a budget">
+            <openai:GenerateChatCompletion.Prompt>
+              <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+            </openai:GenerateChatCompletion.Prompt>
+            <openai:GenerateChatCompletion.Response>
+              <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+            </openai:GenerateChatCompletion.Response>
+          </openai:GenerateChatCompletion>
+        </Sequence>
+      </While.Body>
+    </While>
+    <ui:TimeoutScope DisplayName="Ten minutes" ThrowExceptionAfter="00:10:00">
+      <ui:TimeoutScope.Body>
+        <ActivityAction x:TypeArguments="Activity">
+          <While DisplayName="With a time limit">
+            <While.Condition>
+              <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
+            </While.Condition>
+            <While.Body>
+              <openai:GenerateChatCompletion DisplayName="Limited by time">
+                <openai:GenerateChatCompletion.Prompt>
+                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+                </openai:GenerateChatCompletion.Prompt>
+                <openai:GenerateChatCompletion.Response>
+                  <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+                </openai:GenerateChatCompletion.Response>
+              </openai:GenerateChatCompletion>
+            </While.Body>
+          </While>
+        </ActivityAction>
+      </ui:TimeoutScope.Body>
+    </ui:TimeoutScope>
+    <While DisplayName="Without AI">
+      <While.Condition>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
+      </While.Condition>
+      <While.Body>
+        <http:NetHttpRequest DisplayName="Another service" RequestUrl="https://orders.contoso.com/api" />
+      </While.Body>
+    </While>
+    <openai:GenerateChatCompletion DisplayName="Outside of a loop">
+      <openai:GenerateChatCompletion.Prompt>
+        <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+      </openai:GenerateChatCompletion.Prompt>
+      <openai:GenerateChatCompletion.Response>
+        <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+      </openai:GenerateChatCompletion.Response>
+    </openai:GenerateChatCompletion>
+  </Sequence>
+</Activity>

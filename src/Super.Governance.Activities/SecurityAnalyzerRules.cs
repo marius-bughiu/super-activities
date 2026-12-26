@@ -4,10 +4,10 @@ using UiPath.Studio.Activities.Api.Analyzer;
 
 namespace Super.Governance.Activities;
 
-/// <summary>Registers Workflow Analyzer rules for credentials, transport, SQL, commands and package feeds and versions.</summary>
+/// <summary>Registers Workflow Analyzer rules for credentials, transport, SQL, commands, AI steps and package feeds and versions.</summary>
 public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
 {
-    /// <summary>Registers SUPER-SEC-001 through SUPER-SEC-008, SUPER-SUP-001 and SUPER-SUP-002 with the host's Workflow Analyzer.</summary>
+    /// <summary>Registers SUPER-SEC-001 through SUPER-SEC-008, SUPER-SUP-001, SUPER-SUP-002 and SUPER-AI-003 through SUPER-AI-007 with the host's Workflow Analyzer.</summary>
     public void Initialize(IAnalyzerConfigurationService service)
     {
         service.AddWorkflowRule("SUPER-SEC-001", "Hardcoded secret in a workflow", TraceLevel.Warning,
@@ -42,5 +42,24 @@ public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
         service.AddProjectRule("SUPER-SUP-002", "Prerelease dependency in a production project", TraceLevel.Warning,
             "Choose a stable version in Manage Packages.",
             PrereleasePackages.Inspect, RuleSettings.ProductionParameter);
+        service.AddWorkflowRule("SUPER-AI-003", "AI output used as a command or query", TraceLevel.Warning,
+            "Let the AI step choose from a fixed list and compare its answer with that list before you use it. " +
+            "Pass values to a query or script through Parameters. In Invoke Code the rule follows a value only if the code sets it once.",
+            UncheckedAiOutput.Inspect);
+        service.AddWorkflowRule("SUPER-AI-004", "Untrusted text sent to an AI step", TraceLevel.Warning,
+            "Check the text with Screen Prompt Injection, or pass it through Wrap Untrusted Text, before you add it to a prompt.",
+            UntrustedAiInput.Inspect);
+        service.AddWorkflowRule("SUPER-AI-005", "MCP server without a fixed version or approval", TraceLevel.Warning,
+            "Write the exact version of the package or the digest of the image. Use only servers that the owner of the policy has approved.",
+            McpServers.Inspect, RuleSettings.McpServers);
+        service.AddWorkflowRule("SUPER-AI-006", "Coding agent without permission checks", TraceLevel.Warning,
+            "Remove the option and allow only the tools that the task needs. If the agent runs in an isolated environment, " +
+            "write that reason in the annotation of the activity. The rule does not read Python code and script files. " +
+            "In Invoke Code it follows a value only if the code sets it once.",
+            CodingAgents.Inspect);
+        service.AddWorkflowRule("SUPER-AI-007", "AI step in a loop without a limit", TraceLevel.Warning,
+            "Set the maximum number of iterations, put the loop into a Timeout Scope or " +
+            "place Get AI Usage Summary with Fail if a budget is used up before the AI step.",
+            UnlimitedAiLoops.Inspect);
     }
 }

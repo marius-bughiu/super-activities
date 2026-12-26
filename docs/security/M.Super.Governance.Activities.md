@@ -13,6 +13,7 @@ package list known activities and hosts, and Super contacts none of them.
 
 - **The rules** run in Studio and in the UiPath command line. They read workflows, code files, workbooks and `project.json` of
   the project. A finding names the file, the activity and the kind of secret but not its value.
+  The rules for AI steps also name variables, the option of a coding agent and the host of an MCP server.
 - **The budgets** count AI calls, time, tokens and an estimated cost. The records `ai.usage` and `ai.budget` have these totals and the
   names of models and activities, never a prompt or an answer.
 

@@ -1,0 +1,156 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:g="clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities"
+    xmlns:http="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:json="clr-namespace:UiPath.Web.Activities;assembly=UiPath.Web.Activities"
+    xmlns:openai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities;assembly=UiPath.OpenAI.IntegrationService.Activities"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence DisplayName="SQL">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="query" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[query]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:ExecuteQuery DisplayName="Review: query of the model" Sql="[query]" />
+    </Sequence>
+    <Sequence DisplayName="Commands">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+        <Variable x:TypeArguments="x:String" Name="command" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <Assign DisplayName="Clean the answer">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:String">[command]</OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:String">[answer.Trim()]</InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:InvokePowerShell DisplayName="Review: script of the model" x:TypeArguments="x:Object" CommandText="[&quot;Get-Item &quot; &amp; command]" />
+      <ui:StartProcess DisplayName="Review: argument from the model" FileName="C:\Tools\convert.exe" Arguments="[&quot;/in &quot; &amp; answer]" />
+    </Sequence>
+    <Sequence DisplayName="HTTP">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:Object" Name="response" />
+        <Variable x:TypeArguments="x:Object" Name="json" />
+      </Sequence.Variables>
+      <http:NetHttpRequest DisplayName="Ask a model over HTTP" RequestUrl="https://api.openai.com/v1/responses">
+        <http:NetHttpRequest.Result>
+          <OutArgument x:TypeArguments="x:Object">[response]</OutArgument>
+        </http:NetHttpRequest.Result>
+      </http:NetHttpRequest>
+      <json:DeserializeJson DisplayName="Read the response" x:TypeArguments="x:Object" JsonString="[response.ToString()]">
+        <json:DeserializeJson.JsonObject>
+          <OutArgument x:TypeArguments="x:Object">[json]</OutArgument>
+        </json:DeserializeJson.JsonObject>
+      </json:DeserializeJson>
+      <ui:InvokeCode DisplayName="Review: process in code" Language="VBNet" Code="Dim line = &quot;/c &quot; &amp; command&#xA;System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, line)">
+        <ui:InvokeCode.Arguments>
+          <InArgument x:TypeArguments="x:String" x:Key="command">[json("command").ToString()]</InArgument>
+        </ui:InvokeCode.Arguments>
+      </ui:InvokeCode>
+    </Sequence>
+    <Sequence DisplayName="Checked">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <If DisplayName="Check">
+        <If.Condition>
+          <InArgument x:TypeArguments="x:Boolean">[{"report", "export"}.Contains(answer)]</InArgument>
+        </If.Condition>
+        <If.Then>
+          <ui:StartProcess DisplayName="Checked against a list" FileName="C:\Tools\convert.exe" Arguments="[answer]" />
+        </If.Then>
+      </If>
+    </Sequence>
+    <Sequence DisplayName="Pattern">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+        <Variable x:TypeArguments="x:Boolean" Name="valid" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <Assign DisplayName="Test the form">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:Boolean">[valid]</OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:Boolean">[System.Text.RegularExpressions.Regex.IsMatch(answer, "^[a-z]+$")]</InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:StartProcess DisplayName="Checked with a pattern" FileName="C:\Tools\convert.exe" Arguments="[answer]" />
+    </Sequence>
+    <Sequence DisplayName="Guardrail">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <g:CheckOutputPolicy DisplayName="Check the answer" Text="[answer]" />
+      <ui:InvokePowerShell DisplayName="Checked by a guardrail" x:TypeArguments="x:Object" CommandText="[answer]" />
+    </Sequence>
+    <Sequence DisplayName="Constants">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:StartProcess DisplayName="Chosen from two constants" FileName="[If(answer = &quot;yes&quot;, &quot;C:\Tools\export.exe&quot;, &quot;C:\Tools\convert.exe&quot;)]" />
+      <ui:ExecuteQuery DisplayName="Number from the model" Sql="[&quot;SELECT * FROM Orders WHERE Id = &quot; &amp; CInt(answer)]" />
+      <Assign DisplayName="Use a constant">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:String">["/quiet"]</InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:StartProcess DisplayName="Constant after the answer" FileName="C:\Tools\convert.exe" Arguments="[answer]" />
+      <ui:ExecuteQuery DisplayName="Answer as a parameter" Sql="SELECT * FROM Orders WHERE Customer = @customer">
+        <ui:ExecuteQuery.Parameters>
+          <InArgument x:TypeArguments="x:String" x:Key="customer">[answer]</InArgument>
+        </ui:ExecuteQuery.Parameters>
+      </ui:ExecuteQuery>
+    </Sequence>
+    <Sequence DisplayName="Order">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" Default="/quiet" />
+      </Sequence.Variables>
+      <ui:StartProcess DisplayName="Before the answer" FileName="C:\Tools\convert.exe" Arguments="[answer]" />
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String">[answer]</OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:LogMessage DisplayName="Log the answer" Message="[answer]" />
+    </Sequence>
+    <ui:StartProcess DisplayName="Value of the caller" FileName="C:\Tools\convert.exe" Arguments="[in_Folder]" />
+  </Sequence>
+</Activity>

@@ -1,0 +1,212 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:g="clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities"
+    xmlns:http="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:json="clr-namespace:UiPath.Web.Activities;assembly=UiPath.Web.Activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:openai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities;assembly=UiPath.OpenAI.IntegrationService.Activities"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence DisplayName="SQL">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="query" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">query</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:ExecuteQuery DisplayName="Review: query of the model">
+        <ui:ExecuteQuery.Sql>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">query</mca:CSharpValue></InArgument>
+        </ui:ExecuteQuery.Sql>
+      </ui:ExecuteQuery>
+    </Sequence>
+    <Sequence DisplayName="Commands">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+        <Variable x:TypeArguments="x:String" Name="command" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <Assign DisplayName="Clean the answer">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">command</mca:CSharpReference></OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer.Trim()</mca:CSharpValue></InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:InvokePowerShell DisplayName="Review: script of the model" x:TypeArguments="x:Object">
+        <ui:InvokePowerShell.CommandText>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"Get-Item " + command</mca:CSharpValue></InArgument>
+        </ui:InvokePowerShell.CommandText>
+      </ui:InvokePowerShell>
+      <ui:StartProcess DisplayName="Review: argument from the model" FileName="C:\Tools\convert.exe">
+        <ui:StartProcess.Arguments>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"/in " + answer</mca:CSharpValue></InArgument>
+        </ui:StartProcess.Arguments>
+      </ui:StartProcess>
+    </Sequence>
+    <Sequence DisplayName="HTTP">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:Object" Name="response" />
+        <Variable x:TypeArguments="x:Object" Name="json" />
+      </Sequence.Variables>
+      <http:NetHttpRequest DisplayName="Ask a model over HTTP" RequestUrl="https://api.openai.com/v1/responses">
+        <http:NetHttpRequest.Result>
+          <OutArgument x:TypeArguments="x:Object"><mca:CSharpReference x:TypeArguments="x:Object">response</mca:CSharpReference></OutArgument>
+        </http:NetHttpRequest.Result>
+      </http:NetHttpRequest>
+      <json:DeserializeJson DisplayName="Read the response" x:TypeArguments="x:Object">
+        <json:DeserializeJson.JsonString>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">response.ToString()</mca:CSharpValue></InArgument>
+        </json:DeserializeJson.JsonString>
+        <json:DeserializeJson.JsonObject>
+          <OutArgument x:TypeArguments="x:Object"><mca:CSharpReference x:TypeArguments="x:Object">json</mca:CSharpReference></OutArgument>
+        </json:DeserializeJson.JsonObject>
+      </json:DeserializeJson>
+      <ui:InvokeCode DisplayName="Review: process in code" Language="CSharp" Code="var line = &quot;/c &quot; + command;&#xA;System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, line);">
+        <ui:InvokeCode.Arguments>
+          <InArgument x:TypeArguments="x:String" x:Key="command"><mca:CSharpValue x:TypeArguments="x:String">json["command"].ToString()</mca:CSharpValue></InArgument>
+        </ui:InvokeCode.Arguments>
+      </ui:InvokeCode>
+    </Sequence>
+    <Sequence DisplayName="Checked">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <If DisplayName="Check">
+        <If.Condition>
+          <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">new[] { "report", "export" }.Contains(answer)</mca:CSharpValue></InArgument>
+        </If.Condition>
+        <If.Then>
+          <ui:StartProcess DisplayName="Checked against a list" FileName="C:\Tools\convert.exe">
+            <ui:StartProcess.Arguments>
+              <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+            </ui:StartProcess.Arguments>
+          </ui:StartProcess>
+        </If.Then>
+      </If>
+    </Sequence>
+    <Sequence DisplayName="Pattern">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+        <Variable x:TypeArguments="x:Boolean" Name="valid" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <Assign DisplayName="Test the form">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:Boolean"><mca:CSharpReference x:TypeArguments="x:Boolean">valid</mca:CSharpReference></OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">System.Text.RegularExpressions.Regex.IsMatch(answer, "^[a-z]+$")</mca:CSharpValue></InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:StartProcess DisplayName="Checked with a pattern" FileName="C:\Tools\convert.exe">
+        <ui:StartProcess.Arguments>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:StartProcess.Arguments>
+      </ui:StartProcess>
+    </Sequence>
+    <Sequence DisplayName="Guardrail">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <g:CheckOutputPolicy DisplayName="Check the answer">
+        <g:CheckOutputPolicy.Text>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </g:CheckOutputPolicy.Text>
+      </g:CheckOutputPolicy>
+      <ui:InvokePowerShell DisplayName="Checked by a guardrail" x:TypeArguments="x:Object">
+        <ui:InvokePowerShell.CommandText>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:InvokePowerShell.CommandText>
+      </ui:InvokePowerShell>
+    </Sequence>
+    <Sequence DisplayName="Constants">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:StartProcess DisplayName="Chosen from two constants">
+        <ui:StartProcess.FileName>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer == "yes" ? "C:\\Tools\\export.exe" : "C:\\Tools\\convert.exe"</mca:CSharpValue></InArgument>
+        </ui:StartProcess.FileName>
+      </ui:StartProcess>
+      <ui:ExecuteQuery DisplayName="Number from the model">
+        <ui:ExecuteQuery.Sql>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Id = " + int.Parse(answer)</mca:CSharpValue></InArgument>
+        </ui:ExecuteQuery.Sql>
+      </ui:ExecuteQuery>
+      <Assign DisplayName="Use a constant">
+        <Assign.To>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </Assign.To>
+        <Assign.Value>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"/quiet"</mca:CSharpValue></InArgument>
+        </Assign.Value>
+      </Assign>
+      <ui:StartProcess DisplayName="Constant after the answer" FileName="C:\Tools\convert.exe">
+        <ui:StartProcess.Arguments>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:StartProcess.Arguments>
+      </ui:StartProcess>
+      <ui:ExecuteQuery DisplayName="Answer as a parameter" Sql="SELECT * FROM Orders WHERE Customer = @customer">
+        <ui:ExecuteQuery.Parameters>
+          <InArgument x:TypeArguments="x:String" x:Key="customer"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:ExecuteQuery.Parameters>
+      </ui:ExecuteQuery>
+    </Sequence>
+    <Sequence DisplayName="Order">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="answer" Default="/quiet" />
+      </Sequence.Variables>
+      <ui:StartProcess DisplayName="Before the answer" FileName="C:\Tools\convert.exe">
+        <ui:StartProcess.Arguments>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:StartProcess.Arguments>
+      </ui:StartProcess>
+      <openai:GenerateChatCompletion DisplayName="Ask the model">
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <ui:LogMessage DisplayName="Log the answer">
+        <ui:LogMessage.Message>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">answer</mca:CSharpValue></InArgument>
+        </ui:LogMessage.Message>
+      </ui:LogMessage>
+    </Sequence>
+    <ui:StartProcess DisplayName="Value of the caller" FileName="C:\Tools\convert.exe">
+      <ui:StartProcess.Arguments>
+        <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">in_Folder</mca:CSharpValue></InArgument>
+      </ui:StartProcess.Arguments>
+    </ui:StartProcess>
+  </Sequence>
+</Activity>

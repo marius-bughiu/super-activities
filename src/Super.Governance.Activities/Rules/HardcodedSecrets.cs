@@ -15,7 +15,7 @@ internal static class HardcodedSecrets
 
         foreach (var activity in scan.AllActivities)
         {
-            foreach (string kind in settings.Scanner.Find(activity.AnnotationText ?? ""))
+            foreach (string kind in settings.Scanner.Find(scan.Annotation(activity)))
                 yield return new($"hardcoded {kind} in the annotation.", activity);
             foreach (var member in WorkflowScan.Members(activity))
             {

@@ -18,6 +18,9 @@
       <Variable x:TypeArguments="ss:SecureString" Name="orderLogin" />
       <Variable x:TypeArguments="x:String" Name="plainText" />
       <Variable x:TypeArguments="x:String" Name="databasePassword" />
+      <Variable x:TypeArguments="x:String" Name="answer" />
+      <Variable x:TypeArguments="x:String" Name="statement" />
+      <Variable x:TypeArguments="x:Int32" Name="attempts" />
     </Sequence.Variables>
     <ui:GetRobotCredential DisplayName="Private: read the login" AssetName="OrderSystem" sap2010:WorkflowViewState.IdRef="GetRobotCredential_1">
       <ui:GetRobotCredential.Password>
@@ -152,5 +155,55 @@
         </InArgument>
       </Assign.Value>
     </Assign>
+    <web:HttpClient DisplayName="Ask a model" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_5">
+      <web:HttpClient.Result>
+        <OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">statement</CSharpReference></OutArgument>
+      </web:HttpClient.Result>
+    </web:HttpClient>
+    <db:ExecuteQuery DisplayName="SUPER-AI-003 query of the model" ProviderName="Microsoft.Data.SqlClient"
+        ConnectionString="Server=db.contoso.com;Database=orders;Integrated Security=true" sap2010:WorkflowViewState.IdRef="ExecuteQuery_3">
+      <db:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">statement</CSharpValue></InArgument>
+      </db:ExecuteQuery.Sql>
+    </db:ExecuteQuery>
+    <ui:InvokeCode DisplayName="SUPER-AI-006 agent without questions" Language="CSharp"
+        Code="System.Diagnostics.Process.Start(&quot;claude&quot;, &quot;-p Test --dangerously-skip-permissions&quot;);"
+        sap2010:WorkflowViewState.IdRef="InvokeCode_4" />
+    <ui:InvokeCode DisplayName="Agent with a reason" Language="CSharp"
+        Code="System.Diagnostics.Process.Start(&quot;claude&quot;, &quot;-p Test --dangerously-skip-permissions&quot;);"
+        sap2010:Annotation.AnnotationText="Runs in a container without a network." sap2010:WorkflowViewState.IdRef="InvokeCode_5" />
+    <While DisplayName="Until the answer fits" sap2010:WorkflowViewState.IdRef="While_1">
+      <While.Condition>
+        <CSharpValue x:TypeArguments="x:Boolean">answer != &quot;done&quot;</CSharpValue>
+      </While.Condition>
+      <web:HttpClient DisplayName="SUPER-AI-007 loop without a limit" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_6">
+        <web:HttpClient.Result>
+          <OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">answer</CSharpReference></OutArgument>
+        </web:HttpClient.Result>
+      </web:HttpClient>
+    </While>
+    <While DisplayName="At most three times" sap2010:WorkflowViewState.IdRef="While_2">
+      <While.Condition>
+        <CSharpValue x:TypeArguments="x:Boolean">attempts &lt; 3</CSharpValue>
+      </While.Condition>
+      <web:HttpClient DisplayName="Limited request" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_7">
+        <web:HttpClient.Result>
+          <OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">answer</CSharpReference></OutArgument>
+        </web:HttpClient.Result>
+      </web:HttpClient>
+    </While>
+    <ui:InterruptibleWhile DisplayName="At most three rounds" sap2010:WorkflowViewState.IdRef="InterruptibleWhile_1">
+      <ui:InterruptibleWhile.Body>
+        <web:HttpClient DisplayName="Request in a limited round" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_8">
+          <web:HttpClient.Result>
+            <OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">answer</CSharpReference></OutArgument>
+          </web:HttpClient.Result>
+        </web:HttpClient>
+      </ui:InterruptibleWhile.Body>
+      <ui:InterruptibleWhile.Condition>
+        <CSharpValue x:TypeArguments="x:Boolean">attempts &lt; 3</CSharpValue>
+      </ui:InterruptibleWhile.Condition>
+    </ui:InterruptibleWhile>
+    <Sequence DisplayName="SUPER-SEC-001 annotation" sap2010:Annotation.AnnotationText="Token @@github@@" sap2010:WorkflowViewState.IdRef="Sequence_3" />
   </Sequence>
 </Activity>

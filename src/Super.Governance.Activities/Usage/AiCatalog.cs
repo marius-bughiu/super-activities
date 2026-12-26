@@ -171,7 +171,9 @@ internal sealed class AiCatalog
     }
 
     /// <summary>The listed pattern for the address, or null. The address itself must not leave this method.</summary>
-    internal string? HostOf(string? address)
+    internal string? HostOf(string? address) => HostOf(Hosts, address);
+
+    internal static string? HostOf(IEnumerable<string> patterns, string? address)
     {
         if (address == null) return null;
         address = address.Trim();
@@ -179,7 +181,7 @@ internal sealed class AiCatalog
         if (!address.Contains("://", StringComparison.Ordinal)) address = "https://" + address;
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
         string port = uri.Host + ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return Hosts.FirstOrDefault(pattern => FileSystemName.MatchesSimpleExpression(pattern, pattern.Contains(':') ? port : uri.Host));
+        return patterns.FirstOrDefault(pattern => FileSystemName.MatchesSimpleExpression(pattern, pattern.Contains(':') ? port : uri.Host));
     }
 
     internal bool IsAgent(string? process) => process != null && _agents.Contains(process.Trim());

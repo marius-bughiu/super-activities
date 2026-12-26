@@ -5,7 +5,7 @@ namespace Super.Governance.Activities;
 // SUPER-SEC-005. Commands, scripts and programs that the workflow assembles at run time.
 internal static class DynamicCommands
 {
-    private static readonly (string Type, string[] Names)[] Inputs =
+    internal static readonly (string Type, string[] Names)[] Inputs =
     [
         ("UiPath.Core.Activities.InvokePowerShell`1", ["Command text"]),
         ("UiPath.Core.Activities.ExecutePowerShell", ["Command text"]),

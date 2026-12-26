@@ -481,10 +481,13 @@ the dependency on `M.Super.Extensions`.
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
 run on Windows only.
 
-**State on 2026-12-24:** passed for both languages on Windows and Linux, before the package depended on Extensions, in
-[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
+**State on 2026-12-26:** passed for both languages on Windows and Linux in
+[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51988560308). UiPath does not document how the
 analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
-That run is older than SUPER-SUP-001 and SUPER-SUP-002. Both are tested with a model of the project only, until CI runs the check again.
+An earlier run showed that the model has no text for the condition of a loop. For the cross-platform projects on Linux it had no
+annotations either. The rules [read both from the saved file](security-rules.md#limits), and this run covers that too.
+SUPER-AI-004 and SUPER-AI-005 need other packages, so the CLI check does not cover them. They are tested with a model of the workflow only.
+The check does not call `uip rpa analyzer-rules list`, so we do not know yet whether that command lists the rules of a package.
 
 Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`
 with the local feed enabled. For the last three rows use a test policy.
@@ -492,6 +495,8 @@ with the local feed enabled. For the last three rows use a test policy.
 | Check | Studio 2024.10 | Studio 2025.10 | Studio 2026.10 |
 | --- | --- | --- | --- |
 | **Workflow Analyzer Settings** lists all SUPER-SEC and SUPER-SUP rules with their parameters | Unverified | Unverified | Unverified |
+| **Workflow Analyzer Settings** lists SUPER-AI-003 to SUPER-AI-007, and `AllowedMcpServers` keeps JSON text after a restart | Unverified | Unverified | Unverified |
+| SUPER-AI-004 reports a mail and a page of **Use Application/Browser** in a prompt, and SUPER-AI-005 an **MCP Client Scope** with `npx` and no version | Unverified | Unverified | Unverified |
 | With `ApprovedFeeds` and `ProductionProjects` set, SUPER-SUP-001 and SUPER-SUP-002 report the feed and the prerelease package | Unverified | Unverified | Unverified |
 | **Analyze Project** reports the marked activities, and a click on a finding opens the activity | Unverified | Unverified | Unverified |
 | A changed parameter and a suppression take effect and survive a restart | Unverified | Unverified | Unverified |
