@@ -60,6 +60,16 @@ public sealed class FeatureFlagTests : IDisposable
         Assert.Contains("default value", Assert.Throws<InvalidOperationException>(() =>
             Invoke(new GetFeatureFlag { Key = "dark-launch", ValueType = type, DefaultValue = Text(text), Flags = Text(On) })).Message);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ABlankBooleanDefaultValueMeansFalse(string text)
+    {
+        Assert.Equal("on", Invoke(new GetFeatureFlag { Key = "dark-launch", DefaultValue = Text(text), Flags = Text(On) })["Variant"]);
+        var result = Invoke(new GetFeatureFlag { Key = "missing", DefaultValue = Text(text), Flags = Text(On) });
+        Assert.Equal((false, "ERROR"), (result["BooleanValue"], result["Reason"]));
+    }
+
     [Fact]
     public void ABlankKeyFails() =>
         Assert.Throws<InvalidOperationException>(() => Invoke(new GetFeatureFlag { Key = " ", Flags = Text(On) }));
@@ -103,6 +113,34 @@ public sealed class FeatureFlagTests : IDisposable
         Assert.Contains(reason, Assert.Single(Log("SUPER-D061")));
         Assert.Empty(Log("SUPER-D062"));
         Assert.DoesNotContain(_robot.Messages, message => message.Contains(Private, StringComparison.Ordinal));
+    }
+
+    // Half of an emoji is valid JSON, but .NET cannot read it as text. The error comes when the flag is used.
+    [Theory]
+    [InlineData("""{"a":"Hi \ud83d"},"defaultVariant":"a"}""", FlagValueType.String)]
+    [InlineData("""{"a":true,"\ud83d":false},"defaultVariant":"a"}""", FlagValueType.Boolean)]
+    [InlineData("""{"a":true},"defaultVariant":"\ud83d"}""", FlagValueType.Boolean)]
+    [InlineData("""{"a":true},"targeting":{"\ud83d":[]}}""", FlagValueType.Boolean)]
+    [InlineData("""{"a":true},"targeting":{"if":[{"==":["\ud83d",{"var":"jobId"}]},"a"]}}""", FlagValueType.Boolean)]
+    public void HalfAnEmojiInAFlagDoesNotStopTheJob(string rest, FlagValueType type)
+    {
+        string flags = """{"flags":{"flag":{"state":"ENABLED","variants":""" + rest + "}}";
+        var result = Invoke(new GetFeatureFlag { Key = "flag", ValueType = type, DefaultValue = "true", Flags = Text(flags) });
+        Assert.Equal((null, "ERROR", "Default"), (result["Variant"], result["Reason"], result["Source"]));
+        Assert.Equal(type == FlagValueType.String ? "true" : true, result[type + "Value"]);
+        Assert.Contains("could not be read", Assert.Single(Log("SUPER-D061")));
+        Assert.DoesNotContain(_robot.Messages, message => message.Contains("UTF-16", StringComparison.Ordinal));
+        result = Invoke(new IfFeatureEnabled { Key = "flag", DefaultValue = true, Flags = Text(flags) });
+        Assert.Equal((true, "ERROR"), (result["Enabled"], result["Reason"]));
+    }
+
+    [Fact]
+    public void HalfAnEmojiInTheNameOfAFlagIsAProblemOfTheDefinitions()
+    {
+        const string escaped = """{"flags":{"\ud83d":{}}}""";
+        foreach (string flags in new[] { escaped, escaped.Replace("\\ud83d", ((char)0xD83D).ToString()) })
+            Assert.Equal("ERROR", Invoke(new GetFeatureFlag { Key = "flag", Flags = Text(flags) })["Reason"]);
+        Assert.Equal(2, Log("SUPER-D060").Count(message => message.Contains("not valid JSON", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -171,6 +209,22 @@ public sealed class FeatureFlagTests : IDisposable
         // A refresh that fails does not keep an old version, and a later one recovers.
         Assert.Equal("ERROR", Invoke(Read(false), new Do(() => File.Delete(path)), Read(true))["Reason"]);
         Assert.Equal("off", Invoke(Read(false), new Do(Change), Read(true))["Variant"]);
+    }
+
+    [Fact]
+    public void AFileAboveTheLimitIsNotReadBecauseItsFlagsCouldChange()
+    {
+        string[] paths = [.. Enumerable.Range(0, 17).Select(i => Path.Combine(_folder.FullName, $"flags-{i}.json"))];
+        foreach (string path in paths) File.WriteAllText(path, On);
+        GetFeatureFlag Read(int index, bool refresh = false) => new() { Key = "dark-launch", Flags = Text(paths[index]), Refresh = refresh };
+        Activity[] First() => [.. Enumerable.Range(0, 16).Select(i => Read(i))];
+        Assert.Equal("on", Invoke(First())["Variant"]);
+        var result = Invoke([.. First(), Read(16)]);
+        Assert.Equal((null, "ERROR", "Default"), (result["Variant"], result["Reason"], result["Source"]));
+        Assert.Contains("16 files", Assert.Single(Log("SUPER-D060")));
+        Assert.Equal("ERROR", Invoke([.. First(), Read(16, refresh: true)])["Reason"]);
+        // The known files still work.
+        Assert.Equal("off", Invoke([.. First(), Read(16), new Do(() => File.WriteAllText(paths[0], Off)), Read(0, refresh: true)])["Variant"]);
     }
 
     [Fact]

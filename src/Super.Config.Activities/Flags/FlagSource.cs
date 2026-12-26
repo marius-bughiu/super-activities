@@ -66,9 +66,10 @@ internal sealed class RunFlags
             return last.Source;
         }
         if (!refresh && _files.TryGetValue(input, out var known)) return known;
-        var source = FlagSource.Read(input, FlagSource.Input, directory);
-        if (_files.Count < MaxFiles || _files.ContainsKey(input)) _files[input] = source;
-        return source;
+        // Reading a file that is not kept could give two steps different flags.
+        if (_files.Count >= MaxFiles && !_files.ContainsKey(input))
+            return new(null, FlagSource.Input, "A workflow can use up to 16 files with flags.");
+        return _files[input] = FlagSource.Read(input, FlagSource.Input, directory);
     }
 
     private static FlagSource FromSetting(RunConfiguration settings, string directory)

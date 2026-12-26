@@ -195,7 +195,7 @@ internal sealed class FlagRules(FlagSet flags, string flagKey, IReadOnlyDictiona
         _ => (string)value
     };
 
-    // flagd changed its buckets in version 0.19. These are the ones since then.
+    // flagd changed its buckets in version 0.18. These are the ones since then.
     private object? Fractional(object?[] values)
     {
         byte[]? key;

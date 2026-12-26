@@ -43,6 +43,11 @@ internal static class FlagEvaluation
         {
             (result, problem) = (new(null, null, Error, DefaultSource), ex.Message);
         }
+        // JSON can hold text that .NET cannot read, such as half of an emoji. This shows only when the flag is used.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            (result, problem) = (new(null, null, Error, DefaultSource), "Its definition could not be read.");
+        }
 
         // One broken source would repeat the same warning for every flag.
         if (source.Problem is { } missing && run.IsNew("", null, missing, ""))
@@ -89,8 +94,8 @@ internal static class FlagEvaluation
     /// <summary>Reads the default value of an activity. A wrong one is an error in the workflow, so it always fails.</summary>
     internal static object ReadDefault(string? text, FlagValueType type)
     {
-        if (text is null)
-            return type == FlagValueType.Boolean ? false : throw new InvalidOperationException("Provide a default value for this type of feature flag.");
+        if (type == FlagValueType.Boolean && string.IsNullOrWhiteSpace(text)) return false;
+        if (text is null) throw new InvalidOperationException("Provide a default value for this type of feature flag.");
         switch (type)
         {
             case FlagValueType.Boolean when bool.TryParse(text, out bool flag): return flag;

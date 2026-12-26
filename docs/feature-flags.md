@@ -67,7 +67,8 @@ A workflow reads its file or setting once, so all steps see the same flags. The 
 variable therefore needs no new version of the process. A separate workflow, such as an isolated Invoke Workflow File, and a
 workflow that was suspended and loaded again read it again too.
 
-Set **Refresh** to read a file again in a running workflow. It does not read an asset again.
+Set **Refresh** to read a file again in a running workflow. It does not read an asset again. The input **Flags** can name up to 16
+different files in one workflow. Another file counts as a broken source.
 
 **Super Initialize** can bring new settings into the workflow. The setting is then read again.
 
@@ -129,7 +130,7 @@ Without the first line of `fractional`, it divides the flag key and the **Target
 items. The default is the ID of the job, so about a quarter of the jobs get the variant.
 
 The shares are whole numbers and do not need a sum of 100. The variants are the same as those of
-[flagd](https://flagd.dev/reference/custom-operations/fractional-operation/) 0.19 and later. Earlier versions of flagd divide differently.
+[flagd](https://flagd.dev/reference/custom-operations/fractional-operation/) 0.18 and later. Earlier versions of flagd divide differently.
 
 ## Attributes for the rules
 

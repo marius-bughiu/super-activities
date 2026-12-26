@@ -37,14 +37,18 @@ internal sealed class FlagSet
     internal static FlagSet Parse(string text)
     {
         if (text.Length > MaxBytes || Encoding.UTF8.GetByteCount(text) > MaxBytes) throw TooLarge();
-        JsonElement root;
-        try
+        try { return Read(text); }
+        // The last two come from half of an emoji, in the text itself or as an escape in a name.
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
         {
-            using var document = JsonDocument.Parse(text, Options);
-            root = document.RootElement.Clone();
+            throw new FlagException("The flag definitions are not valid JSON.");
         }
-        catch (JsonException) { throw new FlagException("The flag definitions are not valid JSON."); }
+    }
 
+    private static FlagSet Read(string text)
+    {
+        using var document = JsonDocument.Parse(text, Options);
+        var root = document.RootElement.Clone();
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("flags", out var flags) ||
             flags.ValueKind != JsonValueKind.Object)
             throw new FlagException("The flag definitions need an object with the name flags.");
