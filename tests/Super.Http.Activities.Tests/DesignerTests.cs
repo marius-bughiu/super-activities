@@ -69,6 +69,84 @@ public sealed class DesignerTests
             new("ClearDisk", "Clear Windows disk cache", Input<bool>("clearFiles"), Principal: true),
             new("Cleared", "Cleared", Output<bool>("cleared"), Principal: true));
 
+    // Signature activities
+    [Fact]
+    public Task CreateJwtBindsEachProperty() =>
+        Verify<CreateJwtViewModel>(new CreateJwt(), "Create JWT",
+            new("Algorithm", "Algorithm", JwtAlgorithm.ES256, Principal: true),
+            new("Issuer", "Issuer", Input<string>("vIssuer"), Principal: true),
+            new("Subject", "Subject", Input<string>("vSubject"), Principal: true),
+            new("Audience", "Audience", Input<string>("vAudience"), Principal: true),
+            new("ClaimsJson", "Additional claims", Input<string>("vClaimsJson")),
+            new("LifetimeSeconds", "Lifetime in seconds", Input<int>("vLifetimeSeconds")),
+            new("KeyId", "Key ID", Input<string>("vKeyId")),
+            new("PrivateKey", "Private key", Input<SecureString>("vPrivateKey")),
+            new("PfxPath", "Certificate file", Input<string>("vPfxPath")),
+            new("PfxPassword", "Certificate password", Input<SecureString>("vPfxPassword")),
+            new("CertificateThumbprint", "Certificate thumbprint", Input<string>("vCertificateThumbprint")),
+            new("UseMachineStore", "Use machine store", Input<bool>("vUseMachineStore")),
+            new("Secret", "Shared secret", Input<SecureString>("vSecret")),
+            new("SecretEncoding", "Shared secret encoding", SecretEncoding.Hex),
+            new("ExposeToken", "Allow plain text output", Input<bool>("vExposeToken")),
+            new("Token", "Token", Output<SecureString>("vToken"), Principal: true),
+            new("ExpiresAt", "Expires at", Output<DateTimeOffset>("vExpiresAt")),
+            new("PlainTextToken", "Plain text token", Output<string>("vPlainTextToken")));
+
+    [Fact]
+    public Task ValidateJwtBindsEachProperty() =>
+        Verify<ValidateJwtViewModel>(new ValidateJwt(), "Validate JWT",
+            new("Token", "Token", Input<string>("vToken"), Principal: true, Required: true),
+            new("AllowedAlgorithms", "Allowed algorithms", Input<string>("vAllowedAlgorithms"), Principal: true, Required: true),
+            new("Issuer", "Issuer", Input<string>("vIssuer"), Principal: true, Required: true),
+            new("Audience", "Audience", Input<string>("vAudience"), Principal: true, Required: true),
+            new("JwksUrl", "Key set URL", Input<string>("vJwksUrl"), Principal: true),
+            new("PublicKey", "Public key", Input<string>("vPublicKey")),
+            new("Secret", "Shared secret", Input<SecureString>("vSecret")),
+            new("SecretEncoding", "Shared secret encoding", SecretEncoding.Hex),
+            new("ClockToleranceSeconds", "Clock tolerance in seconds", Input<int>("vClockToleranceSeconds")),
+            new("ThrowOnInvalid", "Throw on invalid", Input<bool>("vThrowOnInvalid")),
+            new("IsValid", "Is valid", Output<bool>("vIsValid"), Principal: true),
+            new("FailureReason", "Failure reason", Output<string>("vFailureReason")),
+            new("ClaimsJson", "Claims", Output<string>("vClaimsJson"), Principal: true),
+            new("HeaderJson", "Header", Output<string>("vHeaderJson")),
+            new("ExpiresAt", "Expires at", Output<DateTimeOffset>("vExpiresAt")));
+
+    [Fact]
+    public Task SignAwsRequestBindsEachProperty() =>
+        Verify<SignAwsRequestViewModel>(new SignAwsRequest(), "Sign AWS Request",
+            new("Method", "Method", Input<string>("vMethod"), Principal: true),
+            new("Url", "URL", Input<string>("vUrl"), Principal: true, Required: true),
+            new("Region", "Region", Input<string>("vRegion"), Principal: true, Required: true),
+            new("Service", "Service", Input<string>("vService"), Principal: true, Required: true),
+            new("AccessKeyId", "Access key ID", Input<string>("vAccessKeyId"), Principal: true, Required: true),
+            new("SecretAccessKey", "Secret access key", Input<SecureString>("vSecretAccessKey"), Principal: true, Required: true),
+            new("SessionToken", "Session token", Input<SecureString>("vSessionToken")),
+            new("Headers", "Headers", Input<Dictionary<string, string>>("vHeaders")),
+            new("BodyText", "Body text", Input<string>("vBodyText")),
+            new("BodyBytes", "Body bytes", Input<byte[]>("vBodyBytes")),
+            new("SignedHeaders", "Signed headers", Output<Dictionary<string, string>>("vSignedHeaders"), Principal: true));
+
+    [Fact]
+    public Task VerifyWebhookSignatureBindsEachProperty() =>
+        Verify<VerifyWebhookSignatureViewModel>(new VerifyWebhookSignature(), "Verify Webhook Signature",
+            new("Preset", "Sender", WebhookPreset.Custom, Principal: true),
+            new("Headers", "Headers", Input<Dictionary<string, string>>("vHeaders"), Principal: true, Required: true),
+            new("BodyText", "Body text", Input<string>("vBodyText"), Principal: true),
+            new("BodyBytes", "Body bytes", Input<byte[]>("vBodyBytes"), Principal: true),
+            new("Secret", "Secret", Input<SecureString>("vSecret"), Principal: true, Required: true),
+            new("PreviousSecret", "Previous secret", Input<SecureString>("vPreviousSecret")),
+            new("ToleranceSeconds", "Replay window in seconds", Input<int>("vToleranceSeconds")),
+            new("SignatureHeader", "Signature header", Input<string>("vSignatureHeader")),
+            new("SignaturePrefix", "Signature prefix", Input<string>("vSignaturePrefix")),
+            new("SignatureEncoding", "Signature encoding", WebhookSignatureEncoding.Base64),
+            new("Hash", "Hash", WebhookHash.Sha512),
+            new("TimestampHeader", "Timestamp header", Input<string>("vTimestampHeader")),
+            new("SignedContent", "Signed content", Input<string>("vSignedContent")),
+            new("SecretEncoding", "Secret encoding", SecretEncoding.Hex),
+            new("ThrowOnInvalid", "Throw on invalid", Input<bool>("vThrowOnInvalid")),
+            new("IsValid", "Is valid", Output<bool>("vIsValid"), Principal: true),
+            new("FailureReason", "Failure reason", Output<string>("vFailureReason")));
+
     private sealed record Field(string Name, string Label, object Binding, bool Principal = false, bool Required = false);
 
     private static InArgument<T> Input<T>(string name) => new(new Variable<T>(name));

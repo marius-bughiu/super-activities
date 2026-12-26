@@ -222,6 +222,11 @@ class TrainTests(unittest.TestCase):
                  if "Shared/Business/" in project.read_text(encoding="utf-8")}
         self.assertEqual(set(release.BUSINESS), links)
 
+    def test_the_aws_signature_previews_http_but_the_rest_of_its_folder_does_not(self):
+        self.assertIn("src/Shared/Cloud/AwsSignature.cs", release.source_paths(release.HTTP))
+        self.assertNotIn(":(glob)src/Shared/Cloud/*.cs", release.source_paths(release.HTTP))
+        self.assertIn(":(glob)src/Shared/Cloud/*.cs", release.source_paths(release.AUDIT))
+
     def test_linked_folders_preview_every_package_that_compiles_them(self):
         packages = {**PACKAGES, **{package: [] for users in release.SHARED.values() for package in users}}
         for package in packages:

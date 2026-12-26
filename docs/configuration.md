@@ -39,6 +39,7 @@ unchecked snapshot. It fails before reading files or calling Orchestrator.
 because it cannot read the approved proxy and trust settings. If workflows
 depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 **Clear Token Cache** continues to work.
+[Validate JWT](signing.md#keys) fails only if it needs to download a key set.
 
 [MCP Client Scope](mcp.md) fails under the global switch because it cannot read its
 allow-list and the network settings. No server starts and no request is sent.

@@ -160,6 +160,7 @@ The fixture itself enables no target.
 **Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
 The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](oauth.md)
 with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
+It also compiles the four [signature activities](signing.md) in the same branch, which never runs.
 CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
 
@@ -716,6 +717,26 @@ Robot, Studio and server versions with a sanitized result to
    the Robot log at level Information.
 6. **Studio.** In 2024.10, 2025.10 and 2026.10 check icons, tooltips, both dictionary editors and the list for
    **Arguments** of all six activities. Save and reopen. Check the project setting and its error for invalid JSON.
+
+## Check the signature activities
+
+The [tests](../tests/Super.Http.Activities.Tests) run in a normal .NET process with published examples, a local HTTPS server
+and synthetic keys. None of the following checks has been done. Attach the Robot, Studio and package versions with a
+sanitized result to [#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **AWS.** Give a test identity one read permission. Sign a request with **Sign AWS Request**, pass **Signed headers** to
+   HTTP Request and expect status 200. Repeat with a `POST` body, a session token, a path with a space and an object in S3.
+   Write a slash of the object key as `/` and as `%2F`.
+   If you use OpenSearch Serverless or VPC Lattice, repeat with a `POST` body there too.
+   Note whether HTTP Request changes a signed header, the address or the body.
+2. **Key set.** Validate a token of a test tenant with its `jwks_uri` through the company proxy. Expect one download for
+   several tokens. Change the audience and expect an error.
+3. **Token.** Send a token of **Create JWT** to a test API that knows the public key. Use a PFX file and a certificate from
+   the Windows store.
+4. **Webhooks.** Store a real delivery of each sender that you use, with its headers and the exact body, and verify it. Repeat with
+   the wrong secret. For Integration Service, check whether the trigger keeps the original body.
+5. **Studio.** In 2024.10, 2025.10 and 2026.10 check the icons, tooltips, lists and dictionary editors of the four activities.
+   Save, reopen and check the bindings.
 
 ## Check the data protection activities
 

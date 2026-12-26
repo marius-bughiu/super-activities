@@ -35,7 +35,7 @@ ask for it.
 | [M.Super.Data.Activities](M.Super.Data.Activities.md) | Nothing | The file of a step | The step fails |
 | [M.Super.DataProtection.Activities](M.Super.DataProtection.Activities.md) | Nothing | Nothing | The step fails |
 | [M.Super.Diagnostics.Activities](M.Super.Diagnostics.Activities.md) | Nothing | Recordings and reports, on request | The job continues |
-| [M.Super.Http.Activities](M.Super.Http.Activities.md) | The token server in the workflow | Encrypted tokens, on request | The step fails |
+| [M.Super.Http.Activities](M.Super.Http.Activities.md) | The token server and the key set address in the workflow | Encrypted tokens, on request | The step fails |
 | [M.Super.Mcp.Activities](M.Super.Mcp.Activities.md) | The MCP server in the step, or a local program that it starts | Nothing | The step fails |
 | [M.Super.Messaging.Activities](M.Super.Messaging.Activities.md) | Nothing without a broker package | Nothing | The step fails |
 | [M.Super.Messaging.Kafka.Activities](M.Super.Messaging.Kafka.Activities.md) | Your Kafka brokers | Nothing | The step fails |
@@ -119,7 +119,7 @@ flowchart TB
 | 6 | A client ID with a secret or a federated token, or a request to the Azure host, in exchange for a token | [Destinations](M.Super.AppInsights.Activities.md#destinations) |
 | 7 | Usage statistics of the SDK. **On by default** until you set two variables. | [How to stop them](M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds) |
 | 8 | Read requests for jobs, assets, queues and bucket files of one folder, such as the operator's [signed policy](../signed-policy.md). The forwarder of [Orchestrator events](../orchestrator-events.md) also reads the audit and changes one asset. The Robot also sends its own log there. | [Orchestrator](M.Super.Extensions.Core.md#destinations) |
-| 9 | Credentials in exchange for a token | [Token requests](M.Super.Http.Activities.md#destinations) |
+| 9 | Credentials in exchange for a token, or a request for the public keys of an issuer | [Token requests](M.Super.Http.Activities.md#destinations) |
 | 10, 11 | Reports, security events, the audit trail and the files that a step writes | [Local files](local-artifacts.md) |
 | 12 | Package names and versions, a read request for jobs, access rights or a trace, or a request of your local `git` for a repository | [The super command](M.Super.Cli.md#destinations) |
 | 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |

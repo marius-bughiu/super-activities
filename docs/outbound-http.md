@@ -30,6 +30,7 @@ For deployments that prohibit independent SDK traffic, set
 connection for token and device requests. Its own **Mutual TLS** option opens
 a new connection for each request with the certificate from that activity.
 The API call that uses the token follows the settings of UiPath's HTTP Request.
+[Validate JWT](signing.md#keys) uses the same identity connection to download a key set.
 
 [MCP Client Scope](mcp.md#connect-to-a-remote-server) uses this profile for remote servers and the separate
 identity connection for its access tokens. It connects to a loopback address without any proxy. Its own
