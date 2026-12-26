@@ -23,7 +23,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
-| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
+| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
@@ -276,8 +276,10 @@ Check for one [run summary](docs/run-summary.md) record at the end of a run, als
 Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
 and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 
-Release **M.Super.Governance.Activities** on its own. Check that the archive has no dependencies
-and that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
+Release **M.Super.Governance.Activities** after its **M.Super.Extensions** dependency.
+Check that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
+Run the [budget sample](samples/ai-budget/README.md) with and without a budget and confirm the
+[AI usage](docs/ai-usage.md) on the job span.
 
 Release **M.Super.Guardrails.Activities** after its **M.Super.Extensions** dependency.
 Check the [offline evaluation](docs/guardrails.md) and verify that the archive has no JSON

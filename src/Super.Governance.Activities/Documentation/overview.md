@@ -1,4 +1,23 @@
-This package adds ten Workflow Analyzer rules and has no activities. Studio and the UiPath
+This package adds ten Workflow Analyzer rules. It also counts the AI calls of a job, limits them with a
+budget and has an activity that reads the counts.
+
+## AI usage
+
+Place **Super Initialize** first in the entry workflow. Super then counts UiPath's GenAI Activities, Document Understanding,
+known model activities, requests to known AI hosts and the calls that the workflow reports with **Write AI Audit Record**.
+Application Insights, OpenTelemetry, the security event files and your own sinks get the usage if they are installed
+and on. **The numbers are estimates and not billing data.**
+
+Set a budget under **Project Settings → Super AI Usage → AI budget**, for example `{"job": {"calls": 20}}`. Place **Get AI
+Usage Summary** with **Fail if a budget is used up** before each AI step. It throws `AiBudgetExceededException` once
+the budget is used up. Super cannot stop an AI activity of UiPath itself. The activities of
+M.Super.Mcp.Activities check the budget on their own. The operator of the machine can set a lower limit.
+
+See the [AI usage guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) for the measures, the lists and the comparison with UiPath's report.
+
+## Workflow Analyzer rules
+
+Studio and the UiPath
 CLI load the rules from the installed package in Windows and cross-platform projects. The rules
 read Visual Basic and C# workflows. They never change or run a project.
 
@@ -25,7 +44,7 @@ nothing until you list feeds in `ApprovedFeeds`, and SUPER-SUP-002 nothing until
 
 A clean result does not prove that a project holds no credentials. The rules read one workflow at a
 time, know the English property names and do not read coded workflows. Studio can report this package
-as an unused dependency (ST-USG-010), because no workflow contains an activity from it.
+as an unused dependency (ST-USG-010) if no workflow contains an activity from it.
 
 The rules are not verified in Studio yet. See
 [what was checked](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#security-rules-in-studio)

@@ -181,7 +181,7 @@ public sealed class SplunkSinkTests : IDisposable
         string[][] rows = [.. File.ReadAllLines(Path.Combine(Root, "splunk.md")).Where(line => line.StartsWith("| `")).Select(line => line.Split(" | "))];
         static string[] Names(string cell) => [.. cell.Trim('|', ' ').Split(", ").Select(name => name.Trim('`'))];
         var machines = rows.Where(row => row.Length == 5).SelectMany(row => Names(row[0]).Select(name => (Event: name, Field: Names(row[1])[0]))).ToArray();
-        Assert.Equal(SecurityActivityMap.Defaults.Values.Concat(["ai.call", "mcp.invoke", "run.started", "run.completed", "run.faulted", "business", "test"]).Distinct().Order(),
+        Assert.Equal(SecurityActivityMap.Defaults.Values.Concat(["ai.call", "ai.budget", "ai.usage", "mcp.invoke", "run.started", "run.completed", "run.faulted", "business", "test"]).Distinct().Order(),
             machines.Select(row => row.Event).Order());
 
         var sent = new HashSet<string>();

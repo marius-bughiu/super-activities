@@ -115,7 +115,8 @@ internal sealed class TrailJob : IDisposable
     {
         Assert.All(Schemas, schema => Assert.Empty(JsonSchemaValidator.Validate(line, schema)));
         var record = JsonSerializer.Deserialize<JsonElement>(line);
-        Assert.All(record.EnumerateObject(), item => Assert.True(Known.Contains(item.Name) || item.Name.Contains("activity.argument.") || item.Name.Contains(".property."), item.Name));
+        Assert.All(record.EnumerateObject(), item => Assert.True(Known.Contains(item.Name) || item.Name.Contains("activity.argument.") || item.Name.Contains(".property.")
+            || item.Name.StartsWith(TelemetryConventions.RunAiCostPrefix), item.Name));
         return record;
     })];
 

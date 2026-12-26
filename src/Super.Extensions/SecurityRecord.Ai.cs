@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Super.Extensions;
@@ -8,6 +9,10 @@ namespace Super.Extensions;
 internal sealed partial class SecurityRecord
 {
     internal const string AiCallKind = "ai.call";
+    internal const string AiBudgetKind = "ai.budget";
+    internal const string AiUsageKind = "ai.usage";
+    /// <summary>Whether the dispatcher offers this record to every destination itself.</summary>
+    internal static bool IsAboutAi(string kind) => kind is AiCallKind or AiBudgetKind or AiUsageKind;
     internal const string ActivityPath = TelemetrySchema.Prefix + "activity.path";
     internal const string ActivityIdRef = TelemetrySchema.Prefix + "activity.id_ref";
     internal const string Ai = TelemetrySchema.Prefix + "ai.";
@@ -72,6 +77,21 @@ internal sealed partial class SecurityRecord
         if (call.DecisionTime is { } decided && decided != default)
             _fields[Ai + "decision_time"] = decided.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
         Content(call, previews);
+    }
+
+    // Refused means that Super stopped a call. Otherwise a call that Super could not stop went beyond the budget.
+    internal void Budget(string name, decimal limit, decimal used, bool refused)
+    {
+        _fields[Ai + "budget_name"] = name;
+        _fields[Ai + "budget_limit"] = limit;
+        _fields[Ai + "budget_used"] = used;
+        _fields[Ai + "budget_action"] = refused ? "refused" : "observed";
+    }
+
+    // The same names and numbers as on the job span.
+    internal void Usage(AiUsage usage)
+    {
+        foreach (var (name, value) in usage.ToAttributes()) _fields[name] = JsonSerializer.SerializeToNode(value);
     }
 
     // Anyone can hash a guess such as "yes" or a customer number and compare it with an unkeyed hash. Without a

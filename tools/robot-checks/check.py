@@ -51,8 +51,8 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
-# Governance has no activities. Calendar brings a sample as a second workflow.
-WITHOUT_WORKFLOW = {"Calendar", "Governance"}
+# Calendar brings a sample as a second workflow.
+WITHOUT_WORKFLOW = {"Calendar"}
 SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
@@ -160,7 +160,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
     if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
-                "OpenTelemetry", "Siem", "Mcp", "Testing"):
+                "Governance", "OpenTelemetry", "Siem", "Mcp", "Testing"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         # App Insights and OpenTelemetry warn at every attach without these events.
@@ -301,6 +301,9 @@ def project(output, kind, target, platform, version):
         level = ET.SubElement(root, "diag:SetCaptureLevel", DisplayName="Record failures only", Level="Errors")
         action = ET.SubElement(ET.SubElement(level, "diag:SetCaptureLevel.Body"), "ActivityAction")
         ET.SubElement(action, "WriteLine", DisplayName="Read rows", Text="Reading rows")
+    elif kind == "Governance":
+        main.set("xmlns:gov", "clr-namespace:Super.Governance.Activities;assembly=Super.Governance.Activities")
+        ET.SubElement(root, "gov:GetAiUsageSummary", DisplayName="Check the AI budget", FailIfBudgetUsedUp="True")
     elif kind == "Siem":
         main.set("xmlns:siem", "clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities")
         ET.SubElement(root, "siem:SendSecurityEvent", DisplayName="Report approval", EventName="AccessApproved")

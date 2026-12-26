@@ -27,7 +27,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         try
         {
             var run = ContextFor(instanceId);
-            return call.RecordOnce(() => Describe(run, step, call), record => Offer(run, record));
+            return call.RecordOnce(() =>
+            {
+                var record = Describe(run, step, call);
+                // This runs once for each call, also if a refused record is offered again.
+                CountAiCall(step, call);
+                return record;
+            }, record => Offer(run, record));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -50,7 +56,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         return record;
     }
 
-    private bool Offer(RunContext run, SecurityRecord record)
+    private bool Offer(RunContext run, SecurityRecord record, bool required = true, bool publish = true)
     {
         if (record.Build() is not { } item)
         {
@@ -59,8 +65,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
 
         bool accepted = OfferSecurityRecord(run, record);
-        accepted |= TryPublishRecord(item);
-        if (!accepted) RunHealth.Warn("SUPER-D008", "No destination accepted an AI record. Turn on the security event files or App Insights. " +
+        if (publish) accepted |= TryPublishRecord(item);
+        if (!accepted && required) RunHealth.Warn("SUPER-D008", "No destination accepted an AI record. Turn on the security event files or App Insights. " +
             "The event log and standard output take AI records only with their AllEvents option.");
         return accepted;
     }

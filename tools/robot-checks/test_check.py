@@ -333,20 +333,26 @@ class RobotCheckTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, package):
                             check.check_restore(folder, "Guardrails", hashes)
 
-    def test_governance_adds_only_its_own_package(self):
+    def test_governance_reads_the_ai_usage_and_brings_only_extensions(self):
         version = "2.0.0-probe.5"
         for platform in ("Windows", "Portable"):
             folder = check.project(self.root, "Governance", "net8.0", platform, version)
             manifest = json.loads((folder / "project.json").read_text())
             self.assertEqual(manifest["dependencies"], {"M.Super.Governance.Activities": f"[{version}]"})
-            self.assertIsNone(ET.parse(folder / "Main.xaml").find(".//{*}SuperInitialize"))
+            init, usage = ET.parse(folder / "Main.xaml").find("{*}Sequence")
+            self.assertEqual(init.tag, "{clr-namespace:Super.Extensions;assembly=Super.Extensions}SuperInitialize")
+            self.assertEqual(usage.tag, "{clr-namespace:Super.Governance.Activities;"
+                                        "assembly=Super.Governance.Activities}GetAiUsageSummary")
         folder = self.root / "SuperGovernanceWindows8"
-        (self.root / f"{check.GOVERNANCE}.{version}.nupkg").write_bytes(b"fixture")
-        hashes = check.package_hashes(self.root, version, (check.GOVERNANCE,))
+        packages = (check.GOVERNANCE, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS)
+        self.assertEqual(set(check.closure(check.GOVERNANCE)), set(packages))
+        for package in packages:
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, version, packages)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Governance", hashes)
         assets = json.loads(path.read_text())
-        assets["targets"]["net8.0"][f"{check.GOVERNANCE}/{version}"]["dependencies"] = {check.EXTENSIONS: version}
+        assets["targets"]["net8.0"][f"{check.GOVERNANCE}/{version}"]["dependencies"][check.SINK] = version
         path.write_text(json.dumps(assets))
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies for M.Super.Governance.Activities"):
             check.check_restore(folder, "Governance", hashes)

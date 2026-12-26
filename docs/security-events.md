@@ -61,6 +61,8 @@ lists every field.
 | `database.execute` | `ExecuteQuery`, `ExecuteNonQuery`, `InsertDataTable`, `BulkInsert`, `BulkUpdate` |
 | `ui.target` | `NApplicationCard` |
 | `ai.invoke` | `MLSkills`, `NUITask`, `GenerateChatCompletion` and `GenerateTextCompletion` (OpenAI and Azure OpenAI) |
+| `ai.budget` | A used up [budget for AI calls](ai-usage.md), with the package `M.Super.Governance.Activities` |
+| `ai.usage` | The [AI usage](ai-usage.md) of the run, with the same package |
 | `run.started`, `run.completed`, `run.faulted` | The workflow itself |
 
 Studio shows other labels. For example, `NetHttpRequest` is **HTTP Request**,

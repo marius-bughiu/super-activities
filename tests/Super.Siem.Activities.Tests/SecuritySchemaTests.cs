@@ -36,6 +36,8 @@ public sealed class SecuritySchemaTests
     [InlineData("activity", "credential.read")]
     [InlineData("chain", "http.request")]
     [InlineData("ai", "ai.call")]
+    [InlineData("budget", "ai.budget")]
+    [InlineData("usage", "ai.usage")]
     [InlineData("agent", "agent.command")]
     [InlineData("orchestrator", "orchestrator.audit")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
@@ -121,6 +123,24 @@ public sealed class SecuritySchemaTests
         }
         // The observer outside a call knows less about it.
         Accepts(Example("activity"), SecurityRecord.Name, "ai.invoke");
+    }
+
+    [Fact]
+    public void AUsageRecordHasNumbersOnly()
+    {
+        var record = Example("usage");
+        foreach (var name in new[] { RunAiCalls, RunAiDurationMs, RunAiInputTokens, RunAiUnitsPrefix + "aiu", RunAiCostPrefix + "usd" })
+        {
+            Rejects(record, name, "1");
+            Rejects(record, name, -1);
+        }
+        foreach (var name in new[] { RunAiCalls, WorkflowInstanceId })
+        {
+            var partial = record.DeepClone().AsObject();
+            Assert.True(partial.Remove(name));
+            Assert.False(IsValid(partial), name);
+        }
+        Accepts(record, RunAiUnitsPrefix + "agu", 0.5);
     }
 
     [Fact]

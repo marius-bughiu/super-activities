@@ -130,6 +130,11 @@ case-insensitive hosts.
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
 | [`Super.Extensions.AiPreviews`](ai-audit-records.md#turn-on-previews) | `SUPER_EXTENSIONS_AI_PREVIEWS` |
 | [`Super.Audit.Trail.Enabled`](audit-trail.md#settings) | `SUPER_AUDIT_TRAIL_ENABLED` |
+| [`Super.Governance.AiBudget`](ai-usage.md#settings) | `SUPER_GOVERNANCE_AI_BUDGET` |
+| `Super.Governance.AiCatalog` | `SUPER_GOVERNANCE_AI_CATALOG` |
+| `Super.Governance.AiBudgetLimit` | `SUPER_GOVERNANCE_AI_BUDGET_LIMIT` (environment or machine file only) |
+| `Super.Governance.AiCatalogOverride` | `SUPER_GOVERNANCE_AI_CATALOG_OVERRIDE` (environment or machine file only) |
+| `Super.Governance.AiUsageDirectory` | `SUPER_GOVERNANCE_AI_USAGE_DIRECTORY` (environment or machine file only) |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
 | [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |

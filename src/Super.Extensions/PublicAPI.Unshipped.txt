@@ -306,6 +306,13 @@ const Super.Extensions.TelemetryConventions.RunTransactionsFailedApplication = "
 const Super.Extensions.TelemetryConventions.RunTransactionsUnknown = "io.github.marius_bughiu.super.run.transactions.unknown" -> string!
 const Super.Extensions.TelemetryConventions.RunSinksDropped = "io.github.marius_bughiu.super.run.sinks.dropped" -> string!
 const Super.Extensions.TelemetryConventions.RunSinksFailed = "io.github.marius_bughiu.super.run.sinks.failed" -> string!
+const Super.Extensions.TelemetryConventions.RunAiBudgetUsedUp = "io.github.marius_bughiu.super.run.ai.budget_used_up" -> string!
+const Super.Extensions.TelemetryConventions.RunAiCalls = "io.github.marius_bughiu.super.run.ai.calls" -> string!
+const Super.Extensions.TelemetryConventions.RunAiCostPrefix = "io.github.marius_bughiu.super.run.ai.cost." -> string!
+const Super.Extensions.TelemetryConventions.RunAiDurationMs = "io.github.marius_bughiu.super.run.ai.duration_ms" -> string!
+const Super.Extensions.TelemetryConventions.RunAiInputTokens = "io.github.marius_bughiu.super.run.ai.input_tokens" -> string!
+const Super.Extensions.TelemetryConventions.RunAiOutputTokens = "io.github.marius_bughiu.super.run.ai.output_tokens" -> string!
+const Super.Extensions.TelemetryConventions.RunAiUnitsPrefix = "io.github.marius_bughiu.super.run.ai.units." -> string!
 const Super.Extensions.TelemetryConventions.SchemaVersion = "io.github.marius_bughiu.super.schema.version" -> string!
 const Super.Extensions.TelemetryConventions.ServiceInstanceId = "service.instance.id" -> string!
 const Super.Extensions.TelemetryConventions.ServiceName = "service.name" -> string!
@@ -705,6 +712,11 @@ static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.
 const Super.Extensions.SuperExtensionsSettingKeys.AutomaticAttach = "Super.Extensions.AutomaticAttach" -> string!
 const Super.Extensions.TelemetryConventions.RunSegment = "io.github.marius_bughiu.super.run.segment" -> string!
 const Super.Extensions.TelemetryConventions.RunSuspended = "io.github.marius_bughiu.super.run.suspended" -> string!
+Super.Extensions.AiBudgetExceededException
+Super.Extensions.AiBudgetExceededException.AiBudgetExceededException(string! budget, decimal limit, decimal used) -> void
+Super.Extensions.AiBudgetExceededException.Budget.get -> string!
+Super.Extensions.AiBudgetExceededException.Limit.get -> decimal
+Super.Extensions.AiBudgetExceededException.Used.get -> decimal
 Super.Extensions.AiCall
 Super.Extensions.AiCall.Agent.get -> string?
 Super.Extensions.AiCall.Agent.set -> void

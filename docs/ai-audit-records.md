@@ -134,7 +134,7 @@ finally { SuperExtensions.TryRecordAiCall(context, this, call); }
   outside of ASCII is left out, so that no message gets into the record.
 - Set `Canceled` when the job or a timeout canceled the call. In an `AsyncCodeActivity`, report the call in
   `EndExecute`, which also runs after a cancellation.
-- Set `Blocked` when a rule, a guardrail or a reviewer stopped the call.
+- Set `Blocked` when a rule, a guardrail, a budget or a reviewer stopped the call.
 - In an activity with secret or personal inputs, implement `ISuppressArgumentCapture` to keep them out of
   automatic telemetry. The record does not depend on it.
 
@@ -146,7 +146,10 @@ It is the same format as that of security events, with the event name `ai.call`.
 and tool are those of the [OpenTelemetry conventions for generative AI](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0)
 0.1.0, which are still in development.
 
-Super counts no tokens and estimates no cost. A field that is missing means that nobody reported it.
+Super counts no tokens and estimates no cost for a record. A field that is missing means that nobody reported it.
+With **M.Super.Governance.Activities** each record also counts in the [AI usage and the budgets](ai-usage.md) of the job. A
+record right after a step that Super counts anyway is not a second call. The guide says
+[how Super tells](ai-usage.md#audit-records-for-a-listed-activity) and when the count can be too low.
 
 `activity.path` has the display names from the root of the workflow to the step. `activity.id_ref` is the ID
 from the XAML file. The ID can get lost when the workflow is compiled. We have

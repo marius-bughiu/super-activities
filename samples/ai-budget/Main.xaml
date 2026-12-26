@@ -1,0 +1,64 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:gov="clr-namespace:Super.Governance.Activities;assembly=Super.Governance.Activities"
+    xmlns:audit="clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities">
+  <x:Members>
+    <x:Property Name="out_Usage" Type="OutArgument(x:String)" />
+    <x:Property Name="out_WithoutAi" Type="OutArgument(x:Int32)" />
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Main">
+    <super:SuperInitialize DisplayName="Super Initialize" />
+    <ForEach x:TypeArguments="x:Int32" DisplayName="For each case" Values="[New Integer() {1, 2, 3}]">
+      <ActivityAction x:TypeArguments="x:Int32">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="x:Int32" Name="number" />
+        </ActivityAction.Argument>
+        <TryCatch DisplayName="Use AI while the budget lasts">
+          <TryCatch.Try>
+            <Sequence DisplayName="Handle the case with AI">
+              <gov:GetAiUsageSummary DisplayName="Check the AI budget" FailIfBudgetUsedUp="True" />
+              <WriteLine DisplayName="Replace this with your AI activity" Text="[&quot;The model answers case &quot; &amp; number.ToString() &amp; &quot;.&quot;]" />
+              <!-- Super counts the listed activities of UiPath without this step. It adds the tokens of the answer. -->
+              <audit:WriteAiAuditRecord DisplayName="Record the call" Outcome="Completed" Operation="chat"
+                  Provider="example" Model="demo-model" InputTokens="400" OutputTokens="50" />
+            </Sequence>
+          </TryCatch.Try>
+          <TryCatch.Catches>
+            <Catch x:TypeArguments="super:AiBudgetExceededException">
+              <ActivityAction x:TypeArguments="super:AiBudgetExceededException">
+                <ActivityAction.Argument>
+                  <DelegateInArgument x:TypeArguments="super:AiBudgetExceededException" Name="problem" />
+                </ActivityAction.Argument>
+                <Sequence DisplayName="Handle the case without AI">
+                  <WriteLine DisplayName="Explain the budget" Text="[problem.Message]" />
+                  <Assign DisplayName="Count the case">
+                    <Assign.To><OutArgument x:TypeArguments="x:Int32">[out_WithoutAi]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:Int32">[out_WithoutAi + 1]</InArgument></Assign.Value>
+                  </Assign>
+                </Sequence>
+              </ActivityAction>
+            </Catch>
+          </TryCatch.Catches>
+        </TryCatch>
+      </ActivityAction>
+    </ForEach>
+    <gov:GetAiUsageSummary DisplayName="Read the AI usage" Json="[out_Usage]" />
+    <WriteLine DisplayName="Show the AI usage" Text="[out_Usage]" />
+  </Sequence>
+</Activity>

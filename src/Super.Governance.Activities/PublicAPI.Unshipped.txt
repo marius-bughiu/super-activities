@@ -1,4 +1,48 @@
 #nullable enable
+Super.Governance.Activities.AiUsageExtension
+Super.Governance.Activities.AiUsageExtension.AiUsageExtension() -> void
+Super.Governance.Activities.AiUsageExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Governance.Activities.AiUsageExtension.CapturesArguments.get -> bool
+Super.Governance.Activities.AiUsageExtension.Name.get -> string!
+Super.Governance.Activities.AiUsageExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Governance.Activities.AiUsageExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Governance.Activities.GetAiUsageSummary
+Super.Governance.Activities.GetAiUsageSummary.Available.get -> System.Activities.OutArgument<bool>?
+Super.Governance.Activities.GetAiUsageSummary.Available.set -> void
+Super.Governance.Activities.GetAiUsageSummary.BudgetUsedUp.get -> System.Activities.OutArgument<bool>?
+Super.Governance.Activities.GetAiUsageSummary.BudgetUsedUp.set -> void
+Super.Governance.Activities.GetAiUsageSummary.Calls.get -> System.Activities.OutArgument<long>?
+Super.Governance.Activities.GetAiUsageSummary.Calls.set -> void
+Super.Governance.Activities.GetAiUsageSummary.FailIfBudgetUsedUp.get -> bool
+Super.Governance.Activities.GetAiUsageSummary.FailIfBudgetUsedUp.set -> void
+Super.Governance.Activities.GetAiUsageSummary.GetAiUsageSummary() -> void
+Super.Governance.Activities.GetAiUsageSummary.Json.get -> System.Activities.OutArgument<string!>?
+Super.Governance.Activities.GetAiUsageSummary.Json.set -> void
+Super.Governance.Activities.GetAiUsageSummary.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>?
+Super.Governance.Activities.GetAiUsageSummary.Table.set -> void
+Super.Governance.Activities.GovernanceDesignRegistration
+Super.Governance.Activities.GovernanceDesignRegistration.GovernanceDesignRegistration() -> void
+Super.Governance.Activities.GovernanceDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Governance.Activities.GovernanceSettingKeys
 Super.Governance.Activities.SecurityAnalyzerRules
 Super.Governance.Activities.SecurityAnalyzerRules.Initialize(UiPath.Studio.Activities.Api.Analyzer.IAnalyzerConfigurationService! service) -> void
 Super.Governance.Activities.SecurityAnalyzerRules.SecurityAnalyzerRules() -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Available.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Available.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.BudgetUsedUp.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.BudgetUsedUp.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Calls.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Calls.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.FailIfBudgetUsedUp.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.FailIfBudgetUsedUp.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.GetAiUsageSummaryViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Json.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Json.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Note.set -> void
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Governance.Activities.ViewModels.GetAiUsageSummaryViewModel.Table.set -> void
+const Super.Governance.Activities.GovernanceSettingKeys.AiBudget = "Super.Governance.AiBudget" -> string!
+const Super.Governance.Activities.GovernanceSettingKeys.AiCatalog = "Super.Governance.AiCatalog" -> string!
+const Super.Governance.Activities.GovernanceSettingKeys.Category = "Super.Governance" -> string!

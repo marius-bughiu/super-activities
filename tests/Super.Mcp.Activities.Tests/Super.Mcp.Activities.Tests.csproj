@@ -18,6 +18,8 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Mcp.Activities/Super.Mcp.Activities.csproj" />
+    <!-- Its budget stops the activities. They need no reference to this package. -->
+    <ProjectReference Include="../../src/Super.Governance.Activities/Super.Governance.Activities.csproj" />
     <!-- Built first and started as a program of its own. Without the framework of this project it is the same build as the one
          of the solution. Two builds at the same time would write the same files. -->
     <ProjectReference Include="../Super.Mcp.TestServer/Super.Mcp.TestServer.csproj" ReferenceOutputAssembly="false" Private="false"

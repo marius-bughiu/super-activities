@@ -27,6 +27,8 @@
     <!-- Their run summary and custom spans must stay out of the trail. -->
     <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
     <ProjectReference Include="../../src/Super.OpenTelemetry.Activities/Super.OpenTelemetry.Activities.csproj" />
+    <!-- Its counter reads the records that the trail keeps. -->
+    <ProjectReference Include="../../src/Super.Governance.Activities/Super.Governance.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <None Include="../../docs/telemetry/security/1.*.schema.json" Link="security/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/audit-trail/*" Link="samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

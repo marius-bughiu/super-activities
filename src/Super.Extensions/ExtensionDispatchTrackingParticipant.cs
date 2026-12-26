@@ -335,6 +335,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private void Dispatch(ActivityStateRecord asr, DateTime time)
     {
         if (asr.State == ActivityStates.Faulted) KeepVolume();
+        _dispatching = asr;
         var key = asr.Activity.InstanceId;
         var position = _positions?.GetValueOrDefault(key);
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
@@ -481,7 +482,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
+            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && _usage == null &&
+                !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }
     }
