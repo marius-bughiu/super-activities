@@ -1,0 +1,179 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:g="clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities"
+    xmlns:http="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:mail="clr-namespace:System.Net.Mail;assembly=System.Net.Mail"
+    xmlns:openai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities;assembly=UiPath.OpenAI.IntegrationService.Activities"
+    xmlns:outlook="clr-namespace:UiPath.Mail.Outlook.Activities;assembly=UiPath.Mail.Activities"
+    xmlns:pdf="clr-namespace:UiPath.PDF.Activities;assembly=UiPath.PDF.Activities"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:uix="clr-namespace:UiPath.UIAutomationNext.Activities;assembly=UiPath.UIAutomationNext.Activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Question" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence DisplayName="Mail">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="scg:List(mail:MailMessage)" Name="messages" />
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <outlook:GetOutlookMailMessages DisplayName="Read the mail">
+        <outlook:GetOutlookMailMessages.Messages>
+          <OutArgument x:TypeArguments="scg:List(mail:MailMessage)"><mca:CSharpReference x:TypeArguments="scg:List(mail:MailMessage)">messages</mca:CSharpReference></OutArgument>
+        </outlook:GetOutlookMailMessages.Messages>
+      </outlook:GetOutlookMailMessages>
+      <ui:ForEach DisplayName="Each mail" x:TypeArguments="mail:MailMessage">
+        <ui:ForEach.Values>
+          <InArgument x:TypeArguments="scg:List(mail:MailMessage)"><mca:CSharpValue x:TypeArguments="scg:List(mail:MailMessage)">messages</mca:CSharpValue></InArgument>
+        </ui:ForEach.Values>
+        <ui:ForEach.Body>
+          <ActivityAction x:TypeArguments="mail:MailMessage">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="mail:MailMessage" Name="item" />
+            </ActivityAction.Argument>
+            <Sequence DisplayName="One mail">
+              <Sequence.Variables>
+                <Variable x:TypeArguments="x:String" Name="prompt" />
+                <Variable x:TypeArguments="x:String" Name="title" />
+              </Sequence.Variables>
+              <Assign DisplayName="Write the prompt">
+                <Assign.To>
+                  <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">prompt</mca:CSharpReference></OutArgument>
+                </Assign.To>
+                <Assign.Value>
+                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"Summarize this mail: " + item.Body</mca:CSharpValue></InArgument>
+                </Assign.Value>
+              </Assign>
+              <openai:GenerateChatCompletion DisplayName="Review: prompt with a mail">
+                <openai:GenerateChatCompletion.Prompt>
+                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">prompt</mca:CSharpValue></InArgument>
+                </openai:GenerateChatCompletion.Prompt>
+                <openai:GenerateChatCompletion.Response>
+                  <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+                </openai:GenerateChatCompletion.Response>
+              </openai:GenerateChatCompletion>
+              <g:ScreenPromptInjection DisplayName="Screen the subject">
+                <g:ScreenPromptInjection.Text>
+                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">title</mca:CSharpValue></InArgument>
+                </g:ScreenPromptInjection.Text>
+              </g:ScreenPromptInjection>
+              <openai:GenerateChatCompletion DisplayName="Screened subject">
+                <openai:GenerateChatCompletion.Prompt>
+                  <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">title</mca:CSharpValue></InArgument>
+                </openai:GenerateChatCompletion.Prompt>
+                <openai:GenerateChatCompletion.Response>
+                  <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+                </openai:GenerateChatCompletion.Response>
+              </openai:GenerateChatCompletion>
+            </Sequence>
+          </ActivityAction>
+        </ui:ForEach.Body>
+      </ui:ForEach>
+    </Sequence>
+    <Sequence DisplayName="Document">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="contract" />
+        <Variable x:TypeArguments="x:String" Name="other" />
+        <Variable x:TypeArguments="x:String" Name="wrapped" />
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <pdf:ReadPDFText DisplayName="Read the contract" FileName="contract.pdf">
+        <pdf:ReadPDFText.Text>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">contract</mca:CSharpReference></OutArgument>
+        </pdf:ReadPDFText.Text>
+      </pdf:ReadPDFText>
+      <http:NetHttpRequest DisplayName="Review: document in a request" RequestUrl="https://api.openai.com/v1/responses">
+        <http:NetHttpRequest.TextPayload>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"{\"input\": \"" + contract + "\"}"</mca:CSharpValue></InArgument>
+        </http:NetHttpRequest.TextPayload>
+      </http:NetHttpRequest>
+      <http:NetHttpRequest DisplayName="Document for another service" RequestUrl="https://archive.contoso.com/api">
+        <http:NetHttpRequest.TextPayload>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">contract</mca:CSharpValue></InArgument>
+        </http:NetHttpRequest.TextPayload>
+      </http:NetHttpRequest>
+      <openai:GenerateChatCompletion DisplayName="Length of the document">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">"Length: " + contract.Length.ToString()</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <g:WrapUntrustedText DisplayName="Wrap the contract">
+        <g:WrapUntrustedText.Text>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">other</mca:CSharpValue></InArgument>
+        </g:WrapUntrustedText.Text>
+        <g:WrapUntrustedText.WrappedText>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">wrapped</mca:CSharpReference></OutArgument>
+        </g:WrapUntrustedText.WrappedText>
+      </g:WrapUntrustedText>
+      <openai:GenerateChatCompletion DisplayName="Wrapped document">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">wrapped</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+    </Sequence>
+    <Sequence DisplayName="Browser">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="page" />
+        <Variable x:TypeArguments="x:String" Name="order" />
+        <Variable x:TypeArguments="x:String" Name="answer" />
+      </Sequence.Variables>
+      <uix:NApplicationCard DisplayName="Open the page">
+        <uix:NApplicationCard.TargetApp>
+          <uix:TargetApp Url="https://news.contoso.com" />
+        </uix:NApplicationCard.TargetApp>
+        <uix:NApplicationCard.Body>
+          <uix:NGetText DisplayName="Read the page">
+            <uix:NGetText.TextString>
+              <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">page</mca:CSharpReference></OutArgument>
+            </uix:NGetText.TextString>
+          </uix:NGetText>
+        </uix:NApplicationCard.Body>
+      </uix:NApplicationCard>
+      <openai:GenerateChatCompletion DisplayName="Review: text of a web page">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">page</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <uix:NApplicationCard DisplayName="Open the application">
+        <uix:NApplicationCard.TargetApp>
+          <uix:TargetApp FilePath="C:\Tools\orders.exe" />
+        </uix:NApplicationCard.TargetApp>
+        <uix:NApplicationCard.Body>
+          <uix:NGetText DisplayName="Read the order">
+            <uix:NGetText.TextString>
+              <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">order</mca:CSharpReference></OutArgument>
+            </uix:NGetText.TextString>
+          </uix:NGetText>
+        </uix:NApplicationCard.Body>
+      </uix:NApplicationCard>
+      <openai:GenerateChatCompletion DisplayName="Text of an application">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">order</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+      <openai:GenerateChatCompletion DisplayName="Question of the caller">
+        <openai:GenerateChatCompletion.Prompt>
+          <InArgument x:TypeArguments="x:String"><mca:CSharpValue x:TypeArguments="x:String">in_Question</mca:CSharpValue></InArgument>
+        </openai:GenerateChatCompletion.Prompt>
+        <openai:GenerateChatCompletion.Response>
+          <OutArgument x:TypeArguments="x:String"><mca:CSharpReference x:TypeArguments="x:String">answer</mca:CSharpReference></OutArgument>
+        </openai:GenerateChatCompletion.Response>
+      </openai:GenerateChatCompletion>
+    </Sequence>
+  </Sequence>
+</Activity>

@@ -89,7 +89,7 @@ public sealed class RuleFixtureTests : IDisposable
         var fixture = XElement.Parse(Synthetic.Fill(File.ReadAllText(Path.Combine(Cli, language, name + ".xaml"))));
         var workflow = new XamlModel(RuleRunner.Project(_folder, language == "CSharp")).Workflow(fixture, name + ".xaml");
         var expected = fixture.Descendants().Attributes("DisplayName").Select(name => name.Value)
-            .Where(name => name.StartsWith("SUPER-SEC-", StringComparison.Ordinal)).Select(name => (name[..13], name));
+            .Where(name => name.StartsWith("SUPER-", StringComparison.Ordinal)).Select(name => (name.Split(' ')[0], name));
         var findings = RuleRunner.Rules().OfType<Rule<IWorkflowModel>>().SelectMany(rule =>
             RuleRunner.Run(rule.Id, workflow).InspectionMessages.Cast<ActivityMessage>(), (rule, finding) => (rule.Id, finding.ActivityDisplayName));
         Assert.Equal(expected.Order(), findings.Order());

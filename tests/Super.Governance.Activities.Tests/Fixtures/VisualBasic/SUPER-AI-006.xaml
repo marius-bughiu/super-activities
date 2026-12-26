@@ -1,0 +1,20 @@
+<Activity x:Class="Ai"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">
+  <x:Members>
+    <x:Property Name="in_Task" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <ui:StartProcess DisplayName="Review: agent without questions" FileName="claude" Arguments="[&quot;-p &quot;&quot;&quot; &amp; in_Task &amp; &quot;&quot;&quot; --dangerously-skip-permissions&quot;]" />
+    <ui:InvokePowerShell DisplayName="Review: script with an agent" x:TypeArguments="x:Object" CommandText="Set-Location C:\Work; codex exec --sandbox danger-full-access &quot;Fix the build&quot;" />
+    <ui:StartProcess DisplayName="Review: agent through npx" FileName="C:\Program Files\nodejs\npx.cmd" Arguments="-y @google/gemini-cli@1.2.3 --approval-mode=yolo -p Test" />
+    <ui:InvokeCode DisplayName="Review: agent in code" Language="VBNet" Code="System.Diagnostics.Process.Start(&quot;copilot&quot;, &quot;-p Test --allow-all-tools&quot;)" />
+    <ui:StartProcess DisplayName="Agent with a reason" FileName="claude" Arguments="-p Test --dangerously-skip-permissions" sap2010:Annotation.AnnotationText="Runs in a container without a network. Approved by the platform team." />
+    <ui:StartProcess DisplayName="Agent with a list of tools" FileName="claude" Arguments="-p Test --allowedTools Read" />
+    <ui:StartProcess DisplayName="Prompt that names the option" FileName="claude" Arguments="-p &quot;Never use --dangerously-skip-permissions here&quot;" />
+    <ui:StartProcess DisplayName="Other program with the option" FileName="C:\Tools\convert.exe" Arguments="--yolo -y --force" />
+    <ui:InvokePowerShell DisplayName="Option of another command" x:TypeArguments="x:Object" CommandText="gemini -p Test; winget upgrade -y" />
+  </Sequence>
+</Activity>

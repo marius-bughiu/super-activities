@@ -2,6 +2,7 @@ using System.Activities;
 using System.Xml.Linq;
 using Super.Activities.Tests;
 using Super.Extensions;
+using Super.Shared;
 using Xunit;
 using static Super.Mcp.Activities.Tests.Make;
 

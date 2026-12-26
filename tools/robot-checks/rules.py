@@ -23,7 +23,7 @@ SUBJECT = re.compile(r'"?(.+?)"?: ')
 REMAINING = "SUPER-SEC-003 current switch"
 ENFORCED = {"SUPER-SEC-003": {"AllowedHosts": "*.contoso.com", "Suppressions": "Main.xaml|SUPER-SEC-003 older switch"},
             "SUPER-SUP-001": {"ApprovedFeeds": "https://packages.contoso.com/*"}, "SUPER-SUP-002": {"ProductionProjects": "*"}}
-RULES = ("SUPER-SEC-", "SUPER-SUP-")
+RULES = ("SUPER-AI-", "SUPER-SEC-", "SUPER-SUP-")
 
 
 def text(length, alphabet=string.ascii_uppercase + string.ascii_lowercase + string.digits):

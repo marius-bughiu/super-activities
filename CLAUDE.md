@@ -24,7 +24,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
-| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security and AI rules](docs/security-rules.md) for Workflow Analyzer and [AI usage with budgets](docs/ai-usage.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Mcp.Activities` | `src/Super.Mcp.Activities` | [Model Context Protocol client](docs/mcp.md) for stdio and Streamable HTTP servers. **Depends on `M.Super.Extensions`.** |
@@ -377,6 +377,7 @@ HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM 
 Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
+Governance also compiles `src/Shared/Processes/PackageLauncher.cs` and `src/Shared/Policy/McpServerList.cs`.
 JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.
 The CLI includes both bundled project directories.

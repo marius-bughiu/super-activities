@@ -80,7 +80,7 @@ time for its first answer. Pin 2025-11-25 for a server that hangs on the first q
   go out again. The same holds for a 401 with an OAuth token and for a
   [header that the server misses](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
 - A tool with invalid header rules is never called after a list has shown them, also not in that second attempt.
-- [PackageLauncher](../src/Super.Mcp.Activities/PackageLauncher.cs) lists the options of each launcher with and without a value.
+- [PackageLauncher](../src/Shared/Processes/PackageLauncher.cs) lists the options of each launcher with and without a value.
   Add an option only if you know which kind it is. A wrong kind hides the package that runs.
 
 [Shared source](../src/Shared) keeps the parts that other packages use too:

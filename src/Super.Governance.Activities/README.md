@@ -3,11 +3,16 @@
 # M.Super.Governance.Activities
 
 Find credentials and unsafe calls in a UiPath project before you publish it, and count and limit the AI calls of
-each job. The package adds ten rules to Workflow Analyzer in Studio and in the UiPath CLI, and the activity
+each job. The package adds fifteen rules to Workflow Analyzer in Studio and in the UiPath CLI, and the activity
 **Get AI Usage Summary**.
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
+| SUPER-AI-003 | Warning | Output of an AI step that becomes a command, a script or a SQL query without a check. |
+| SUPER-AI-004 | Warning | Text from a mail, a document or a web page that an AI step receives without a guardrail. |
+| SUPER-AI-005 | Warning | An MCP server without an exact version, or one that your policy does not list. |
+| SUPER-AI-006 | Warning | A coding agent that starts without its permission checks and without a stated reason. |
+| SUPER-AI-007 | Warning | An AI step in a loop that has no limit. |
 | SUPER-SEC-001 | Warning | A credential written into a workflow. |
 | SUPER-SEC-002 | Warning | A credential written into `project.json` or a configuration file. |
 | SUPER-SEC-003 | Warning | An `http://` address, or a certificate check that is turned off. |
@@ -30,6 +35,10 @@ each job. The package adds ten rules to Workflow Analyzer in Studio and in the U
    `Tests/*` or `Main.xaml|Call test service`.
 
 SUPER-SUP-001 and SUPER-SUP-002 report nothing until you set `ApprovedFeeds` and `ProductionProjects`.
+
+The SUPER-AI rules know the AI steps in the
+[lists for AI usage](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) and need no Super Initialize. SUPER-AI-005 compares MCP servers with
+your list once you set `AllowedMcpServers`.
 
 To block publishing, set a rule to **Error** in an Automation Ops policy. The
 [policy guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)

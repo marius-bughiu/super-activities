@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Super.Mcp.Activities;
+namespace Super.Shared;
 
 /// <summary>Why a launcher could run something else than its author reviewed.</summary>
 internal enum PackageProblem

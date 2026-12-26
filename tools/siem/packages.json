@@ -25,7 +25,14 @@
       "UiPath.Core.Activities.ExecutePowerShell": null,
       "UiPath.Core.Activities.GetQueueItem": null,
       "UiPath.Core.Activities.SetTransactionStatus": null,
-      "UiPath.Core.Activities.RetryScope": null
+      "UiPath.Core.Activities.RetryScope": null,
+      "UiPath.Core.Activities.ForEachRow": null,
+      "UiPath.Core.Activities.ForEach`1": null,
+      "UiPath.Core.Activities.InterruptibleDoWhile": null,
+      "UiPath.Core.Activities.InterruptibleWhile": null,
+      "UiPath.Core.Activities.InvokeWorkflowFile": null,
+      "UiPath.Core.Activities.IsMatch": null,
+      "UiPath.Core.Activities.TimeoutScope": null
     }
   },
   {
@@ -57,7 +64,14 @@
       "UiPath.Activities.System.Jobs.RunJob": null,
       "UiPath.Core.Activities.GetQueueItem": null,
       "UiPath.Core.Activities.SetTransactionStatus": null,
-      "UiPath.Core.Activities.RetryScope": null
+      "UiPath.Core.Activities.RetryScope": null,
+      "UiPath.Core.Activities.ForEachRow": null,
+      "UiPath.Core.Activities.ForEach`1": null,
+      "UiPath.Core.Activities.InterruptibleDoWhile": null,
+      "UiPath.Core.Activities.InterruptibleWhile": null,
+      "UiPath.Core.Activities.InvokeWorkflowFile": null,
+      "UiPath.Core.Activities.IsMatch": null,
+      "UiPath.Core.Activities.TimeoutScope": null
     }
   },
   {
@@ -94,7 +108,10 @@
     "assembly": "UiPath.Web.Activities",
     "path": "lib/net6.0-windows7.0/UiPath.Web.Activities.dll",
     "types": {
-      "UiPath.Web.Activities.HttpClient": "http.request"
+      "UiPath.Web.Activities.HttpClient": "http.request",
+      "UiPath.Web.Activities.DeserializeJsonArray": null,
+      "UiPath.Web.Activities.DeserializeJson`1": null,
+      "UiPath.Web.Activities.DeserializeXml": null
     }
   },
   {
@@ -105,7 +122,10 @@
     "path": "lib/net6.0-windows7.0/UiPath.Web.Activities.dll",
     "types": {
       "UiPath.Web.Activities.HttpClient": "http.request",
-      "UiPath.Web.Activities.Http.NetHttpRequest": "http.request"
+      "UiPath.Web.Activities.Http.NetHttpRequest": "http.request",
+      "UiPath.Web.Activities.DeserializeJsonArray": null,
+      "UiPath.Web.Activities.DeserializeJson`1": null,
+      "UiPath.Web.Activities.DeserializeXml": null
     }
   },
   {
@@ -117,7 +137,10 @@
     "types": {
       "UiPath.UIAutomationNext.Activities.NApplicationCard": "ui.target",
       "UiPath.UIAutomationNext.Activities.NClick": null,
-      "UiPath.UIAutomationNext.Activities.NTypeInto": null
+      "UiPath.UIAutomationNext.Activities.NTypeInto": null,
+      "UiPath.UIAutomationNext.Activities.NExtractData": null,
+      "UiPath.UIAutomationNext.Activities.NExtractDataGeneric`1": null,
+      "UiPath.UIAutomationNext.Activities.NGetText": null
     }
   },
   {
@@ -129,7 +152,15 @@
     "types": {
       "UiPath.Core.Activities.StartProcess": "process.start",
       "UiPath.Core.Activities.Click": null,
-      "UiPath.Core.Activities.TypeInto": null
+      "UiPath.Core.Activities.TypeInto": null,
+      "UiPath.Core.Activities.BrowserScope": null,
+      "UiPath.Core.Activities.ExtractData": null,
+      "UiPath.Core.Activities.GetFullText": null,
+      "UiPath.Core.Activities.GetOCRText": null,
+      "UiPath.Core.Activities.GetValue": null,
+      "UiPath.Core.Activities.GetVisibleText": null,
+      "UiPath.Core.Activities.OpenApplication": null,
+      "UiPath.Core.Activities.OpenBrowser": null
     }
   },
   {
@@ -142,7 +173,10 @@
       "UiPath.UIAutomationNext.Activities.NApplicationCard": "ui.target",
       "UiPath.Semantic.Activities.NUITask": "ai.invoke",
       "UiPath.UIAutomationNext.Activities.NClick": null,
-      "UiPath.UIAutomationNext.Activities.NTypeInto": null
+      "UiPath.UIAutomationNext.Activities.NTypeInto": null,
+      "UiPath.UIAutomationNext.Activities.NExtractData": null,
+      "UiPath.UIAutomationNext.Activities.NExtractDataGeneric`1": null,
+      "UiPath.UIAutomationNext.Activities.NGetText": null
     }
   },
   {
@@ -154,7 +188,15 @@
     "types": {
       "UiPath.Core.Activities.StartProcess": "process.start",
       "UiPath.Core.Activities.Click": null,
-      "UiPath.Core.Activities.TypeInto": null
+      "UiPath.Core.Activities.TypeInto": null,
+      "UiPath.Core.Activities.BrowserScope": null,
+      "UiPath.Core.Activities.ExtractData": null,
+      "UiPath.Core.Activities.GetFullText": null,
+      "UiPath.Core.Activities.GetOCRText": null,
+      "UiPath.Core.Activities.GetValue": null,
+      "UiPath.Core.Activities.GetVisibleText": null,
+      "UiPath.Core.Activities.OpenApplication": null,
+      "UiPath.Core.Activities.OpenBrowser": null
     }
   },
   {
@@ -167,7 +209,14 @@
       "UiPath.Mail.SMTP.Activities.SendMail": "mail.send",
       "UiPath.Mail.Outlook.Activities.SendOutlookMail": "mail.send",
       "UiPath.Mail.Exchange.Activities.SendExchangeMail": "mail.send",
-      "UiPath.Mail.Activities.Business.SendMailX": "mail.send"
+      "UiPath.Mail.Activities.Business.SendMailX": "mail.send",
+      "UiPath.Mail.Activities.Business.ForEachEmailX": null,
+      "UiPath.Mail.Activities.Business.GetEmailById": null,
+      "UiPath.Mail.Exchange.Activities.GetExchangeMailMessages": null,
+      "UiPath.Mail.IMAP.Activities.GetIMAPMailMessages": null,
+      "UiPath.Mail.LotusNotes.Activities.GetLotusNotesMailMessages": null,
+      "UiPath.Mail.Outlook.Activities.GetOutlookMailMessages": null,
+      "UiPath.Mail.POP3.Activities.GetPOP3MailMessages": null
     }
   },
   {
@@ -180,7 +229,15 @@
       "UiPath.Mail.SMTP.Activities.SendMail": "mail.send",
       "UiPath.Mail.Outlook.Activities.SendOutlookMail": "mail.send",
       "UiPath.Mail.Exchange.Activities.SendExchangeMail": "mail.send",
-      "UiPath.Mail.Activities.Business.SendMailX": "mail.send"
+      "UiPath.Mail.Activities.Business.SendMailX": "mail.send",
+      "UiPath.Mail.Activities.Business.ForEachEmailX": null,
+      "UiPath.Mail.Activities.Business.GetEmailById": null,
+      "UiPath.Mail.Activities.GetMailMessageFromFile": null,
+      "UiPath.Mail.Exchange.Activities.GetExchangeMailMessages": null,
+      "UiPath.Mail.IMAP.Activities.GetIMAPMailMessages": null,
+      "UiPath.Mail.LotusNotes.Activities.GetLotusNotesMailMessages": null,
+      "UiPath.Mail.Outlook.Activities.GetOutlookMailMessages": null,
+      "UiPath.Mail.POP3.Activities.GetPOP3MailMessages": null
     }
   },
   {
@@ -191,7 +248,13 @@
     "path": "lib/net6.0-windows7.0/UiPath.MicrosoftOffice365.Activities.dll",
     "types": {
       "UiPath.MicrosoftOffice365.Activities.Mail.SendMail": "mail.send",
-      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send"
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send",
+      "UiPath.MicrosoftOffice365.Activities.Mail.ForEachEmailConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetEmailByIdConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetEmailListConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetMail": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetNewestEmail": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.Triggers.NewEmailReceived": null
     }
   },
   {
@@ -202,7 +265,14 @@
     "path": "lib/net6.0-windows7.0/UiPath.MicrosoftOffice365.Activities.dll",
     "types": {
       "UiPath.MicrosoftOffice365.Activities.Mail.SendMail": "mail.send",
-      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send"
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send",
+      "UiPath.MicrosoftOffice365.Activities.Mail.ForEachEmailConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetEmailByIdConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetEmailListConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetEmailThreadConnections": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetMail": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.GetNewestEmail": null,
+      "UiPath.MicrosoftOffice365.Activities.Mail.Triggers.NewEmailReceived": null
     }
   },
   {
@@ -213,7 +283,14 @@
     "path": "lib/net6.0-windows7.0/UiPath.GSuite.Activities.dll",
     "types": {
       "UiPath.GSuite.Activities.SendEmail": "mail.send",
-      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send"
+      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send",
+      "UiPath.GSuite.Activities.ForEachEmailConnections": null,
+      "UiPath.GSuite.Activities.GetEmailByIdConnections": null,
+      "UiPath.GSuite.Activities.GetEmailListConnections": null,
+      "UiPath.GSuite.Activities.GetMailMessages": null,
+      "UiPath.GSuite.Activities.Gmail.Triggers.NewEmailReceived": null,
+      "UiPath.GSuite.Activities.ReadAllText": null,
+      "UiPath.GSuite.Activities.ReadTextConnections": null
     }
   },
   {
@@ -224,7 +301,15 @@
     "path": "lib/net6.0-windows7.0/UiPath.GSuite.Activities.dll",
     "types": {
       "UiPath.GSuite.Activities.SendEmail": "mail.send",
-      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send"
+      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send",
+      "UiPath.GSuite.Activities.ForEachEmailConnections": null,
+      "UiPath.GSuite.Activities.GetEmailByIdConnections": null,
+      "UiPath.GSuite.Activities.GetEmailListConnections": null,
+      "UiPath.GSuite.Activities.GetEmailThreadConnections": null,
+      "UiPath.GSuite.Activities.GetMailMessages": null,
+      "UiPath.GSuite.Activities.Gmail.Triggers.NewEmailReceived": null,
+      "UiPath.GSuite.Activities.ReadAllText": null,
+      "UiPath.GSuite.Activities.ReadTextConnections": null
     }
   },
   {
@@ -412,6 +497,54 @@
     "path": "lib/net6.0/UiPath.CommunicationsMining.Activities.dll",
     "types": {
       "UiPath.CommunicationsMining.Activities.Predictions.PredictRecords": null
+    }
+  },
+  {
+    "id": "UiPath.PDF.Activities",
+    "version": "3.25.3",
+    "sha256": "189442fbf6815171db9bae738686b561222e2d6ab10b0ab7e36fd016e569ee1a",
+    "assembly": "UiPath.PDF.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.PDF.Activities.dll",
+    "types": {
+      "UiPath.PDF.Activities.ReadPDFText": null,
+      "UiPath.PDF.Activities.ReadPDFWithOCR": null,
+      "UiPath.XPS.Activities.ReadXPSText": null,
+      "UiPath.XPS.Activities.ReadXPSWithOCR": null
+    }
+  },
+  {
+    "id": "UiPath.PDF.Activities",
+    "version": "4.7.1",
+    "sha256": "f46e7a4471fdecd5f0b594a3caaf3fac0cd8c733fb310a673eb7eeb893b1cb5a",
+    "assembly": "UiPath.PDF.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.PDF.Activities.dll",
+    "types": {
+      "UiPath.PDF.Activities.ReadPDFText": null,
+      "UiPath.PDF.Activities.ReadPDFWithOCR": null,
+      "UiPath.XPS.Activities.ReadXPSText": null,
+      "UiPath.XPS.Activities.ReadXPSWithOCR": null
+    }
+  },
+  {
+    "id": "UiPath.Word.Activities",
+    "version": "1.20.3",
+    "sha256": "f8be0fb6e117cdef8dbc9b7ba4e2561742489b21f725e1653ef974524f8a654a",
+    "assembly": "UiPath.Word.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Word.Activities.dll",
+    "types": {
+      "UiPath.Word.Activities.DocumentReadText": null,
+      "UiPath.Word.Activities.WordReadText": null
+    }
+  },
+  {
+    "id": "UiPath.Word.Activities",
+    "version": "2.8.0",
+    "sha256": "c4da654d0843a56bf89af3157d73adca1faef0d06fa011d096beb5fd0fa13c8a",
+    "assembly": "UiPath.Word.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Word.Activities.dll",
+    "types": {
+      "UiPath.Word.Activities.DocumentReadText": null,
+      "UiPath.Word.Activities.WordReadText": null
     }
   }
 ]

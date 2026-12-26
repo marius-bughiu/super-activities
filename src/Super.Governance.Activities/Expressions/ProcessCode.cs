@@ -14,7 +14,8 @@ internal sealed class ProcessCode
     // Index of the next variable, outside text or creation of a ProcessStartInfo, from each token on.
     private readonly int[] _next;
 
-    private ProcessCode(Expression code)
+    // With names, only these variables count as a value, and only where their text can reach the call.
+    private ProcessCode(Expression code, HashSet<string>? names = null)
     {
         (_code, _csharp) = (code, code.CSharp);
         var comparer = _csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
@@ -34,11 +35,32 @@ internal sealed class ProcessCode
         _next = new int[code.Tokens.Count + 1];
         _next[^1] = code.Tokens.Count;
         for (int i = code.Tokens.Count - 1; i >= 0; i--)
-            _next[i] = code.IsReference(i) && !_infos.Contains(code.Tokens[i].Value) || code.IsExternal(i) || IsCreation(i) ? i : _next[i + 1];
+            _next[i] = (names is null ? code.IsReference(i) && !_infos.Contains(code.Tokens[i].Value) || code.IsExternal(i)
+                : names.Contains(code.Tokens[i].Value) && code.IsReference(i) && ValueFlow.Carries(code, i)) || IsCreation(i) ? i : _next[i + 1];
     }
 
     // The call or property that receives a value which is not a literal, or null.
     internal static string? Find(Expression code) => new ProcessCode(code).Find();
+
+    // The call that receives an argument of the code, also through its variables, or null if there is none or the code checks the value.
+    internal static string? Find(Expression code, string argument)
+    {
+        var names = new HashSet<string>(code.CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase) { argument };
+        for (int count = 0; count < names.Count && count < 20;)
+        {
+            count = names.Count;
+            var reader = new ProcessCode(code, names);
+            for (int i = 1; i < code.Tokens.Count; i++)
+                if (code.At(i).Is("=") && (code.IsWord(code.Start(i) - 1, "As") ? reader.Name(code.Start(i) - 2) : reader.Name(i - 1)) is { } target
+                    && reader.HasValue(i + 1, reader.StatementEnd(i + 1)))
+                    names.Add(target);
+        }
+        var last = new ProcessCode(code, names);
+        // In VB an assignment looks like a comparison.
+        return Enumerable.Range(0, code.Tokens.Count).Any(i => names.Contains(code.Tokens[i].Value) && code.IsReference(i)
+            && !(code.At(i + 1).Is("=") && (last.StartsStatement(i) || code.IsWord(i - 1, "Dim", "Static")))
+            && CredentialText.OnlyChecks(code, i, i + 1) && ValueFlow.IsQuestion(code, i)) ? null : last.Find();
+    }
 
     private string? Find()
     {

@@ -86,6 +86,14 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         ["GetCredential.Password"] = new(Direction: ArgumentDirection.Out),
         ["GetUsernamePasswordX.Credential"] = new(null, "UiPath.Core.Activities.PasswordCredentials", ArgumentDirection.Out),
         ["AddCredential.Password"] = new(),
+        ["McpClientScope.Command"] = new(),
+        ["McpClientScope.Arguments"] = new(Type: "System.String[]"),
+        ["McpClientScope.Url"] = new("URL"),
+        ["McpClientScope.AllowUnpinnedPackage"] = new("Allow unpinned package", Flag, ArgumentDirection.Property),
+        ["ReadPDFText.FileName"] = new(),
+        ["ReadPDFText.Text"] = new(Direction: ArgumentDirection.Out),
+        ["InterruptibleWhile.MaxIterations"] = new("Max iterations", "System.Int32"),
+        ["InterruptibleDoWhile.MaxIterations"] = new("Max iterations", "System.Int32"),
     };
 
     // These hold activities instead of data.

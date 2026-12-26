@@ -158,7 +158,7 @@ internal sealed class CredentialText
     private static bool IsText(string? type) => WorkflowScan.TypeName(type) is "System.String" or "System.Object";
 
     // A length, a null check or a comparison reveals nothing worth reporting.
-    private bool OnlyChecks(Expression value, int start, int end)
+    internal static bool OnlyChecks(Expression value, int start, int end)
     {
         (start, end) = Unwrap(value, start, end);
         return IsMeasured(value, end) || IsComparison(value, end) || IsComparison(value, start - 1)
@@ -172,7 +172,7 @@ internal sealed class CredentialText
 
     // The text that Replace looks for never reaches the result, so text.Replace(password, "***") masks
     // it. Regex.Replace and the function of VB take it as the second argument. A Regex object takes none.
-    private bool IsSearched(Expression value, int open, int start)
+    private static bool IsSearched(Expression value, int open, int start)
     {
         if (!value.IsWord(open - 1, "Replace") || value.At(start - 1).Is(":=") || value.At(start - 1).Is(":") || IsRegex(value, open - 3))
             return false;
@@ -181,7 +181,7 @@ internal sealed class CredentialText
     }
 
     // The receiver that ends at last is a variable of that type, or New Regex("...").
-    private bool IsRegex(Expression value, int last)
+    private static bool IsRegex(Expression value, int last)
     {
         if (value.At(last) is { Kind: TokenKind.Word, Member: false } variable)
             return value.TypeOf(variable.Value) == "System.Text.RegularExpressions.Regex";
@@ -219,7 +219,7 @@ internal sealed class CredentialText
     }
 
     // VB also orders text with the signs that C# only accepts between numbers.
-    private static bool IsComparison(Expression value, int index) => value.At(index).Kind == TokenKind.Symbol
+    internal static bool IsComparison(Expression value, int index) => value.At(index).Kind == TokenKind.Symbol
         ? value.At(index).Value is "==" or "!=" or "<>" || !value.CSharp
             && (value.At(index).Value is "<" or ">" or "<=" or ">=" || value.At(index).Is("=") && !IsInitializer(value, index))
         : value.CSharp ? value.IsWord(index, "is") : value.IsWord(index, "Is", "IsNot", "Like");

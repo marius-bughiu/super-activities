@@ -14,7 +14,7 @@ public sealed class RuleRegistrationTests
     public void EveryRuleHasTheTextThatStudioShows()
     {
         var rules = RuleRunner.Rules();
-        Assert.Equal(10, rules.Count);
+        Assert.Equal(15, rules.Count);
         Assert.All(rules, rule =>
         {
             Assert.Contains(rule.DefaultErrorLevel, new[] { TraceLevel.Warning, TraceLevel.Info });

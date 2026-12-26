@@ -37,6 +37,9 @@ class RuleTests(unittest.TestCase):
                     # The Private option exists only in Windows projects.
                     self.assertEqual({code for _, code, *_ in findings},
                                      set(levels) - ({"SUPER-SEC-007"} if platform == "Portable" else set()))
+                    # The other AI rules need packages that this project does not have.
+                    self.assertEqual({name.split(" ")[0] for _, name, _ in rules.activities(folder) if name.startswith("SUPER-AI-")},
+                                     {"SUPER-AI-003", "SUPER-AI-006", "SUPER-AI-007"})
                     names[language] = sorted(rules.activities(folder))
                     # Findings are told apart by name, and located by designer ID.
                     self.assertEqual(len({name for _, name, _ in names[language]}), len(names[language]))

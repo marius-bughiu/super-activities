@@ -55,6 +55,65 @@
       "Parameters": []
     },
     {
+      "Id": "SUPER-AI-003",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-AI-004",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-AI-005",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "AllowedMcpServers",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-AI-006",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-AI-007",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
       "Id": "SUPER-SEC-001",
       "IsEnabled": true,
       "ErrorLevel": "Warning",

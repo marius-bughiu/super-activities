@@ -150,6 +150,16 @@ internal sealed class WorkflowScan
         return _declared.Types.GetValueOrDefault(name);
     }
 
+    // Tells two variables with the same name apart. Both activities read the same one if the results are equal.
+    internal (object? Scope, string Name) Declaration(IActivityModel activity, string name)
+    {
+        string key = CSharp ? name : name.ToUpperInvariant();
+        for (var scope = _scopes.GetValueOrDefault(activity, _arguments); scope is not null; scope = scope.Outer)
+            if (scope.Types.ContainsKey(name))
+                return (scope, key);
+        return (null, key);
+    }
+
     internal Expression Read(IActivityModel? activity, IMemberModel member) => Read(activity, member.DefinedExpression, member.HasLiteralExpression);
     internal Expression ReadDefault(IActivityModel? activity, IVariableModel variable) => Read(activity, variable.DefaultValue, variable.HasLiteralExpression);
 
@@ -223,7 +233,7 @@ internal sealed class WorkflowScan
     internal string NameOf(IActivityModel activity, ActivityMember member) => member.Target is { } target
         ? Read(activity, target.DefinedExpression + "=\"\"").Literals.LastOrDefault().Name ?? member.Name : member.Name;
 
-    private static bool IsAssign(IActivityModel activity) => AnalyzerModels.TypeName(activity) is
+    internal static bool IsAssign(IActivityModel activity) => AnalyzerModels.TypeName(activity) is
         "System.Activities.Statements.Assign" or "System.Activities.Statements.Assign`1" or MultipleAssign;
 
     // Studio can show a row of Multiple Assign as an activity. People see only the activity around it.
