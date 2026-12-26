@@ -606,6 +606,8 @@ create. None of the following checks has been done. Attach the Studio and Robot 
    `certlm.msc` and `certmgr.msc`. Repeat with a store that this account cannot read.
 5. **.NET 6.** On a Robot with .NET 6, check a test server without its intermediate certificate and record whether the
    Robot opens the issuer address of the certificate. Renew the certificate and check whether the next run returns the new one.
+6. **New Windows machine.** Check a public server whose root is not in the store `Root` of the machine yet and record **Problems**.
+   Install the root and check again.
 
 ## Check the testing activities
 

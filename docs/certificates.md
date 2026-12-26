@@ -58,15 +58,22 @@ another result. An internal certificate is valid only where your internal root i
   **Host** to its address and **Server name** to the name.
 - Certificate stores exist only on Windows. On other systems the step fails, because an empty list would look like a
   machine without certificates.
+- A new Windows machine does not have every public root. Windows can
+  [add a missing one](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain) while it checks
+  a certificate. With .NET 8 and later the step does not allow this, because .NET has one setting for this and for the download
+  of issuers. A good certificate can then have `IncompleteChain`. Install the root on the Robot in this case.
 - Certificates in files, Azure Key Vault and other vaults are not supported.
 
 The activity sends the server name, as every TLS client does, and nothing after the handshake. It does not open the
 addresses in a certificate. The system itself can still download a missing issuer from the address in the certificate
 in two cases:
 
-- With .NET 8 on macOS.
+- On macOS with every version of .NET. macOS does it before .NET applies the setting against it.
 - With .NET 6 on every operating system, because .NET 6 has no setting against it here. It also cannot refuse to resume an earlier
   TLS session, so the step can return the certificate from before a renewal. The tests do not run on .NET 6.
+
+A slow download does not hold the step. **Timeout** or a cancellation ends the step and closes the connection. The system can
+go on with the download for a while.
 
 The names in a certificate are text of its owner. Treat them like other text of a stranger when you write them into a
 spreadsheet, a mail or a web page.

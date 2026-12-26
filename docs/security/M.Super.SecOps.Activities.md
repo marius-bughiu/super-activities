@@ -19,10 +19,13 @@ server and a port, also in your internal network. Use a list of your own.
 A certificate can name addresses for its issuer and for revocation. The package turns off these downloads and does not
 check revocation. Some downloads by the system remain possible:
 
-- .NET 6 can fetch a missing issuer on every operating system, from an address that the server chose. .NET 6 has no
-  setting against it for this connection. The tests do not run on .NET 6, so this is not tested.
-- .NET 8 can do the same on macOS while it compares the server name.
-- Windows can fetch trusted roots from Microsoft, as for every program.
+- macOS can fetch a missing issuer during the handshake, from an address that the server chose. The version of .NET does not
+  matter, because macOS does it before .NET applies the setting against it.
+- .NET 6 can do the same on every operating system. It has no setting against it for this connection. The tests do not run on
+  .NET 6, so this is not tested on Windows and Linux.
+- .NET 6 on Windows can also fetch trusted roots from Microsoft. Later versions turn this off here together with the download of issuers.
+
+**Timeout** ends the step and the connection during such a download too. The system can go on with the download for a while.
 
 .NET 6 also has no setting against resuming an earlier TLS session. The result can then be the certificate from before a renewal.
 

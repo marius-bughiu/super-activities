@@ -21,6 +21,8 @@ internal sealed class TlsServer : IAsyncDisposable
     /// <summary>One entry for each finished handshake: the requested name and the bytes that followed.</summary>
     internal List<(string Name, int Bytes)> Clients { get; } = [];
     internal TaskCompletionSource Connected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>The first connection has ended, also without a finished handshake.</summary>
+    internal TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     internal string Source => $"127.0.0.1:{Port}";
 
@@ -68,6 +70,7 @@ internal sealed class TlsServer : IAsyncDisposable
             // The client closes the connection as soon as it has the certificate.
             catch (Exception error) when (error is IOException or AuthenticationException or OperationCanceledException or SocketException) { }
         }
+        Ended.TrySetResult();
     }
 
     private async Task HandshakeAsync(Stream stream, CancellationToken cancellation)

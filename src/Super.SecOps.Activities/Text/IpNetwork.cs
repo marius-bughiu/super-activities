@@ -67,10 +67,12 @@ internal readonly record struct IpNetwork(ulong High, ulong Low, int Prefix)
         {
             unusual = true;
             radix = part[1] is 'x' or 'X' ? 16 : 8;
-            part = part[(radix == 16 ? 2 : 1)..];
+            part = part[(radix == 16 ? 2 : 1)..].TrimStart('0');
+            if (part.Length == 0)
+                return true;
         }
         if (part.Length is 0 or > 12)
-            return radix == 16 && part.Length == 0;
+            return false;
         foreach (char c in part)
         {
             int digit = Ascii.IsDigit(c) ? c - '0' : Ascii.IsHex(c) ? (c | 0x20) - 'a' + 10 : radix;

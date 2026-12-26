@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Xunit;
@@ -15,6 +16,7 @@ namespace Super.SecOps.Activities.Tests;
 /// <summary>Get Server Certificate against real TLS servers on this machine.</summary>
 public sealed class ServerCertificateTests : IDisposable
 {
+    private static readonly TimeSpan Guard = TimeSpan.FromMinutes(1);
     private readonly X509Certificate2 _root = TestCertificates.Authority("Root");
 
     public void Dispose() => _root.Dispose();
@@ -109,7 +111,7 @@ public sealed class ServerCertificateTests : IDisposable
             await using var server = new TlsServer(certificate);
             var info = Check(CertificateProblems.IncompleteChain, Make.Run(Step(server)));
             Assert.Equal(["CN=shop.example"], info.Chain);
-            // The name check of .NET 8 on macOS opens the URL by itself. CertificateTests checks the chain on every system.
+            // macOS can open the URL when .NET asks it for the certificates of the server. CertificateTests checks the chain on every system.
             if (!OperatingSystem.IsMacOS()) Assert.False(web.Pending());
         }
         finally { web.Stop(); }
@@ -192,6 +194,78 @@ public sealed class ServerCertificateTests : IDisposable
         Assert.Equal(ActivityInstanceState.Canceled, await completed.Task.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 
+    /// <summary>
+    /// The system checks the certificate inside the handshake and can download an issuer there. The server chooses the
+    /// address, so the step must not wait for it.
+    /// </summary>
+    [Fact]
+    public async Task ASlowCheckOfTheCertificateEndsAtTheTimeLimit()
+    {
+        using var certificate = TestCertificates.Server(_root);
+        await using var server = new TlsServer(certificate);
+        var release = new ManualResetEventSlim();
+        var step = Step(server, () =>
+        {
+            release.Wait(Guard);
+            throw new InvalidOperationException("The step waited for the check.");
+        });
+        step.Timeout = TimeSpan.FromSeconds(1);
+        try { Assert.Throws<TimeoutException>(() => Make.Run(step)); }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task ACanceledCheckEndsTheConnectionAndHidesItsLateError()
+    {
+        const string text = "synthetic late error";
+        using var certificate = TestCertificates.Server(_root);
+        await using var server = new TlsServer(certificate);
+        Assert.Empty(await UnobservedAsync(text, () => AbandonAsync(server)));
+
+        // Keep the tasks out of the frame of the test, so that nothing holds them.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static async Task<WeakReference> AbandonAsync(TlsServer server)
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new ManualResetEventSlim();
+            Func<X509Certificate2Collection> slow = () =>
+            {
+                started.TrySetResult();
+                release.Wait(Guard);
+                throw new InvalidOperationException(text);
+            };
+            using var cancel = new CancellationTokenSource();
+            var reading = ServerProbe.ReadAsync("127.0.0.1", server.Port, TestCertificates.Host, TimeSpan.FromMinutes(10), slow, cancel.Token);
+            await started.Task.WaitAsync(Guard);
+            await cancel.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(Guard));
+            // The connection has ended although the check of the certificate has not.
+            await server.Ended.Task.WaitAsync(Guard);
+            release.Set();
+            return new WeakReference(slow);
+        }
+    }
+
+    /// <summary>The first branch has failed when the second one ends and cancels it.</summary>
+    [Fact]
+    public async Task CancelingAfterAnErrorLeavesNoUnobservedError()
+    {
+        await using var server = new TlsServer(async (stream, cancellation) =>
+        {
+            await stream.WriteAsync("220 mail.example ESMTP\r\n"u8.ToArray(), cancellation);
+            while (await stream.ReadAsync(new byte[256], cancellation) > 0) { }
+        });
+        Assert.Empty(await UnobservedAsync(server.Source, () => Task.FromResult(Cancel())));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        WeakReference Cancel()
+        {
+            var step = Step(server);
+            Make.Run(new System.Activities.Statements.Parallel { CompletionCondition = true, Branches = { step, new WaitForClient { Server = server, Failed = true } } });
+            return new WeakReference(step);
+        }
+    }
+
     /// <summary>The first branch has its result when the second one ends and cancels it.</summary>
     [Fact]
     public async Task CancelingAfterTheHandshakeLeavesNoResult()
@@ -223,9 +297,17 @@ public sealed class ServerCertificateTests : IDisposable
     [InlineData("192.168.1.10:443")]
     [InlineData("192.168.001.010")]
     [InlineData("192.168.001.010.")]
+    [InlineData("00000000000000000000177.0.0.1")]
     [InlineData("0x7f.0.0.1")]
+    [InlineData("0x00000000000000007f000001")]
     [InlineData("192.168.1")]
     [InlineData("12345")]
+    // .NET does not read these as addresses, but the system can. On macOS the first two are 127.0.0.1 and the third one is 127.0.0.8.
+    [InlineData("6425673729")]
+    [InlineData("0x17f000001")]
+    [InlineData("127.0.0.08")]
+    [InlineData("127.0.0.256")]
+    [InlineData("shop.example.1")]
     [InlineData("shop.example/path")]
     [InlineData("user@shop.example")]
     [InlineData("a b")]
@@ -244,6 +326,7 @@ public sealed class ServerCertificateTests : IDisposable
     [InlineData("[2001:DB8:0::1]", "2001:db8::1")]
     [InlineData("Shop.Example", "shop.example")]
     [InlineData("10.shop.example", "10.shop.example")]
+    [InlineData("0.0.0.0", "0.0.0.0")]
     [InlineData("server1", "server1")]
     public void NamesAndAddressesKeepTheirTarget(string host, string expected) =>
         Assert.Equal(expected, GetServerCertificate.ReadName(host, "Host"));
@@ -286,11 +369,44 @@ public sealed class ServerCertificateTests : IDisposable
         Assert.Equal(["ServerProbe"], callers);
     }
 
-    /// <summary>Holds the thread of the workflow until the step has read the certificate.</summary>
+    /// <summary>
+    /// Runs a check whose error nobody reads and returns the errors with a text that the runtime reports for it. A host
+    /// can end the process for one.
+    /// </summary>
+    private static async Task<string[]> UnobservedAsync(string text, Func<Task<WeakReference>> run)
+    {
+        var errors = new List<string>();
+        void Observe(object? sender, UnobservedTaskExceptionEventArgs args)
+        {
+            string error = args.Exception.ToString();
+            if (error.Contains(text)) lock (errors) errors.Add(error);
+        }
+        TaskScheduler.UnobservedTaskException += Observe;
+        try
+        {
+            var check = await run();
+            for (int i = 0; i < 200 && check.IsAlive; i++)
+            {
+                await Task.Delay(10);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            lock (errors) return [.. errors];
+        }
+        finally { TaskScheduler.UnobservedTaskException -= Observe; }
+    }
+
+    /// <summary>Holds the thread of the workflow until the step has read the certificate or failed.</summary>
     private sealed class WaitForClient : CodeActivity
     {
         internal required TlsServer Server { get; init; }
-        protected override void Execute(CodeActivityContext context) => Server.ClosedAsync().GetAwaiter().GetResult();
+        internal bool Failed { get; init; }
+        protected override void Execute(CodeActivityContext context)
+        {
+            if (!Failed) Server.ClosedAsync().GetAwaiter().GetResult();
+            // The step closes the connection a moment before it has its error.
+            else if (Server.Ended.Task.Wait(Guard)) Thread.Sleep(100);
+        }
     }
 
     private sealed class Capture : CodeActivity
@@ -306,14 +422,14 @@ public sealed class ServerCertificateTests : IDisposable
         return type.GetDeclaringType().IsNil ? metadata.GetString(type.Name) : Outermost(metadata, type.GetDeclaringType());
     }
 
-    private GetServerCertificate Step(TlsServer server) => new()
+    private GetServerCertificate Step(TlsServer server, Func<X509Certificate2Collection>? roots = null) => new()
     {
         Host = "127.0.0.1",
         Port = server.Port,
         ServerName = TestCertificates.Host,
         // A slow machine must not end a check that this suite expects to finish.
         Timeout = TimeSpan.FromMinutes(1),
-        Roots = [_root]
+        Roots = roots ?? (() => [_root])
     };
 
     private static CertificateInfo Info(IDictionary<string, object> outputs) => (CertificateInfo)outputs["Certificate"];

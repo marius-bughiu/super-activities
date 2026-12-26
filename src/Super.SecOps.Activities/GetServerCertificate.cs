@@ -53,8 +53,8 @@ public sealed class GetServerCertificate : AsyncCodeActivity
     [Description(ProblemsDescription)]
     public OutArgument<CertificateProblems> Problems { get; set; } = new();
 
-    /// <summary>Roots to trust instead of those of the system. Only tests set it.</summary>
-    internal X509Certificate2Collection? Roots { get; init; }
+    /// <summary>Returns the roots to trust instead of those of the system. Only tests set it.</summary>
+    internal Func<X509Certificate2Collection>? Roots { get; init; }
 
     /// <inheritdoc />
     protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object state)
@@ -75,7 +75,12 @@ public sealed class GetServerCertificate : AsyncCodeActivity
         {
             try { done.SetResult(await ServerProbe.ReadAsync(host, port, serverName, timeout, Roots, cancel.Token).ConfigureAwait(false)); }
             catch (Exception) when (cancel.IsCancellationRequested) { done.SetCanceled(cancel.Token); }
-            catch (Exception error) { done.SetException(error); }
+            catch (Exception error)
+            {
+                done.SetException(error);
+                // A step that was canceled meanwhile does not read the error.
+                _ = done.Task.Exception;
+            }
             callback(done.Task);
         });
         return done.Task;
@@ -105,8 +110,10 @@ public sealed class GetServerCertificate : AsyncCodeActivity
         // .NET ignores a port after a bracket.
         bool cut = text.StartsWith('[') && !text.EndsWith(']');
         if (!cut && text.Contains(':') && IPAddress.TryParse(text, out var address)) return address.ToString();
-        // The system reads 010 as 8 and 192.168.1 as 192.168.0.1, so the step would check another server.
-        if (HostName.ToAscii(text) is { } name && !(IpNetwork.TryParseIPv4(name, fourParts: false, out _, out bool unusual) && unusual)) return name;
-        throw new ArgumentException($"{input} must be a name such as shop.example or an IP address, without https:// and without a port. Write an IPv4 address with four numbers and without leading zeros.");
+        // The system reads 010 as 8 and 192.168.1 as 192.168.0.1, so the step would check another server. The last part
+        // of a name is never a number, so only an ordinary address passes with one.
+        if (HostName.ToAscii(text) is { } name && (!IndicatorScanner.EndsInNumber(name)
+            || IpNetwork.TryParseIPv4(name, fourParts: true, out _, out bool unusual) && !unusual)) return name;
+        throw new ArgumentException($"{input} must be a name such as shop.example or an IP address, without https:// and without a port. Write an IPv4 address with four decimal numbers and without leading zeros.");
     }
 }

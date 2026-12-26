@@ -12,24 +12,23 @@ internal static class ServerProbe
     /// <param name="port">TCP port.</param>
     /// <param name="serverName">Name for SNI and for the comparison with the certificate.</param>
     /// <param name="timeout">Time for the whole check.</param>
-    /// <param name="roots">Roots to trust instead of those of the system. Only tests set it.</param>
+    /// <param name="roots">Returns the roots to trust instead of those of the system. Only tests set it.</param>
     /// <param name="cancellation">Stops the check when the workflow is canceled.</param>
     internal static async Task<CertificateInfo> ReadAsync(string host, int port, string serverName, TimeSpan timeout,
-        X509Certificate2Collection? roots, CancellationToken cancellation)
+        Func<X509Certificate2Collection>? roots, CancellationToken cancellation)
     {
         string source = host.Contains(':') ? $"[{host}]:{port}" : $"{host}:{port}";
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(timeout);
+        var stop = limit.Token;
         CertificateInfo? info = null;
-        try
-        {
-            using var client = new TcpClient();
-            // Not every system can stop a name lookup.
-            await client.ConnectAsync(host, port, limit.Token).AsTask().WaitAsync(limit.Token).ConfigureAwait(false);
-            await using var tls = new SslStream(client.GetStream());
-            await tls.AuthenticateAsClientAsync(CreateOptions(), limit.Token).ConfigureAwait(false);
-            return info! with { Protocol = tls.SslProtocol.ToString(), CipherSuite = tls.NegotiatedCipherSuite.ToString() };
-        }
+        using var client = new TcpClient();
+        // Not every system can stop a name lookup. None can stop the check of the certificate, in which macOS and .NET 6
+        // can download an issuer. The step then ends without it and closes the connection.
+        var reading = Task.Run(HandshakeAsync, stop);
+        // An error that comes later has no other reader.
+        _ = reading.ContinueWith(static late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        try { return await reading.WaitAsync(stop).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
             throw new TimeoutException($"{source} did not complete a TLS handshake within {timeout.TotalSeconds:0.###} seconds.");
@@ -37,6 +36,14 @@ internal static class ServerProbe
         catch (Exception error) when (error is SocketException or IOException or AuthenticationException && !cancellation.IsCancellationRequested)
         {
             throw new IOException($"The certificate of {source} could not be read. {error.Message}", error);
+        }
+
+        async Task<CertificateInfo> HandshakeAsync()
+        {
+            await client.ConnectAsync(host, port, stop).ConfigureAwait(false);
+            await using var tls = new SslStream(client.GetStream());
+            await tls.AuthenticateAsClientAsync(CreateOptions(), stop).ConfigureAwait(false);
+            return info! with { Protocol = tls.SslProtocol.ToString(), CipherSuite = tls.NegotiatedCipherSuite.ToString() };
         }
 
         SslClientAuthenticationOptions CreateOptions()
@@ -52,7 +59,7 @@ internal static class ServerProbe
                     // Without a certificate the handshake fails, and so does the step.
                     if (certificate is null) return false;
                     using var copy = new X509Certificate2(certificate);
-                    info = CertificateReader.Read(copy, source, DateTime.UtcNow, chain?.ChainPolicy.ExtraStore ?? new(), roots,
+                    info = CertificateReader.Read(copy, source, DateTime.UtcNow, chain?.ChainPolicy.ExtraStore ?? new(), roots?.Invoke(),
                         errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch) ? CertificateProblems.WrongName : CertificateProblems.None);
                     return true;
                 }
