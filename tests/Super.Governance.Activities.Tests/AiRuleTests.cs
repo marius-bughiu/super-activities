@@ -54,7 +54,14 @@ public sealed class AiRuleTests
     [InlineData("commands(answer)", 0)]
     [InlineData("\"https://orders.contoso.com/?q=\" & Uri.EscapeDataString(answer)", 0)]
     [InlineData("If(answer.StartsWith(\"y\"), \"/a\", \"/b\")", 0)]
-    [InlineData("If(answer.StartsWith(\"y\"), answer, \"/b\")", 1)]
+    [InlineData("If(answer.StartsWith(\"y\"), answer, \"/b\")", 0)]
+    [InlineData("If(allowed.Contains(answer.Trim), \"/a \" & answer, \"/b\")", 0)]
+    [InlineData("If(answer = \"\", \"/b\", answer)", 1)]
+    [InlineData("If(answer Is Nothing, \"/b\", answer)", 1)]
+    [InlineData("If(allowed.Contains(copy), answer, \"/b\")", 1)]
+    [InlineData("answer.Substring(answer.IndexOf(\"{\"))", 1)]
+    [InlineData("If(answer.IndexOf(\"&\") < 0, answer, \"/b\")", 0)]
+    [InlineData("If(InStr(answer, \"&\") > 0, \"/b\", answer)", 0)]
     public void OnlyTheTextOfTheAnswerCounts(string expression, int count) => Assert.Equal(count,
         Find("SUPER-AI-003", Ask + $"""<ui:StartProcess DisplayName="Run" FileName="convert.exe" Arguments="[{System.Security.SecurityElement.Escape(expression)}]" />""").Length);
 
@@ -72,6 +79,9 @@ public sealed class AiRuleTests
         Assert.Equal(0, Count(If("valid", Ask + Set("answer", "\"/quiet\"")) + Run));
         Assert.Equal(1, Count(Ask + Set("copy", "answer") + Set("answer", "\"/quiet\"") + Run.Replace("[answer]", "[copy]")));
         Assert.Equal(1, Count(Ask + Set("answer", "answer.Trim()") + Run));
+        // Both steps of a branch run, so the second one always stores a new value.
+        Assert.Equal(0, Count(Ask + If("valid", Set("answer", "\"/quiet\"") + Run)));
+        Assert.Equal(1, Count(Ask + If("valid", Set("answer", "\"/quiet\""), Run)));
         Assert.Equal(0, Count($"<Parallel>{Ask}{Run}</Parallel>"));
         // The model hides the conditions between the steps of a flowchart. A sequence inside one is complete.
         Assert.Equal(0, Count(Ask + $"<Flowchart><FlowStep>{Run}</FlowStep></Flowchart>"));
@@ -86,6 +96,15 @@ public sealed class AiRuleTests
     [InlineData("answer <> \"\"", 1)]
     [InlineData("answer IsNot Nothing", 1)]
     [InlineData("answer.Length > 0", 1)]
+    [InlineData("answer.Trim <> \"\"", 1)]
+    [InlineData("answer.ToString <> \"\"", 1)]
+    [InlineData("String.Empty <> CStr(answer).Trim()", 1)]
+    [InlineData("String.IsNullOrEmpty(answer.Trim())", 1)]
+    [InlineData("answer.Trim().Equals(\"\")", 1)]
+    [InlineData("Len(answer) > 0", 1)]
+    [InlineData("answer.Trim = \"report\"", 0)]
+    [InlineData("answer = String.Concat(\"re\", \"port\")", 0)]
+    [InlineData("answer.IndexOf(\"&\") < 0", 0)]
     [InlineData("copy = \"report\"", 1)]
     public void AConditionIsACheckUnlessItOnlyAsksForAnEmptyText(string condition, int count) =>
         Assert.Equal(count, Find("SUPER-AI-003", Ask + If(condition, Run)).Length);
@@ -101,6 +120,38 @@ public sealed class AiRuleTests
             """ + Run));
         Assert.Single(Find("SUPER-AI-003", Ask + """<ui:LogMessage Message="[answer]" />""" + Run));
     }
+
+    // The condition of a loop is an activity and no argument.
+    [Theory]
+    [InlineData("While", "Not allowed.Contains(answer)", 0)]
+    [InlineData("DoWhile", "Not allowed.Contains(answer)", 0)]
+    [InlineData("DoWhile", "answer.Trim = \"\"", 1)]
+    [InlineData("ui:InterruptibleDoWhile", "Not allowed.Contains(answer)", 0)]
+    public void TheConditionOfALoopIsACheck(string loop, string condition, int count) => Assert.Equal(count, Find("SUPER-AI-003", $"""
+        <{loop} DisplayName="Until it fits"><{loop}.Condition><VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="{System.Security.SecurityElement.Escape(condition)}" /></{loop}.Condition>
+          <{loop}.Body><Sequence>{Ask}</Sequence></{loop}.Body></{loop}>
+        """ + Run).Length);
+
+    [Theory]
+    [InlineData("""<g:CheckOutputPolicy Text="[answer]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", 0)]
+    [InlineData("""<j:ValidateJsonSchema Data="[answer]" xmlns:j="clr-namespace:Super.Json.Activities" />""", 0)]
+    [InlineData("""<a:ValidateDataTable DataTable="[answer]" xmlns:a="clr-namespace:Super.Activities" />""", 0)]
+    [InlineData("""<ui:IsMatch Input="[answer]" />""", 0)]
+    [InlineData("""<Switch x:TypeArguments="x:String" Expression="[answer]" />""", 0)]
+    [InlineData("""<a:ValidateArguments xmlns:a="clr-namespace:Super.Activities"><a:ValidateArguments.Rules><InArgument x:TypeArguments="x:String" x:Key="Answer">required; values a, b</InArgument></a:ValidateArguments.Rules></a:ValidateArguments>""", 0)]
+    [InlineData("""<a:ValidateArguments xmlns:a="clr-namespace:Super.Activities"><a:ValidateArguments.Rules><InArgument x:TypeArguments="x:String" x:Key="copy">required; values answer</InArgument></a:ValidateArguments.Rules></a:ValidateArguments>""", 1)]
+    [InlineData("""<g:CheckOutputPolicy Text="[copy]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", 1)]
+    [InlineData("""<g:CheckOutputPolicy SafeText="[valid]" xmlns:g="clr-namespace:Super.Guardrails.Activities" />""", 1)]
+    public void AnActivityThatChecksTheAnswerCounts(string check, int count) => Assert.Equal(count, Find("SUPER-AI-003", Ask + check + Run).Length);
+
+    // Text from outside is not screened by a condition.
+    [Fact]
+    public void AConditionIsNoGuardrail() => Assert.Single(Messages("SUPER-AI-004", Workflow("""
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="contract" /></Sequence.Variables>
+          <pdf:ReadPDFText DisplayName="Read" Text="[contract]" xmlns:pdf="clr-namespace:UiPath.PDF.Activities" />
+          <ai:GenerateChatCompletion DisplayName="Ask" Prompt="[If(contract.StartsWith(&quot;y&quot;), contract, &quot;&quot;)]" xmlns:ai="clr-namespace:UiPath.OpenAI.IntegrationService.Activities" />
+        </Sequence>
+        """)));
 
     // Two variables with one name are different variables.
     [Fact]
@@ -120,11 +171,48 @@ public sealed class AiRuleTests
     [InlineData("If allowed.Contains(command) Then System.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
     [InlineData("System.Diagnostics.Process.Start(\"cmd.exe\", folder)\nresult = command.Trim()", 0)]
     [InlineData("result = command.Trim()", 0)]
-    public void CodeCountsOnlyWhereItPassesTheAnswerOn(string code, int count) => Assert.Equal(count, Find("SUPER-AI-003", Ask + $"""
-        <ui:InvokeCode DisplayName="Code" Language="VBNet" Code="{System.Security.SecurityElement.Escape(code).Replace("\n", "&#xA;")}"><ui:InvokeCode.Arguments>
+    // An assignment is no comparison.
+    [InlineData("Dim copy = command\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)", 1)]
+    [InlineData("Dim copy As String = command\nSystem.Diagnostics.Process.Start(\"cmd.exe\", copy)", 1)]
+    [InlineData("texts(0) = command : System.Diagnostics.Process.Start(\"cmd.exe\", command)", 1)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\ninfo.Arguments = command", 1)]
+    [InlineData("Dim valid = command = \"/quiet\"\nIf valid Then System.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
+    [InlineData("Dim valid = allowed.Contains(command)\nIf valid Then System.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
+    [InlineData("If command = \"\" Then Return\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)", 1)]
+    [InlineData("Select Case command\nCase \"/a\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)\nEnd Select", 0)]
+    // Only the last value that is always stored counts.
+    [InlineData("Dim line = command\nline = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 0)]
+    [InlineData("command = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
+    [InlineData("Dim line = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)\nline = command", 0)]
+    [InlineData("Dim line = \"/c \"\nline &= command\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 1)]
+    [InlineData("Dim line = command, other = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", other)", 0)]
+    [InlineData("Dim other = \"/quiet\", line = command\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 1)]
+    [InlineData("Dim line = command\nIf folder Is Nothing Then line = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 1)]
+    [InlineData("Dim line = command\nIf folder Is Nothing Then\nline = \"/quiet\"\nEnd If\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 1)]
+    [InlineData("Dim line = command\nIf folder Is Nothing Then\nline = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)\nEnd If", 0)]
+    [InlineData("Dim line = command\nIf folder Is Nothing Then\nline = \"/quiet\"\nElse\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)\nEnd If", 1)]
+    [InlineData("Dim line = command\nFor Each item In folder\nline = \"/quiet\"\nNext\nSystem.Diagnostics.Process.Start(\"cmd.exe\", line)", 1)]
+    public void CodeCountsOnlyWhereItPassesTheAnswerOn(string code, int count) => Assert.Equal(count, InCode("VBNet", code));
+
+    [Theory]
+    [InlineData("var line = command; line = \"/quiet\"; System.Diagnostics.Process.Start(\"cmd.exe\", line);", 0)]
+    [InlineData("var line = command; if (folder == null) line = \"/quiet\"; System.Diagnostics.Process.Start(\"cmd.exe\", line);", 1)]
+    [InlineData("var line = command; if (folder == null) { line = \"/quiet\"; } System.Diagnostics.Process.Start(\"cmd.exe\", line);", 1)]
+    [InlineData("var line = command; { line = \"/quiet\"; System.Diagnostics.Process.Start(\"cmd.exe\", line); }", 0)]
+    [InlineData("var line = \"/c \"; line += command; System.Diagnostics.Process.Start(\"cmd.exe\", line);", 1)]
+    [InlineData("var copy = command; System.Diagnostics.Process.Start(\"cmd.exe\", command);", 1)]
+    [InlineData("if (command is not null) System.Diagnostics.Process.Start(\"cmd.exe\", command);", 1)]
+    [InlineData("if (command.Trim() != \"\") System.Diagnostics.Process.Start(\"cmd.exe\", command);", 1)]
+    [InlineData("if (allowed.Contains(command)) System.Diagnostics.Process.Start(\"cmd.exe\", command);", 0)]
+    [InlineData("switch (command) { case \"/a\": System.Diagnostics.Process.Start(\"cmd.exe\", command); break; }", 0)]
+    [InlineData("System.Diagnostics.Process.Start(\"cmd.exe\", command switch { \"a\" => \"/a\", _ => \"/b\" });", 0)]
+    public void CSharpCodeCountsOnlyWhereItPassesTheAnswerOn(string code, int count) => Assert.Equal(count, InCode("CSharp", code));
+
+    private static int InCode(string language, string code) => Find("SUPER-AI-003", Ask + $"""
+        <ui:InvokeCode DisplayName="Code" Language="{language}" Code="{System.Security.SecurityElement.Escape(code).Replace("\n", "&#xA;")}"><ui:InvokeCode.Arguments>
           <InArgument x:TypeArguments="x:String" x:Key="command">[answer]</InArgument><InArgument x:TypeArguments="x:String" x:Key="folder">[copy]</InArgument>
         </ui:InvokeCode.Arguments></ui:InvokeCode>
-        """).Length);
+        """).Length;
 
     // A copy of a copy must not exhaust the stack or the patience of the user.
     [Fact]
@@ -150,6 +238,19 @@ public sealed class AiRuleTests
     public void AnAddressInAVariableIsRead() => Assert.Single(Find("SUPER-AI-003", Set("copy", "\"https://api.openai.com/v1/responses\"") + """
         <ui:HttpClient DisplayName="Call" EndPoint="[copy]"><ui:HttpClient.Result><OutArgument x:TypeArguments="x:String">[answer]</OutArgument></ui:HttpClient.Result></ui:HttpClient>
         """ + Run));
+
+    [Fact]
+    public void OnlyAnAddressThatReachesTheRequestCounts()
+    {
+        const string Model = "\"https://api.openai.com/v1/responses\"", Orders = "\"https://orders.contoso.com\"";
+        const string Call = """
+            <ui:HttpClient DisplayName="Call" EndPoint="[copy]"><ui:HttpClient.Result><OutArgument x:TypeArguments="x:String">[answer]</OutArgument></ui:HttpClient.Result></ui:HttpClient>
+            """;
+        Assert.Empty(Find("SUPER-AI-003", Set("copy", Model) + Set("copy", Orders) + Call + Run));
+        Assert.Empty(Find("SUPER-AI-003", Set("copy", Orders) + Call + Run + Set("copy", Model)));
+        Assert.Single(Find("SUPER-AI-003", Set("copy", Model) + If("valid", Set("copy", Orders)) + Call + Run));
+        Assert.Empty(Find("SUPER-AI-003", If("valid", Set("copy", Model) + Run, Set("copy", Orders) + Call + Run)));
+    }
 
     // Integration Service hides the connector in the design of its one activity.
     [Theory]
@@ -197,6 +298,10 @@ public sealed class AiRuleTests
     [InlineData("npx", "{\"-y\", \"orders-server\"}", 1)]
     [InlineData("C:\\nodejs\\NPX.cmd", "{\"-y\", \"orders-server@latest\"}", 1)]
     [InlineData("cmd", "{\"/c\", \"npx\", \"-y\", \"orders-server\"}", 1)]
+    [InlineData("dnx", "{\"My.Server\", \"--version\", copy, \"--yes\"}", 0)]
+    [InlineData("dnx", "{\"My.Server\", copy, \"--yes\"}", 0)]
+    [InlineData("dotnet", "{\"tool\", \"exec\", \"My.Server\", \"--version\", copy}", 0)]
+    [InlineData("dnx", "{\"My.Server\", \"--yes\"}", 1)]
     [InlineData("npx", "{\"--unknown\", \"orders-server\"}", 0)]
     [InlineData("npx", "{copy, \"orders-server\"}", 0)]
     [InlineData("npx", "copy.Split(\" \"c)", 0)]
@@ -226,6 +331,80 @@ public sealed class AiRuleTests
     public void AnOptionInAConstantVariableIsRead() => Assert.Single(Find("SUPER-AI-006",
         Set("copy", "\"-p Test --dangerously-skip-permissions\"") + """<ui:StartProcess FileName="claude" Arguments="[copy]" />"""));
 
+    [Fact]
+    public void OnlyOptionsThatReachTheAgentCount()
+    {
+        const string Free = "\"-p Test --dangerously-skip-permissions\"", Asking = "\"-p Test\"";
+        const string Start = """<ui:StartProcess FileName="claude" Arguments="[copy]" />""";
+        Assert.Empty(Find("SUPER-AI-006", Set("copy", Free) + Set("copy", Asking) + Start));
+        Assert.Empty(Find("SUPER-AI-006", Set("copy", Asking) + Start + Set("copy", Free)));
+        Assert.Empty(Find("SUPER-AI-006", Set("copy", Free) + """<ui:InvokeWorkflowFile Result="[copy]"><ui:InvokeWorkflowFile.Arguments><OutArgument x:TypeArguments="x:String" x:Key="out">[copy]</OutArgument></ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile>""" + Start));
+        Assert.Single(Find("SUPER-AI-006", Set("copy", Asking) + If("valid", Set("copy", Free)) + Start));
+        Assert.Single(Find("SUPER-AI-006", $"<Flowchart><FlowStep>{Set("copy", Free)}</FlowStep><FlowStep>{Start}</FlowStep></Flowchart>"));
+        // A default counts until a step replaces it, and another scope has another variable.
+        string Scope(string activities) => $"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="copy" Default="--yolo --dangerously-skip-permissions" /></Sequence.Variables>{activities}</Sequence>
+            """;
+        Assert.Single(Find("SUPER-AI-006", Scope(Start)));
+        Assert.Empty(Find("SUPER-AI-006", Scope(Set("copy", Asking) + Start)));
+        Assert.Empty(Find("SUPER-AI-006", Scope("") + Start));
+    }
+
+    [Theory]
+    [InlineData("claude", "-p &quot;Never run claude --dangerously-skip-permissions here&quot;", 0)]
+    [InlineData("claude", "-p &quot;Never run gemini --yolo here&quot;", 0)]
+    [InlineData("&quot;C:\\Program Files\\claude.exe&quot;", "-p &quot;Never use --dangerously-skip-permissions here&quot;", 0)]
+    [InlineData("&quot;C:\\Program Files\\claude.exe&quot;", "-p &quot;Fix the build&quot; --dangerously-skip-permissions", 1)]
+    [InlineData("cmd", "/c &quot;claude -p Test --dangerously-skip-permissions&quot;", 1)]
+    [InlineData("bash", "-c &quot;claude -p 'Run gemini'; gemini -p 'Never codex --yolo' --yolo&quot;", 1)]
+    public void APromptStartsNoAgent(string program, string arguments, int count) =>
+        Assert.Equal(count, Find("SUPER-AI-006", $"""<ui:StartProcess FileName="{program}" Arguments="{arguments}" />""").Length);
+
+    [Theory]
+    [InlineData("Process.Start(\"gemini\", \"-p Review\")\nProcess.Start(\"npx\", \"-y prettier\")", 0)]
+    [InlineData("Process.Start(\"cursor-agent\", \"-p Review\") : Process.Start(\"git\", \"push -f\")", 0)]
+    [InlineData("Process.Start(\"npx\", \"-y prettier\")\nProcess.Start(\"gemini\", \"-p Review -y\")", 1)]
+    [InlineData("Console.WriteLine(\"claude --dangerously-skip-permissions\")", 0)]
+    [InlineData("Console.WriteLine(\"claude --dangerously-skip-permissions\")\nProcess.Start(\"notepad.exe\")", 0)]
+    [InlineData("Shell(\"claude --dangerously-skip-permissions\")", 1)]
+    [InlineData("shell.AddScript(\"claude -p 'Fix the build' --dangerously-skip-permissions\")", 1)]
+    [InlineData("Dim options = \"--dangerously-skip-permissions\"\nProcess.Start(\"claude\", \"-p Test \" & options)", 1)]
+    [InlineData("Dim options = \"--dangerously-skip-permissions\"\noptions = \"-p Test\"\nProcess.Start(\"claude\", options)", 0)]
+    [InlineData("Dim options = \"-p Test\"\noptions &= \" --dangerously-skip-permissions\"\nProcess.Start(\"claude\", options)", 1)]
+    [InlineData("Dim info As New ProcessStartInfo(\"claude\")\ninfo.Arguments = \"--dangerously-skip-permissions\"", 1)]
+    [InlineData("Dim info As ProcessStartInfo = New ProcessStartInfo(\"claude\")\ninfo.ArgumentList.Add(\"--dangerously-skip-permissions\")", 1)]
+    [InlineData("Dim first = New ProcessStartInfo(\"claude\"), second = New ProcessStartInfo(\"other\")\nsecond.Arguments = \"--dangerously-skip-permissions\"", 0)]
+    [InlineData("Dim info = New ProcessStartInfo() With {.Arguments = \"--dangerously-skip-permissions\", .FileName = \"claude\"}", 1)]
+    [InlineData("With New ProcessStartInfo(\"claude\")\n.Arguments = \"--dangerously-skip-permissions\"\nEnd With", 1)]
+    [InlineData("With p.StartInfo\n.FileName = \"claude\"\n.Arguments = \"--dangerously-skip-permissions\"\nEnd With", 1)]
+    [InlineData("p.StartInfo.Arguments = \"--dangerously-skip-permissions\"\np.StartInfo.FileName = \"claude\"", 1)]
+    [InlineData("p.StartInfo.FileName = \"claude\"\np.StartInfo.Arguments = \"-p Test\"\np.Start()\np.StartInfo.FileName = \"other\"\np.StartInfo.Arguments = \"--dangerously-skip-permissions\"", 0)]
+    [InlineData("Dim info As New ProcessStartInfo(\"claude\")\ninfo.Arguments = \"--dangerously-skip-permissions\"\ninfo.Arguments = \"-p Test\"", 0)]
+    [InlineData("dialog.FileName = \"claude --dangerously-skip-permissions\"", 0)]
+    public void OnlyTheCommandLinesOfCodeCount(string code, int count) => Assert.Equal(count, AgentsInCode("VBNet", code));
+
+    [Theory]
+    [InlineData("Process.Start(new ProcessStartInfo { FileName = \"claude\", Arguments = \"--dangerously-skip-permissions\" });", 1)]
+    [InlineData("var info = new ProcessStartInfo(\"claude\") { ArgumentList = { \"-p\", \"--dangerously-skip-permissions\" } };", 1)]
+    [InlineData("ProcessStartInfo info = new(\"claude\"); info.Arguments += \"--dangerously-skip-permissions\";", 1)]
+    [InlineData("var p = new Process { StartInfo = { FileName = \"claude\", Arguments = \"--dangerously-skip-permissions\" } };", 1)]
+    [InlineData("const string tool = \"claude\"; Process.Start(tool, $\"-p {task} --dangerously-skip-permissions\");", 1)]
+    [InlineData("Process.Start(\"gemini\", \"-p Review\"); Process.Start(\"npx\", \"-y prettier\");", 0)]
+    [InlineData("Process.Start(new ProcessStartInfo(\"claude\")); var note = new { Arguments = \"--dangerously-skip-permissions\" };", 0)]
+    public void OnlyTheCommandLinesOfCSharpCodeCount(string code, int count) => Assert.Equal(count, AgentsInCode("CSharp", code));
+
+    private static int AgentsInCode(string language, string code) => Find("SUPER-AI-006",
+        $"""<ui:InvokeCode Language="{language}" Code="{System.Security.SecurityElement.Escape(code).Replace("\n", "&#xA;")}" />""").Length;
+
+    // Variables that hold each other's text.
+    [Fact]
+    public void ManyVariablesInCodeEnd()
+    {
+        string code = "Dim a = \"x\"\n" + string.Concat(Enumerable.Repeat("a = a & a & a & a\n", 2000)) + "Process.Start(\"claude\", a)";
+        Assert.Equal(0, AgentsInCode("VBNet", code));
+        Assert.Equal(0, InCode("VBNet", code));
+    }
+
     [Theory]
     [InlineData("valid", 1)]
     [InlineData("True", 1)]
@@ -234,7 +413,7 @@ public sealed class AiRuleTests
     [InlineData("rows.Count > 0", 0)]
     [InlineData("Now < in_Deadline", 0)]
     public void ALoopWithACountOrATimeInItsConditionHasALimit(string condition, int count) => Assert.Equal(count, Find("SUPER-AI-007", $"""
-        <While DisplayName="Loop"><While.Condition><InArgument x:TypeArguments="x:Boolean">[{System.Security.SecurityElement.Escape(condition)}]</InArgument></While.Condition>
+        <While DisplayName="Loop"><While.Condition><VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="{System.Security.SecurityElement.Escape(condition)}" /></While.Condition>
           <While.Body><Sequence>{Ask}</Sequence></While.Body></While>
         """).Length);
 
@@ -254,6 +433,18 @@ public sealed class AiRuleTests
         Assert.Equal(0, Count(Timed(Loop(Ask))));
         Assert.Equal(1, Count(Loop(Timed(Ask))));
         Assert.Equal(0, Count(Loop(Ask + If("number > 5", "<ui:Break />"))));
+        // Assign does not tell the type of its value. The variable does.
+        Assert.Equal(0, Count(Loop(Ask + Set("valid", "number < 5", "x:Boolean"))));
+        Assert.Equal(1, Count(Loop(Ask + Set("number", "number + 1", "x:Int32"))));
+        // The condition of the inner loop starts again in each round. A check of the budget counts for both.
+        string Counting(string body) => Loop(body).Replace("[valid]", "[number &lt; 3]");
+        Assert.Equal(1, Count(Loop(Counting(Ask))));
+        Assert.Equal(0, Count(Counting(Ask)));
+        Assert.Equal(0, Count(Loop(Loop("<gov:GetAiUsageSummary xmlns:gov=\"clr-namespace:Super.Governance.Activities\" />" + Ask))));
+        // What Comment Out holds never runs.
+        string Off(string body) => $"<ui:CommentOut><ui:CommentOut.Body>{body}</ui:CommentOut.Body></ui:CommentOut>";
+        Assert.Equal(1, Count(Loop(Ask + Off("<gov:GetAiUsageSummary xmlns:gov=\"clr-namespace:Super.Governance.Activities\" />"))));
+        Assert.Equal(1, Count(Loop(Ask + Off(If("number > 5", "<ui:Break />")))));
         Assert.Equal(0, Count($"<ui:CommentOut><ui:CommentOut.Body>{Loop(Ask)}</ui:CommentOut.Body></ui:CommentOut>"));
         Assert.Equal(0, Count(Ask));
     }

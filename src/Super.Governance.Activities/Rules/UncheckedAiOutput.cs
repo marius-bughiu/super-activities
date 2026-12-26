@@ -6,15 +6,16 @@ namespace Super.Governance.Activities;
 // SUPER-AI-003. The output of a model or an agent becomes part of a command, a script or a query, and nothing checks it before.
 internal static class UncheckedAiOutput
 {
-    private const string Flag = "System.Boolean";
     // These can check what they receive. The rule sees neither the code nor the other workflow.
     internal static readonly string[] Unseen =
         ["UiPath.Core.Activities.InvokeWorkflowFile", "UiPath.Core.Activities.InvokeCode"];
     private static readonly string[] Checks =
     [
-        "Super.Guardrails.Activities.CheckOutputPolicy", "Super.Json.Activities.ValidateJsonSchema", "Super.Activities.ValidateArguments",
-        "Super.Activities.ValidateDataTable", "UiPath.Core.Activities.IsMatch", "System.Activities.Statements.Switch`1",
+        "Super.Guardrails.Activities.CheckOutputPolicy", "Super.Json.Activities.ValidateJsonSchema", "Super.Activities.ValidateDataTable",
+        "UiPath.Core.Activities.IsMatch", "System.Activities.Statements.Switch`1",
     ];
+    // The key of each rule is the name of the variable to check.
+    private const string NamedChecks = "Super.Activities.ValidateArguments";
     private static readonly (string Type, string[] Names)[] Inputs =
     [
         .. DynamicCommands.Inputs,
@@ -41,7 +42,7 @@ internal static class UncheckedAiOutput
                     yield return Report(activity, argument, $"{call} in the code", found);
         }
 
-        ValueFlow Flow() => flow ??= new(scan, activity => AiSteps.WritesText(scan, activity), activity => Checked(scan, activity));
+        ValueFlow Flow() => flow ??= new(scan, activity => AiSteps.WritesText(scan, activity), activity => Checked(scan, activity), inline: true);
     }
 
     private static Finding Report(IActivityModel activity, ActivityMember member, string use, (IActivityModel Source, string Variable) found) =>
@@ -53,9 +54,9 @@ internal static class UncheckedAiOutput
         string type = AnalyzerModels.TypeName(activity);
         bool all = Checks.Contains(type) || Unseen.Contains(type) && (scan.ReadCode(activity) is not { } code || ProcessCode.Find(code) is null);
         foreach (var member in WorkflowScan.Members(activity))
-            if (member.Target is { } target ? scan.Read(activity, target) is { Tokens: [{ Value: var name }] } variable && variable.TypeOf(name) == Flag
-                : member.Model is IArgumentModel { Direction: not ArgumentDirection.Out } input && (all || WorkflowScan.TypeName(input.Type) == Flag))
+            if (type == NamedChecks && member.Model is IArgumentModel { Direction: not ArgumentDirection.Out })
+                yield return scan.ReadName(activity, member.Name);
+            else if (scan.IsTest(activity, member) || all && member.Model is IArgumentModel { Direction: not ArgumentDirection.Out })
                 yield return scan.Read(activity, member.Model);
     }
-
 }

@@ -59,7 +59,7 @@ public sealed class RuleFixtureTests : IDisposable
         foreach (var element in fixture.DescendantsAndSelf())
         {
             foreach (var attribute in element.Attributes())
-                if (attribute.Value is ['[', .., ']'] || attribute.Name.LocalName == "Code" && (string?)element.Attribute("Language") == "VBNet")
+                if (attribute.Value is ['[', .., ']'] || attribute.Name.LocalName == "ExpressionText" || attribute.Name.LocalName == "Code" && (string?)element.Attribute("Language") == "VBNet")
                     attribute.Value = Change(attribute.Value);
             if (!element.HasElements && element.Value.Trim() is ['[', .., ']'] expression)
                 element.Value = Change(expression);
@@ -93,6 +93,29 @@ public sealed class RuleFixtureTests : IDisposable
         var findings = RuleRunner.Rules().OfType<Rule<IWorkflowModel>>().SelectMany(rule =>
             RuleRunner.Run(rule.Id, workflow).InspectionMessages.Cast<ActivityMessage>(), (rule, finding) => (rule.Id, finding.ActivityDisplayName));
         Assert.Equal(expected.Order(), findings.Order());
+    }
+
+    // The rules read any XML. The condition of a loop is an activity, unlike the one of If, and only the runtime refuses an argument there.
+    [Theory]
+    [InlineData("Cli/VisualBasic/Main.xaml")]
+    [InlineData("Cli/CSharp/Main.xaml")]
+    [InlineData("Fixtures/VisualBasic/SUPER-AI-007.xaml")]
+    [InlineData("Fixtures/CSharp/SUPER-AI-007.xaml")]
+    public void TheRuntimeAcceptsTheConditionsOfTheLoops(string file)
+    {
+        var document = XElement.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file)));
+        var loops = document.Descendants().Where(element => element.Name.LocalName is "While" or "InterruptibleWhile" or "InterruptibleDoWhile").ToArray();
+        Assert.NotEmpty(loops);
+        var context = new System.Xaml.XamlSchemaContext([typeof(System.Activities.Activity).Assembly,
+            typeof(Microsoft.VisualBasic.Activities.VisualBasicValue<>).Assembly, typeof(object).Assembly]);
+        foreach (var condition in loops.Select(loop => loop.Elements().Single(child => child.Name.LocalName.EndsWith(".Condition", StringComparison.Ordinal))))
+        {
+            // The activities of UiPath are not here, and their loops have the same property.
+            var loop = new XElement(document.Name.Namespace + "While", document.Attributes().Where(attribute => attribute.IsNamespaceDeclaration),
+                new XElement(document.Name.Namespace + "While.Condition", condition.Elements()));
+            using var reader = new System.Xaml.XamlXmlReader(loop.CreateReader(), context);
+            Assert.NotNull(Assert.IsType<System.Activities.Statements.While>(System.Xaml.XamlServices.Load(reader)).Condition);
+        }
     }
 
     [Fact]

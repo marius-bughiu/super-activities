@@ -33,6 +33,9 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
     {
         ["LogMessage.Message"] = new(Type: "System.Object"),
         ["WriteLine.Text"] = new(),
+        // Assign without a type argument declares both as plain arguments.
+        ["Assign.To"] = new(Type: "System.Activities.OutArgument", Direction: ArgumentDirection.Out),
+        ["Assign.Value"] = new(Type: "System.Activities.InArgument"),
         ["HttpClient.EndPoint"] = new("Request URL"),
         ["HttpClient.Body"] = new(),
         ["HttpClient.Password"] = new(),
@@ -229,7 +232,8 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
                 parts.Arguments.AddRange(entries);
         }
         else if (items is [{ Name.LocalName: "InArgument" or "OutArgument" or "InOutArgument" } argument])
-            parts.Arguments.Add(Argument(argument, label));
+            parts.Arguments.Add(Argument(argument, label, owner.Name.LocalName == "Assign" && owner.Attribute(X + "TypeArguments") is null
+                ? Members.GetValueOrDefault($"Assign.{slot}")?.Type : null));
         else if (Slots.Contains(slot) || items.Any(item => Wrappers.Contains(item.Name.LocalName)))
             foreach (var item in items)
                 Child(item, parts);
@@ -293,10 +297,10 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         });
     }
 
-    private static IArgumentModel Argument(XElement item, string label)
+    private static IArgumentModel Argument(XElement item, string label, string? type = null)
     {
         var (expression, literal) = Content(item);
-        return Argument(label, Clr((string?)item.Attribute(X + "TypeArguments") ?? "x:Object", item), item.Name.LocalName switch
+        return Argument(label, type ?? Clr((string?)item.Attribute(X + "TypeArguments") ?? "x:Object", item), item.Name.LocalName switch
         {
             "OutArgument" => ArgumentDirection.Out, "InOutArgument" => ArgumentDirection.InOut, _ => ArgumentDirection.In,
         }, expression, literal);

@@ -28,7 +28,7 @@ internal static class AiSteps
         return entry.ConnectorIn is not { } design ? entry.Kind
             : connectors.GetValueOrDefault(AiCatalog.ConnectorKey(Text(design)) ?? "")?.Kind ?? connectors.GetValueOrDefault(Text("UiPathActivityTypeId") ?? "")?.Kind;
 
-        bool IsHost(string name) => WorkflowScan.Member(activity, name, "Request URL") is { } url && scan.Trace(activity, url.Model, constants: false)
+        bool IsHost(string name) => WorkflowScan.Member(activity, name, "Request URL") is { } url && scan.TraceBefore(activity, url.Model)
             .SelectMany(value => value.Literals).Any(literal => AiCatalog.HostOf(hosts, literal.Text.Replace(SecretScanner.Hole, 'x')) is not null);
         string? Text(string name) => WorkflowScan.Member(activity, name)?.Model.DefinedExpression is { } text ? WorkflowScan.Unquote(text) : null;
     }

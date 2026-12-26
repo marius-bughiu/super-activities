@@ -157,13 +157,16 @@ internal sealed class CredentialText
 
     private static bool IsText(string? type) => WorkflowScan.TypeName(type) is "System.String" or "System.Object";
 
-    // A length, a null check or a comparison reveals nothing worth reporting.
-    internal static bool OnlyChecks(Expression value, int start, int end)
+    // A length, a null check or a comparison reveals nothing worth reporting. In the statements of VB code, assigns tells
+    // which "=" stores a value.
+    internal static bool OnlyChecks(Expression value, int start, int end, Func<int, bool>? assigns = null)
     {
         (start, end) = Unwrap(value, start, end);
-        return IsMeasured(value, end) || IsComparison(value, end) || IsComparison(value, start - 1)
+        return IsMeasured(value, end) || Compares(end) || Compares(start - 1)
             || value.Enclosing(start) is >= 0 and var open
                 && (value.IsWord(open - 1, Checks) || IsMeasured(value, value.After(open)) || IsSearched(value, open, start));
+
+        bool Compares(int index) => IsComparison(value, index) && assigns?.Invoke(index) != true;
     }
 
     // Only a number or a Boolean remains of the value that ends before end.
@@ -205,7 +208,7 @@ internal sealed class CredentialText
     ];
 
     // Includes brackets, casts, functions and members that pass the same text on, as in CStr(x).Trim.
-    private static (int Start, int End) Unwrap(Expression value, int start, int end)
+    internal static (int Start, int End) Unwrap(Expression value, int start, int end)
     {
         while (true)
             if (value.At(end).Is(".") && value.IsWord(end + 1, SameText))

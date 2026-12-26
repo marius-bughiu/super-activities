@@ -14,7 +14,7 @@
     </Sequence.Variables>
     <While DisplayName="Until the model is done">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
       </While.Condition>
       <While.Body>
         <openai:GenerateChatCompletion DisplayName="Review: loop until the answer fits">
@@ -29,7 +29,7 @@
     </While>
     <ui:InterruptibleDoWhile DisplayName="Until the document is read" MaxIterations="0">
       <ui:InterruptibleDoWhile.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">!finished</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">!finished</mca:CSharpValue>
       </ui:InterruptibleDoWhile.Condition>
       <ui:InterruptibleDoWhile.Body>
         <openai:GenerateTextCompletion DisplayName="Review: loop with a flag" />
@@ -37,7 +37,7 @@
     </ui:InterruptibleDoWhile>
     <ui:InterruptibleWhile DisplayName="With a maximum" MaxIterations="5">
       <ui:InterruptibleWhile.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
       </ui:InterruptibleWhile.Condition>
       <ui:InterruptibleWhile.Body>
         <openai:GenerateChatCompletion DisplayName="Limited by the loop">
@@ -52,7 +52,7 @@
     </ui:InterruptibleWhile>
     <While DisplayName="With a counter">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done" &amp;&amp; attempts &lt; 3</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done" &amp;&amp; attempts &lt; 3</mca:CSharpValue>
       </While.Condition>
       <While.Body>
         <openai:GenerateChatCompletion DisplayName="Limited by a counter">
@@ -67,7 +67,7 @@
     </While>
     <While DisplayName="With a budget">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
       </While.Condition>
       <While.Body>
         <Sequence DisplayName="Protected">
@@ -88,7 +88,7 @@
         <ActivityAction x:TypeArguments="Activity">
           <While DisplayName="With a time limit">
             <While.Condition>
-              <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue></InArgument>
+              <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
             </While.Condition>
             <While.Body>
               <openai:GenerateChatCompletion DisplayName="Limited by time">
@@ -106,7 +106,7 @@
     </ui:TimeoutScope>
     <While DisplayName="Without AI">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean"><mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue></InArgument>
+        <mca:CSharpValue x:TypeArguments="x:Boolean">answer != "done"</mca:CSharpValue>
       </While.Condition>
       <While.Body>
         <http:NetHttpRequest DisplayName="Another service" RequestUrl="https://orders.contoso.com/api" />

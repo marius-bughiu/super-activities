@@ -6,8 +6,9 @@ namespace Super.Governance.Activities;
 // SUPER-AI-005. An MCP server that starts in whatever version is the newest, or that the list of the policy does not contain.
 internal static class McpServers
 {
-    // Stand-ins for an argument that is only known at run time: an option, a package without a version and one with it in each notation.
-    private static readonly string[] Unknown = ["--yes", "x", "x@1.2.3", "x==1.2.3", "x@sha256:" + new string('0', 64)];
+    // Stand-ins for an argument that is only known at run time: an option, a package without a version, one with it in each notation
+    // and a version alone.
+    private static readonly string[] Unknown = ["--yes", "x", "x@1.2.3", "x==1.2.3", "x@sha256:" + new string('0', 64), "1.2.3", "--version=1.2.3"];
 
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {

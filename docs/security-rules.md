@@ -56,11 +56,15 @@ calls a model or an agent. Document Understanding does not count here, because i
 
 The rule is silent if the workflow checks the variable, or a copy of it, in any place. These count as a check:
 
-- a condition or an assignment to a Boolean, unless it only asks whether the text is empty,
+- a condition, also the one of a loop, or an assignment to a Boolean, unless it only asks whether the text is empty,
 - **Check Output Policy**, **Validate JSON Schema**, **Validate Arguments**, **Validate Data Table**, **Is Match** and **Switch**,
 - **Invoke Workflow File** and **Invoke Code** that receive the variable, because they can contain a check.
 
+An expression can also check the value that it passes on, as in `If(allowed.Contains(answer), answer, "report")`. This counts for the place that
+receives the result. For **Validate Arguments**, the name in **Rules** counts, not the text of the rule.
+
 Code that starts a program itself does not count for other activities. A condition on the variable in that code silences the finding for the code.
+If the code replaces the value in every case before the start, the rule gives no finding.
 
 The rule does not judge how good a check is. It also stays silent for a length, a number, a comparison, the key of a lookup and text that is
 encoded for a URL.
@@ -102,7 +106,9 @@ The parameter does not change what runs. Use the MCP setting or a [signed policy
 ## SUPER-AI-006
 
 The rule reports a coding agent that starts with an option that removes its questions. It reads **Invoke PowerShell**, **Start Process**, **Open
-Application**, the Python script activities and the text in **Invoke Code**. It also knows agents that start through their npm package.
+Application** and the Python script activities. In **Invoke Code** it reads the text that starts a program: the arguments of `Process.Start`,
+`Shell` and `AddScript`, and the program and arguments of a `ProcessStartInfo`. It also knows agents that start through their npm package.
+A prompt in quotes that names an agent or an option gives no finding.
 
 | Agent | Options |
 | --- | --- |
@@ -124,7 +130,8 @@ The rule reports an AI step inside **While** or **Do While** if nothing in the w
 - **Max iterations** has a value. Blank, 0 and -1 count as no limit.
 - A **Timeout Scope** is around the loop.
 - **Get AI Usage Summary** is in the loop.
-- A condition or a Boolean value in the loop reads a number, a count or a time, such as `attempts < 3` or `Now < deadline`.
+- A condition or a Boolean value in the loop reads a number, a count or a time, such as `attempts < 3` or `Now < deadline`. The condition
+  of a loop inside does not count, because it starts again in each round. Activities in **Comment Out** do not count either.
 
 The rule does not check whether the limit works. **For Each** ends with its list and gives no finding. The rule does not see a loop
 that a flowchart or state machine draws with arrows.
@@ -374,6 +381,8 @@ count or list what you suppress, so record the reason with the change. To turn a
 - SUPER-AI-003 and SUPER-AI-004 follow a value only from an earlier step to a later step of the same sequence, or from an activity to the steps inside it.
   They follow nothing between the steps of a flowchart or a state machine, because the model hides the conditions there. So they miss findings and
   a clean result is no proof.
+- SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value that a later step stores,
+  or that another step always replaces before, does not count.
 - The model does not show the conditions of flow decisions, switches and transitions.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a

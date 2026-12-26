@@ -122,7 +122,7 @@
         sap2010:Annotation.AnnotationText="Runs in a container without a network." sap2010:WorkflowViewState.IdRef="InvokeCode_5" />
     <While DisplayName="Until the answer fits" sap2010:WorkflowViewState.IdRef="While_1">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean">[answer &lt;&gt; &quot;done&quot;]</InArgument>
+        <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="answer &lt;&gt; &quot;done&quot;" />
       </While.Condition>
       <web:HttpClient DisplayName="SUPER-AI-007 loop without a limit" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_6">
         <web:HttpClient.Result>
@@ -132,7 +132,7 @@
     </While>
     <While DisplayName="At most three times" sap2010:WorkflowViewState.IdRef="While_2">
       <While.Condition>
-        <InArgument x:TypeArguments="x:Boolean">[attempts &lt; 3]</InArgument>
+        <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="attempts &lt; 3" />
       </While.Condition>
       <web:HttpClient DisplayName="Limited request" EndPoint="https://api.openai.com/v1/responses" sap2010:WorkflowViewState.IdRef="HttpClient_7">
         <web:HttpClient.Result>

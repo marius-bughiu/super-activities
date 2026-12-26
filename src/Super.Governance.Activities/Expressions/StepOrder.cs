@@ -1,0 +1,86 @@
+using Super.Shared;
+using UiPath.Studio.Analyzer.Models;
+
+namespace Super.Governance.Activities;
+
+// The order in which the steps of a workflow run, as far as the model shows it. A step counts as earlier only if one Sequence runs both.
+internal sealed class StepOrder
+{
+    private const string Sequence = "System.Activities.Statements.Sequence";
+    private static readonly string[] Hidden = ["System.Activities.Statements.Flowchart", "System.Activities.Statements.StateMachine"];
+
+    private readonly Dictionary<IActivityModel, (IActivityModel? Parent, int Position, int Depth)> _places = new(ReferenceEqualityComparer.Instance);
+
+    internal StepOrder(IActivityModel? root)
+    {
+        var pending = new Stack<IActivityModel>();
+        if (root is not null && _places.TryAdd(root, (null, 0, 0)))
+            pending.Push(root);
+        while (pending.TryPop(out var parent))
+        {
+            int position = 0, depth = _places[parent].Depth + 1;
+            foreach (var child in parent.Children ?? [])
+                if (child is not null && _places.TryAdd(child, (parent, position++, depth)))
+                    pending.Push(child);
+        }
+    }
+
+    // The steps that can store the value which the use reads. A step does not count if a later one always stores a new value before the use.
+    internal IEnumerable<T> Reaching<T>(IEnumerable<T> writes, Func<T, IActivityModel> step, IActivityModel use)
+    {
+        var possible = writes.Where(write => step(write) != use && !Precedes(use, step(write))).ToArray();
+        IActivityModel? last = null;
+        foreach (var write in possible)
+            if (AlwaysPrecedes(step(write), use) && (last is null || Precedes(last, step(write))))
+                last = step(write);
+        if (last is not null)
+            possible = possible.Where(write => step(write) == last || Precedes(last, step(write))).ToArray();
+        return possible.Where(write => !possible.Any(other => step(other) != step(write) && IsAlwaysAfter(step(other), step(write)) && Precedes(step(other), use)));
+    }
+
+    // The first step ends before the second one starts, or it contains it. The model does not show the conditions of a flowchart
+    // or a state machine. One of them can check the value, so nothing is followed into them or out of them.
+    internal bool Precedes(IActivityModel first, IActivityModel second)
+    {
+        if (first == second || Meet(first, second) is not { } meeting)
+            return false;
+        return (meeting.Common == first || AnalyzerModels.TypeName(meeting.Common) == Sequence && meeting.First < meeting.Second)
+            && !Between(meeting.Common, first).Concat(Between(meeting.Common, second)).Any(step => Hidden.Contains(AnalyzerModels.TypeName(step)));
+    }
+
+    private IEnumerable<IActivityModel> Between(IActivityModel outer, IActivityModel step)
+    {
+        while (step != outer && _places[step].Parent is { } parent && (step = parent) != outer)
+            yield return step;
+    }
+
+    // Whenever the earlier step ran, the later one runs too. Only sequences stand between it and the one that they share.
+    private bool IsAlwaysAfter(IActivityModel later, IActivityModel earlier) => Precedes(earlier, later)
+        && Between(Meet(earlier, later)!.Value.Common, later).All(step => AnalyzerModels.TypeName(step) == Sequence);
+
+    // The closest activity that contains both, and the positions of its children that lead to them. A position is -1 for the activity itself.
+    private (IActivityModel Common, int First, int Second)? Meet(IActivityModel first, IActivityModel second)
+    {
+        if (!_places.TryGetValue(first, out var left) || !_places.TryGetValue(second, out var right))
+            return null;
+        int from = -1, to = -1;
+        while (first != second)
+            if (left.Depth >= right.Depth)
+            {
+                if (left.Parent is null)
+                    return null;
+                (first, from) = (left.Parent, left.Position);
+                left = _places[first];
+            }
+            else
+            {
+                (second, to) = (right.Parent!, right.Position);
+                right = _places[second];
+            }
+        return (first, from, to);
+    }
+
+    // Whenever the use runs, the step ran before. Only sequences stand between it and the one that they share.
+    private bool AlwaysPrecedes(IActivityModel step, IActivityModel use) => Precedes(step, use)
+        && Meet(step, use)!.Value.Common is var common && common != step && Between(common, step).All(outer => AnalyzerModels.TypeName(outer) == Sequence);
+}

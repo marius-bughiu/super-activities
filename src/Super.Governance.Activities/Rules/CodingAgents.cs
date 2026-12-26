@@ -21,6 +21,9 @@ internal static class CodingAgents
         Agent("Cursor CLI", "cursor-agent", null, "--force|-f|--yolo"),
     ];
 
+    // A script starts a few agents. More of them would only cost time.
+    private const int MaxAgents = 50;
+
     // A prompt can name an option without setting it.
     private static readonly Regex Prompt = Pattern("""
         "[^"\n]*[ \t][^"\n]*"|'[^'\n]*[ \t][^'\n]*'
@@ -38,7 +41,7 @@ internal static class CodingAgents
             var lines = new List<string> { "" };
             foreach (var input in inputs)
             {
-                var texts = scan.Trace(activity, input.Model, constants: false).SelectMany(value => value.Literals)
+                var texts = scan.TraceBefore(activity, input.Model).SelectMany(value => value.Literals)
                     .Where(literal => literal.IsValue).Select(literal => literal.Text).Distinct().Take(10).ToArray();
                 if (texts.Length > 0)
                     lines = lines.SelectMany(line => texts.Select(text => $"{line} {text}")).ToList();
@@ -46,7 +49,7 @@ internal static class CodingAgents
             var member = inputs.Length > 0 ? inputs[^1] : default;
             if (scan.ReadCode(activity) is { } code)
             {
-                lines = [string.Join(" ", code.Literals.Select(literal => literal.Text))];
+                lines = ProcessCode.CommandLines(code).ToList();
                 member = WorkflowScan.Member(activity, "Code") ?? default;
             }
             foreach (var (name, option) in lines.SelectMany(Find).DistinctBy(found => found.Name))
@@ -54,19 +57,22 @@ internal static class CodingAgents
         }
     }
 
+    // Reads the agents from left to right. The prompt of the first one can name another agent with its options.
     private static IEnumerable<(string Name, string Option)> Find(string line)
     {
-        foreach (var (name, program, option) in Agents)
-            foreach (Match start in program.Matches(line))
-            {
-                // Another command can follow in the same script.
-                string rest = Prompt.Replace(line[(start.Index + start.Length)..], " ").Split('\n', '|', ';', '&')[0];
-                if (option.Match(rest) is { Success: true } found)
-                {
-                    yield return (name, found.Groups["option"].Value);
-                    break;
-                }
-            }
+        for (int count = 0; count < MaxAgents; count++)
+        {
+            var (agent, start) = Agents.Select(agent => (Agent: agent, Start: agent.Program.Match(line))).Where(found => found.Start.Success)
+                .OrderBy(found => found.Start.Index).FirstOrDefault();
+            if (start is null)
+                yield break;
+            // A quoted path ends behind the program.
+            line = line[(start.Index + start.Length)..];
+            line = Prompt.Replace(line[0] is '"' or '\'' ? line[1..] : line, " ");
+            // Another command can follow in the same script.
+            if (agent.Option.Match(line.Split('\n', '|', ';', '&')[0]) is { Success: true } found)
+                yield return (agent.Name, found.Groups["option"].Value);
+        }
     }
 
     private static (string, Regex, Regex) Agent(string name, string program, string? package, string options) => (name,

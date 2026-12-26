@@ -4,8 +4,8 @@ using UiPath.Studio.Analyzer.Models;
 namespace Super.Governance.Activities;
 
 // Follows a value backwards from the place that uses it to the activity that returned it, through the
-// variables of one workflow. A step counts as earlier only if one Sequence runs both, so the two branches
-// of an If and the steps of a flowchart, a state machine or a Parallel never lead to a result.
+// variables of one workflow. StepOrder tells which steps are earlier, so the two branches of an If and
+// the steps of a flowchart, a state machine or a Parallel never lead to a result.
 internal sealed class ValueFlow
 {
     // The step gives a variable its value. A source has no inputs. Any other value comes from the inputs, and from an unknown place if there are none.
@@ -13,8 +13,6 @@ internal sealed class ValueFlow
 
     // A long chain of copies must not exhaust the stack of Studio.
     private const int MaxSteps = 200;
-    private const string Sequence = "System.Activities.Statements.Sequence";
-    private static readonly string[] Hidden = ["System.Activities.Statements.Flowchart", "System.Activities.Statements.StateMachine"];
     // These return the content of their input in another form.
     private static readonly string[] Parsers =
         ["UiPath.Web.Activities.DeserializeJson`1", "UiPath.Web.Activities.DeserializeJsonArray", "UiPath.Web.Activities.DeserializeXml"];
@@ -26,28 +24,22 @@ internal sealed class ValueFlow
     // The result can never carry the text into a command, or it carries it as one encoded part.
     private static readonly string[] Encoders = ["EscapeDataString", "UrlEncode", "ToBase64String"];
     // An empty text is no danger, so asking for it is no check of the content.
-    private static readonly string[] BlankTests = ["IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull"];
+    private static readonly string[] BlankTests = ["IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull", "Len"];
+
+    // A position says nothing about the content, unless the expression compares it.
+    private static readonly string[] Positions = ["IndexOf", "IndexOfAny", "LastIndexOf", "LastIndexOfAny", "InStr", "InStrRev"];
 
     private readonly WorkflowScan _scan;
-    private readonly Dictionary<IActivityModel, (IActivityModel? Parent, int Position, int Depth)> _places = new(ReferenceEqualityComparer.Instance);
+    private readonly bool _inline;
     private readonly Dictionary<(object? Scope, string Name), List<Definition>> _definitions = [];
     private readonly Dictionary<Definition, IActivityModel?> _origins = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<(object? Scope, string Name)> _checked = [];
 
     // checks returns the values that an activity checks. A variable in one of them counts as checked everywhere, whatever the check does.
-    internal ValueFlow(WorkflowScan scan, Func<IActivityModel, bool> isSource, Func<IActivityModel, IEnumerable<Expression>> checks)
+    // With inline, an expression can also check the value that it passes on, as in If(allowed.Contains(answer), answer, "none").
+    internal ValueFlow(WorkflowScan scan, Func<IActivityModel, bool> isSource, Func<IActivityModel, IEnumerable<Expression>> checks, bool inline = false)
     {
-        _scan = scan;
-        var pending = new Stack<IActivityModel>();
-        if (scan.Workflow.Root is { } root && _places.TryAdd(root, (null, 0, 0)))
-            pending.Push(root);
-        while (pending.TryPop(out var parent))
-        {
-            int position = 0, depth = _places[parent].Depth + 1;
-            foreach (var child in parent.Children ?? [])
-                if (child is not null && _places.TryAdd(child, (parent, position++, depth)))
-                    pending.Push(child);
-        }
+        (_scan, _inline) = (scan, inline);
         foreach (var activity in scan.Activities)
             Define(activity, isSource(activity));
 
@@ -57,14 +49,14 @@ internal sealed class ValueFlow
         while (reads.TryDequeue(out var name))
             if (_checked.Add(name))
                 foreach (var (step, inputs) in _definitions.GetValueOrDefault(name) ?? [])
-                    foreach (string source in (inputs ?? []).SelectMany(value => Names(value, Carries)))
+                    foreach (string source in (inputs ?? []).SelectMany(value => Carried(value)))
                         reads.Enqueue(scan.Declaration(step, source));
     }
 
     // The source that the value comes from and the variable that brings it, or null.
     internal (IActivityModel Source, string Variable)? Find(IActivityModel use, Expression value)
     {
-        foreach (string name in Names(value, Carries))
+        foreach (string name in Carried(value))
             if (Origin(use, name, 0) is { } source)
                 return (source, name);
         return null;
@@ -75,15 +67,11 @@ internal sealed class ValueFlow
         var declaration = _scan.Declaration(use, name);
         if (steps > MaxSteps || _checked.Contains(declaration) || !_definitions.TryGetValue(declaration, out var definitions))
             return null;
-        var earlier = definitions.Where(definition => Precedes(definition.Step, use)).ToArray();
-        foreach (var definition in earlier)
+        foreach (var definition in _scan.Order.Reaching(definitions.Where(definition => _scan.Order.Precedes(definition.Step, use)), definition => definition.Step, use))
         {
-            // Another step stores a new value on the way.
-            if (earlier.Any(other => other.Step != definition.Step && IsAlwaysAfter(other.Step, definition.Step)))
-                continue;
             if (!_origins.TryGetValue(definition, out var origin))
                 _origins[definition] = origin = definition.Inputs is null ? definition.Step
-                    : definition.Inputs.SelectMany(input => Names(input, Carries)).Select(input => Origin(definition.Step, input, steps + 1)).FirstOrDefault(source => source is not null);
+                    : definition.Inputs.SelectMany(input => Carried(input)).Select(input => Origin(definition.Step, input, steps + 1)).FirstOrDefault(source => source is not null);
             if (origin is not null)
                 return origin;
         }
@@ -132,10 +120,24 @@ internal sealed class ValueFlow
     private static IEnumerable<string> Names(Expression value, Func<Expression, int, bool> condition) => Enumerable.Range(0, value.Tokens.Count)
         .Where(index => value.IsReference(index) && condition(value, index)).Select(index => value.Tokens[index].Value).Distinct();
 
-    // The text of the variable can become part of the result. A comparison, a length, a number and the key of a lookup cannot bring it there.
-    internal static bool Carries(Expression value, int index)
+    // Names of the variables whose text the value passes on without a check of its own.
+    private IEnumerable<string> Carried(Expression value) => Names(value, (_, index) => Carries(value, index))
+        .Where(name => !_inline || !Names(value, (_, index) => Asks(value, index) && IsQuestion(value, index)).Contains(name, value.CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase));
+
+    // Only a decision, a length or a comparison depends on the variable here.
+    internal static bool Asks(Expression value, int index, Func<int, bool>? assigns = null)
     {
-        if (!value.IsDynamic || CredentialText.OnlyChecks(value, index, index + 1))
+        if (CredentialText.OnlyChecks(value, index, index + 1, assigns))
+            return true;
+        var (start, end) = CredentialText.Unwrap(value, index, index + 1);
+        return value.CSharp ? value.IsWord(end, "switch") || value.At(start - 1).Is("(") && value.IsWord(start - 2, "switch")
+            : value.IsWord(start - 1, "Case") && value.IsWord(start - 2, "Select");
+    }
+
+    // The text of the variable can become part of the result. A comparison, a length, a number and the key of a lookup cannot bring it there.
+    internal static bool Carries(Expression value, int index, Func<int, bool>? assigns = null)
+    {
+        if (!value.IsDynamic || Asks(value, index, assigns))
             return false;
         for (int open = value.Enclosing(index); open >= 0; open = value.Enclosing(open))
         {
@@ -152,54 +154,22 @@ internal sealed class ValueFlow
     // The value asks about the variable, and about more than whether it is empty.
     internal static bool IsQuestion(Expression value, int index)
     {
-        if (value.Enclosing(index) is >= 0 and var open && value.IsWord(open - 1, BlankTests))
+        var (start, end) = CredentialText.Unwrap(value, index, index + 1);
+        int open = value.Enclosing(start);
+        if (value.IsWord(open - 1, BlankTests) || value.At(end).Is(".") && value.IsWord(end + 1, "Equals") && value.At(end + 2).Is("(") && IsBlank(end + 3))
             return false;
-        foreach (int other in new[] { index - 2, index + 2 })
-            if (CredentialText.IsComparison(value, (index + other) / 2)
-                && (value.IsNothing(other) || value.At(other) is { Kind: TokenKind.Text, Value: "" } || value.IsWord(other, "String", "string", "Empty", "vbNullString")))
-                return false;
-        return true;
-    }
-
-    // The first step ends before the second one starts, or it contains it. The model does not show the conditions of a flowchart
-    // or a state machine. One of them can check the value, so nothing is followed into them or out of them.
-    private bool Precedes(IActivityModel first, IActivityModel second)
-    {
-        if (first == second || Meet(first, second) is not { } meeting)
+        // is not null has one word more.
+        if (CredentialText.IsComparison(value, end) && IsBlank(value.IsWord(end + 1, "not") ? end + 2 : end + 1)
+            || CredentialText.IsComparison(value, start - 1) && IsBlank(start - 2))
             return false;
-        return (meeting.Common == first || AnalyzerModels.TypeName(meeting.Common) == Sequence && meeting.First < meeting.Second)
-            && !Between(meeting.Common, first).Concat(Between(meeting.Common, second)).Any(step => Hidden.Contains(AnalyzerModels.TypeName(step)));
-    }
+        bool method = value.At(end).Is(".") && value.IsWord(end + 1, Positions);
+        if (!method && !value.IsWord(open - 1, Positions))
+            return true;
+        int close = method ? value.At(end + 2).Is("(") ? value.After(end + 2) : end + 2 : value.After(open);
+        return IsSign(close) || IsSign((method ? start : value.Start(close)) - 1) && !value.At((method ? start : value.Start(close)) - 1).Is("=");
 
-    private IEnumerable<IActivityModel> Between(IActivityModel outer, IActivityModel step)
-    {
-        while (step != outer && _places[step].Parent is { } parent && (step = parent) != outer)
-            yield return step;
-    }
-
-    // Whenever the earlier step ran, the later one runs too. Only sequences stand between it and the one that they share.
-    private bool IsAlwaysAfter(IActivityModel later, IActivityModel earlier) => Precedes(earlier, later)
-        && Between(Meet(earlier, later)!.Value.Common, later).All(step => AnalyzerModels.TypeName(step) == Sequence);
-
-    // The closest activity that contains both, and the positions of its children that lead to them. A position is -1 for the activity itself.
-    private (IActivityModel Common, int First, int Second)? Meet(IActivityModel first, IActivityModel second)
-    {
-        if (!_places.TryGetValue(first, out var left) || !_places.TryGetValue(second, out var right))
-            return null;
-        int from = -1, to = -1;
-        while (first != second)
-            if (left.Depth >= right.Depth)
-            {
-                if (left.Parent is null)
-                    return null;
-                (first, from) = (left.Parent, left.Position);
-                left = _places[first];
-            }
-            else
-            {
-                (second, to) = (right.Parent!, right.Position);
-                right = _places[second];
-            }
-        return (first, from, to);
+        bool IsBlank(int other) => value.IsNothing(other) || value.At(other) is { Kind: TokenKind.Text, Value: "" } 
+            || value.IsWord(other, "Empty", "vbNullString") || value.IsWord(other, "String", "string") && value.IsWord(other + 2, "Empty");
+        bool IsSign(int sign) => value.At(sign) is { Kind: TokenKind.Symbol, Value: "=" or "==" or "<>" or "!=" or "<" or ">" or "<=" or ">=" };
     }
 }

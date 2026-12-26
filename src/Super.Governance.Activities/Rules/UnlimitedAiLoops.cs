@@ -31,7 +31,7 @@ internal static class UnlimitedAiLoops
             string type = AnalyzerModels.TypeName(activity);
             timed |= type == Timeout;
             // A limit of the inner loop does not limit the outer one.
-            if (!timed && Loops.Contains(type) && !IsLimited(scan, activity))
+            if (!timed && Loops.Contains(type) && !IsLimited(scan, active, activity))
                 loop = activity;
             foreach (var child in activity.Children ?? [])
                 if (child is not null)
@@ -40,7 +40,8 @@ internal static class UnlimitedAiLoops
     }
 
     // A maximum, a budget check in the loop, or a condition in the loop that reads a number or a time and so can count.
-    private static bool IsLimited(WorkflowScan scan, IActivityModel loop)
+    // A loop inside asks its own condition again for each round of the outer loop, so that condition limits only the inner one.
+    private static bool IsLimited(WorkflowScan scan, HashSet<IActivityModel> active, IActivityModel loop)
     {
         if (WorkflowScan.Member(loop, "MaxIterations")?.Model.DefinedExpression is { } maximum
             && maximum.Trim() is not ("" or "0" or "-1" or "Nothing" or "null"))
@@ -48,18 +49,15 @@ internal static class UnlimitedAiLoops
         var pending = new Stack<IActivityModel>([loop]);
         while (pending.TryPop(out var activity))
         {
-            if (AnalyzerModels.TypeName(activity) == Budget
-                || WorkflowScan.Members(activity).Any(member => Asks(activity, member) && Counts(scan.Read(activity, member.Model))))
+            string type = AnalyzerModels.TypeName(activity);
+            if (type == Budget || (activity == loop || !Loops.Contains(type))
+                && WorkflowScan.Members(activity).Any(member => scan.IsTest(activity, member) && Counts(scan.Read(activity, member.Model))))
                 return true;
             foreach (var child in activity.Children ?? [])
-                if (child is not null)
+                if (child is not null && active.Contains(child))
                     pending.Push(child);
         }
         return false;
-
-        // The condition of a loop has no type in the model of some versions.
-        bool Asks(IActivityModel activity, ActivityMember member) => WorkflowScan.SameName(member.Name, "Condition")
-            || member.Model is IArgumentModel { Direction: ArgumentDirection.In } input && WorkflowScan.TypeName(input.Type) == "System.Boolean";
     }
 
     private static bool Counts(Expression condition) => Enumerable.Range(0, condition.Tokens.Count).Any(index => condition.At(index).IsNumber
