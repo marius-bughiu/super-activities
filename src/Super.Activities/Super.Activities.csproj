@@ -5,8 +5,8 @@
     <PackageId>M.Super.Activities</PackageId>
     <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
     <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
-    <Description>Standalone UiPath workflow activities. Retry With Backoff retries a body with bounded delays, exception filters, a condition, cleanup and an optional deadline. Poll Until waits for a value to meet a condition within a time limit. Validate Arguments and Validate Data Table find every problem, raise one business exception or return a list and separate valid rows from error rows.</Description>
-    <PackageTags>UiPathActivities UiPath RPA workflow retry backoff jitter poll wait timeout resilience validation arguments DataTable IBAN Luhn REFramework</PackageTags>
+    <Description>Standalone UiPath workflow activities. Retry With Backoff retries a body with bounded delays, exception filters, a condition, cleanup and an optional deadline. Poll Until waits for a value to meet a condition within a time limit. Validate Arguments and Validate Data Table find every problem, raise one business exception or return a list and separate valid rows from error rows. Render Template and Render Template File build text and HTML from a template and data. Validate Template finds mistakes in a template.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow retry backoff jitter poll wait timeout resilience validation arguments DataTable IBAN Luhn REFramework template HTML email</PackageTags>
     <MinVerTagPrefix>M.Super.Activities-v</MinVerTagPrefix>
   </PropertyGroup>
 

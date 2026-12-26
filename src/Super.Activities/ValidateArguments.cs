@@ -77,7 +77,7 @@ public sealed class ValidateArguments : CodeActivity
         }
         IsValid?.Set(context, errors.Count == 0);
         Errors?.Set(context, errors.ToArray());
-        if (errors.Count > 0 && RuleGrid.Throws(context, ThrowOnInvalid)) throw ValidationReport.Failure(Name, errors);
+        if (errors.Count > 0 && StepSettings.IsOn(context, ThrowOnInvalid)) throw ValidationReport.Failure(Name, errors);
     }
 
     private static bool IsInScope(LocationReferenceEnvironment? environment, string name)

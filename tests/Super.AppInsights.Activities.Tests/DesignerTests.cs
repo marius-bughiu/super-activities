@@ -230,6 +230,63 @@ public sealed class DesignerTests
         Assert.Equal(new DataValidationError("Amount", 2, "number", "The value must be a number."), Assert.Single(error.Errors));
     }
 
+    [Fact]
+    public async Task RenderTemplateBindsTheTemplateAndItsData()
+    {
+        var data = new Dictionary<string, string> { ["Name"] = "<Ada>" };
+        var activity = new RenderTemplate { Template = "{{Name}}", Data = new InArgument<object>(_ => data) };
+        using var model = Assert.IsType<RenderTemplateViewModel>(CreateDesigner(typeof(RenderTemplate)));
+        await model.InitializeAsync(Values(activity));
+        Assert.Same(activity.Template, model.Template.Value);
+        AssertPrincipal(model.Template, model.Data);
+        AssertRenderer((activity.Data, activity.Culture, activity.EncodeHtml, activity.Strict, activity.Result),
+            (model.Data, model.Culture, model.EncodeHtml, model.Strict, model.Result));
+
+        model.Template.Value = "[{{Name}}]";
+        Assert.Contains(nameof(activity.Template), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+        activity.Template = model.Template.Value;
+        Assert.Equal("[&lt;Ada&gt;]", WorkflowInvoker.Invoke(activity)["Result"]);
+    }
+
+    [Fact]
+    public async Task RenderTemplateFileBindsThePathAndTheData()
+    {
+        var activity = new RenderTemplateFile { TemplateFile = "Templates/mail.html", Data = new InArgument<object>(_ => new object()) };
+        using var model = Assert.IsType<RenderTemplateFileViewModel>(CreateDesigner(typeof(RenderTemplateFile)));
+        await model.InitializeAsync(Values(activity));
+        Assert.Same(activity.TemplateFile, model.TemplateFile.Value);
+        AssertPrincipal(model.TemplateFile, model.Data);
+        AssertRenderer((activity.Data, activity.Culture, activity.EncodeHtml, activity.Strict, activity.Result),
+            (model.Data, model.Culture, model.EncodeHtml, model.Strict, model.Result));
+    }
+
+    [Fact]
+    public async Task ValidateTemplateOffersTextAndFile()
+    {
+        var activity = new ValidateTemplate { Template = "{{Name}}", Errors = new Variable<TemplateError[]>("errors") };
+        using var model = Assert.IsType<ValidateTemplateViewModel>(CreateDesigner(typeof(ValidateTemplate)));
+        await model.InitializeAsync(Values(activity));
+        Assert.All(new DesignProperty[] { model.Template, model.TemplateFile }, property => Assert.Equal((true, false), (property.IsPrincipal, property.IsRequired)));
+        Assert.Same(activity.Template, model.Template.Value);
+        Assert.Same(activity.TemplateFile, model.TemplateFile.Value);
+        Assert.Same(activity.IsValid, model.IsValid.Value);
+        Assert.Same(activity.Errors, model.Errors.Value);
+    }
+
+    private static void AssertPrincipal(params DesignProperty[] properties) =>
+        Assert.All(properties, property => Assert.Equal((true, true), (property.IsPrincipal, property.IsRequired)));
+
+    private static void AssertRenderer(
+        (InArgument<object> Data, InArgument<string> Culture, InArgument<bool> EncodeHtml, InArgument<bool> Strict, OutArgument<string> Result) activity,
+        (DesignInArgument<object> Data, DesignInArgument<string> Culture, DesignInArgument<bool> EncodeHtml, DesignInArgument<bool> Strict, DesignOutArgument<string> Result) model)
+    {
+        Assert.Same(activity.Data, model.Data.Value);
+        Assert.Same(activity.Culture, model.Culture.Value);
+        Assert.Same(activity.EncodeHtml, model.EncodeHtml.Value);
+        Assert.Same(activity.Strict, model.Strict.Value);
+        Assert.Same(activity.Result, model.Result.Value);
+    }
+
     private static DisplayPropertyValue[] Values(Activity activity) =>
     [
         .. activity.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)

@@ -1,0 +1,93 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.ComponentModel</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Private.Xml</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Template checks">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="sd:DataTable" Name="orders" Default="[New System.Data.DataTable()]" />
+      <Variable x:TypeArguments="x:String" Name="text" />
+      <Variable x:TypeArguments="super:TemplateError[]" Name="problems" />
+    </Sequence.Variables>
+    <InvokeMethod DisplayName="Add the column Customer" MethodName="Add">
+      <InvokeMethod.TargetObject>
+        <InArgument x:TypeArguments="sd:DataColumnCollection">[orders.Columns]</InArgument>
+      </InvokeMethod.TargetObject>
+      <InArgument x:TypeArguments="x:String">Customer</InArgument>
+      <InArgument x:TypeArguments="s:Type">[GetType(System.String)]</InArgument>
+    </InvokeMethod>
+    <InvokeMethod DisplayName="Add the column Amount" MethodName="Add">
+      <InvokeMethod.TargetObject>
+        <InArgument x:TypeArguments="sd:DataColumnCollection">[orders.Columns]</InArgument>
+      </InvokeMethod.TargetObject>
+      <InArgument x:TypeArguments="x:String">Amount</InArgument>
+      <InArgument x:TypeArguments="s:Type">[GetType(System.Decimal)]</InArgument>
+    </InvokeMethod>
+    <ForEach x:TypeArguments="s:Object[]" DisplayName="Add the orders" Values="[New Object()() {New Object() {&quot;Miller &amp; Sons&quot;, 1250.5D}, New Object() {&quot;&lt;b&gt;Ada&lt;/b&gt;&quot;, 99D}}]">
+      <ActivityAction x:TypeArguments="s:Object[]">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="s:Object[]" Name="order" />
+        </ActivityAction.Argument>
+        <InvokeMethod DisplayName="Add the row" MethodName="Add">
+          <InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="sd:DataRowCollection">[orders.Rows]</InArgument>
+          </InvokeMethod.TargetObject>
+          <InArgument x:TypeArguments="s:Object[]">[order]</InArgument>
+        </InvokeMethod>
+      </ActivityAction>
+    </ForEach>
+    <super:RenderTemplate DisplayName="Write two orders" Template="{}{{Title}}: {{#each Orders}}{{@number}}. {{Customer}} {{Amount:N2}} {{../Currency}}{{#unless @last}}, {{/unless}}{{/each}}" Result="[text]"
+        Data="[New System.Collections.Generic.Dictionary(Of String, Object) From {{&quot;Title&quot;, &quot;Orders&quot;}, {&quot;Currency&quot;, &quot;EUR&quot;}, {&quot;Orders&quot;, orders}}]" />
+    <WriteLine DisplayName="Show the orders" Text="[text]" />
+    <super:RenderTemplate DisplayName="Write German numbers" Template="{}{{#each this}}{{Amount:N2}} {{/each}}" Culture="de-DE" Data="[orders]" Result="[text]" />
+    <WriteLine DisplayName="Show the numbers" Text="[text]" />
+    <super:ValidateTemplate DisplayName="Check an incomplete template" Template="{}{{#each Orders}}" Errors="[problems]" />
+    <WriteLine DisplayName="Show the mistake" Text="[problems(0).ToString()]" />
+    <TryCatch DisplayName="Use an unknown name">
+      <TryCatch.Try>
+        <super:RenderTemplate DisplayName="Reject the name" Template="{}{{Curency}}" Data="[New System.Collections.Generic.Dictionary(Of String, Object)()]" Result="[text]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="super:TemplateException">
+          <ActivityAction x:TypeArguments="super:TemplateException">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="super:TemplateException" Name="failure" />
+            </ActivityAction.Argument>
+            <WriteLine DisplayName="Report the name" Text="[failure.Errors(0).ToString()]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <TryCatch DisplayName="Use a file outside of the project">
+      <TryCatch.Try>
+        <super:RenderTemplateFile DisplayName="Reject the path" TemplateFile="../secret.txt" Data="[orders]" Result="[text]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="super:TemplateException">
+          <ActivityAction x:TypeArguments="super:TemplateException">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="super:TemplateException" Name="failure" />
+            </ActivityAction.Argument>
+            <WriteLine DisplayName="Report the path" Text="[failure.Errors(0).ToString()]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <WriteLine DisplayName="Finish" Text="Template checks passed" />
+  </Sequence>
+</Activity>
