@@ -154,11 +154,12 @@ several known namespaces. Any other address does not tell the namespace, so such
 Put it in single quotes. An IdRef can contain a backtick.
 
 ```powershell
-uip rpa debug start --file-path Main.xaml --breakpoints 'workflowFile=Workflows/Post.xaml,activityIdRef=Throw_1'
+uip rpa debug start --project-dir ./InvoiceRobot --file-path Main.xaml --breakpoints 'workflowFile=Workflows/Post.xaml,activityIdRef=Throw_1'
 ```
 
-`--file-path` is the workflow to start and `workflowFile` is the one with the activity, both relative to the project folder. Check the location
-first if its basis is `matched`. Debugging runs the workflow for real, so use test data and test systems.
+[`--project-dir`](https://docs.uipath.com/uipath-cli/standalone/latest/user-guide/uip-rpa) is the project folder in the version that the job ran. Without
+it the command uses the current folder. `--file-path` is the workflow to start and `workflowFile` is the one with the activity, both relative to the project
+folder. Check the location first if its basis is `matched`. Debugging runs the workflow for real, so use test data and test systems.
 This hand-off is [not verified](robot-compatibility.md#job-traces).
 
 ## Output
