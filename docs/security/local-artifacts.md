@@ -205,6 +205,8 @@ disk cache** explicitly allows storage under the Robot's Windows account.
   The writer uses an encrypted `.bin.tmp` in the same directory and a
   `.bin.lock` file for cross-process file access. It requires a local fixed
   volume, a private directory owned by this user and no reparse points.
+  While another program uses one of these files, the activity waits up to five seconds. Other
+  requests in this executor that need no disk continue.
 - Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope)
   protects the complete index, including token lookup keys, access and
   refresh tokens, scopes and expiration. It does not isolate applications
