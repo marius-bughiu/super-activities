@@ -82,6 +82,8 @@ internal sealed class AvroSchema
                     return record;
                 case "enum":
                     if (!json.TryGetProperty("symbols", out var symbols) || symbols.ValueKind != JsonValueKind.Array) throw Fail("has an enum without symbols");
+                    if (symbols.EnumerateArray().Select(one => one.ToString()).GroupBy(one => one, StringComparer.Ordinal).Any(same => same.Count() > 1))
+                        throw Fail("has an enum with the same symbol twice");
                     return Register(new()
                     {
                         Kind = AvroKind.Enum,
@@ -107,7 +109,9 @@ internal sealed class AvroSchema
             string logical = Text(json, "logicalType");
             var known = (basis.Kind, logical) switch
             {
-                (AvroKind.Bytes or AvroKind.Fixed, "decimal") => Decimal(json),
+                (AvroKind.Bytes, "decimal") => Decimal(json, 1000),
+                // The digits that always fit in this many bytes with a sign.
+                (AvroKind.Fixed, "decimal") => Decimal(json, (int)Math.Min(1000, Math.Floor((8.0 * basis.Size - 1) * Math.Log10(2)))),
                 (AvroKind.Bytes, "big-decimal") => new(ColumnKind.Decimal, Precision: 1),
                 (AvroKind.String, "uuid") => new(ColumnKind.Uuid),
                 (AvroKind.Fixed, "uuid") when basis.Size == 16 => new(ColumnKind.Uuid),
@@ -138,10 +142,10 @@ internal sealed class AvroSchema
             _ => null
         };
 
-        private static ColumnType? Decimal(JsonElement json)
+        private static ColumnType? Decimal(JsonElement json, int most)
         {
             int precision = Number(json, "precision", 0), scale = Number(json, "scale", 0);
-            return precision is >= 1 and <= 1000 && scale >= 0 && scale <= precision ? new(ColumnKind.Decimal, Precision: precision, Scale: scale) : null;
+            return precision >= 1 && precision <= most && scale >= 0 && scale <= precision ? new(ColumnKind.Decimal, Precision: precision, Scale: scale) : null;
         }
 
         private AvroSchema Register(AvroSchema schema) =>
@@ -153,6 +157,7 @@ internal sealed class AvroSchema
             if (!ValidType.IsMatch(name)) throw Fail("has a type without a valid name");
             if (json.TryGetProperty("namespace", out var given) && !name.Contains('.')) space = given.ValueKind == JsonValueKind.String ? given.GetString()! : "";
             string full = Full(name, space);
+            if (!ValidType.IsMatch(full)) throw Fail("has a type without a valid namespace");
             return (full, full.LastIndexOf('.') is > 0 and var dot ? full[..dot] : "");
         }
 

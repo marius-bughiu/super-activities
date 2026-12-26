@@ -145,7 +145,8 @@ public sealed class PresetTests
         });
     }
 
-    [Theory, InlineData("Grafana Cloud", "Basic "), InlineData("Generic OTLP", "basic ")]
+    // Encoded spaces in front of the value mean nothing.
+    [Theory, InlineData("Grafana Cloud", "Basic "), InlineData("Generic OTLP", "basic "), InlineData("Grafana Cloud", " \t Basic ")]
     public void AnExplicitBasicHeaderAlsoProtectsWhatItEncodes(string preset, string scheme)
     {
         using var receiver = new Receiver();
@@ -159,7 +160,7 @@ public sealed class PresetTests
         Assert.Contains(receiver.Spans, span => span.Name == "Step");
         Assert.All(receiver.Requests, request =>
         {
-            Assert.Equal(scheme + Encoded(Pair), request.Headers["Authorization"]);
+            Assert.Equal(scheme.TrimStart() + Encoded(Pair), request.Headers["Authorization"]);
             Assert.DoesNotContain(Token, Encoding.UTF8.GetString(request.Body));
         });
     }

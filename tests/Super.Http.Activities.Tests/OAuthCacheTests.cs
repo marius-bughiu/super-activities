@@ -308,8 +308,46 @@ public sealed class OAuthCacheTests
         }
         finally { disk.Release.Set(); }
         await waiting.WaitAsync(Limit);
-        // The cache was cleared during the first read, so its answer does not count.
-        if (access == "read") Assert.Equal(["read", "write", "read", "read", "write"], disk.Accesses);
+        // The cache was cleared during the read, so its answer does not count, and the new token is only for this caller.
+        if (access == "read") Assert.Equal(["read", "write", "read"], disk.Accesses);
+    }
+
+    // The first use can spend the grant. A token without a lifetime is not kept, so a second request would send the grant again.
+    [Fact]
+    public async Task CallersThatOverlapShareTheDiskAndTheRequest()
+    {
+        var disk = new FakeDisk { HoldNext = "read" };
+        var cache = new OAuthCache(() => Now, disk);
+        var token = new OAuthResult("synthetic", null, "read", null);
+        int requests = 0;
+        var callers = Enumerable.Range(0, 5).Select(_ => cache.GetAsync(Key, true, TimeSpan.Zero, _ =>
+        {
+            Interlocked.Increment(ref requests);
+            return Task.FromResult(token);
+        }, default)).ToArray();
+        await disk.Held.Task.WaitAsync(Limit);
+        disk.Release.Set();
+        Assert.All(await Task.WhenAll(callers).WaitAsync(Limit), result => Assert.Same(token, result));
+        Assert.Equal(1, requests);
+        Assert.Equal(["read"], disk.Accesses);
+    }
+
+    [Fact]
+    public async Task AStoredTokenThatEndsTooEarlyForACallerIsReplaced()
+    {
+        var disk = new FakeDisk();
+        var (stored, fresh) = (Result(), Result(60));
+        await new OAuthCache(() => Now, disk).GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(stored), default);
+        disk.HoldNext = "read";
+        var cache = new OAuthCache(() => Now, disk);
+        var first = cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, default);
+        await disk.Held.Task.WaitAsync(Limit);
+        var second = cache.GetAsync(Key, true, TimeSpan.FromMinutes(20), _ => Task.FromResult(fresh), default);
+        disk.Release.Set();
+        Assert.Same(stored, await first.WaitAsync(Limit));
+        Assert.Same(fresh, await second.WaitAsync(Limit));
+        Assert.Same(fresh, await cache.GetAsync(Key, true, TimeSpan.Zero, Unexpected, default));
+        Assert.Equal(["read", "write", "read", "write"], disk.Accesses);
     }
 
     [Fact]

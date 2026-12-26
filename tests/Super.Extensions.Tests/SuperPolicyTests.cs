@@ -103,6 +103,18 @@ public sealed class SuperPolicyTests
     public void AServerNeedsBothLists(string rule, string? current, string? expected, bool overrides) =>
         Assert.Equal(new(expected, overrides), Apply("Super.Mcp.AllowedServers", rule, current));
 
+    [Fact]
+    public void LongServerListsNeitherStallTheRunNorAllowMore()
+    {
+        string Many(string tool, int count) => $$"""{"servers":[{{string.Join(',', Enumerable.Repeat($$"""{"url":"https://a.example/mcp","tools":["{{tool}}"]}""", count))}}]}""";
+        string Tools(int count) => Many(string.Join("\",\"", Enumerable.Range(0, count).Select(i => "tool" + i)), 1);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(new(Many("read_*", 1), true), Apply("Super.Mcp.AllowedServers", Many("read_*", 2000), Many("*", 2000)));
+        Assert.Equal(new(Tools(1500), false), Apply("Super.Mcp.AllowedServers", Tools(2000), Tools(1500)));
+        Assert.Equal(new("""{"servers":[]}""", true), Apply("Super.Mcp.AllowedServers", Tools(3000), Tools(3000)));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
+    }
+
     [Theory]
     [InlineData("""{"mode":"drop"}""", null, """{"mode":"drop"}""", false)]
     [InlineData("""{"mode":"drop"}""", """{"id":"own","mode":"mask"}""", """{"id":"own","mode":"drop"}""", true)]

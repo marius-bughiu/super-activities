@@ -109,9 +109,13 @@ internal static class HttpHeaders
     private static bool IsWhole(string number)
     {
         var parts = number.Split('e', 'E');
-        int point = parts[0].IndexOf('.');
-        int places = point < 0 ? 0 : parts[0][(point + 1)..].TrimEnd('0').Length;
-        return parts.Length == 1 ? places == 0 : int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int exponent) && exponent >= places;
+        string whole = parts[0].Split('.')[0];
+        // The digits without the zeros at the end. The number is whole if the point is not in front of one of them.
+        string digits = parts[0].Replace(".", "", StringComparison.Ordinal).TrimEnd('0');
+        if (digits.TrimStart('-', '0').Length == 0) return true;
+        int exponent = 0;
+        return (parts.Length == 1 || int.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)) &&
+            (long)whole.Length + exponent >= digits.Length;
     }
 
     // RFC 9110, section 5.6.2

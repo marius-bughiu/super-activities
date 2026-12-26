@@ -179,7 +179,8 @@ public sealed class ConnectionTests(MockCluster cluster) : IClassFixture<MockClu
 
     [Theory]
     [InlineData("127.0.0.1:1", KafkaAuthentication.None, "Local_Transport")]
-    [InlineData("synthetic.invalid:9092", KafkaAuthentication.None, "Local_Resolve")]
+    // Every system refuses this name without a question to a DNS server, which can take longer than the timeout.
+    [InlineData("synthetic-name-with-more-characters-than-a-part-of-a-dns-name-can-have.invalid:9092", KafkaAuthentication.None, "Local_Resolve")]
     // The simulation has no sign-in, so it refuses every user.
     [InlineData(null, KafkaAuthentication.Plain, "Local_Authentication")]
     public Task ConnectionErrorsNameTheCauseWithinTheTimeout(string? address, KafkaAuthentication method, string cause) =>

@@ -23,6 +23,7 @@ A job is a short process, and a computer can run several at once. OpenTelemetry 
    name of the computer form `service.instance.id`. So the number of series follows the largest number of
    jobs that ran at the same time. Every user of a computer has an own folder. If you configure an ID, Super adds a checksum of
    the path of the folder and the number of the slot. A random part would be new in every new container.
+   A run that stops waiting for its last request keeps its slot until the exporter has given up on that request.
 2. **A run starts each series with zero.** The first request has two points for a series: a zero one millisecond after the
    export before, or after the start of the run, and the total. OpenTelemetry describes this under
    [unknown start time](https://opentelemetry.io/docs/specs/otel/metrics/data-model/#cumulative-streams-handling-unknown-start-time). Prometheus sees a

@@ -12,8 +12,8 @@ internal interface IMetricSink : IWorkflowEventExtension
     /// <summary>False while the sink sends no metrics. Read when the run binds its extensions.</summary>
     bool AcceptsMetrics { get; }
 
-    /// <summary>One value from the workflow. Its texts are filtered.</summary>
-    void OnMetric(ExtensionDispatchTrackingParticipant owner, Measurement value);
+    /// <summary>One value from the workflow. Its texts are filtered. False if the sink ignores it.</summary>
+    bool OnMetric(ExtensionDispatchTrackingParticipant owner, Measurement value);
 
     /// <summary>Called once for each part of a run, after the last activity and before the run summary.</summary>
     void FinishMetrics(ExtensionDispatchTrackingParticipant owner, RunContext run, RunEnd end);
@@ -52,6 +52,9 @@ internal static class CustomMetrics
         return null;
     }
 
+    /// <summary>The unit without surrounding spaces, or null if there is none.</summary>
+    internal static string? NormalizeUnit(string? unit) => string.IsNullOrWhiteSpace(unit) ? null : unit.Trim();
+
     /// <summary>Explain why a metric cannot have this unit. Null if it can.</summary>
     internal static string? ValidateUnit(string? unit) => unit == null || unit.Length <= 63 && unit.All(static c => c is > ' ' and <= '~')
         ? null : "The unit of a metric can have up to 63 ASCII characters without spaces, such as s, By or {invoice}.";
@@ -68,7 +71,7 @@ internal static class CustomMetrics
         var state = SuperExtensions.StateFor(context);
         if (state.Binding?.Disabled == true) return;
         var dispatcher = state.Binding?.Failed == true ? null : SuperExtensions.TryDispatcherFor(context);
-        unit = string.IsNullOrWhiteSpace(unit) ? null : unit.Trim();
+        unit = NormalizeUnit(unit);
         var problem = dispatcher?.TakesMetrics == true ? Validate(kind, name, value, unit) : NoDestination;
         if (problem == null) dispatcher!.RecordMetric(step.Id, kind, name!, value, unit, attributes);
         else if (!SuperExtensions.IsTurnedOff(context) && state.Health.FirstMetricWarning(problem == NoDestination))
