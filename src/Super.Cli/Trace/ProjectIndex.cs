@@ -1,12 +1,13 @@
 using System.Text;
 using System.Xml;
+using Super.Cli.Xaml;
 
 namespace Super.Cli.Trace;
 
 /// <summary>Where an activity is. Basis says how certain that is.</summary>
 internal sealed record TraceLocation(string? File, int? Line, string? IdRef, string Basis)
 {
-    /// <summary>The run recorded the IdRef, and exactly one activity of the project has this IdRef, name and type.</summary>
+    /// <summary>The run recorded the IdRef, and exactly one activity of the project has this IdRef, name and type, with the same CLR namespace.</summary>
     internal const string Confirmed = "confirmed";
     /// <summary>The run recorded the IdRef. The file is the one that the run started with, and nothing confirms that the activity is in it.</summary>
     internal const string Recorded = "recorded";
@@ -31,7 +32,10 @@ internal sealed class ProjectIndex
     private const int MaxFiles = 5_000;
     private const int MaxCandidates = 5;
 
-    private sealed record Entry(string File, int Line, string? IdRef, string Type, string? Name);
+    private const string Clr = "clr-namespace:";
+
+    /// <summary>Namespace is that of the XML.</summary>
+    private sealed record Entry(string File, int Line, string? IdRef, string Type, string Namespace, string? Name);
     private readonly ILookup<string, Entry> _byType;
 
     /// <summary>Files that could not be read. The activity can be in one of them, so nothing is confirmed.</summary>
@@ -52,7 +56,7 @@ internal sealed class ProjectIndex
             try
             {
                 entries.AddRange(XamlWorkflow.SourceLocations(relative, SourceFile.Read(file).Text)
-                    .Select(item => new Entry(relative, item.Location.Line, item.Location.IdRef, ShortName(item.Location.Type), item.DisplayName)).ToArray());
+                    .Select(item => new Entry(relative, item.Location.Line, item.Location.IdRef, ShortName(item.Location.Type), item.Namespace, item.DisplayName)).ToArray());
             }
             catch (Exception error) when (error is XmlException or InvalidDataException or DecoderFallbackException or IOException) { Unreadable++; }
         }
@@ -76,9 +80,9 @@ internal sealed class ProjectIndex
     /// </summary>
     internal TraceLocation Find(string? name, string? type, string? idRef, string? recordedFile)
     {
-        string wanted = ShortName(type ?? "");
-        var fits = _byType[wanted].Where(entry => HasName(entry, name) && (idRef == null || entry.IdRef == idRef)).Take(MaxCandidates + 1).ToArray();
-        if (fits is [var only] && (idRef == null || Unreadable == 0))
+        var fits = _byType[ShortName(type ?? "")].Where(entry => HasName(entry, name) && (idRef == null || entry.IdRef == idRef) && HasType(entry, type!) != false)
+            .Take(MaxCandidates + 1).ToArray();
+        if (fits is [var only] && (idRef == null || Unreadable == 0 && HasType(only, type!) == true))
             return new(only.File, only.Line, only.IdRef, idRef == null ? TraceLocation.Matched : TraceLocation.Confirmed);
         var candidates = fits.Take(MaxCandidates).Select(entry => $"{entry.File}:{entry.Line} {entry.IdRef}".TrimEnd()).ToArray();
         return new(idRef == null ? null : recordedFile, null, idRef, idRef == null ? TraceLocation.Unknown : TraceLocation.Recorded)
@@ -89,11 +93,25 @@ internal sealed class ProjectIndex
     private static bool HasName(Entry entry, string? name) =>
         entry.Name != null ? entry.Name == name : name == entry.Type || name?.StartsWith(entry.Type + "<", StringComparison.Ordinal) == true;
 
-    /// <summary>The name without namespace, assembly and generic arguments. The XML namespace of UiPath hides the real one.</summary>
+    /// <summary>Whether the recorded type can be the one in the file. Null if one of the two does not tell the namespace.</summary>
+    private static bool? HasType(Entry entry, string type)
+    {
+        string name = Plain(type), recorded = name[..Math.Max(name.LastIndexOf('.'), 0)];
+        if (recorded.Length == 0) return null;
+        if (entry.Namespace.StartsWith(Clr, StringComparison.Ordinal)) return entry.Namespace[Clr.Length..].Split(';')[0] == recorded;
+        // Each of these two addresses stands for several namespaces.
+        if (entry.Namespace == XamlTypeName.Activities)
+            return recorded is "System.Activities" or "Microsoft.VisualBasic.Activities" or "Microsoft.CSharp.Activities" || recorded.StartsWith("System.Activities.", StringComparison.Ordinal);
+        if (entry.Namespace.StartsWith("http://schemas.uipath.com/", StringComparison.Ordinal)) return recorded.StartsWith("UiPath.", StringComparison.Ordinal);
+        return null;
+    }
+
+    /// <summary>The name without namespace, assembly and generic arguments.</summary>
     internal static string ShortName(string type)
     {
-        int end = type.IndexOfAny(['[', ',', '`', '<']);
-        if (end >= 0) type = type[..end];
+        type = Plain(type);
         return type[(type.LastIndexOfAny(['.', '+']) + 1)..].Trim();
     }
+
+    private static string Plain(string type) => type.IndexOfAny(['[', ',', '`', '<']) is >= 0 and var end ? type[..end] : type;
 }

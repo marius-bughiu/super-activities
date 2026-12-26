@@ -6,10 +6,18 @@ namespace Super.Cli.Tests.Trace;
 
 public sealed class OtlpTraceTests
 {
-    private static readonly string OwnTrace = TraceData.JobKey.ToString("N");
+    private static readonly string OwnTrace = TraceData.Trace;
     private const string CallerTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static string Tempo(object? spans, string status = "COMPLETE") => JsonSerializer.Serialize(new { trace = new { resourceSpans = spans ?? Array.Empty<object>() }, status });
     private static string Jaeger(object spans) => JsonSerializer.Serialize(new { result = new { resourceSpans = spans } });
+    /// <summary>A Tempo that has these traces and finds all of them.</summary>
+    private static TraceServer Traces(params (string Id, object[] Spans)[] traces) => new(request => request.Path == "/api/search"
+        ? Found(traces.Select(trace => trace.Id))
+        : traces.FirstOrDefault(trace => request.Path == "/api/v2/traces/" + trace.Id) is { Id: not null } found ? Tempo(found.Spans) : null);
+    private static TraceServer Own(params object[] spans) => Traces((OwnTrace, TraceData.Resource(spans)));
+    // Tempo leaves out leading zeros.
+    private static string Found(IEnumerable<string> ids) => JsonSerializer.Serialize(new { traces = ids.Select(id => new { traceID = id.TrimStart('0') }) });
+
     private static string[] Args(string view, string backend, TraceServer server, params string[] more) =>
         [view, "--job-key", TraceData.Job, "--backend", backend, "--source", server.Address, .. more];
 
@@ -18,8 +26,9 @@ public sealed class OtlpTraceTests
     [InlineData("jaeger", "/api/v3/traces/")]
     public async Task ReadsTheTraceOfTheJobByItsKey(string backend, string path)
     {
-        using var server = new TraceServer(request => request.Path == path + OwnTrace
-            ? backend == "tempo" ? Tempo(TraceData.ResourceSpans()) : Jaeger(TraceData.ResourceSpans()) : null);
+        using var server = new TraceServer(request => request.Path == "/api/search" ? Found([OwnTrace])
+            : request.Path != path + OwnTrace && request.Path != "/api/v3/traces" ? null
+            : backend == "tempo" ? Tempo(TraceData.ResourceSpans()) : Jaeger(TraceData.ResourceSpans()));
 
         var (code, report) = await TraceData.JsonAsync(Args("failure", backend, server, "--project", TraceData.Project));
 
@@ -35,7 +44,91 @@ public sealed class OtlpTraceTests
         Assert.Equal("matched", fault.GetProperty("location"u8).GetProperty("basis"u8).GetString());
         Assert.Equal("Workflows/Post.xaml", fault.GetProperty("location"u8).GetProperty("file"u8).GetString());
         Assert.Equal("Throw_1", fault.GetProperty("location"u8).GetProperty("idRef"u8).GetString());
-        Assert.Equal("GET", Assert.Single(server.Requests).Method);
+        Assert.True(report.GetProperty("complete"u8).GetBoolean());
+        Assert.Equal([path + OwnTrace, backend == "tempo" ? "/api/search" : "/api/v3/traces"], server.Requests.Select(request => request.Path));
+        Assert.All(server.Requests, request => Assert.Equal("GET", request.Method));
+    }
+
+    [Theory]
+    [InlineData("tempo")]
+    [InlineData("jaeger")]
+    public async Task ARunInTheTraceOfACallerIsFoundNextToTheTraceOfTheJob(string backend)
+    {
+        // The entry run continued the trace of a caller and handled the failure of an isolated run.
+        var entry = TraceData.Resource(TraceData.InTrace(CallerTrace, TraceData.JobSpan("a1", "one", 0, 1000, "Closed")));
+        var isolated = TraceData.Resource(TraceData.InTrace(OwnTrace, TraceData.JobSpan("a2", "two", 50, 300, "Faulted")));
+        using var server = backend == "tempo" ? Traces((CallerTrace, entry), (OwnTrace, isolated))
+            : new TraceServer(request => request.Path == "/api/v3/traces" ? Jaeger(entry.Concat(isolated)) : Jaeger(isolated));
+
+        var (code, report) = await TraceData.JsonAsync(Args("get", backend, server));
+
+        Assert.Equal((3, "Unknown"), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
+        Assert.True(report.GetProperty("complete"u8).GetBoolean());
+        Assert.Contains("ended differently: Closed, Faulted (failed)", report.GetProperty("notes"u8).GetRawText());
+    }
+
+    [Theory]
+    [InlineData("tempo", 400, "Closed", 3)]
+    [InlineData("tempo", 403, "Closed", 3)]
+    [InlineData("jaeger", 400, "Closed", 3)]
+    // Jaeger answers this if it finds nothing. The trace of the job is there, so the search missed it.
+    [InlineData("jaeger", 404, "Closed", 3)]
+    // A failure is still shown as one, with the same note.
+    [InlineData("tempo", 400, "Faulted", 1)]
+    public async Task WithoutTheSearchTheTraceOfTheJobIsNotComplete(string backend, int status, string outcome, int expected)
+    {
+        var spans = TraceData.Resource(TraceData.InTrace(OwnTrace, TraceData.JobSpan("a1", "one", 0, 1000, outcome)));
+        using var server = new TraceServer(request => !request.Path.EndsWith(OwnTrace) ? null : backend == "tempo" ? Tempo(spans) : Jaeger(spans)) { Status = _ => status };
+
+        var (code, report) = await TraceData.JsonAsync(Args("get", backend, server));
+
+        Assert.Equal((expected, outcome), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
+        Assert.False(report.GetProperty("complete"u8).GetBoolean());
+        string notes = report.GetProperty("notes"u8).GetRawText();
+        Assert.Contains("Another workflow run of the job can be missing", notes);
+        Assert.Equal(backend == "jaeger", notes.Contains("--service"));
+    }
+
+    [Fact]
+    public async Task ATraceThatTheSearchFindsAndNobodyHasIsMissing()
+    {
+        using var server = new TraceServer(request => request.Path == "/api/search" ? Found([OwnTrace, CallerTrace])
+            : request.Path.EndsWith(OwnTrace) ? Tempo(TraceData.Resource(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"))) : null);
+        var (code, output, _) = await TraceData.RunAsync(Args("get", "tempo", server));
+        Assert.Equal(3, code);
+        Assert.Contains("a part of the trace only", output);
+    }
+
+    [Theory]
+    [InlineData("tempo")]
+    [InlineData("jaeger")]
+    public async Task TheLimitOfTheSearchCountsTheTraceOfTheJob(string backend)
+    {
+        var traces = Enumerable.Range(0, 10).Select(i => i == 0 ? OwnTrace : $"{i:x32}")
+            .Select((id, i) => (id, TraceData.Resource(TraceData.InTrace(id, TraceData.JobSpan($"a{i}", $"run {i}", 0, 1000, "Closed"))))).ToArray();
+        using var server = backend == "tempo" ? Traces(traces)
+            : new TraceServer(request => Jaeger(request.Path == "/api/v3/traces" ? traces.SelectMany(trace => trace.Item2) : traces[0].Item2));
+        var (code, output, _) = await TraceData.RunAsync(Args("get", backend, server));
+        Assert.Equal(3, code);
+        Assert.Contains("The search returned its limit of 10 traces.", output);
+    }
+
+    [Theory]
+    [InlineData(3, 7, 0)]
+    // Seven days around the trace, because Tempo refuses a longer time.
+    [InlineData(40, 43.5, 36.5)]
+    public async Task TheSearchCoversTheTimeOfTheTrace(int age, double from, double to)
+    {
+        var now = TraceData.Start.AddDays(age);
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"));
+        var (code, _, _) = await TraceData.RunAsync(Args("get", "tempo", server), options => new(options, _ => null, () => new HttpClient(), time: new At(now)));
+        Assert.Equal(0, code);
+        Assert.EndsWith($"&start={now.AddDays(-from).ToUnixTimeSeconds()}&end={now.AddDays(-to).ToUnixTimeSeconds()}", server.Requests[1].Query);
+    }
+
+    private sealed class At(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     [Fact]
@@ -44,7 +137,7 @@ public sealed class OtlpTraceTests
         using var server = new TraceServer(request => request.Path switch
         {
             "/api/search" => $$"""{"traces":[{"traceID":"{{CallerTrace}}"},{"traceID":"../../escape"}]}""",
-            "/api/v2/traces/" + CallerTrace => Tempo(TraceData.ResourceSpans(), "PARTIAL"),
+            "/api/v2/traces/" + CallerTrace => Tempo(TraceData.ResourceSpans(trace: CallerTrace), "PARTIAL"),
             _ => Tempo(null)
         });
         var environment = new Dictionary<string, string> { ["SUPER_TRACE_AUTHORIZATION"] = "Bearer synthetic" };
@@ -62,7 +155,7 @@ public sealed class OtlpTraceTests
     [Fact]
     public async Task JaegerSearchesByAttributeAndTime()
     {
-        using var server = new TraceServer(request => request.Path == "/api/v3/traces" ? Jaeger(TraceData.ResourceSpans()) : null);
+        using var server = new TraceServer(request => request.Path == "/api/v3/traces" ? Jaeger(TraceData.ResourceSpans(trace: CallerTrace)) : null);
 
         var (code, _, _) = await TraceData.RunAsync(Args("get", "jaeger", server, "--service", "InvoiceRobot", "--lookback", "30"));
 
@@ -90,13 +183,13 @@ public sealed class OtlpTraceTests
 
     [Theory]
     // The caller can have handled the failure of the shorter run.
-    [InlineData("Closed", "Faulted", "Unknown", 3, "ended differently: Closed, Faulted")]
-    [InlineData("Faulted", "Closed", "Unknown", 3, "ended differently: Closed, Faulted")]
+    [InlineData("Closed", "Faulted", "Unknown", 3, "ended differently: Closed, Faulted (failed)")]
+    [InlineData("Faulted", "Closed", "Unknown", 3, "ended differently: Closed, Faulted (failed)")]
     [InlineData("Faulted", "Terminated", "Faulted", 1, null)]
     [InlineData("Closed", "Closed", "Closed", 0, null)]
     public async Task RunsWithoutAKnownCallerMustAgreeOnTheOutcome(string first, string second, string outcome, int expected, string? note)
     {
-        using var server = new TraceServer(_ => Tempo(TraceData.Resource(TraceData.JobSpan("a1", "one", 0, 1000, first), TraceData.JobSpan("a2", "two", 50, 300, second))));
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, first), TraceData.JobSpan("a2", "two", 50, 300, second));
         var (code, report) = await TraceData.JsonAsync(Args("get", "tempo", server));
         Assert.Equal((expected, outcome), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
         // Without a known outcome the field is not there. False would say that nothing failed.
@@ -104,10 +197,32 @@ public sealed class OtlpTraceTests
         Assert.Equal(note != null, report.GetProperty("notes"u8).GetRawText().Contains(note ?? "ended differently"));
     }
 
+    [Theory]
+    // Record Exception with Set error status marks a run that then ends normally.
+    [InlineData(false, true, "Unknown", 3)]
+    [InlineData(true, false, "Unknown", 3)]
+    [InlineData(true, true, "Closed", 1)]
+    [InlineData(false, false, "Closed", 0)]
+    public async Task RunsWithTheSameOutcomeMustAgreeOnTheErrorStatus(bool first, bool second, string outcome, int expected)
+    {
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, "Closed", failed: first), TraceData.JobSpan("a2", "two", 50, 300, "Closed", failed: second));
+        var (code, report) = await TraceData.JsonAsync(Args("get", "tempo", server));
+        Assert.Equal((expected, outcome), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
+        Assert.Equal(expected == 3, report.GetProperty("notes"u8).GetRawText().Contains("ended differently: Closed, Closed (failed)."));
+    }
+
+    [Fact]
+    public async Task AnErrorStatusBeforeAPauseBelongsToTheRun()
+    {
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, null, failed: true), TraceData.JobSpan("a2", "one", 9000, 300, "Closed"));
+        var (code, report) = await TraceData.JsonAsync(Args("get", "tempo", server));
+        Assert.Equal((1, "Closed"), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
+    }
+
     [Fact]
     public async Task AFailedRunBelowAnotherOneIsNotTheOutcome()
     {
-        using var server = new TraceServer(_ => Tempo(TraceData.Resource(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"), TraceData.JobSpan("a2", "two", 50, 300, "Faulted", "a1"))));
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"), TraceData.JobSpan("a2", "two", 50, 300, "Faulted", "a1"));
         var (code, output, _) = await TraceData.RunAsync(Args("get", "tempo", server));
         Assert.Equal(0, code);
         Assert.Contains("Closed", output);
@@ -119,7 +234,7 @@ public sealed class OtlpTraceTests
     [InlineData("Faulted", "Faulted", 1)]
     public async Task APausedJobHasTheOutcomeOfItsLastPart(string? last, string outcome, int expected)
     {
-        using var server = new TraceServer(_ => Tempo(TraceData.Resource(TraceData.JobSpan("a1", "one", 0, 1000, null), TraceData.JobSpan("a2", "one", 9000, 300, last))));
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, null), TraceData.JobSpan("a2", "one", 9000, 300, last));
         var (code, report) = await TraceData.JsonAsync(Args("get", "tempo", server));
         Assert.Equal((expected, outcome), (code, report.GetProperty("job"u8).GetProperty("outcome"u8).GetString()));
         Assert.Equal(last == null, report.GetProperty("notes"u8).GetRawText().Contains("has no end"));
@@ -129,7 +244,7 @@ public sealed class OtlpTraceTests
     public async Task JsonSurvivesAConsoleWithAnotherEncoding()
     {
         const string name = "Pr\u00fcfe Rechnung \u8acb\u6c42 \U0001F600";
-        using var server = new TraceServer(_ => Tempo(TraceData.Resource(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"), TraceData.Span("a2", "a1", name, 0, 10, false, null))));
+        using var server = Own(TraceData.JobSpan("a1", "one", 0, 1000, "Closed"), TraceData.Span("a2", "a1", name, 0, 10, false, null));
         var (_, output, _) = await TraceData.RunAsync([.. Args("get", "tempo", server), "--json"]);
         Assert.All(output, c => Assert.InRange(c, '\0', '~'));
         using var report = JsonDocument.Parse(output);

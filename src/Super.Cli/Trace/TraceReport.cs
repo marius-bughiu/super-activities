@@ -17,6 +17,8 @@ internal sealed record TraceReport(string Notice, string SchemaVersion, string V
     private const string Unfinished = "Unfinished";
     internal const int DefaultSize = 40_000, LeastSize = 10_000, MostSize = 10_000_000;
     private const int MaxFaults = 20, MaxGroups = 20, MaxValues = 32, Before = 10;
+    /// <summary>Characters of a text in the report, in a shortened fault and in the shortest report. One emoji can need twelve bytes in JSON.</summary>
+    private const int FullText = 200, ShortText = 60, LeastText = 20;
 
     internal sealed record JobInfo(string? Process, string? Version, string Outcome, bool? Failed, DateTimeOffset? Start, double? DurationMs, int ActivitiesFound,
         double? ActivitiesExecuted, double? ActivitiesFaulted, double? ActivitiesCanceled, double? ExceptionsHandled, double? ExceptionsUnhandled);
@@ -121,16 +123,16 @@ internal sealed record TraceReport(string Notice, string SchemaVersion, string V
 
         private TraceFault[] Faults(ILookup<string, TraceSpan> children)
         {
-            IEnumerable<TraceFault> faults = _trace.Faults;
-            if (_trace.Faults.Count == 0)
-            {
-                // Without fault records only the states say where the failure began.
-                var sources = _all.Where(span => span.Failed && !children[span.Id].Any(child => child.Failed)).ToArray();
-                if (sources.Length > 0) _notes.Add("The run recorded no exceptions. These are the innermost failed activities. Select Activity faults on Super Initialize to record more.");
-                faults = sources.Select(span => new TraceFault(span.Start?.AddMilliseconds(span.DurationMs ?? 0), span.Id,
+            // Without a fault record only the states say where a failure began. A snapshot has its fault, and its activities do not say which one is inside another.
+            var recorded = _trace.Faults.Select(fault => fault.Span).ToHashSet();
+            var sources = _all.Where(span => span.Failed && !recorded.Contains(span.Id) && !children[span.Id].Any(child => child.Failed) &&
+                (recorded.Count == 0 || span.Parent != null)).ToArray();
+            if (sources.Length > 0)
+                _notes.Add((recorded.Count == 0 ? "The run recorded no exceptions. These are the innermost failed activities."
+                    : $"{sources.Length} failed activities have no recorded exception. They are listed with the faults.") + " Select Activity faults on Super Initialize to record more.");
+            var faults = _trace.Faults.Concat(sources.Select(span => new TraceFault(span.Start?.AddMilliseconds(span.DurationMs ?? 0), span.Id,
                     span.Attributes.GetValueOrDefault(Names.ErrorType) is var type && type != "_OTHER" ? type : null, null, null, null)
-                { Activity = span.Name, ActivityType = span.Type, Values = Names.Arguments(span.Attributes) });
-            }
+                { Activity = span.Name, ActivityType = span.Type, Values = Names.Arguments(span.Attributes) }));
             // What nobody handled ended a workflow run, so it comes first. Otherwise the latest does.
             return faults.OrderBy(fault => fault.Handled switch { false => 0, null => 1, true => 2 }).ThenByDescending(fault => fault.Time).ToArray();
         }
@@ -159,43 +161,47 @@ internal sealed record TraceReport(string Notice, string SchemaVersion, string V
         {
             // All parts of a run that paused have its ID. Only the last one has an outcome.
             var runs = roots.GroupBy(span => span.Attributes.GetValueOrDefault(Names.WorkflowInstance) ?? span.Id)
-                .Select(parts => parts.FirstOrDefault(span => span.Failed || span.State != null))
-                .Select(end => (Outcome: SafeText.Of(end?.State) ?? (end == null ? Unfinished : "Faulted"), Failed: end?.Failed == true)).ToArray();
+                .Select(parts => (End: parts.LastOrDefault(span => span.State != null), Failed: parts.Any(span => span.Failed)))
+                .Select(run => (Outcome: SafeText.Of(run.End?.State, 30) ?? (run.Failed ? "Faulted" : Unfinished), run.Failed)).ToArray();
             if (runs.Length == 0)
             {
                 _notes.Add("The record of the job itself is missing, so its outcome is unknown.");
                 return (Unknown, null);
             }
-            var outcomes = runs.Select(run => run.Outcome).Distinct().ToArray();
+            // Record Exception can mark a run as failed that then ends with Closed.
+            var outcomes = runs.Distinct().ToArray();
             if (outcomes.Length > 1 && !runs.All(run => run.Failed))
             {
-                _notes.Add($"The job has {runs.Length} workflow runs, no record says which one started the others, and they ended differently: {string.Join(", ", outcomes.Order().Take(5))}. " +
+                var names = outcomes.Select(run => run.Outcome + (run.Failed ? " (failed)" : "")).Order().Take(5);
+                _notes.Add($"The job has {runs.Length} workflow runs, no record says which one started the others, and they ended differently: {string.Join(", ", names)}. " +
                     "A caller can handle the failure of a run that it started, so the outcome of the job is unknown. Compare with its state in Orchestrator.");
                 return (Unknown, null);
             }
-            if (outcomes[0] == Unfinished)
+            var (outcome, failed) = outcomes[0];
+            if (outcome == Unfinished)
                 _notes.Add("The last recorded part of the job has no end. The job can be paused or still running, or its last records are lost or not here yet.");
-            return (outcomes[0], outcomes[0] is Unknown or Unfinished ? null : runs[0].Failed);
+            return (outcome, outcome is Unknown or Unfinished ? null : failed);
         }
 
         internal TraceReport Fit(int size)
         {
             // An activity needs more than 50 bytes. A smaller start saves rounds.
             int activities = Math.Min(_chosen.Length, size / 50), faults = Math.Min(_faults.Length, MaxFaults), groups = MaxGroups;
-            for (bool slim = false; ;)
+            for (int text = FullText; ;)
             {
-                var report = Build(activities, faults, groups, slim);
-                if (slim || report.ToAscii().Length <= size) return report;
+                var report = Build(activities, faults, groups, text);
+                // The shortest one is always below LeastSize.
+                if (text == LeastText || report.ToAscii().Length <= size) return report;
                 if (activities > 20) activities = Math.Max(20, activities * 3 / 4);
                 else if (faults > 5) faults /= 2;
                 else if (activities > 0) activities /= 2;
                 else if (groups > 0) groups = 0;
                 else if (faults > 1) faults /= 2;
-                else slim = true;
+                else text = text == FullText ? ShortText : LeastText;
             }
         }
 
-        private TraceReport Build(int activities, int faults, int groups, bool slim)
+        private TraceReport Build(int activities, int faults, int groups, int text)
         {
             if (_view == "slowest") faults = 0;
             int left = _view == "get" ? _all.Length - activities : _chosen.Length - activities;
@@ -204,14 +210,16 @@ internal sealed record TraceReport(string Notice, string SchemaVersion, string V
                 ? $"{left} of {_all.Length} activities are left out. The others are the failed and the longest ones. The groups count all. Raise --max-output for more."
                 : $"{left} activities are left out because of --max-output.");
             var shown = _chosen.Take(activities);
-            var written = _faults.Take(faults).Select(fault => Write(fault, slim)).ToArray();
+            var written = _faults.Take(faults).Select(fault => Write(fault, text)).ToArray();
             if (_view != "slowest" && faults < _faults.Length)
                 notes.Add($"{_faults.Length - faults} of {_faults.Length} faults are left out. Those that nobody handled come first, then the latest. At most {MaxFaults} are shown, or fewer because of --max-output.");
-            if (slim && faults > 0)
-                notes.Add("The faults are shortened because of --max-output. Their path, causes, values and candidates are left out.");
+            if (text < FullText && faults > 0)
+                notes.Add("The faults are shortened because of --max-output. Their path, causes, values and candidates are left out." +
+                    (text == LeastText ? " So are long file names and IdRefs." : ""));
             else if (_faults.Take(faults).Sum(fault => fault.Values.Count) - written.Sum(fault => fault.Values.Count) is > 0 and var values)
                 notes.Add($"{values} argument or variable values are left out. A fault shows at most {MaxValues}, and only one for each name.");
-            return new(Data, "1.0", _view, _key, _backend, _trace.Complete, _job, written,
+            return new(Data, "1.0", _view, _key, _backend, _trace.Complete,
+                text < FullText && _job != null ? _job with { Process = SafeText.Of(_job.Process, text), Version = SafeText.Of(_job.Version, text) } : _job, written,
                 (_view == "slowest" ? shown : shown.OrderBy(span => span.Start)).Select(Write).ToArray(),
                 _view != "get" || left == 0 || groups == 0 ? null : Groups(groups),
                 new(left, _view == "slowest" ? 0 : _faults.Length - faults), notes);
@@ -232,13 +240,16 @@ internal sealed record TraceReport(string Notice, string SchemaVersion, string V
                 _project != null || span.IdRef != null ? Locate(span.Name, span.Type, span.IdRef, null) : null);
         }
 
-        private Fault Write(TraceFault fault, bool slim)
+        private Fault Write(TraceFault fault, int length)
         {
+            bool slim = length < FullText;
             var location = Locate(fault.Activity, fault.ActivityType, fault.IdRef, fault.WorkflowFile);
             var path = fault.Path.Count > 0 ? fault.Path : PathTo(fault.Span);
             if (slim) location = location with { Candidates = null };
-            // One emoji can need twelve bytes in JSON.
-            string? Text(string? text, int limit = 200) => SafeText.Of(text, slim ? 60 : limit);
+            // These two are only useful unchanged.
+            static string? Whole(string? name) => name?.Length > ShortText ? null : name;
+            if (length == LeastText) location = location with { File = Whole(location.File), IdRef = Whole(location.IdRef) };
+            string? Text(string? text, int limit = FullText) => SafeText.Of(text, slim ? length : limit);
             return new(Text(fault.Type), Text(fault.Message, 500), fault.Time, fault.Handled, Text(fault.Kind),
                 Text(fault.Activity), Text(fault.ActivityType), location, location.Breakpoint,
                 slim ? [] : path.Select(name => SafeText.Of(name) ?? "").ToArray(),

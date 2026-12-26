@@ -173,12 +173,12 @@ internal static class GitRepository
     }
 
     // noResult: Another exit code that is no failure.
-    private static async Task<string> RunAsync(ProcessStartInfo start, string failure, CancellationToken token, string input = "", int noResult = 0)
+    internal static async Task<string> RunAsync(ProcessStartInfo start, string failure, CancellationToken token, string input = "", int noResult = 0, int limit = MaxText)
     {
         using var git = Process.Start(start) ?? throw new Win32Exception();
         try
         {
-            var output = TextAsync(git.StandardOutput, token);
+            var output = TextAsync(git, limit, token);
             var errors = git.StandardError.ReadToEndAsync(token);
             try
             {
@@ -186,7 +186,6 @@ internal static class GitRepository
                 git.StandardInput.Close();
             }
             catch (IOException) { } // Git stopped early. Its exit code says so.
-            // Too much text ends the wait at once, while Git still has more to write.
             string text = await output;
             await Task.WhenAll(errors, git.WaitForExitAsync(token));
             // The message of Git can contain the name of a branch from somebody else.
@@ -199,16 +198,25 @@ internal static class GitRepository
         }
     }
 
-    private static async Task<string> TextAsync(StreamReader reader, CancellationToken token)
+    private static async Task<string> TextAsync(Process git, int limit, CancellationToken token)
     {
         var text = new StringBuilder();
         var buffer = new char[64 * 1024];
-        while (await reader.ReadAsync(buffer.AsMemory(), token) is > 0 and var count)
+        try
         {
-            if (text.Length + count > MaxText) throw new InvalidDataException("The answer of Git is too long. Choose a smaller range or repository.");
-            text.Append(buffer, 0, count);
+            while (await git.StandardOutput.ReadAsync(buffer.AsMemory(), token) is > 0 and var count)
+            {
+                if (text.Length + count > limit) throw new InvalidDataException("The answer of Git is too long. Choose a smaller range or repository.");
+                text.Append(buffer, 0, count);
+            }
+            return text.ToString();
         }
-        return text.ToString();
+        catch
+        {
+            // Without a reader Git waits, reads no more input, and the caller would wait for its write.
+            Stop(git);
+            throw;
+        }
     }
 
     private static void Stop(Process git)

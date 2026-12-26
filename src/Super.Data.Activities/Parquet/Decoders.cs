@@ -335,7 +335,7 @@ internal sealed class DeltaTextReader : ValueReader
     internal override ReadOnlySpan<byte> Next(out long bits)
     {
         bits = 0;
-        int size = Limits.Check(_lengths.Next(), _end - _position, "a value");
+        int size = Limits.Check(_lengths.Next(), Math.Min(_end - _position, Limits.Value), "a value");
         var value = _data.AsSpan(_position, size);
         _position += size;
         if (_prefixes is null) return value;

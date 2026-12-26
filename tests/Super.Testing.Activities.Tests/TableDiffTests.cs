@@ -368,6 +368,13 @@ public sealed class TableDiffTests
             Assert.True(Equal("1.7976931348623157E+308", double.MaxValue, rules));
             Assert.True(Equal("5E-324", double.Epsilon, rules));
             Assert.True(Equal("0E9", 0, rules));
+            Assert.True(Equal("-0.0E-400", 0, rules));
+            // No Double is as small as this, but it is not zero.
+            foreach (string small in new[] { "1E-400", "-0.01e-399" })
+            {
+                Assert.False(Equal(small, 0, rules));
+                Assert.Equal(2, Compare(Table("Id", [small]), Table("Id", [0]), "Id", rules: rules).Count);
+            }
             // Not a number, or none that a Double could be.
             foreach (string word in new[] { "NaN", "Infinity", "1E400", "1E", ".", "-", "", "0x10", "1 0" }) Assert.False(Equal(word, 1, rules));
             Assert.False(Equal("NaN", double.NaN, rules));
