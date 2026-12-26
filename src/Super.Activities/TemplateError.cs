@@ -4,8 +4,8 @@ namespace Super.Activities;
 
 /// <summary>One problem in a template.</summary>
 /// <param name="File">Path of the template file below the project folder, or null for a template without a file.</param>
-/// <param name="Line">Line of the tag, starting at 1.</param>
-/// <param name="Column">Position of the tag in its line, starting at 1.</param>
+/// <param name="Line">Line of the tag or text, starting at 1.</param>
+/// <param name="Column">Position of the tag or text in its line, starting at 1.</param>
 /// <param name="Message">What is wrong. It can contain names from the template but no values of the data.</param>
 [DataContract]
 public sealed record TemplateError(

@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Specialized;
 using System.Data;
 using System.Dynamic;
@@ -90,7 +91,38 @@ public sealed class TemplateDataTests
         const string template = "{{#each this}}{{@key}}{{/each}}";
         Assert.Equal(expected, Render(template, new Hashtable(names.ToDictionary(name => name))));
         Assert.Equal(expected, Render(template, new ConcurrentDictionary<string, string>(names.ToDictionary(name => name))));
+        Assert.Equal(expected, Render(template, names.ToFrozenDictionary(name => name)));
+        var hybrid = new HybridDictionary();
+        foreach (var name in names) hybrid[name] = name;
+        Assert.Equal(expected, Render(template, hybrid));
         Assert.Equal(string.Concat(names), Render(template, names.ToDictionary(name => name)));
+    }
+
+    // The order of the dictionary would decide between two keys with the same text.
+    [Fact]
+    public void SortsKeysWithTheSameText()
+    {
+        var numbers = Enumerable.Range(0, 30).ToArray();
+        var table = new Hashtable();
+        foreach (var number in numbers)
+        {
+            table[$"{number}"] = "text";
+            table[new JValue($"{number}")] = "JSON text";
+            table[new JValue(number)] = "JSON number";
+            table[number] = "number";
+        }
+        Assert.Equal(string.Concat(numbers.Select(number => $"{number}").Order(StringComparer.Ordinal).Select(name => $"{name} number, {name} JSON number, {name} JSON text, {name} text, ")),
+            Render("{{#each this}}{{@key}} {{this}}, {{/each}}", table));
+
+        // Two of them are in the same second, and the last ones belong to the next year.
+        var start = new DateTime(2026, 4, 3, 8, 30, 15);
+        Assert.All(new IDictionary[]
+        {
+            numbers.ToDictionary(number => start.AddMonths(number / 2).AddMilliseconds(number)),
+            numbers.ToDictionary(number => new DateTimeOffset(start.AddMonths(number / 2).AddMilliseconds(number), TimeSpan.Zero)),
+            numbers.ToDictionary(number => new DateOnly(2026, 4, 3).AddMonths(number)),
+            numbers.ToDictionary(number => new TimeOnly(8, 30, 15).Add(TimeSpan.FromMilliseconds(number)))
+        }, dates => Assert.Equal(string.Concat(numbers), Render("{{#each this}}{{this}}{{/each}}", new Hashtable(dates))));
     }
 
     [Theory]
@@ -110,6 +142,8 @@ public sealed class TemplateDataTests
             Assert.Contains($"reads a value of type {typeof(Private)}.", message);
             Assert.DoesNotContain(Private.Value, message);
         }
+        // Not even to sort the keys of a dictionary without an order.
+        Assert.Contains($"reads a value of type {typeof(Private)}.", Failure(() => Render("{{#each this}}{{/each}}", new Hashtable { [new Private()] = 1 })));
         Assert.Contains("System.Security.SecureString", Failure(() => Render("{{this}}", new SecureString())));
         Assert.Contains("System.Uri", Failure(() => Render("{{Link}}", new JObject { ["Link"] = new JValue(new Uri("https://example.com")) })));
     }
@@ -181,9 +215,9 @@ public sealed class TemplateDataTests
         var before = CultureInfo.CurrentCulture;
         try
         {
-            foreach (var name in new[] { "", "de-DE", "ar-SA", "tr-TR", "sv-SE" })
+            foreach (var culture in new[] { "", "de-DE", "ar-SA", "tr-TR", "sv-SE" }.Select(CultureInfo.GetCultureInfo).Append(Persian()))
             {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+                CultureInfo.CurrentCulture = culture;
                 Assert.Equal(expected, Render(template, data));
                 Assert.Equal("-1.234,50 Freitag", Render("{{n:N2}} {{d:dddd}}", data, step => step.Culture = "de-DE"));
             }
@@ -206,14 +240,17 @@ public sealed class TemplateDataTests
         Assert.Equal(DateTime.SpecifyKind(date, DateTimeKind.Utc).ToString(format, CultureInfo.InvariantCulture),
             Render($"{{{{this.0:{format}}}}}", new[] { DateTime.SpecifyKind(date, DateTimeKind.Utc) }));
         Assert.Equal("08 z z z", Render("{{{this.0:HH 'z' \"z\" \\z}}}", new[] { date }));
+        // .NET takes the time zone of the computer for a time on the first day of the calendar, even in UTC.
+        Assert.Equal("08:30 +00:00", Render("{{this.0:HH:mm zzz}}", new[] { new DateTime(1, 1, 1, 8, 30, 0, DateTimeKind.Utc) }));
     }
 
     [Fact]
     public void ADateOutsideOfTheCalendarIsAMistakeWithItsPlace()
     {
+        var data = new[] { DateTime.MinValue };
         Assert.Equal("Line 2, column 3: The calendar of the culture does not have this date. Use a format such as yyyy-MM-dd without a culture, or leave the date out.",
-            Failure(() => Render("a\n  {{this.0:d}}", new[] { DateTime.MaxValue }, step => step.Culture = "ar-SA")));
-        Assert.Equal("9999-12-31", Render("{{this.0:yyyy-MM-dd}}", new[] { DateTime.MaxValue }));
+            Failure(() => new TemplateRenderer("Test", Persian(), strict: true, encode: true).Render(new TemplateParser(null).ParseText("a\n  {{this.0:d}}"), data)));
+        Assert.Equal("0001-01-01", Render("{{this.0:yyyy-MM-dd}}", data));
     }
 
     [Fact]
@@ -237,7 +274,8 @@ public sealed class TemplateDataTests
         static IEnumerable<int> Forever() { for (int i = 0; ; i++) yield return i; }
         var nodes = new TemplateParser(null).ParseText("{{#each this}}{{#if @first}}a{{/if}}{{/each}}");
         string Run(object data, int steps, int output) => new TemplateRenderer("Test", null, strict: true, encode: true) { MaxSteps = steps, MaxOutput = output }.Render(nodes, data);
-        Assert.Equal("Line 1, column 15: The template needs more than 1,000 steps.", Failure(() => Run(Forever(), 1000, 1000)));
+        Assert.Equal("Line 1, column 1: The template needs more than 1,000 steps.", Failure(() => Run(Forever(), 1000, 1000)));
+        Assert.Equal("Line 1, column 15: The template needs more than 1,001 steps.", Failure(() => Run(Forever(), 1001, 1000)));
         Assert.Equal("a", Run(Enumerable.Range(0, 100), 1000, 1));
         // The list, its item, the condition and the text.
         Assert.Equal("a", Run(new[] { 0 }, 4, 1));
@@ -257,6 +295,15 @@ public sealed class TemplateDataTests
         nodes = new TemplateParser(null).ParseText("{{#if this.0}}{{else if this.0}}{{else if this.0}}{{/if}}");
         Assert.Equal("", Run(new[] { 0 }, 3, 10));
         Assert.Equal("Line 1, column 33: The template needs more than 2 steps.", Failure(() => Run(new[] { 0 }, 2, 10)));
+
+        // A value, a text and another value.
+        nodes = new TemplateParser(null).ParseText("{{this.0}}ab\nc{{this.0}}");
+        Assert.Equal("Line 1, column 11: The template needs more than 1 steps.", Failure(() => Run(new[] { "1" }, 1, 10)));
+        Assert.Equal("Line 2, column 2: The template needs more than 2 steps.", Failure(() => Run(new[] { "1" }, 2, 10)));
+        Assert.Equal("Line 1, column 11: The result has more than 4 characters.", Failure(() => Run(new[] { "1" }, 3, 4)));
+        Assert.Equal("1ab\nc1", Run(new[] { "1" }, 3, 6));
+        nodes = new TemplateParser(null).ParseText("{{this.0}}{{\"ab\"}}");
+        Assert.Equal("Line 1, column 11: The result has more than 2 characters.", Failure(() => Run(new[] { "1" }, 2, 2)));
     }
 
     [Fact]
@@ -289,6 +336,9 @@ public sealed class TemplateDataTests
             Assert.Equal(string.Concat(Enumerable.Repeat($"{number} ", 20)), Render("{{#each Rows}}{{Name}}{{/each}}", new Dictionary<string, object> { ["Rows"] = rows }));
         });
     }
+
+    // The version of ICU or Windows decides which calendar a culture has, so choose it here. This one begins in the year 622.
+    private static CultureInfo Persian() => new("fa-IR") { DateTimeFormat = { Calendar = new PersianCalendar() } };
 
     private static DataTable Orders() => new()
     {

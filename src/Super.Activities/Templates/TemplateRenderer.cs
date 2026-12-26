@@ -12,7 +12,8 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
     internal const int DefaultSteps = 10_000_000;
     internal const int DefaultOutput = 20_000_000;
     private readonly StringBuilder _output = new();
-    private TemplatePlace _at = new(null, 1, 1);
+    // Where the current step is, for an error.
+    private TemplatePlace _at;
     private int _steps;
 
     internal int MaxSteps { get; init; } = DefaultSteps;
@@ -31,7 +32,7 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
     {
         foreach (var node in nodes)
         {
-            Count();
+            Count(node.At);
             switch (node)
             {
                 case TextNode text: Append(text.Text, encoded: text.Encoded && encode); break;
@@ -42,9 +43,8 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
                     var chosen = choice.Otherwise;
                     foreach (var branch in choice.Branches)
                     {
-                        _at = branch.At;
                         // The node itself counts for the first condition.
-                        if (branch != choice.Branches[0]) Count();
+                        if (branch != choice.Branches[0]) Count(branch.At);
                         var value = Find(branch.Path, scope);
                         if ((TemplateValue.IsTrue(value) ?? throw Failure(Unreadable(branch.Path, value!))) == branch.Negated) continue;
                         chosen = branch.Body;
@@ -58,7 +58,6 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
 
     private void Write(ValueNode node, Scope scope)
     {
-        _at = node.At;
         if (Find(node.Path, scope) is not { } value) return;
         if (!TemplateValue.IsSimple(value))
         {
@@ -72,13 +71,12 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
 
     private void Write(EachNode node, Scope scope)
     {
-        _at = node.At;
         var value = Find(node.Path, scope);
         IEnumerable<(object? Key, object? Value)> entries = [];
         if (value != null)
         {
             if (TemplateValue.List(value) is { } list) entries = list.Cast<object?>().Select(item => ((object?)null, item));
-            else if (TemplateMap.Of(value) is { } map) entries = map.Entries.Select(entry => ((object?)entry.Key, entry.Value));
+            else if (TemplateMap.Of(value) is { } map) entries = (map.IsUnordered ? Sort(map.Entries, node.Path) : map.Entries).Select(entry => ((object?)entry.Key, entry.Value));
             else throw Failure(TemplateValue.IsSimple(value) ? $"{Name(node.Path)} is a single value and not a list." : Unreadable(node.Path, value));
         }
         using var reader = entries.GetEnumerator();
@@ -88,10 +86,16 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
         {
             var (key, item) = reader.Current;
             more = reader.MoveNext();
-            Count();
+            Count(node.At);
             Write(node.Body, new(TemplateValue.Unwrap(item), scope, TemplateValue.Unwrap(key), index, !more, IsItem: true));
         }
     }
+
+    // The number 1 and the text "1" have the same text, so the type decides next. The last one separates a text from a JSON value with this text.
+    private IEnumerable<(object Key, object? Value)> Sort(IEnumerable<(object Key, object? Value)> entries, TemplatePath path) => entries
+        .OrderBy(entry => TemplateValue.SortText(entry.Key) ?? throw Failure(Unreadable(path, entry.Key)), StringComparer.Ordinal)
+        .ThenBy(entry => TemplateValue.Unwrap(entry.Key)?.GetType().FullName, StringComparer.Ordinal)
+        .ThenBy(entry => entry.Key.GetType().FullName, StringComparer.Ordinal);
 
     private object? Find(TemplatePath path, Scope scope)
     {
@@ -128,7 +132,7 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
                                 (found, next) = (true, item);
                                 break;
                             }
-                            Count();
+                            Count(_at);
                         }
                     }
                 }
@@ -156,8 +160,9 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
         throw Failure(FormattableString.Invariant($"The result has more than {MaxOutput:N0} characters."));
     }
 
-    private void Count()
+    private void Count(TemplatePlace at)
     {
+        _at = at;
         if (++_steps > MaxSteps) throw Failure(FormattableString.Invariant($"The template needs more than {MaxSteps:N0} steps."));
     }
 

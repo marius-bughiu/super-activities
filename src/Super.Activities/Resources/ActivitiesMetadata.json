@@ -42,7 +42,7 @@
       "FullName": "Super.Activities.RenderTemplate",
       "ShortName": "RenderTemplate",
       "DisplayNameKey": "Render Template",
-      "DescriptionKey": "Fills a text or HTML template with values, rows and conditions. The same input always gives the same result.",
+      "DescriptionKey": "Fills a text or HTML template with values, rows and conditions. Without a culture, the result is the same on every machine.",
       "CategoryKey": "Building Blocks",
       "IconKey": "RenderTemplate.svg",
       "ViewModelType": "Super.Activities.ViewModels.RenderTemplateViewModel"

@@ -126,6 +126,23 @@ public sealed class TemplateFileTests : IDisposable
     }
 
     [Fact]
+    public void ALimitNamesTheFileWhereItIsReached()
+    {
+        Write("a.html", "{{> text.html}}\n{{> text.html}}\n{{Name}} {{> name.html}} end");
+        Write("text.html", "12345\n");
+        Write("name.html", "{{Name}}");
+        var nodes = new TemplateParser(new TemplateFiles(_project)).ParseFile("a.html");
+        string Run(int steps, int output) => new TemplateRenderer("Test", null, strict: true, encode: false) { MaxSteps = steps, MaxOutput = output }.Render(nodes, Data);
+        Assert.Equal("12345\n12345\n<Ada> <Ada> end", Run(9, 27));
+        Assert.Equal("text.html, line 1, column 1: The result has more than 5 characters.", Failure(() => Run(9, 5)));
+        Assert.Equal("text.html, line 1, column 1: The result has more than 11 characters.", Failure(() => Run(9, 11)));
+        Assert.Equal("a.html, line 2, column 1: The template needs more than 2 steps.", Failure(() => Run(2, 27)));
+        Assert.Equal("a.html, line 3, column 9: The result has more than 17 characters.", Failure(() => Run(9, 17)));
+        Assert.Equal("name.html, line 1, column 1: The template needs more than 7 steps.", Failure(() => Run(7, 27)));
+        Assert.Equal("a.html, line 3, column 25: The result has more than 26 characters.", Failure(() => Run(9, 26)));
+    }
+
+    [Fact]
     public void ReadsOnlyUtf8TextOfALimitedLength()
     {
         File.WriteAllBytes(Path.Combine(_project, "a.html"), Encoding.Latin1.GetBytes("\u00e4 {{Name}}"));

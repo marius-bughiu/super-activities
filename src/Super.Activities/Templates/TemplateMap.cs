@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Specialized;
 using System.Data;
-using System.Globalization;
 
 namespace Super.Activities;
 
@@ -28,6 +28,8 @@ internal abstract class TemplateMap
     internal abstract bool TryGet(string name, out object? value);
     internal abstract IEnumerable<(object Key, object? Value)> Entries { get; }
     internal abstract bool IsEmpty { get; }
+    /// <summary>Whether the order of the entries can come from hash codes, which are different in each process.</summary>
+    internal virtual bool IsUnordered => false;
 
     private sealed class RowMap(DataRow row) : TemplateMap
     {
@@ -58,18 +60,17 @@ internal abstract class TemplateMap
         }
 
         internal override bool IsEmpty => dictionary.Count == 0;
-        internal override IEnumerable<(object, object?)> Entries =>
-            IsUnordered(dictionary) ? Read().OrderBy(entry => Convert.ToString(entry.Key, CultureInfo.InvariantCulture), StringComparer.Ordinal) : Read();
+        internal override bool IsUnordered => dictionary is Hashtable or HybridDictionary
+            || dictionary.GetType().Namespace is "System.Collections.Concurrent" or "System.Collections.Immutable" or "System.Collections.Frozen";
 
-        private IEnumerable<(object Key, object? Value)> Read()
+        internal override IEnumerable<(object, object?)> Entries
         {
-            var reader = dictionary.GetEnumerator();
-            while (reader.MoveNext()) yield return (reader.Key, reader.Value);
+            get
+            {
+                var reader = dictionary.GetEnumerator();
+                while (reader.MoveNext()) yield return (reader.Key, reader.Value);
+            }
         }
-
-        // These use the hash codes of the keys, which are different in each process.
-        private static bool IsUnordered(IDictionary dictionary) =>
-            dictionary is Hashtable || dictionary.GetType().Namespace is "System.Collections.Concurrent" or "System.Collections.Immutable";
     }
 
     private sealed class NamedMap<T>(IDictionary<string, T> dictionary) : TemplateMap

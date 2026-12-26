@@ -72,6 +72,8 @@ public sealed class TemplateSyntaxTests
     [InlineData("{{Due Date}}", 1, 1, "\"Due Date\" is not a name.")]
     [InlineData("{{Customer..City}}", 1, 1, "is not a name.")]
     [InlineData("{{[]}}", 1, 1, "is not a name.")]
+    [InlineData("{{[Due Date}} {{[Name]}}", 1, 1, "\"[Due Date\" is not a name.")]
+    [InlineData("{{[a}}b]}}", 1, 1, "\"[a\" is not a name.")]
     [InlineData("{{@size}}", 1, 1, "is not a name.")]
     [InlineData("{{Name:}}", 1, 1, "must have 1 to 100 characters.")]
     [InlineData("{{Name:N100}}", 1, 1, "at most 99 digits.")]

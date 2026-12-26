@@ -87,7 +87,7 @@ internal sealed class TemplateParser(TemplateFiles? files)
         internal TemplateNode? Close()
         {
             EndBranch();
-            return word != "each" ? new ChoiceNode(Branches, Nodes) : list is null ? null : new EachNode(start, list, Items!, Nodes);
+            return word != "each" ? new ChoiceNode(start, Branches, Nodes) : list is null ? null : new EachNode(start, list, Items!, Nodes);
         }
     }
 
@@ -106,18 +106,18 @@ internal sealed class TemplateParser(TemplateFiles? files)
             var position = 0;
             while (parser.Errors.Count < MaxErrors && text.IndexOf("{{", position, StringComparison.Ordinal) is >= 0 and var start)
             {
-                var at = Place(start);
+                var (before, at) = (Place(position), Place(start));
                 var (content, raw, next) = Tag(start);
                 if (content == null)
                 {
-                    Text(position, start);
+                    Text(before, position, start);
                     Fail(at, "The tag is not closed.");
                     position = next;
                     continue;
                 }
                 var writesNothing = !raw && (content is ['!' or '#' or '/' or '>', ..] || content.Split(default(char[]), 2)[0] == "else");
                 var (from, to) = writesNothing ? WholeLine(start, next) : (start, next);
-                Text(position, from);
+                Text(before, position, from);
                 position = to;
                 if (raw) Value(at, content, raw);
                 else Apply(at, content);
@@ -125,7 +125,7 @@ internal sealed class TemplateParser(TemplateFiles? files)
                 Fail(at, $"Blocks are nested more than {MaxDepth} levels deep.");
                 return _root;
             }
-            Text(position, text.Length);
+            Text(Place(position), position, text.Length);
             foreach (var block in _blocks.Reverse()) Fail(block.At, $"{{{{#{block.Word}}}}} is never closed. Add {{{{/{block.Word}}}}}.");
             return _root;
         }
@@ -225,14 +225,14 @@ internal sealed class TemplateParser(TemplateFiles? files)
                 return;
             }
             var target = TemplateFiles.Resolve(file, path, out var mistake);
-            Nodes.Add(new IncludeNode(parser.Load(target, mistake, at)));
+            Nodes.Add(new IncludeNode(at, parser.Load(target, mistake, at)));
         }
 
         private void Value(TemplatePlace at, string content, bool raw)
         {
             if (content is ['"', .., '"'] && content.IndexOf('"', 1) == content.Length - 1 && content.Length > 1)
             {
-                Nodes.Add(new TextNode(content[1..^1], Encoded: !raw));
+                Nodes.Add(new TextNode(at, content[1..^1], Encoded: !raw));
                 return;
             }
             if (TemplatePath.Read(content) is not var (path, rest) || rest is not ([] or [':', ..]))
@@ -254,13 +254,14 @@ internal sealed class TemplateParser(TemplateFiles? files)
             return null;
         }
 
-        private void Text(int from, int to)
+        private void Text(TemplatePlace at, int from, int to)
         {
-            if (to > from) Nodes.Add(new TextNode(text[from..to]));
+            if (to > from) Nodes.Add(new TextNode(at, text[from..to]));
         }
 
         private void Fail(TemplatePlace at, string message) => parser.Errors.Add(at.Error(message));
 
+        // Counts the lines once, so each position must be behind the last one.
         private TemplatePlace Place(int start)
         {
             for (; _counted < start; _counted++)

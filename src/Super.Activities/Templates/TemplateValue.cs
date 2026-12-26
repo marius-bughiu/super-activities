@@ -59,6 +59,14 @@ internal static class TemplateValue
         _ => List(value) is { } list ? list.Cast<object>().Any() : !TemplateMap.Of(value)?.IsEmpty
     };
 
+    /// <summary>The text that sorts a key, or null for an object that a template cannot read. A date has its full precision and the year first.</summary>
+    internal static string? SortText(object key) => Unwrap(key) switch
+    {
+        null => "",
+        IFormattable date and (DateTime or DateTimeOffset or DateOnly or TimeOnly) => date.ToString("O", CultureInfo.InvariantCulture),
+        var value => IsSimple(value) ? Convert.ToString(value, CultureInfo.InvariantCulture) : null
+    };
+
     /// <summary>Writes a simple value, or returns what is wrong with its format.</summary>
     internal static string Write(object value, string? format, CultureInfo? culture, out string? mistake)
     {
@@ -78,6 +86,8 @@ internal static class TemplateValue
             // Keep the clock time as it is. The time zone of the Robot would change the text.
             value = DateTime.SpecifyKind(date, DateTimeKind.Unspecified);
         }
+        // For a time on the first day of the calendar, .NET writes the offset of the computer even in UTC.
+        else if (value is DateTime { Ticks: < TimeSpan.TicksPerDay } time && format is { Length: > 1 } && UsesTimeZone(format)) value = new DateTimeOffset(time);
         // Without a culture, 03/04/2026 would leave open which number is the month.
         if (culture == null) format ??= value switch
         {

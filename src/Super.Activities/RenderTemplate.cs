@@ -3,9 +3,9 @@ using System.ComponentModel;
 
 namespace Super.Activities;
 
-/// <summary>Fills a template with data. The same template, data and culture give the same text on every machine.</summary>
+/// <summary>Fills a template with data. Without a culture, the same template and data give the same text on every machine.</summary>
 [DisplayName("Render Template")]
-[Description("Fills a text or HTML template with values, rows and conditions. The same input always gives the same result.")]
+[Description("Fills a text or HTML template with values, rows and conditions. Without a culture, the result is the same on every machine.")]
 public sealed class RenderTemplate : CodeActivity
 {
     internal const string TemplateDescription = "Text with tags such as {{Name}}, {{Amount:N2}} and {{#each Rows}}.";

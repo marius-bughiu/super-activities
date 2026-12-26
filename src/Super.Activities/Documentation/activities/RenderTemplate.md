@@ -1,8 +1,8 @@
 ## Placement
 
 Use this step to build the text of an email, a ticket or a file from the values of a
-workflow. It needs no server and no Super Initialize. The same template, data and culture
-always give the same text.
+workflow. It needs no server and no Super Initialize. Without **Culture**, the same template
+and data give the same text on every machine.
 
 1. Set **Template** to the text. Put a name in double braces where a value belongs, such
    as `Dear {{Customer}}`.
@@ -31,6 +31,8 @@ Keep a longer template in a file of the project and use
 | `{{#unless Paid}}...{{/unless}}` | The part if the value does not count as true |
 | `{{! note }}`, `{{!-- note with }} --}}` | Nothing |
 | `{{"{{"}}` | The text in quotation marks, here two braces |
+
+Do not use `{{` or `}}` in a name, a format or a path, not even in brackets.
 
 A line that contains only a block tag, `{{else}}`, a comment or an include is removed. Other line
 breaks stay. The lines of the template end with a line feed in **Result**, also if the
@@ -64,22 +66,27 @@ A data row is also a list of its columns. This writes a table with any columns:
 
 The first row gives the names of the columns, so put this inside of `{{#if Orders}}` if the table can be empty.
 
-Entries keep the order of the table, list, JSON object or `Dictionary`. Hashtables,
-concurrent and immutable dictionaries have no stable order, so their entries are sorted by name.
+Entries keep the order of the table, list, JSON object or `Dictionary`. Hashtables and
+concurrent, immutable or frozen dictionaries are sorted by name, as text, because most of them have
+no stable order. If two names have the same text, such as the number 1 and the text `1`, their type
+decides. The names in such a dictionary must be simple values, such as text, numbers or dates.
+
+An immutable or frozen set can have another order in each run. Sort its values in the workflow and
+use the sorted list as data.
 
 ## Values
 
 - A missing value, `False`, 0, an empty text and an empty list count as not true.
 - `Nothing`, a database null and a JSON null write no text.
 - Without **Culture**, numbers use a decimal point and dates look like
-  `2026-12-31 08:30:00`. With a culture such as `de-DE`, both follow it. The names and patterns
-  of a culture can change with the version of Windows, Linux or .NET. Use a format such as
-  `{{Due:dd.MM.yyyy}}` if every character matters.
+  `2026-12-31 08:30:00`. With a culture such as `de-DE`, both follow it. The names, the patterns
+  and even the calendar of a culture can change with the version of Windows, Linux or .NET. If every
+  character matters, leave **Culture** empty and use a format such as `{{Due:dd.MM.yyyy}}`.
+- The calendar of a culture decides which year `{{Due:yyyy}}` writes. Such a format raises an error
+  for a date that the calendar does not have.
 - The clock time of a `DateTime` is written as it is. To write a time zone, use a
   `DateTimeOffset`. Formats that show a time zone, such as `zzz`, `u` or `R`, raise an error for a
   `DateTime` that is not in UTC.
-- The calendar of some cultures, such as `ar-SA`, covers only some years. A date outside of them
-  raises an error.
 - JSON objects of Newtonsoft.Json and of System.Text.Json work. Keep a JSON number with more than 15
   digits as text, because some of them lose digits or raise an error.
 - Newtonsoft.Json turns a date with an offset into the time of the Robot when it reads a JSON
