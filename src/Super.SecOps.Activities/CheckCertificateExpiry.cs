@@ -7,7 +7,7 @@ namespace Super.SecOps.Activities;
 
 /// <summary>Sorts certificates by the days that are left and picks those that end soon.</summary>
 [DisplayName(Name)]
-[Description("Sorts certificates by the days until they end and returns those that end soon, as a list and as a table for tickets.")]
+[Description("Sorts certificates by the days until they end. Returns those that end soon as a list, and every certificate as a table.")]
 public sealed class CheckCertificateExpiry : CodeActivity
 {
     internal const string CertificatesDescription = "Certificates from Get Server Certificate or Get Certificates From Store. One certificate, an array or a list.";

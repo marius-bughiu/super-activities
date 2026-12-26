@@ -95,7 +95,7 @@
       "FullName": "Super.SecOps.Activities.CheckCertificateExpiry",
       "ShortName": "CheckCertificateExpiry",
       "DisplayNameKey": "Check Certificate Expiry",
-      "DescriptionKey": "Sorts certificates by the days until they end and returns those that end soon, as a list and as a table for tickets.",
+      "DescriptionKey": "Sorts certificates by the days until they end. Returns those that end soon as a list, and every certificate as a table.",
       "CategoryKey": "Security Operations",
       "IconKey": "CheckCertificateExpiry.svg",
       "ViewModelType": "Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel"

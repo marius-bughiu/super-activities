@@ -60,8 +60,8 @@ another result. An internal certificate is valid only where your internal root i
   machine without certificates.
 - A new Windows machine does not have every public root. Windows can
   [add a missing one](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain) while it checks
-  a certificate. With .NET 8 and later the step does not allow this, because .NET has one setting for this and for the download
-  of issuers. A good certificate can then have `IncompleteChain`. Install the root on the Robot in this case.
+  a certificate. These activities turn this off, because .NET has one setting for this and for the download of issuers. A good
+  certificate can then have `IncompleteChain`. Install the root on the Robot in this case.
 - Certificates in files, Azure Key Vault and other vaults are not supported.
 
 The activity sends the server name, as every TLS client does, and nothing after the handshake. It does not open the
