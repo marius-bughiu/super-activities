@@ -194,7 +194,10 @@ public sealed class SinkPipeline : IDisposable
     /// <param name="number">The result of <see cref="TryEnqueueForReceipt"/>.</param>
     /// <param name="start">The start that <see cref="BeginFlush"/> got.</param>
     /// <returns>Whether the sink delivered the event.</returns>
-    internal bool AwaitReceipt(long number, long start)
+    internal bool AwaitReceipt(long number, long start) => AwaitResult(number, start) == true;
+
+    /// <summary>As <see cref="AwaitReceipt"/>, but null if the time ended without a result. The sink can still deliver the event then.</summary>
+    internal bool? AwaitResult(long number, long start)
     {
         lock (_gate)
         {
@@ -202,7 +205,7 @@ public sealed class SinkPipeline : IDisposable
             long reported = _timedOutThrough;
             Wait(number, () => _receipts[number] != null, StartOfWait(start));
             _timedOutThrough = reported;
-            return _receipts.Remove(number, out var delivered) && delivered == true;
+            return _receipts.Remove(number, out var delivered) ? delivered : null;
         }
     }
 

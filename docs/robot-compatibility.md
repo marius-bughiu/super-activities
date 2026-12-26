@@ -1042,6 +1042,8 @@ folders. Use the test tenant and account of the [audit trail](#verify-the-audit-
 | Repeat with a bucket with Object Lock and the sample policy | One locked object for each with the expected date |
 | Copy one file back to the local `evidence` folder after its upload and run another job | Both services refuse to replace it, and the folder is empty at the end |
 | Block the storage in the firewall for one job and allow it for the next one | The first job keeps its result and logs `SUPER-D059`. The next job sends the file. |
+| Attach a file whose upload takes longer than `EvidenceSeconds` and keep the next job running for longer than that | The step logs `SUPER-D059`, and the next job sends the file |
+| Attach a file on Windows with the virus scanner of the machine turned on | No `SUPER-D059`, and the folder is empty at the end |
 | Stop a job from Orchestrator during an upload | The copy waits, and the next job sends it |
 | Open both activities in Studio 2024.10, 2025.10 and 2026.10. Add two rows to **Inputs**, save and reopen. | Icons, labels, tooltips, rows and bindings survive. A name with a space shows an error. |
 | Seal a String, Int32, Decimal and Boolean value and compare each hash with **Hash for Join** | The hashes are equal |

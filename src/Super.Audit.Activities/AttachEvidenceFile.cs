@@ -15,7 +15,7 @@ public sealed class AttachEvidenceFile : AsyncCodeActivity, ISuppressArgumentCap
     internal const string LabelDescription = "What this file shows, such as Signed approval. At most 200 characters. The record keeps this text, so leave out personal data.";
     internal const string ContentTypeDescription = "Media type for the record, such as application/pdf.";
     internal const string RequireRecordDescription = "Fail this step if the audit trail is off or does not take the file. Off by default, so that missing evidence does not stop the job.";
-    internal const string AttachedDescription = "True when the audit trail accepted the record and the file is in its storage or waits in its local folder.";
+    internal const string AttachedDescription = "True when the record is in the local folder of the audit trail and the file is in the storage or waits in that folder. Its delivery can still fail.";
     internal const string Sha256Description = "SHA-256 of the stored copy as 64 hexadecimal digits. Empty when Attached is False.";
 
     /// <summary>Creates an Attach Evidence File activity.</summary>
@@ -43,7 +43,7 @@ public sealed class AttachEvidenceFile : AsyncCodeActivity, ISuppressArgumentCap
     [Description(RequireRecordDescription)]
     public bool RequireRecord { get; set; }
 
-    /// <summary>True when the audit trail accepted the record and has the file.</summary>
+    /// <summary>True when the audit trail has the record and the file on this machine or in its storage.</summary>
     [Description(AttachedDescription)]
     public OutArgument<bool>? Attached { get; set; } = new();
 

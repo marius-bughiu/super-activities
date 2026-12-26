@@ -90,5 +90,5 @@ the collector is not active. A record can get lost on its way to a sink, so a mi
 The audit trail also fails open. If a setting is wrong, it is off for the run with the code `SUPER-D029`. If a service cannot be
 reached, the records wait on disk for the next job. If the disk is full, the chain has a record of the gap. The end of a workflow
 waits up to five seconds. **Attach Evidence File** waits up to two minutes for the storage by default. If it cannot be reached, the
-file waits on disk. The step fails only if its file cannot be opened or is too large, a text is not valid or **Require record** is on. **Code in the job can write false records and ask the key service to sign them.** Read
+file waits on disk. The step fails only if its file cannot be read or is too large, a text is not valid or **Require record** is on. **Code in the job can write false records and ask the key service to sign them.** Read
 [what the trail proves](../audit-trail.md#what-it-proves).

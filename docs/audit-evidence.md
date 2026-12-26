@@ -62,8 +62,10 @@ underscores.
 
 1. It copies the file to the folder `evidence` in the directory of the trail and calculates the SHA-256 on the way. The file is read
    in parts, so its size does not matter for the memory. The original stays where it is.
-2. It adds a record with the digest, the size and the name to the chain.
+2. It adds a record with the digest, the size and the name to the chain and waits until the local folder of the trail has it.
 3. It sends the copy to each container and bucket of the trail, or to the folder `sealed`. Then it deletes the copy.
+
+No other run can open the copy during these steps, so a file is never sent before its record.
 
 The stored file is called `super-evidence-<UTC time>-<32 digits>.bin`. The digits are the random ID of the evidence. Super
 never replaces a file that is already there.
@@ -72,7 +74,7 @@ never replaces a file that is already there.
 | --- | --- |
 | Azure container | One block blob with the header `If-None-Match: *`. The retention policy of the container protects it. |
 | S3 bucket | One object, locked in compliance mode for `Aws.RetentionDays`, with its SHA-256 as checksum |
-| Folder | A file in `sealed`, which is deleted after `LocalRetentionDays`. This folder is not immutable. |
+| Folder | A file in `sealed`, which is deleted `LocalRetentionDays` after it arrived there. This folder is not immutable. |
 
 The [permissions](audit-trail.md#prepare-the-key-and-the-storage) of the trail are enough. The storage gets the type
 `application/octet-stream`. **Content type** is only a part of the record.
@@ -86,7 +88,7 @@ Only the operator can set them, in the same places as the [other settings](audit
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `Super.Audit.Trail.EvidenceMegabytes` | 1024 | Limit for the files that wait in `evidence`, 1 to 102400. A file above it is not attached. There can also be at most 10,000 of them. |
-| `Super.Audit.Trail.EvidenceSeconds` | 120 | Longest time that a step waits for the storage, 1 to 3600. Two destinations get half of it each. |
+| `Super.Audit.Trail.EvidenceSeconds` | 120 | Longest time that a step waits for the storage, 1 to 3600. Two destinations get half of it each. A later run that sends the file has more time. |
 
 A file of 4 GiB needs `EvidenceMegabytes` of at least 4096. The limit for a request in the [network
 settings](outbound-http.md) does not apply to these uploads.
@@ -97,14 +99,18 @@ settings](outbound-http.md) does not apply to these uploads.
 | --- | --- |
 | The file does not exist, cannot be read or is larger than 4 GiB. On Windows also if another program writes to it. | The step fails with an exception. This is a mistake of the workflow. |
 | The trail is off | **Attached** is False. The step does not open the file. |
-| The disk or the folder is full, or the queue of the trail refuses the record | **Attached** is False, nothing is stored, and the log has `SUPER-D058` |
+| The disk or a local folder is full, or the trail loses the record | **Attached** is False, nothing is stored, and the log has `SUPER-D058` |
+| The trail does not confirm the record within `FlushSeconds` | **Attached** is False and the log has `SUPER-D058`. The copy waits, because the record can still come. |
 | The storage refuses the file or does not answer in time | **Attached** is True and the log has `SUPER-D059`. The copy waits. The next run with the trail on this machine sends it. |
 | The job is canceled during the upload | The record is in the chain and the copy waits |
 | The process ends between the copy and the record | The next run sends the file. No record names it, and verify writes a note. |
 
 A run sends waiting files in the background from the moment its chain starts, and its end does not wait for them. It stops after three
-files that the storage did not take. A large file can need more
-time than a short job has. Look at the folder from time to time.
+files that the storage did not take. Each file starts from its beginning again. For each destination it has `EvidenceSeconds` and one more
+second for every 125 kB. If another program has a file open, the run tries again for up to `EvidenceSeconds`.
+
+A large file can need more time than a short job has. If every job on the machine is shorter than the upload, raise `EvidenceSeconds`
+so that the step itself waits long enough. Look at the folder from time to time.
 
 ## Personal data
 

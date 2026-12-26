@@ -19,10 +19,10 @@ a file with personal data that the control does not need.
 
 ## If something fails
 
-A file that does not exist, that cannot be opened or that is too large is an exception.
+A file that does not exist, that cannot be read or that is too large is an exception.
 
-If the trail cannot take the file, for example on a full disk, **Attached** is false
-and the job goes on. Turn on **Require record** to fail with
+If the trail cannot take the file or its record, for example on a full disk,
+**Attached** is false and the job goes on. Turn on **Require record** to fail with
 `InvalidOperationException` instead.
 
 If the storage does not answer, **Attached** is true and the log has `SUPER-D059`.

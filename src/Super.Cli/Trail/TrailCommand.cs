@@ -151,7 +151,7 @@ internal static class TrailCommand
         {
             foreach (var finding in verifier.Findings)
             {
-                string place = finding.File == null ? "" : $"{finding.File}({finding.Line}) ";
+                string place = finding.File == null ? "" : finding.Line == null ? finding.File + " " : $"{finding.File}({finding.Line}) ";
                 string chain = finding.Chain == null ? "" : $"chain {finding.Chain:D}{(finding.Sequence == null ? "" : $" record {finding.Sequence}")}: ";
                 output.WriteLine($"{place}{(finding.Note ? "note" : "problem")} {finding.Kind} {chain}{finding.Message}");
             }

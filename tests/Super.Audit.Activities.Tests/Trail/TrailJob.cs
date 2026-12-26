@@ -75,10 +75,10 @@ internal sealed class TrailJob : IDisposable
     internal FileInfo[] Waiting => new DirectoryInfo(Evidence) is { Exists: true } folder ? folder.GetFiles() : [];
 
     internal AuditTrailSettings Settings(int records = 200, double seconds = 60, double flush = 10, long megabytes = 16, bool inputs = false,
-        string? map = null, TimestampClient? timestamps = null, params IAuditStore[] stores) => new()
+        string? map = null, TimestampClient? timestamps = null, long? segments = null, params IAuditStore[] stores) => new()
     {
         Evidence = new(Evidence, megabytes * 1024 * 1024, Limit, stores.Length > 0 ? stores : [Store]),
-        Enabled = true, Spool = new(PrivateFiles.Audit, Folder, megabytes * 1024 * 1024), CheckpointRecords = records,
+        Enabled = true, Spool = new(PrivateFiles.Audit, Folder, segments ?? megabytes * 1024 * 1024), CheckpointRecords = records,
         CheckpointAge = TimeSpan.FromSeconds(seconds), Flush = TimeSpan.FromSeconds(flush), Signer = Signer, CaptureInputs = inputs,
         Map = SecurityActivityMap.Parse(map), Timestamps = timestamps, Stores = stores.Length > 0 ? stores : [Store]
     };
@@ -205,9 +205,11 @@ internal sealed class TestStore : IAuditStore
 
     internal Func<EvidenceFile, bool>? RefuseFile { get; set; }
     internal Dictionary<string, byte[]> Files { get; } = [];
+    internal int Attempts;
 
     public async Task SaveFileAsync(EvidenceFile file, CancellationToken cancellation)
     {
+        Interlocked.Increment(ref Attempts);
         if (Before is { } before) await before(cancellation);
         if (RefuseFile?.Invoke(file) == true) throw new HttpRequestException();
         using var copy = new MemoryStream();

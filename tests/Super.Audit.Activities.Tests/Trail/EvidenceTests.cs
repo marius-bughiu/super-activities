@@ -344,14 +344,15 @@ public sealed class EvidenceTests : IDisposable
         var files = new EvidenceFiles(_job.Evidence, size, TrailJob.Limit, [_job.Store]);
         var source = new Endless(size);
         long before = GC.GetTotalAllocatedBytes(precise: true);
-        var (name, length, sha256) = await files.AddAsync(source, Guid.NewGuid(), default);
+        var (name, content, length, sha256) = (await files.AddAsync(source, Guid.NewGuid(), default))!;
+        content.Dispose();
         Assert.InRange(GC.GetTotalAllocatedBytes(precise: true) - before, 0, size / 4);
         Assert.InRange(source.Largest, 1, 1024 * 1024);
         Assert.Equal((size, size), (length, new FileInfo(Path.Combine(_job.Evidence, name)).Length));
         await using var written = File.OpenRead(Path.Combine(_job.Evidence, name));
         Assert.Equal(await SHA256.Create().ComputeHashAsync(written), sha256);
         // A source that grows beyond the limit leaves nothing.
-        await Assert.ThrowsAsync<IOException>(() => new EvidenceFiles(Path.Combine(_files.FullName, "small"), 1000, TrailJob.Limit, []).AddAsync(new Endless(size), Guid.NewGuid(), default));
+        Assert.Null(await new EvidenceFiles(Path.Combine(_files.FullName, "small"), 1000, TrailJob.Limit, []).AddAsync(new Endless(size), Guid.NewGuid(), default));
         Assert.Empty(Directory.GetFiles(Path.Combine(_files.FullName, "small")));
     }
 
@@ -410,12 +411,13 @@ public sealed class EvidenceTests : IDisposable
         await store.SaveFileAsync(new(name, new MemoryStream("first"u8.ToArray()), 5, []), default);
         await store.SaveFileAsync(new(name, new MemoryStream("other"u8.ToArray()), 5, []), default);
         Assert.Equal("first", File.ReadAllText(Path.Combine(sealedFolder, name)));
-        // The retention of the folder applies to these files too. A file of a dead process goes after a day.
-        string old = PrivateFiles.Evidence.Name(DateTime.UtcNow.AddDays(-31), Guid.NewGuid()), rest = Path.Combine(sealedFolder, ".super-evidence-left");
+        // The retention counts from the arrival, also of a file that waited for longer than that. What a dead process left goes after a day.
+        string old = PrivateFiles.Evidence.Name(DateTime.UtcNow, Guid.NewGuid()), rest = Path.Combine(sealedFolder, ".super-evidence-left");
         File.WriteAllText(Path.Combine(sealedFolder, old), "old");
+        File.SetLastWriteTimeUtc(Path.Combine(sealedFolder, old), DateTime.UtcNow.AddDays(-31));
         File.WriteAllText(rest, "half");
         File.SetLastWriteTimeUtc(rest, DateTime.UtcNow.AddDays(-2));
-        string next = PrivateFiles.Evidence.Name(DateTime.UtcNow, Guid.NewGuid());
+        string next = PrivateFiles.Evidence.Name(DateTime.UtcNow.AddDays(-31), Guid.NewGuid());
         await store.SaveFileAsync(new(next, new MemoryStream(), 0, []), default);
         Assert.Equal(new[] { name, next }.Order(), Directory.GetFiles(sealedFolder).Select(Path.GetFileName).Order());
     }
@@ -424,13 +426,98 @@ public sealed class EvidenceTests : IDisposable
     public async Task AFileThatAnotherProcessSendsIsLeftToIt()
     {
         var files = new EvidenceFiles(_job.Evidence, 1000, TrailJob.Limit, [_job.Store]);
-        await using (var source = File.OpenRead(Source())) await files.AddAsync(source, Guid.NewGuid(), default);
+        var file = await files.AddAsync(new MemoryStream(new byte[8]), Guid.NewGuid(), default);
+        var recovery = files.RecoverAsync(default);
+        // It only looks again, for as long as the other one can need.
+        await Task.Delay(100);
+        Assert.False(recovery.IsCompleted);
+        Assert.True(await files.DeliverAsync(file!, default));
+        file!.Content.Dispose();
+        Assert.True(await recovery);
+        Assert.Equal(1, _job.Store.Attempts);
+        Assert.Empty(_job.Waiting);
+    }
+
+    // On Windows a virus scanner or a backup can have the file open for a moment, and nobody sends it then.
+    [Fact]
+    public async Task AFileThatAnotherProgramHasOpenIsSentAfterwardsOrReported()
+    {
+        await Add(new(_job.Evidence, 1000, TrailJob.Limit, []), new MemoryStream(new byte[8]));
         using (new FileStream(Assert.Single(_job.Waiting).FullName, FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.True(await files.RecoverAsync(default));
-        Assert.Empty(_job.Store.Files);
-        Assert.True(await files.RecoverAsync(default));
+        {
+            Assert.False(await new EvidenceFiles(_job.Evidence, 1000, TimeSpan.Zero, [_job.Store]).RecoverAsync(default));
+            Assert.Equal(0, _job.Store.Attempts);
+        }
+        var files = new EvidenceFiles(_job.Evidence, 1000, TrailJob.Limit, [_job.Store]);
+        Task<bool> recovery;
+        using (new FileStream(Assert.Single(_job.Waiting).FullName, FileMode.Open, FileAccess.Read, FileShare.None))
+            recovery = files.RecoverAsync(default);
+        Assert.True(await recovery);
         Assert.Single(_job.Store.Files);
         Assert.Empty(_job.Waiting);
+    }
+
+    // Keep a file as a step does that ended before its delivery.
+    private static async Task Add(EvidenceFiles files, Stream source)
+    {
+        using var content = Assert.IsType<EvidenceFile>(await files.AddAsync(source, Guid.NewGuid(), default)).Content;
+    }
+
+    [Fact]
+    public async Task ARecoveryHasMoreTimeThanAStep()
+    {
+        var files = new EvidenceFiles(_job.Evidence, 16 * 1024 * 1024, TimeSpan.FromMilliseconds(20), [_job.Store]);
+        // Longer than a step waits, and far less than the 80 seconds for a file of this size.
+        _job.Store.Before = token => Task.Delay(1000, token);
+        var file = await files.AddAsync(new MemoryStream(new byte[10_000_000]), Guid.NewGuid(), default);
+        Assert.False(await files.DeliverAsync(file!, default));
+        file!.Content.Dispose();
+        Assert.Single(_job.Waiting);
+        Assert.True(await files.RecoverAsync(default));
+        Assert.Equal(10_000_000, Assert.Single(_job.Store.Files).Value.Length);
+        Assert.Empty(_job.Waiting);
+    }
+
+    [Fact]
+    public async Task AFileIsSentEvenIfTheLimitOfTheFolderIsSmallerNow()
+    {
+        await Add(new(_job.Evidence, 1000, TrailJob.Limit, []), new MemoryStream(new byte[8]));
+        Assert.True(await new EvidenceFiles(_job.Evidence, 1, TrailJob.Limit, [_job.Store]).RecoverAsync(default));
+        Assert.Single(_job.Store.Files);
+    }
+
+    private sealed class Broken(Exception error) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw error;
+    }
+
+    // Only a problem of the trail lets the job go on.
+    [Fact]
+    public async Task AProblemOfTheSourceIsAnException()
+    {
+        var error = new IOException("The process cannot access the file because another process has locked a portion of the file.");
+        var files = new EvidenceFiles(_job.Evidence, 1000, TrailJob.Limit, [_job.Store]) { Largest = 100 };
+        Assert.Same(error, await Assert.ThrowsAsync<IOException>(() => files.AddAsync(new Broken(error), Guid.NewGuid(), default)));
+        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(new MemoryStream(new byte[101]), Guid.NewGuid(), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => files.AddAsync(new Growing(101), Guid.NewGuid(), default));
+        Assert.Empty(_job.Waiting);
+    }
+
+    // The queue takes the record, but the chain has no room for it.
+    [Fact]
+    public void AFileWhoseRecordIsLostIsNeitherSentNorReportedAsAttached()
+    {
+        var attached = new List<bool>();
+        Assert.Null(_job.Run(Attached(Attach(Source()), attached), _job.Settings(segments: 0)));
+        Assert.Equal([false], attached);
+        Assert.Empty(_job.Store.Files);
+        Assert.Empty(_job.Waiting);
+        Assert.Contains(_job.Messages, line => line.Contains("SUPER-D058"));
+        Assert.DoesNotContain(_job.Messages, line => line.Contains("SUPER-D059"));
+
+        var strict = Attach(Source());
+        strict.RequireRecord = true;
+        Assert.IsType<InvalidOperationException>(_job.For(Guid.NewGuid()).Run(strict, _job.Settings(segments: 0)));
     }
 
     [Fact]
@@ -438,7 +525,7 @@ public sealed class EvidenceTests : IDisposable
     {
         var files = new EvidenceFiles(_job.Evidence, 1000, TrailJob.Limit, [_job.Store]);
         for (int i = 0; i < 6; i++)
-            await files.AddAsync(new MemoryStream([(byte)i]), Guid.NewGuid(), default);
+            await Add(files, new MemoryStream([(byte)i]));
         int attempts = 0;
         _job.Store.RefuseFile = _ => { attempts++; return true; };
         // The whole store has a problem.
@@ -456,12 +543,12 @@ public sealed class EvidenceTests : IDisposable
     public async Task TheLimitCountsEveryWaitingFile()
     {
         var files = new EvidenceFiles(_job.Evidence, 10, TrailJob.Limit, [_job.Store]);
-        await files.AddAsync(new MemoryStream(new byte[6]), Guid.NewGuid(), default);
-        await Assert.ThrowsAsync<IOException>(() => files.AddAsync(new MemoryStream(new byte[5]), Guid.NewGuid(), default));
+        await Add(files, new MemoryStream(new byte[6]));
+        Assert.Null(await files.AddAsync(new MemoryStream(new byte[5]), Guid.NewGuid(), default));
         // This source says that it is empty, as one that grows during the copy.
-        await Assert.ThrowsAsync<IOException>(() => files.AddAsync(new Growing(5), Guid.NewGuid(), default));
+        Assert.Null(await files.AddAsync(new Growing(5), Guid.NewGuid(), default));
         Assert.Equal(6, Assert.Single(_job.Waiting).Length);
-        await files.AddAsync(new MemoryStream(new byte[4]), Guid.NewGuid(), default);
+        await Add(files, new MemoryStream(new byte[4]));
         Assert.Equal(2, _job.Waiting.Length);
     }
 

@@ -5,7 +5,7 @@ namespace Super.Audit.Activities;
 
 /// <summary>One piece of evidence of a workflow step on its way into the chain of the run.</summary>
 internal sealed class Evidence(ExtensionDispatchTrackingParticipant owner, SecurityRecord record, Guid id, Func<SecurityRecord, bool> offer,
-    EvidenceFiles files, Action<string, TraceEventType> warn, Action<string, TraceEventType> warnDelivery)
+    Func<SecurityRecord, bool?> confirm, EvidenceFiles files, Action<string, TraceEventType> warn, Action<string, TraceEventType> warnDelivery)
 {
     internal const int MaxValues = 25, MaxLabel = 200, MaxControl = 100;
 
@@ -16,7 +16,8 @@ internal sealed class Evidence(ExtensionDispatchTrackingParticipant owner, Secur
         {
             bool complete = record.SealValues(inputs, outputs);
             if (!complete) warn("Seal Evidence recorded a value without a hash. It needs a redaction policy with the mode hmac and its key, and values with a text of their own.", TraceEventType.Warning);
-            return Offer() && complete;
+            using var scope = Scope();
+            return (offer(record) || NotRecorded()) && complete;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return NotRecorded(); }
     }
@@ -26,36 +27,42 @@ internal sealed class Evidence(ExtensionDispatchTrackingParticipant owner, Secur
     {
         // A missing or locked file is a mistake of the workflow and an exception. Only problems of the trail are not.
         using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, useAsync: true);
-        if (source.Length > EvidenceFiles.MaxFile) throw new ArgumentException("Attach Evidence File accepts files up to 4 GiB.");
-        string name, digest;
-        try
-        {
-            (name, long length, byte[] sha256) = await files.AddAsync(source, id, cancellation).ConfigureAwait(false);
-            digest = Convert.ToHexString(sha256).ToLowerInvariant();
-            record.AttachFile(name, Path.GetFileName(path), digest, length, contentType);
-            if (!Offer())
-            {
-                files.Discard(name);
-                return null;
-            }
-        }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && !cancellation.IsCancellationRequested)
+        if (await files.AddAsync(source, id, cancellation).ConfigureAwait(false) is not { } file)
         {
             NotRecorded();
             return null;
         }
-        bool delivered = false;
-        try { delivered = await files.DeliverAsync(name, cancellation).ConfigureAwait(false); }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && !cancellation.IsCancellationRequested) { }
-        if (!delivered) warnDelivery(AuditTrailExtension.Undelivered, TraceEventType.Warning);
-        return digest;
+        // While the copy is open, no other run can send it. It must have its record first.
+        using (file.Content)
+        {
+            string digest = Convert.ToHexString(file.Sha256).ToLowerInvariant();
+            if (Record(file, Path.GetFileName(path), digest, contentType) is var recorded && recorded != true)
+            {
+                // Without an answer the record can still come, and then the file must not be missing. A later run sends it.
+                if (recorded == false) files.Discard(file);
+                NotRecorded();
+                return null;
+            }
+            bool delivered = false;
+            try { delivered = await files.DeliverAsync(file, cancellation).ConfigureAwait(false); }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && !cancellation.IsCancellationRequested) { }
+            if (!delivered) warnDelivery(AuditTrailExtension.Undelivered, TraceEventType.Warning);
+            return digest;
+        }
     }
 
-    private bool Offer()
+    private bool? Record(EvidenceFile file, string source, string digest, string? contentType)
     {
-        using var scope = new RuntimeScope(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
-        return offer(record) || NotRecorded();
+        try
+        {
+            record.AttachFile(file.Name, source, digest, file.Length, contentType);
+            using var scope = Scope();
+            return confirm(record);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
+
+    private RuntimeScope Scope() => new(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
 
     private bool NotRecorded()
     {

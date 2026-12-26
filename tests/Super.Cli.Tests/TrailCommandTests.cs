@@ -512,6 +512,8 @@ public sealed class TrailCommandTests : IDisposable
         File.WriteAllText(Path.Combine(Folder, EvidenceName()), "a");
         var finding = Assert.Single(await Findings());
         Assert.Equal(("unknown_evidence", true), (Kind(finding), finding.GetProperty("note").GetBoolean()));
+        // Without a line number the text has the file alone.
+        Assert.Contains(EvidenceName() + " note unknown_evidence ", (await Run()).Output);
     }
 
     private string Jobs(long count, params (Guid Key, string State)[] jobs)

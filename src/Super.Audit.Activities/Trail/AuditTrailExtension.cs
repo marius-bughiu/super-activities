@@ -111,7 +111,8 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
                     kind, "Reported", out _);
                 var id = Guid.NewGuid();
                 record.DescribeEvidence(id, label, controlId);
-                return new(owner, record, id, trail.For(owner, run).Offer, trail._settings.Evidence,
+                var session = trail.For(owner, run);
+                return new(owner, record, id, session.Offer, session.Confirm, trail._settings.Evidence,
                     SuperExtensions.CaptureLogger("SUPER-D058"), SuperExtensions.CaptureLogger("SUPER-D059"));
             }
         }
@@ -181,6 +182,20 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
             if (record.Build() is { } item) return _pipeline.TryEnqueuePrepared(item);
             Interlocked.Increment(ref _withheld);
             return false;
+        }
+
+        /// <summary>Whether the record is in the local chain. Null if that is not known in time, and it can still get there.</summary>
+        internal bool? Confirm(SecurityRecord record)
+        {
+            if (record.Build() is not { } item)
+            {
+                Interlocked.Increment(ref _withheld);
+                return false;
+            }
+            if (_pipeline.TryEnqueueForReceipt(item) is not { } number) return false;
+            long start = Environment.TickCount64;
+            _pipeline.BeginFlush(start);
+            return _pipeline.AwaitResult(number, start);
         }
 
         public void Dispose()

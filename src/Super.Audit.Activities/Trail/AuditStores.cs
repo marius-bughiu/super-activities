@@ -210,7 +210,7 @@ internal sealed class FolderStore(string directory, int days) : IAuditStore
     public async Task SaveFileAsync(EvidenceFile file, CancellationToken cancellation)
     {
         file.Content.Position = 0;
-        await PrivateFiles.Evidence.WriteAsync(directory, file.Name, target => file.Content.CopyToAsync(target, cancellation)).ConfigureAwait(false);
+        using (await PrivateFiles.Evidence.CreateAsync(directory, file.Name, target => file.Content.CopyToAsync(target, cancellation)).ConfigureAwait(false)) { }
         try { PrivateFiles.Evidence.Clean(directory, days, DateTime.UtcNow); }
         // The file is stored. The next one tries again.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

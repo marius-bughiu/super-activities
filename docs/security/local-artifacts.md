@@ -162,7 +162,7 @@ before they were sent appear as a missing part of their chain.
 | Contents | An unchanged copy of the file, which can be a report or a screenshot with personal data. Treat it as sensitive. |
 | Names | `super-evidence-<UTC timestamp>-<32 lowercase hexadecimal digits>.bin`. A temporary file starting with `.super-evidence-` exists during a copy. After a crash, a later run deletes it when it is a day old. |
 | Size | Up to 4 GiB for each file, and `EvidenceMegabytes` for all waiting ones, 1 GiB by default. There are at most 10,000. |
-| Retention | A copy is deleted when every destination has it, and never to make room. `sealed` keeps files for `LocalRetentionDays` and at most 10,000 of them. |
+| Retention | A copy is deleted when every destination has it, and never to make room. `sealed` keeps files for `LocalRetentionDays` after they arrived there and at most 10,000 of them. |
 
 ## Agent audit files
 
