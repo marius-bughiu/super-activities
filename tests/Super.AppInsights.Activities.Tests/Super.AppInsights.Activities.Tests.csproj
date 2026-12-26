@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\src\Super.Data.Activities\Super.Data.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.DataProtection.Activities\Super.DataProtection.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Diagnostics.Activities\Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Edi.Activities\Super.Edi.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Governance.Activities\Super.Governance.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />

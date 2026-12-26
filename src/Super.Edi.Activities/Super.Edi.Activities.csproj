@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Edi.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Edi.Activities-v</MinVerTagPrefix>
+    <Description>Parse, build, split and acknowledge X12 and EDIFACT files in UiPath workflows. Your own JSON maps turn segments into named fields and tables. The package contains no dictionaries of the standards.</Description>
+    <PackageTags>UiPathActivities UiPath RPA EDI X12 EDIFACT CONTRL 997 999 acknowledgment DataTable JSON</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <InternalsVisibleTo Include="Super.Edi.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

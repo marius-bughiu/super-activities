@@ -1,0 +1,13 @@
+{
+  "transaction": "855",
+  "name": "Orders",
+  "segments": [
+    { "id": "BAK", "required": true, "fixed": { "1": "00", "2": "AD" }, "fields": { "OrderNumber": 3, "OrderDate": 4 } },
+    {
+      "loop": "Lines",
+      "segments": [
+        { "id": "PO1", "fixed": { "3": "EA", "6": "VN" }, "fields": { "Line": 1, "Quantity": 2, "Price": 4, "Sku": 7 } }
+      ]
+    }
+  ]
+}

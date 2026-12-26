@@ -595,6 +595,26 @@ class RobotCheckTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, library):
                     check.check_restore(folder, "Data", hashes)
 
+    def test_edi_is_an_independent_package_that_compiles_every_activity(self):
+        package, version = check.FEATURES["Edi"], "2.0.0-probe.5"
+        folder = check.project(self.root, "Edi", "net8.0", "Windows", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        self.assertIn("Super.Edi.Activities", [item.text for item in main.findall(".//{*}AssemblyReference")])
+        catalog = json.loads((check.ROOT / "src/Super.Edi.Activities/Resources/ActivitiesMetadata.json").read_text())
+        self.assertEqual({step.tag.partition("}")[2] for step in main.iter() if "Super.Edi" in step.tag},
+                         {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Edi", hashes)
+        assets = json.loads(path.read_text())
+        assets["targets"]["net8.0"][f"{package}/{version}"]["dependencies"][check.EXTENSIONS] = version
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+            check.check_restore(folder, "Edi", hashes)
+
     def test_secops_is_an_independent_package_that_compiles_every_activity(self):
         package, version = check.FEATURES["SecOps"], "2.0.0-probe.5"
         folder = check.project(self.root, "SecOps", "net8.0", "Windows", version)

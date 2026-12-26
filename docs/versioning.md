@@ -96,6 +96,10 @@ Stored [tokens](token-format.md) and hashes depend on the code, so an existing t
 never change. A new token format gets a new prefix, and the old one stays readable. A detector
 that finds more or less text changes the result of Redact Text and belongs in the changelog.
 
+The standalone [EDI activities](edi.md) use `M.Super.Edi.Activities-v` tags and start at `1.0` without a validation baseline. They
+need no other Super package. Users store maps and JSON texts, so every version must read those of older versions and
+write the same EDI text from them. A new check that adds an issue can stop a workflow. Name it in the changelog.
+
 The standalone [IOC activities](ioc-toolkit.md) use `M.Super.SecOps.Activities-v` tags and start at
 `1.0` without a validation baseline. They need no other Super package. Workflows store normalized
 values and compare them later, so treat a different normalized form of the same input as a breaking

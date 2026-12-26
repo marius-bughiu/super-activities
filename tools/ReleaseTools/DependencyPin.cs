@@ -68,6 +68,7 @@ internal static class DependencyPin
                 "M.Super.Json.Activities" => [path, business, files],
                 "M.Super.Config.Activities" => [path, yaml],
                 "M.Super.Data.Activities" => [path, files, yaml],
+                "M.Super.Edi.Activities" => [path, files],
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],
                 "M.Super.Audit.Activities" => [path, oauth, oauthClient, azure, chain, ":(glob)src/Shared/Cloud/*.cs"],
                 "M.Super.Siem.Activities" => [path, oauth, oauthClient, azure],

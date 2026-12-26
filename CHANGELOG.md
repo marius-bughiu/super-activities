@@ -109,6 +109,9 @@ for affected and patched versions.
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more
   activities defang, refang, normalize, classify and match them, and write and read
   STIX 2.1 bundles. Try the [sample report](samples/ioc-report/README.md).
+- [M.Super.Edi.Activities](docs/edi.md) reads, writes, splits and acknowledges X12 and EDIFACT files.
+  Your own JSON map turns segments into named fields and tables, and the same map writes new files. The activities check
+  counts and control numbers and write 997, 999 and CONTRL. Try the [sample](samples/edi-orders/README.md).
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

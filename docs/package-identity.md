@@ -193,6 +193,9 @@ For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protec
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
 detectors miss, and that the package is not FIPS validated.
 
+For `M.Super.Edi.Activities`, run the [sample](../samples/edi-orders/README.md) with its files. Check the seven designers and the two
+lists. State that the package has no dictionaries of X12 or EDIFACT and that acknowledgments do not list single errors.
+
 For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.md) with the network
 disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its
 license, and describe the [known mistakes](ioc-toolkit.md#know-the-mistakes) of the extraction.
