@@ -2,6 +2,8 @@ using System.Collections;
 using System.Data;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Super.Activities;
 
@@ -13,6 +15,7 @@ internal static class TemplateValue
     {
         if (value is DBNull) return null;
         if (value is DataRowView view) return view.Row;
+        if (value is JsonValue json) return json.TryGetValue(out JsonElement element) ? Read(element) : json.TryGetValue(out object? content) ? content : value;
         // Newtonsoft.Json comes from the project. A reference would tie this package to one version.
         for (var type = value?.GetType(); type != null; type = type.BaseType)
         {
@@ -20,6 +23,16 @@ internal static class TemplateValue
         }
         return value;
     }
+
+    // Numbers get the types that Newtonsoft.Json uses, so both write the same text.
+    private static object? Read(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString(),
+        JsonValueKind.Number => element.TryGetInt64(out var whole) ? (object)whole : element.GetDouble(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null
+    };
 
     internal static bool IsText(object value) => value is string or char or bool;
 
@@ -35,14 +48,15 @@ internal static class TemplateValue
         _ => null
     };
 
-    /// <summary>False for a missing value, False, zero, an empty text and an empty list.</summary>
-    internal static bool IsTrue(object? value) => value switch
+    /// <summary>False for a missing value, False, zero, an empty text and an empty list. Null for an object that a template cannot read.</summary>
+    internal static bool? IsTrue(object? value) => value switch
     {
         null or false or "" => false,
         double number => number != 0 && !double.IsNaN(number),
         float number => number != 0 && !float.IsNaN(number),
         decimal or sbyte or byte or short or ushort or int or uint or long or ulong => Convert.ToDecimal(value, CultureInfo.InvariantCulture) != 0,
-        _ => List(value) is { } list ? list.Cast<object>().Any() : TemplateMap.Of(value) is not { IsEmpty: true }
+        _ when IsSimple(value) => true,
+        _ => List(value) is { } list ? list.Cast<object>().Any() : !TemplateMap.Of(value)?.IsEmpty
     };
 
     /// <summary>Writes a simple value, or returns what is wrong with its format.</summary>
@@ -79,12 +93,18 @@ internal static class TemplateValue
             mistake = $"The format {ValueText.Describe(format)} does not work for a value of type {value.GetType().Name}.";
             return "";
         }
+        catch (ArgumentOutOfRangeException)
+        {
+            mistake = "The calendar of the culture does not have this date. Use a format such as yyyy-MM-dd without a culture, or leave the date out.";
+            return "";
+        }
     }
 
     // The format U converts to UTC and z writes the offset. For a date without a time zone, .NET uses the one of the computer.
+    // The formats u, r and R write Z or GMT behind any clock time.
     private static bool UsesTimeZone(string format)
     {
-        if (format == "U") return true;
+        if (format is "U" or "u" or "R" or "r") return true;
         char quote = '\0';
         for (int i = 0; i < format.Length; i++)
         {
@@ -97,11 +117,12 @@ internal static class TemplateValue
         return false;
     }
 
-    // Five characters are enough for text and for attributes in quotation marks.
-    internal static void Encode(StringBuilder output, string text)
+    // Five characters are enough for text and for attributes in quotation marks. A text can become six times as long, so stop behind the limit.
+    internal static void Encode(StringBuilder output, string text, int limit)
     {
         foreach (var character in text)
         {
+            if (output.Length > limit) return;
             _ = character switch
             {
                 '&' => output.Append("&amp;"),

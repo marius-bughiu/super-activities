@@ -135,14 +135,14 @@ no new dependency.
   know from expressions.
 - **A template reads data only.** Other engines read the properties of any object. Here an object
   that is not a value, list, dictionary, JSON object, data row or data table raises an error. A
-  JSON value is recognized by the name of its type, because a reference would tie each project to one
+  value of Newtonsoft.Json is recognized by the name of its type, because a reference would tie each project to one
   version of Newtonsoft.Json.
 - **The defaults are the safe ones.** Values are encoded and unknown names are errors. A cleared
   field in Studio keeps these defaults.
 - **Limits count steps and characters.** A time limit would let a template pass on one Robot
   and fail on another.
 - **Nothing depends on the computer.** Without a culture the text is the same everywhere, and dates are
-  written with the year first. A `DateTime` cannot show a time zone, because .NET would use the one of
+  written with the year first. A `DateTime` that is not in UTC cannot show a time zone, because .NET would use the one of
   the Robot.
 - **Files stay in the project folder.** Paths are resolved as text, so a template means the same on
   Windows and Linux. Links are refused, as for the [snapshots](testing-activities.md) of the testing package.

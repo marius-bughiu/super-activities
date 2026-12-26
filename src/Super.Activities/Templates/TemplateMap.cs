@@ -27,7 +27,7 @@ internal abstract class TemplateMap
 
     internal abstract bool TryGet(string name, out object? value);
     internal abstract IEnumerable<(object Key, object? Value)> Entries { get; }
-    internal bool IsEmpty => !Entries.Any();
+    internal abstract bool IsEmpty { get; }
 
     private sealed class RowMap(DataRow row) : TemplateMap
     {
@@ -44,6 +44,7 @@ internal abstract class TemplateMap
             return false;
         }
 
+        internal override bool IsEmpty => row.Table.Columns.Count == 0;
         internal override IEnumerable<(object, object?)> Entries => row.Table.Columns.Cast<DataColumn>().Select(column => ((object)column.ColumnName, (object?)row[column]));
     }
 
@@ -56,15 +57,14 @@ internal abstract class TemplateMap
             return found;
         }
 
-        internal override IEnumerable<(object, object?)> Entries
+        internal override bool IsEmpty => dictionary.Count == 0;
+        internal override IEnumerable<(object, object?)> Entries =>
+            IsUnordered(dictionary) ? Read().OrderBy(entry => Convert.ToString(entry.Key, CultureInfo.InvariantCulture), StringComparer.Ordinal) : Read();
+
+        private IEnumerable<(object Key, object? Value)> Read()
         {
-            get
-            {
-                var entries = new List<(object Key, object? Value)>();
-                var reader = dictionary.GetEnumerator();
-                while (reader.MoveNext()) entries.Add((reader.Key, reader.Value));
-                return IsUnordered(dictionary) ? entries.OrderBy(entry => Convert.ToString(entry.Key, CultureInfo.InvariantCulture), StringComparer.Ordinal) : entries;
-            }
+            var reader = dictionary.GetEnumerator();
+            while (reader.MoveNext()) yield return (reader.Key, reader.Value);
         }
 
         // These use the hash codes of the keys, which are different in each process.
@@ -81,6 +81,7 @@ internal abstract class TemplateMap
             return found;
         }
 
+        internal override bool IsEmpty => dictionary.Count == 0;
         internal override IEnumerable<(object, object?)> Entries => dictionary.Select(entry => ((object)entry.Key, (object?)entry.Value));
     }
 }

@@ -107,7 +107,7 @@ internal sealed class TemplateParser(TemplateFiles? files)
             while (parser.Errors.Count < MaxErrors && text.IndexOf("{{", position, StringComparison.Ordinal) is >= 0 and var start)
             {
                 var at = Place(start);
-                var (content, next) = Tag(start);
+                var (content, raw, next) = Tag(start);
                 if (content == null)
                 {
                     Text(position, start);
@@ -115,11 +115,12 @@ internal sealed class TemplateParser(TemplateFiles? files)
                     position = next;
                     continue;
                 }
-                var writesNothing = content is ['!' or '#' or '/' or '>', ..] || content.Split(default(char[]), 2)[0] == "else";
+                var writesNothing = !raw && (content is ['!' or '#' or '/' or '>', ..] || content.Split(default(char[]), 2)[0] == "else");
                 var (from, to) = writesNothing ? WholeLine(start, next) : (start, next);
                 Text(position, from);
                 position = to;
-                Apply(at, content);
+                if (raw) Value(at, content, raw);
+                else Apply(at, content);
                 if (_blocks.Count <= MaxDepth) continue;
                 Fail(at, $"Blocks are nested more than {MaxDepth} levels deep.");
                 return _root;
@@ -129,8 +130,8 @@ internal sealed class TemplateParser(TemplateFiles? files)
             return _root;
         }
 
-        // The trimmed content of a tag and the position after it. A raw tag keeps its first brace.
-        private (string? Content, int Next) Tag(int start)
+        // The trimmed content of a tag and the position after it. A raw tag has three braces.
+        private (string? Content, bool Raw, int Next) Tag(int start)
         {
             int from = start + 2;
             if (string.CompareOrdinal(text, from, "!--", 0, 3) == 0) return Until("--}}", from + 3, "!");
@@ -147,12 +148,12 @@ internal sealed class TemplateParser(TemplateFiles? files)
             while (quote < text.Length && char.IsWhiteSpace(text[quote])) quote++;
             if (quote < text.Length && text[quote] == '"' && text.IndexOf('"', quote + 1) is > 0 and var closing)
                 close = text.IndexOf(end, closing, StringComparison.Ordinal);
-            else if (text.IndexOf("{{", from, StringComparison.Ordinal) is >= 0 and var other && (close < 0 || other < close)) return (null, other);
-            return close < 0 ? (null, text.Length) : ((end.Length == 3 ? "{" : "") + text[from..close].Trim(), close + end.Length);
+            else if (text.IndexOf("{{", from, StringComparison.Ordinal) is >= 0 and var other && (close < 0 || other < close)) return (null, false, other);
+            return close < 0 ? (null, false, text.Length) : (text[from..close].Trim(), end.Length == 3, close + end.Length);
         }
 
-        private (string? Content, int Next) Until(string end, int from, string content) =>
-            text.IndexOf(end, from, StringComparison.Ordinal) is >= 0 and var close ? (content, close + end.Length) : (null, text.Length);
+        private (string? Content, bool Raw, int Next) Until(string end, int from, string content) =>
+            text.IndexOf(end, from, StringComparison.Ordinal) is >= 0 and var close ? (content, false, close + end.Length) : (null, false, text.Length);
 
         // A block, comment or include that is alone in its line leaves no empty line behind.
         private (int From, int To) WholeLine(int start, int next)
@@ -172,7 +173,7 @@ internal sealed class TemplateParser(TemplateFiles? files)
             else if (word == "else") Else(at, rest);
             else if (word is ['/', ..]) Close(at, content[1..].Trim());
             else if (word is ['>', ..]) Include(at, content[1..].Trim());
-            else Value(at, content);
+            else Value(at, content, raw: false);
         }
 
         private void Open(TemplatePlace at, string word, string expression)
@@ -227,10 +228,8 @@ internal sealed class TemplateParser(TemplateFiles? files)
             Nodes.Add(new IncludeNode(parser.Load(target, mistake, at)));
         }
 
-        private void Value(TemplatePlace at, string content)
+        private void Value(TemplatePlace at, string content, bool raw)
         {
-            var raw = content is ['{', ..];
-            if (raw) content = content[1..];
             if (content is ['"', .., '"'] && content.IndexOf('"', 1) == content.Length - 1 && content.Length > 1)
             {
                 Nodes.Add(new TextNode(content[1..^1], Encoded: !raw));

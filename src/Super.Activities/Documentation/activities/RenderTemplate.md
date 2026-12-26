@@ -76,7 +76,12 @@ concurrent and immutable dictionaries have no stable order, so their entries are
   of a culture can change with the version of Windows, Linux or .NET. Use a format such as
   `{{Due:dd.MM.yyyy}}` if every character matters.
 - The clock time of a `DateTime` is written as it is. To write a time zone, use a
-  `DateTimeOffset`.
+  `DateTimeOffset`. Formats that show a time zone, such as `zzz`, `u` or `R`, raise an error for a
+  `DateTime` that is not in UTC.
+- The calendar of some cultures, such as `ar-SA`, covers only some years. A date outside of them
+  raises an error.
+- JSON objects of Newtonsoft.Json and of System.Text.Json work. Keep a JSON number with more than 15
+  digits as text, because some of them lose digits or raise an error.
 - Newtonsoft.Json turns a date with an offset into the time of the Robot when it reads a JSON
   text. If Robots in several time zones render the same JSON, keep such a date as text.
 - Text and Booleans cannot have a format. Values from CSV or Excel are often text, so
@@ -110,7 +115,8 @@ its properties or methods or the types of .NET. Convert such an object to a dict
 JSON object first. A value is never read as a template.
 
 A template can have 1,000,000 characters and 32 nested blocks. The result can have 20,000,000
-characters and take 10,000,000 steps. A step is one tag, one piece of text or one item of a list. These
+characters and take 10,000,000 steps. A step is one tag, one piece of text or one item of a list.
+The items before the one that `{{Orders.100.Id}}` reads count too. These
 limits do not depend on the speed of the machine. The step cannot be canceled while it runs.
 
 ## Errors

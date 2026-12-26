@@ -1,10 +1,13 @@
 using System.Activities;
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Specialized;
 using System.Data;
 using System.Dynamic;
 using System.Globalization;
 using System.Security;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -44,6 +47,28 @@ public sealed class TemplateDataTests
     }
 
     [Fact]
+    public void ReadsTheJsonOfDotNet()
+    {
+        const string text = """{"Rows":[{"Order Id":"A-1","Amount":1234.5,"Note":"<b>"},{"Order Id":"A-2","Amount":7,"Note":null}],"Ok":true,"No":false,"Zero":0,"Blank":"","Empty":{},"None":[],"Price":7.10,"Id":9007199254740993}""";
+        // Each has its own type of JsonValue in some version of .NET.
+        var built = new JsonObject
+        {
+            ["Rows"] = new JsonArray(new JsonObject { ["Order Id"] = "A-1", ["Amount"] = 1234.5m, ["Note"] = "<b>" }, new JsonObject { ["Order Id"] = "A-2", ["Amount"] = 7, ["Note"] = null }),
+            ["Ok"] = true, ["No"] = false, ["Zero"] = 0, ["Blank"] = "", ["Empty"] = new JsonObject(), ["None"] = new JsonArray(), ["Price"] = 7.1, ["Id"] = 9007199254740993
+        };
+        Assert.All(new object[] { JObject.Parse(text), JsonNode.Parse(text)!, JsonSerializer.Deserialize<JsonNode>(text)!, built }, json =>
+        {
+            Assert.Equal(Expected, Render(Rows, json));
+            Assert.Equal("True7 7.1 9007199254740993", Render("{{Ok}}{{Rows.1.Amount}} {{Price}} {{Id:D}}", json));
+            Assert.Equal("yes", Render("{{#if Ok}}yes{{/if}}", json));
+            foreach (var name in new[] { "No", "Zero", "Blank", "Empty", "None", "Rows.1.Note" })
+                Assert.Equal("open", Render($"{{{{#if {name}}}}}paid{{{{else}}}}open{{{{/if}}}}", json));
+        });
+        Assert.Equal("Ada", Render("{{this}}", JsonValue.Create("Ada")));
+        Assert.Contains($"reads a value of type {typeof(Private)}.", Failure(() => Render("{{Secret}}", new JsonObject { ["Secret"] = JsonValue.Create(new Private()) })));
+    }
+
+    [Fact]
     public void ReadsOtherDictionaries()
     {
         IDictionary<string, object?> dynamic = new ExpandoObject();
@@ -73,9 +98,12 @@ public sealed class TemplateDataTests
     [InlineData("{{Secret.Text}}")]
     [InlineData("{{Secret.GetType}}")]
     [InlineData("{{#each Secret}}{{/each}}")]
+    [InlineData("{{#if Secret}}yes{{/if}}")]
+    [InlineData("{{#unless Secret}}no{{/unless}}")]
+    [InlineData("{{#if Empty}}{{else if Secret}}yes{{/if}}")]
     public void NeverReadsAnObject(string template)
     {
-        var data = new Dictionary<string, object> { ["Secret"] = new Private() };
+        var data = new Dictionary<string, object> { ["Secret"] = new Private(), ["Empty"] = "" };
         foreach (var strict in new[] { true, false })
         {
             var message = Failure(() => Render(template, data, step => step.Strict = strict));
@@ -167,6 +195,9 @@ public sealed class TemplateDataTests
     [InlineData("zzz")]
     [InlineData("HH:mm z")]
     [InlineData("U")]
+    [InlineData("u")]
+    [InlineData("R")]
+    [InlineData("r")]
     public void ADateWithoutATimeZoneCannotShowOne(string format)
     {
         var date = new DateTime(2026, 4, 3, 8, 30, 0, DateTimeKind.Local);
@@ -175,6 +206,14 @@ public sealed class TemplateDataTests
         Assert.Equal(DateTime.SpecifyKind(date, DateTimeKind.Utc).ToString(format, CultureInfo.InvariantCulture),
             Render($"{{{{this.0:{format}}}}}", new[] { DateTime.SpecifyKind(date, DateTimeKind.Utc) }));
         Assert.Equal("08 z z z", Render("{{{this.0:HH 'z' \"z\" \\z}}}", new[] { date }));
+    }
+
+    [Fact]
+    public void ADateOutsideOfTheCalendarIsAMistakeWithItsPlace()
+    {
+        Assert.Equal("Line 2, column 3: The calendar of the culture does not have this date. Use a format such as yyyy-MM-dd without a culture, or leave the date out.",
+            Failure(() => Render("a\n  {{this.0:d}}", new[] { DateTime.MaxValue }, step => step.Culture = "ar-SA")));
+        Assert.Equal("9999-12-31", Render("{{this.0:yyyy-MM-dd}}", new[] { DateTime.MaxValue }));
     }
 
     [Fact]
@@ -208,6 +247,36 @@ public sealed class TemplateDataTests
         Assert.Equal("Line 2, column 1: The result has more than 10 characters.", Failure(() => Run(new[] { "1234567890" }, 10, 10)));
         Assert.Contains("more than 10 characters", Failure(() => Run(new[] { "<<<" }, 10, 10)));
         Assert.Equal("\n&lt;&lt;", Run(new[] { "<<" }, 10, 10));
+
+        // Items that an index passes and conditions that are not true count too.
+        nodes = new TemplateParser(null).ParseText("{{this.2147483647}}");
+        Assert.Contains("more than 1,000 steps", Failure(() => Run(Forever(), 1000, 10)));
+        nodes = new TemplateParser(null).ParseText("{{this.3}}");
+        Assert.Equal("3", Run(Forever(), 4, 10));
+        Assert.Contains("more than 3 steps", Failure(() => Run(Forever(), 3, 10)));
+        nodes = new TemplateParser(null).ParseText("{{#if this.0}}{{else if this.0}}{{else if this.0}}{{/if}}");
+        Assert.Equal("", Run(new[] { 0 }, 3, 10));
+        Assert.Equal("Line 1, column 33: The template needs more than 2 steps.", Failure(() => Run(new[] { 0 }, 2, 10)));
+    }
+
+    [Fact]
+    public void StopsToEncodeBehindTheLimit()
+    {
+        var output = new StringBuilder();
+        TemplateValue.Encode(output, new string('"', 1000), 10);
+        Assert.Equal(12, output.Length);
+    }
+
+    // A condition reads no entry, and a loop reads an entry only when it needs it.
+    [Fact]
+    public void DoesNotCopyADictionary()
+    {
+        var map = new Endless();
+        Assert.Equal("yes", Render("{{#if this}}yes{{/if}}", map));
+        Assert.Equal(0, map.Read);
+        var nodes = new TemplateParser(null).ParseText("{{#each this}}{{/each}}");
+        Assert.Contains("more than 100 steps", Failure(() => new TemplateRenderer("Test", null, strict: true, encode: true) { MaxSteps = 100 }.Render(nodes, map)));
+        Assert.InRange(map.Read, 100, 102);
     }
 
     [Fact]
@@ -226,6 +295,25 @@ public sealed class TemplateDataTests
         Columns = { "Order Id", { "Amount", typeof(decimal) }, "Note" },
         Rows = { { "A-1", 1234.5m, "<b>" }, { "A-2", 7m, DBNull.Value } }
     };
+
+    /// <summary>A dictionary that only a reader without a copy can leave.</summary>
+    private sealed class Endless : ListDictionary, IDictionary
+    {
+        internal int Read { get; private set; }
+        int ICollection.Count => 1;
+
+        IDictionaryEnumerator IDictionary.GetEnumerator() => new Reader(this);
+
+        private sealed class Reader(Endless map) : IDictionaryEnumerator
+        {
+            public DictionaryEntry Entry => new(map.Read, null);
+            public object Key => map.Read;
+            public object? Value => null;
+            public object Current => Entry;
+            public bool MoveNext() => ++map.Read < 100_000;
+            public void Reset() => throw new NotSupportedException();
+        }
+    }
 
     private sealed class Private
     {

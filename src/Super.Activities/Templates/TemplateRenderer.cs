@@ -35,7 +35,7 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
             switch (node)
             {
                 case TextNode text: Append(text.Text, encoded: text.Encoded && encode); break;
-                case ValueNode value: Write(value, scope); break;
+                case ValueNode tag: Write(tag, scope); break;
                 case IncludeNode include: Write(include.Body, scope); break;
                 case EachNode each: Write(each, scope); break;
                 case ChoiceNode choice:
@@ -43,7 +43,10 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
                     foreach (var branch in choice.Branches)
                     {
                         _at = branch.At;
-                        if (TemplateValue.IsTrue(Find(branch.Path, scope)) == branch.Negated) continue;
+                        // The node itself counts for the first condition.
+                        if (branch != choice.Branches[0]) Count();
+                        var value = Find(branch.Path, scope);
+                        if ((TemplateValue.IsTrue(value) ?? throw Failure(Unreadable(branch.Path, value!))) == branch.Negated) continue;
                         chosen = branch.Body;
                         break;
                     }
@@ -117,12 +120,25 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
                 else if (TemplateValue.List(value) is { } list)
                 {
                     if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
-                        (found, next) = list.Cast<object?>().Skip(index).Take(1).Select(item => (true, item)).FirstOrDefault();
+                    {
+                        foreach (var item in list)
+                        {
+                            if (index-- == 0)
+                            {
+                                (found, next) = (true, item);
+                                break;
+                            }
+                            Count();
+                        }
+                    }
                 }
                 else if (!TemplateValue.IsSimple(value)) throw Failure(Unreadable(path, value));
             }
-            if (!found && strict)
+            if (!found)
+            {
+                if (!strict) return null;
                 throw Failure($"{ValueText.Describe(name)}{(path.Names.Count > 1 ? $" in {Name(path)}" : "")} is not in the data. Names are case-sensitive.");
+            }
             value = TemplateValue.Unwrap(next);
         }
         return value;
@@ -133,7 +149,7 @@ internal sealed class TemplateRenderer(string activity, CultureInfo? culture, bo
         // Check first, because a long value could need more memory than there is.
         if (text.Length <= MaxOutput - _output.Length)
         {
-            if (encoded) TemplateValue.Encode(_output, text);
+            if (encoded) TemplateValue.Encode(_output, text, MaxOutput);
             else _output.Append(text);
             if (_output.Length <= MaxOutput) return;
         }
