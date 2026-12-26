@@ -1,7 +1,7 @@
 // Telemetry conventions 1.2.0.
-// One row for each job, from the workflow instance in which the job started. The parts of a job that paused are added up, and the
-// last part has the result. The other instances of a job are isolated workflows, and their caller can handle a failure. If the
-// data does not say which instance was first, the one with the earliest start counts.
+// One row for each job that sent a request, from the workflow instance in which the job started. The parts of a job that paused are
+// added up, and the last part has the result. The other instances of a job are isolated workflows, and their caller can handle a
+// failure. If the data does not say which instance was first, the one with the earliest start counts.
 let Runs = materialize(SuperRuns(component));
 let Own = materialize(Runs
     | join kind=leftanti (Runs | project Job, ParentId = SpanId) on Job, ParentId

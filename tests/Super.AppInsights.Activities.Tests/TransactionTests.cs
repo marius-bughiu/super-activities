@@ -273,11 +273,14 @@ public sealed class TransactionTests
     }
 
     // The caller turned the trace off. What a workflow sends on purpose is not part of that decision.
-    [Fact]
-    public async Task WithAnUnsampledCallerOnlyCustomEventsLeave()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithAnUnsampledCallerOnlyCustomEventsLeave(bool versioned)
     {
         var job = new TransactionJob();
         job.Settings[AppInsightsSettingKeys.LegacyEvents] = true;
+        job.Settings[AppInsightsSettingKeys.UseVersionedDimensions] = versioned;
         var root = Workflow(new TrackEvent { EventName = "OrderPlaced" }, Handled(Fault()));
         ((SuperInitialize)root.Activities[0]).TraceParent = $"00-{Trace}-{Span}-00";
         var items = await job.Run(root);
@@ -286,6 +289,8 @@ public sealed class TransactionTests
         Assert.Single(items, item => item.Name == "OrderPlaced");
         Assert.Contains(items, item => item.Name == "Activity");
         Assert.All(items, item => Assert.Equal((Trace, Span), (item.Operation, item.Parent)));
+        // Without a request only this key tells SuperJobTimeline.kql which job sent them.
+        Assert.All(items, item => Assert.Equal(versioned ? job.Id.ToString("D") : null, item[Names.JobKey]));
         Assert.Contains(job.Robot.Log, entry => entry.Message.Contains("does not record this trace"));
         Assert.Empty(job.Robot.Problems);
     }

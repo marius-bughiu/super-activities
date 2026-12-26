@@ -65,7 +65,7 @@
             "multiSelect": true,
             "quote": "\"",
             "delimiter": ",",
-            "query": "SuperRuns(\"{Component}\")\n| distinct Process\n| order by Process asc",
+            "query": "union (SuperRuns(\"{Component}\") | distinct Process), (SuperActivities(\"{Component}\") | distinct Process)\n| distinct Process\n| order by Process asc",
             "typeSettings": {
               "additionalResourceOptions": [
                 "value::all"
@@ -106,7 +106,7 @@
     {
       "type": 1,
       "content": {
-        "json": "### Jobs\nOne row in the data for each job. A job that paused counts once, and **Unfinished** means that its last part has not arrived."
+        "json": "### Jobs\nOne row in the data for each job. A job that paused counts once, and **Unfinished** means that its last part has not arrived. A job whose caller does not record its trace sends no request and is not here."
       },
       "name": "jobs"
     },

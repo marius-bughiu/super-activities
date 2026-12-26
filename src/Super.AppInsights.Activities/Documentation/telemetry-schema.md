@@ -57,7 +57,7 @@ the name of the Application Insights resource and optional.
 | --- | --- |
 | `SuperJobs()` | Jobs with `Process`, `State`, `Failed`, `RunTimeMs`, `EndTime` and `Job`, the job key |
 | `SuperFailedJobs()` | Failed jobs with `ExceptionType`, `Activity` and `FaultKind` of the last unhandled exception. `WorkflowFile` is the file of the run, not an invoked file. |
-| `SuperJobTimeline(job)` | Everything that one job sent, in the order of time. Give the job key first. |
+| `SuperJobTimeline(job)` | Requests, activities, exceptions and events of one job, in the order of time. Give the job key first. |
 | `SuperActivityDurations()` | `P50Ms` and `P95Ms` by `Process`, `ActivityType` and `Activity` |
 | `SuperErrorRate()` | `ErrorRatePercent` by `Process`, `Computer` and `Robot` |
 | `SuperRuns()`, `SuperActivities()`, `SuperFaults()`, `SuperQueueItems()` | Single requests, activities, exceptions and queue items |

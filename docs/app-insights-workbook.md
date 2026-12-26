@@ -95,6 +95,12 @@ SuperJobTimeline("813bc423-dc95-4196-9094-f0dca4d57a4e")
 - **`TimeGenerated` is the start** of a job or activity, and `EndTime` is the end. The time range selects by the start.
 - **Failures.** A handled exception does not make a job fail. Without **Activity faults** on Super Initialize the columns of the
   exception stay empty.
+- **Jobs without a request.** A job sends its request at its end or before a pause. If its [caller does not record the trace](app-insights-transactions.md#callers),
+  the job sends events only. The workbook, the alert rules and `SuperFailedJobs` then do not know the job, also if it fails.
+  `SuperJobTimeline` still shows its events.
+- **Events in the timeline.** `SuperJobTimeline` finds an event by its job key. Track Event and the legacy events send this key only with
+  [Use versioned dimensions](telemetry/1.2.0.md#reading-the-tables). An event without it appears if something else from the job has the same trace, or if
+  the trace ID [comes from the job key](trace-context.md#use-the-job-key). It can then belong to another job in this trace.
 - **`WorkflowFile` is the file of the run**, such as `Main.xaml`. If the exception started in a file that **Invoke Workflow File** called
   in the same run, the column still has the file of the run. Use the name of the activity to find the place.
 - **Durations.** By default a short successful job sends [its slowest activities only](volume-control.md). The percentiles are
@@ -181,8 +187,9 @@ An alert contains the name of the process, and its action group sends it to the 
 - each function, parameter and column that another query, the workbook or this page uses.
 
 It also compiles the template with Bicep, and a warning fails the job. It does not find a wrong type or a wrong result, because it does not run
-the queries. A [test](../tools/appinsights/test_templates.py) runs only `SuperJobs`, with a small model of its operators in Python. It checks the rules
-for pauses and isolated workflows, and not whether Azure accepts the query. To repeat the first part, run `python3 -B tools/appinsights/templates.py` from the repository root.
+the queries. [Tests](../tools/appinsights/test_templates.py) run only `SuperJobs`, `SuperJobTimeline` and two queries of the workbook, with a small model of
+their operators in Python. They check the rules for pauses, isolated workflows and jobs without a request, and not whether Azure accepts the queries.
+To repeat the first part, run `python3 -B tools/appinsights/templates.py` from the repository root.
 
 Each function names the version of the conventions that it targets, now 1.2.0. A later version with the same major number keeps
 the names, so the queries keep working.

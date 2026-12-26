@@ -9,16 +9,21 @@ import templates
 FUNCTIONS = {"SuperRuns": ('component:string=""', ["Process", "EndTime"]), "SuperJobTimeline": ('job:string, component:string=""', ["Item"])}
 
 
-def evaluate(query, **tables):
-    """A model of the few operators that SuperJobs and a filter of the workbook use. It is no KQL engine: it tests the logic of a
-    query, not whether Azure accepts it."""
+def evaluate(query, parameters=(), **tables):
+    """A model of the few operators that the queries in these tests use. It is no KQL engine: it tests the logic of a query, not
+    whether Azure accepts it."""
     query = re.sub(r"//[^\n]*", "", query)
-    functions = {"iff": lambda test, yes, no: yes if test else no, "isnotempty": bool, "materialize": lambda rows: rows,
-                 "replace_string": str.replace, "false": False, "true": True}
+    functions = {"iff": lambda test, yes, no: yes if test else no, "isempty": lambda text: not text, "isnotempty": bool, "tostring": str,
+                 "replace_string": str.replace, "strcat": lambda *parts: "".join(parts), "real": lambda number: number, "null": None,
+                 "equal": lambda one, two: one.lower() == two.lower(), "endswith": lambda text, end: text.lower().endswith(end.lower()),
+                 "false": False, "true": True, **dict(parameters)}
 
     def value(text, row):
         text = re.sub(r"\bnot\(", "(not ", text)
-        return eval(" ".join(text.split()), {"__builtins__": {}}, {**functions, **row})  # Only the files of this repository get here.
+        text = re.sub(r"(\w+) (=~|endswith) (\w+(?:\([^()]*\))?)", lambda part: f"{part[2].replace('=~', 'equal')}({part[1]}, {part[3]})", text)
+        # The name of a table in an expression means the values of its first column.
+        lists = {name: [next(iter(item.values())) for item in rows] for name, rows in tables.items()}
+        return eval(" ".join(text.split()), {"__builtins__": {}}, {**functions, **lists, **row})  # Only the files of this repository get here.
 
     def named(text):
         name, equals, expression = re.match(r"(\w+)(?: (=) (.*))?$", text, re.S).groups()
@@ -42,11 +47,12 @@ def evaluate(query, **tables):
             yield result
 
     def pipeline(text):
-        text = text.strip()
-        if text.startswith("materialize("):
-            text = text[len("materialize("):-1]
-        source, *steps = [part.strip() for part in re.split(r"\|(?![^()]*\))", text)]
-        rows = tables[re.match(r"\w+", source).group()]
+        text = re.sub(r"^(?:materialize)?\((.*)\)$", r"\1", text.strip(), flags=re.S)
+        source, *steps = templates.split(text, "|")
+        if source.startswith("union"):
+            rows = [row for part in templates.split(source[len("union"):]) for row in pipeline(part)]
+        else:
+            rows = tables[re.match(r"\w+", source).group()]
         for step in steps:
             operator, rest = step.split(None, 1)
             if operator == "where":
@@ -58,9 +64,14 @@ def evaluate(query, **tables):
                 rows = [{name: value(expression, row) for name, expression in map(named, templates.split(rest))} for row in rows]
             elif operator == "summarize":
                 rows = list(summarize(rows, rest))
+            elif operator == "distinct":
+                rows = [{rest: found} for found in dict.fromkeys(row[rest] for row in rows)]
+            elif operator == "order":
+                _, column, direction = rest.split()
+                rows = sorted(rows, key=lambda row: row[column], reverse=direction == "desc")
             else:
                 kind, right, keys = re.match(r"kind=(\w+) (\(.*\)|\w+) on (.*)$", rest, re.S).groups()
-                right, keys = pipeline(right.strip("()")), templates.split(keys)
+                right, keys = pipeline(right), templates.split(keys)
                 match = {tuple(row[key] for key in keys) for row in right}
                 rows = [row for row in rows if (tuple(row[key] for key in keys) in match) == {"inner": True, "leftanti": False}[kind]]
         return rows
@@ -76,6 +87,11 @@ def run(span, start, minutes, state, parent="", instance="main", trace="0a1b", *
     return dict(TimeGenerated=start, EndTime=start + minutes, DurationMs=minutes, State=state, Success=state in ("Closed", "Unfinished"),
                 ErrorType="" if state in ("Closed", "Unfinished") else "System.Exception", SpanId=span, ParentId=parent, WorkflowInstance=instance,
                 OperationId=trace, **{"Job": "0a-1b", "Process": "P", "Version": "1", "Computer": "C", "Robot": "R", "Folder": "F", "WorkflowFile": instance + ".xaml", **more})
+
+
+def event(name, start, trace, job="", resource="appi"):
+    return dict(TimeGenerated=start, Name=name, OperationId=trace, ParentId="", _ResourceId="/providers/components/" + resource,
+                Properties={templates.PREFIX + "job.key": job})
 
 
 class TemplateTests(unittest.TestCase):
@@ -216,6 +232,39 @@ class TemplateTests(unittest.TestCase):
     def test_each_job_has_its_own_row(self):
         rows = self.jobs(run("a", 0, 1, "Closed"), run("a", 3, 1, "Faulted", trace="0c1d", Job="0c-1d"))
         self.assertEqual(["Closed", "Faulted"], sorted(row[0] for row in rows))
+
+    def timeline(self, job="0A-1B", **tables):
+        query = (templates.FOLDER / "functions/SuperJobTimeline.kql").read_text(encoding="utf-8")
+        tables = {"SuperRuns": [], "SuperActivities": [], "SuperFaults": [], **tables}
+        return [row["Name"] for row in evaluate(query, {"job": job, "component": "appi"}, **tables)]
+
+    def test_the_timeline_shows_the_events_of_a_job_without_a_request(self):
+        # The caller does not record its trace, so only events leave. Not every event names its job.
+        named, unnamed = event("Named", 2, "caller", "0a-1b"), event("Unnamed", 1, "caller")
+        others = [event("Other job", 3, "caller", "0c-1d"), event("Other trace", 4, "ffff"), event("Other resource", 5, "caller", "0a-1b", "other")]
+        self.assertEqual(["Unnamed", "Named"], self.timeline(AppEvents=[named, unnamed, *others]))
+        self.assertEqual([], self.timeline(AppEvents=[unnamed, *others]))
+        # Without a caller the trace ID is the job key.
+        self.assertEqual(["Unnamed"], self.timeline(AppEvents=[event("Unnamed", 1, "0a1b"), *others]))
+        self.assertEqual([], self.timeline(job="", AppEvents=[named, unnamed, *others]))
+
+    def test_each_item_of_a_job_leads_to_the_events_in_its_trace(self):
+        events = [event("Unnamed", 9, "caller"), event("Other job", 3, "caller", "0c-1d"), event("Other trace", 4, "ffff")]
+        # A job that still runs has sent activities and exceptions, but no request.
+        for table, more in (("SuperRuns", {"Process": "Item"}), ("SuperActivities", {"Activity": "Item", "ActivityType": "Assign"}),
+                            ("SuperFaults", {"Activity": "Item", "ExceptionType": "System.Exception", "Handled": "true", "Message": ""})):
+            with self.subTest(table=table):
+                mine, other = run("a", 5, 1, "Closed", trace="caller", **more), run("b", 6, 1, "Closed", trace="ffff", Job="0c-1d", **more)
+                self.assertEqual(["Item", "Unnamed"], self.timeline(AppEvents=events, **{table: [other, mine]}))
+                # The other functions show the trace ID as the job of a run without a job key.
+                mine["Job"] = "caller"
+                self.assertEqual(["Item", "Unnamed"], self.timeline(job="caller", AppEvents=events, **{table: [other, mine]}))
+
+    def test_the_list_of_processes_does_not_need_a_request(self):
+        workbook = json.loads((templates.FOLDER / "workbook.json").read_text(encoding="utf-8"))
+        query = next(entry["query"] for item in workbook["items"] if item["type"] == 9 for entry in item["content"]["parameters"] if entry["name"] == "Process")
+        rows = evaluate(query, SuperRuns=[{"Process": "Ended"}], SuperActivities=[{"Process": "Still runs"}, {"Process": "Ended"}])
+        self.assertEqual(["Ended", "Still runs"], [row["Process"] for row in rows])
 
     def test_the_target_counts_finished_queue_items_only(self):
         workbook = json.loads((templates.FOLDER / "workbook.json").read_text(encoding="utf-8"))

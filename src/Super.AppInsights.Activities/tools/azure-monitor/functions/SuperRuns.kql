@@ -2,6 +2,7 @@
 // One row for each request of M.Super.AppInsights.Activities. A job that pauses has one for each part, and a workflow that
 // runs isolated has its own. TimeGenerated is the start. State is Unfinished for a part before a pause, and Success is then true.
 // WorkflowInstance is the same for all parts of a job that paused, and different for an isolated workflow.
+// A request leaves at the end of a job or part. A job whose caller does not record its trace never sends one.
 AppRequests
 | where isempty(component) or _ResourceId endswith strcat("/", component)
 | where isnotempty(Properties["io.github.marius_bughiu.super.schema.version"])

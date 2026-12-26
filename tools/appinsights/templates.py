@@ -88,12 +88,12 @@ def bare(query):
     return "".join(code), strings
 
 
-def split(text):
-    """Split at the commas outside brackets."""
+def split(text, separator=","):
+    """Split at the separators outside brackets."""
     parts, depth, start = [], 0, 0
     for index, char in enumerate(text):
         depth += (char in "([{") - (char in ")]}")
-        if char == "," and depth == 0:
+        if char == separator and depth == 0:
             parts.append(text[start:index].strip())
             start = index + 1
     return [part for part in parts + [text[start:].strip()] if part]
