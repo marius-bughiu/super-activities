@@ -389,12 +389,13 @@ count or list what you suppress, so record the reason with the change. To turn a
   They follow nothing between the steps of a flowchart or a state machine, because the model hides the conditions there. So they miss findings and
   a clean result is no proof.
 - SUPER-AI-006 and the address of an AI request use the values that can still be in a variable at that step. A value does not count if a later
-  step or another branch of **If**, **Else If** or **Switch** stores it, or if another step always replaces it before.
+  step or another branch of **If**, **Else If** or **Switch** stores it, or if another step or both branches of an **If** always replace it before.
 - SUPER-AI-003 and SUPER-AI-006 follow values in **Invoke Code** only in simple cases. They read the call that starts the program. They follow
   a variable only if it gets its value in its declaration and is used once. The program or the arguments of a `ProcessStartInfo` in a variable count
   only if the whole code sets them once and then starts the same variable in the same block, with `Process.Start(info)` or `process.Start()`.
   Before the start, the code must not copy the variable or pass it on. No `Else`, `Case`, `End If` or statement such as `Return` may stand between
-  the value and the start. All other cases give no finding, and the rules do not read `ArgumentList`.
+  the value and the start, and no `Then` in front of the value on the same line. All other cases give no finding. The rules do not read
+  `ArgumentList`, and SUPER-AI-006 does not read named arguments.
 - The model does not show the conditions of flow decisions, switches and transitions.
 - UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
   the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a

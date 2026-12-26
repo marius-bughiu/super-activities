@@ -96,6 +96,10 @@ internal sealed class ProcessCode
     // the same block. Up to there, the code may only use members of the variable. A copy or a call could change them.
     private int StartOf(Value value)
     {
+        // In VB, everything behind Then on the same line runs only sometimes.
+        for (int i = value.Start; !_csharp && i >= 0 && !_code.At(i).Is("\n"); i--)
+            if (_code.IsWord(i, "Then"))
+                return -1;
         for (int i = 0; i < _code.Tokens.Count; i++)
         {
             bool isBehind = i >= value.Start;

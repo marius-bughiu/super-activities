@@ -6,12 +6,12 @@ namespace Super.Governance.Activities;
 // The order in which the steps of a workflow run, as far as the model shows it. A step counts as earlier only if one Sequence runs both.
 internal sealed class StepOrder
 {
-    private const string Sequence = "System.Activities.Statements.Sequence";
+    private const string Sequence = "System.Activities.Statements.Sequence", If = "System.Activities.Statements.If";
     private static readonly string[] Hidden = ["System.Activities.Statements.Flowchart", "System.Activities.Statements.StateMachine"];
     // These run one of their branches.
     private static readonly string[] Choices =
     [
-        "System.Activities.Statements.If", "System.Activities.Statements.Switch`1", "UiPath.Core.Activities.IfElseIf", "UiPath.Core.Activities.IfElseIfV2",
+        If, "System.Activities.Statements.Switch`1", "UiPath.Core.Activities.IfElseIf", "UiPath.Core.Activities.IfElseIfV2",
     ];
 
     private readonly Dictionary<IActivityModel, (IActivityModel? Parent, int Position, int Depth)> _places = new(ReferenceEqualityComparer.Instance);
@@ -34,13 +34,34 @@ internal sealed class StepOrder
     internal IEnumerable<T> Reaching<T>(IEnumerable<T> writes, Func<T, IActivityModel> step, IActivityModel use)
     {
         var possible = writes.Where(write => step(write) != use && !Precedes(use, step(write)) && !InOtherBranch(step(write), use)).ToArray();
+        var stores = Stores(possible.Select(step));
         IActivityModel? last = null;
-        foreach (var write in possible)
-            if (AlwaysPrecedes(step(write), use) && (last is null || Precedes(last, step(write))))
-                last = step(write);
+        foreach (var store in stores)
+            if (AlwaysPrecedes(store, use) && (last is null || Precedes(last, store)))
+                last = store;
         if (last is not null)
             possible = possible.Where(write => step(write) == last || Precedes(last, step(write))).ToArray();
-        return possible.Where(write => !possible.Any(other => step(other) != step(write) && IsAlwaysAfter(step(other), step(write)) && Precedes(step(other), use)));
+        return possible.Where(write => !stores.Any(other => other != step(write) && IsAlwaysAfter(other, step(write)) && Precedes(other, use)));
+    }
+
+    // The steps that store a value, and each If that always runs one of them because both of its branches do.
+    private HashSet<IActivityModel> Stores(IEnumerable<IActivityModel> steps)
+    {
+        var stores = new HashSet<IActivityModel>(ReferenceEqualityComparer.Instance);
+        var branches = new Dictionary<IActivityModel, int>(ReferenceEqualityComparer.Instance);
+        var pending = new Queue<IActivityModel>(steps);
+        while (pending.TryDequeue(out var store))
+        {
+            if (!stores.Add(store))
+                continue;
+            var (parent, position, _) = _places.GetValueOrDefault(store);
+            while (parent is not null && AnalyzerModels.TypeName(parent) == Sequence)
+                (parent, position, _) = _places[parent];
+            // Without an Else, all of them have the same position.
+            if (parent is not null && AnalyzerModels.TypeName(parent) == If && !branches.TryAdd(parent, position) && branches[parent] != position)
+                pending.Enqueue(parent);
+        }
+        return stores;
     }
 
     // The first step ends before the second one starts, or it contains it. The model does not show the conditions of a flowchart

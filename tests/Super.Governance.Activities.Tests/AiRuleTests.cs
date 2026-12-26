@@ -82,6 +82,13 @@ public sealed class AiRuleTests
         // Both steps of a branch run, so the second one always stores a new value.
         Assert.Equal(0, Count(Ask + If("valid", Set("answer", "\"/quiet\"") + Run)));
         Assert.Equal(1, Count(Ask + If("valid", Set("answer", "\"/quiet\""), Run)));
+        // One of two branches always runs. Without a new value in each of them, the old one can remain.
+        string quiet = Set("answer", "\"/quiet\""), help = Set("answer", "\"/help\"");
+        Assert.Equal(0, Count(Ask + If("valid", quiet, help) + Run));
+        Assert.Equal(0, Count(If("valid", Ask + If("valid", quiet, If("valid", help, quiet))) + Run));
+        Assert.Equal(1, Count(Ask + If("valid", quiet, If("valid", help)) + Run));
+        Assert.Equal(1, Count(If("valid", quiet, help) + Ask + Run));
+        Assert.Equal(1, Count(Ask + If("valid", quiet, help + Set("answer", "answer")) + Run) + Count(If("valid", quiet, Ask) + Run));
         Assert.Equal(0, Count($"<Parallel>{Ask}{Run}</Parallel>"));
         // The model hides the conditions between the steps of a flowchart. A sequence inside one is complete.
         Assert.Equal(0, Count(Ask + $"<Flowchart><FlowStep>{Run}</FlowStep></Flowchart>"));
@@ -191,6 +198,8 @@ public sealed class AiRuleTests
     [InlineData("command = \"/quiet\"\nSystem.Diagnostics.Process.Start(\"cmd.exe\", command)", 0)]
     // The code must set each part of a ProcessStartInfo once and start the same variable behind that, in the same block.
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\ninfo.Arguments = command\nProcess.Start(info)", 1)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\", command)\nIf folder Is Nothing Then Process.Start(info)", 1)]
+    [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf folder Is Nothing Then info.Arguments = command\nProcess.Start(info)", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nProcess.Start(info)\ninfo.Arguments = command", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf folder Is Nothing Then\ninfo.Arguments = command\nElse\nProcess.Start(info)\nEnd If", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"cmd.exe\")\nIf folder Is Nothing Then\ninfo.Arguments = command\nReturn\nEnd If\nProcess.Start(info)", 0)]
@@ -248,6 +257,10 @@ public sealed class AiRuleTests
     [InlineData("https://orders.contoso.com/?host=api.openai.com", false)]
     [InlineData("[&quot;https://api.openai.com/v1/&quot; &amp; copy]", true)]
     [InlineData("[&quot;https://&quot; &amp; copy]", false)]
+    [InlineData("[String.Format(&quot;https://api.openai.com/v1/{0}&quot;, copy)]", true)]
+    [InlineData("[If(valid, &quot;https://api.openai.com/v1/responses&quot;, copy)]", true)]
+    [InlineData("[If(copy = &quot;https://api.openai.com&quot;, &quot;https://orders.contoso.com&quot;, &quot;https://archive.contoso.com&quot;)]", false)]
+    [InlineData("[addresses(&quot;https://api.openai.com&quot;)]", false)]
     public void ARequestIsAnAiStepIfItsHostIsListed(string address, bool found) => Assert.Equal(found ? 1 : 0, Find("SUPER-AI-003", $"""
         <ui:HttpClient DisplayName="Call" EndPoint="{address}"><ui:HttpClient.Result><OutArgument x:TypeArguments="x:String">[answer]</OutArgument></ui:HttpClient.Result></ui:HttpClient>
         """ + Run).Length);
@@ -371,6 +384,7 @@ public sealed class AiRuleTests
             """;
         Assert.Single(Find("SUPER-AI-006", Scope(Start)));
         Assert.Empty(Find("SUPER-AI-006", Scope(Set("copy", Asking) + Start)));
+        Assert.Empty(Find("SUPER-AI-006", Scope(If("valid", Set("copy", Asking), Set("copy", "\"-p Review\"")) + Start)));
         Assert.Empty(Find("SUPER-AI-006", Scope("") + Start));
     }
 
@@ -471,7 +485,11 @@ public sealed class AiRuleTests
     [InlineData("first.StartInfo.Arguments = \"--dangerously-skip-permissions\"\nsecond.StartInfo.FileName = \"claude\"\nsecond.Start()", 0)]
     [InlineData("process.StartInfo.FileName = \"claude\"\nprocess.StartInfo = New ProcessStartInfo With {.Arguments = \"--dangerously-skip-permissions\"}\nprocess.Start()", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\nprocess.StartInfo.UseShellExecute = False\nprocess.Start()", 0)]
-    // Not followed: a text or a part that the code sets twice, also in a branch or behind the start. ArgumentList is not read.
+    // Not followed: a text or a part that the code sets twice or only in a branch. ArgumentList and named arguments are not read.
+    [InlineData("Dim info As New ProcessStartInfo\nIf ready Then info.FileName = \"claude\"\nIf Not ready Then info.Arguments = \"--dangerously-skip-permissions\"\nProcess.Start(info)", 0)]
+    [InlineData("With process.StartInfo\nIf ready Then .FileName = \"claude\"\nIf Not ready Then .Arguments = \"--dangerously-skip-permissions\"\nEnd With\nprocess.Start()", 0)]
+    [InlineData("Dim info As ProcessStartInfo\nIf ready Then x = 1 : info = New ProcessStartInfo With {\n.FileName = \"claude\"}\nIf Not ready Then info.Arguments = \"--dangerously-skip-permissions\"\nProcess.Start(info)", 0)]
+    [InlineData("Process.Start(fileName:=\"claude\", arguments:=\"--dangerously-skip-permissions\")", 0)]
     [InlineData("Dim options = \"--dangerously-skip-permissions\"\nIf ready Then options = \"-p Test\"\nProcess.Start(\"claude\", options)", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\ninfo.Arguments = \"-p Test\"\nProcess.Start(info)", 0)]
     [InlineData("Dim info As New ProcessStartInfo(\"claude\", \"--dangerously-skip-permissions\")\ninfo.FileName = \"notepad.exe\"\nProcess.Start(info)", 0)]

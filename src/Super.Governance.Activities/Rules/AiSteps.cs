@@ -29,7 +29,9 @@ internal static class AiSteps
             : connectors.GetValueOrDefault(AiCatalog.ConnectorKey(Text(design)) ?? "")?.Kind ?? connectors.GetValueOrDefault(Text("UiPathActivityTypeId") ?? "")?.Kind;
 
         bool IsHost(string name) => WorkflowScan.Member(activity, name, "Request URL") is { } url && scan.TraceBefore(activity, url.Model)
-            .SelectMany(value => value.Literals).Any(literal => AiCatalog.HostOf(hosts, literal.Text.Replace(SecretScanner.Hole, 'x')) is not null);
+            // A text to compare with or the key of a lookup is no address. String.Format returns its texts, so they are dynamic.
+            .SelectMany(value => value.Literals).Where(literal => literal.IsValue || literal.Dynamic)
+            .Any(literal => AiCatalog.HostOf(hosts, literal.Text.Replace(SecretScanner.Hole, 'x')) is not null);
         string? Text(string name) => WorkflowScan.Member(activity, name)?.Model.DefinedExpression is { } text ? WorkflowScan.Unquote(text) : null;
     }
 
