@@ -15,10 +15,15 @@ public sealed class SyslogSinkTests : IDisposable
 {
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
     private static readonly SyslogSink.Limits Patient = new(Limit, Limit, TimeSpan.Zero, Limit, Limit, TimeSpan.FromMilliseconds(10));
+    // Addresses for examples, which no system has. Nobody answers there, as behind a firewall that drops the packets.
+    private static readonly IPAddress[] Silent = [.. Enumerable.Range(1, 3).Select(i => IPAddress.Parse($"192.0.2.{i}"))];
     private readonly ConcurrentQueue<string> _reports = new();
     private readonly DestinationLog _log;
     private readonly List<string> _sent = [];
     private readonly List<IDisposable> _open = [];
+    // Each address that a sink connected to or tried to, and how long the others need for an answer.
+    private readonly ConcurrentQueue<IPAddress> _tried = new();
+    private TimeSpan _delay;
 
     public SyslogSinkTests() => _log = new("The syslog receiver", (message, _) => _reports.Enqueue(message));
 
@@ -55,7 +60,14 @@ public sealed class SyslogSinkTests : IDisposable
                 ? JsonSerializer.Serialize(new { caBundle = server.Bundle }) : null, machine: () => new Dictionary<string, string>()), environmentPassword: true);
             settings = settings with { Tls = OutboundHttp.FromSettings(profile, client ? Own(server.IssueClient()) : null).CreateTlsOptions(settings.Host) };
         }
-        return new(settings, _log, limits ?? Patient) { Resolve = resolve ?? Dns.GetHostAddressesAsync };
+        return new(settings, _log, limits ?? Patient) { Resolve = resolve ?? Dns.GetHostAddressesAsync, Connect = ConnectAsync };
+    }
+
+    private async ValueTask ConnectAsync(TcpClient client, IPAddress address, int port, CancellationToken limit)
+    {
+        _tried.Enqueue(address);
+        await Task.Delay(Silent.Contains(address) ? Timeout.InfiniteTimeSpan : _delay, limit);
+        await client.ConnectAsync(address, port, limit);
     }
 
     private SinkEvent Item(int size = 0)
@@ -242,7 +254,7 @@ public sealed class SyslogSinkTests : IDisposable
         {
             Assert.Equal(0, await Missing(sink, Item()));
             Assert.False(other.Pending());
-            // After a failure the order of the lookup counts again.
+            // After a failure the next address has its turn.
             server.Faults.Enqueue(SyslogFault.Reset);
             var sending = Missing(sink, Item());
             using var second = await other.AcceptTcpClientAsync().WaitAsync(Limit);
@@ -255,6 +267,68 @@ public sealed class SyslogSinkTests : IDisposable
         finally { other.Stop(); }
         Assert.Equal(_sent.Take(2), server.Messages().Select(Identity));
         Assert.Empty(Reports);
+    }
+
+    [Fact]
+    public async Task AddressesThatNobodyAnswersLeaveTimeForTheLastOne()
+    {
+        var server = Own(new SyslogServer());
+        IPAddress[] addresses = [.. Silent, IPAddress.Loopback];
+        var sink = Sink(server, resolve: (_, _) => Task.FromResult(addresses));
+        long start = Environment.TickCount64;
+        Assert.Equal(0, await Missing(sink, Item()));
+        // Equal parts would take 11.25 seconds here, and in a real run longer than its end waits by default.
+        Assert.InRange(Environment.TickCount64 - start, 0, 11_000);
+        // The next batch loses no time.
+        Assert.Equal(0, await Missing(sink, Item()));
+        Assert.Equal([.. addresses, IPAddress.Loopback], _tried);
+        Assert.Equal(_sent, server.Messages().Select(Identity));
+        Assert.Empty(Reports);
+    }
+
+    [Fact]
+    public async Task OneAddressHasTheWholeTimeToAnswer()
+    {
+        var server = Own(new SyslogServer(tls: false));
+        _delay = Limit / 7;
+        Assert.Equal(0, await Missing(Sink(server, Patient with { Connect = Limit / 5 }), Item()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheEndOfTheRunOrOfTheBatchEndsAConnect(bool run)
+    {
+        var server = Own(new SyslogServer());
+        using var cancel = new CancellationTokenSource();
+        var sink = Sink(server, Patient with { Batch = run ? 8 * Limit : Short, Connect = 8 * Limit }, resolve: (_, _) => Task.FromResult(new[] { Silent[0], IPAddress.Loopback }));
+        var sending = sink.SendAsync(Items(2), cancel.Token).AsTask();
+        if (run)
+        {
+            Assert.True(SpinWait.SpinUntil(() => !_tried.IsEmpty, Limit));
+            cancel.Cancel();
+        }
+        Assert.Equal(2, (await await sending.WaitAsync(Limit)).Count);
+        Assert.DoesNotContain(IPAddress.Loopback, _tried);
+        Assert.Contains("did not answer in time", Assert.Single(Reports));
+    }
+
+    [Fact]
+    public async Task AfterAnAddressThatHangsTheNextOneHasItsTurn()
+    {
+        if (!Socket.OSSupportsIPv6) return;
+        var server = Own(new SyslogServer());
+        // This one accepts the connection and never answers the handshake.
+        var other = new TcpListener(IPAddress.IPv6Loopback, server.Port);
+        other.Start();
+        try
+        {
+            var accepting = other.AcceptTcpClientAsync();
+            Assert.Equal(0, await Missing(Sink(server, Patient with { Connect = Limit / 5 }, resolve: (_, _) => Task.FromResult(new[] { IPAddress.IPv6Loopback, IPAddress.Loopback })), Item()));
+            using var accepted = await accepting.WaitAsync(Limit);
+        }
+        finally { other.Stop(); }
+        Assert.Equal(_sent, server.Messages().Select(Identity));
     }
 
     [Fact]

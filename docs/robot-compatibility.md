@@ -855,6 +855,7 @@ computer. They compare the messages with the published formats. No SIEM has pars
 | Repeat with `newline`, with plain TCP and with a message of the longest allowed size | The same |
 | Demand a client certificate. Send with the right one, with a wrong one and with none. | Only the first job delivers. The Robot log of the others has one message. |
 | Restart the receiver while a job sends events | Every event arrives. Copies have the same ID. |
+| Use a name with two addresses and drop all packets to the first one in a firewall | The first batch arrives at the second address about 2.5 seconds later than usual. The other batches lose no time. |
 | Send CEF to ArcSight or another product that reads it, with a backslash, an equals sign and a line break in a step name | Every key of the [table](syslog.md#cef) has its value |
 | Send LEEF to QRadar with each framing | QRadar shows the time, user, category and severity. Record which framing its TLS and TCP inputs accept, and the longest message. |
 | Run an unattended job with Robot 24.10 and 2026.10 on Windows, with a private authority in the store of the machine | **Delivered** is true. A certificate for another name gives one message and no event. |

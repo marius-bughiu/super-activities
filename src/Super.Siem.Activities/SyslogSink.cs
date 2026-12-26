@@ -15,7 +15,7 @@ namespace Super.Siem.Activities;
 internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, SyslogSink.Limits? limits = null) : IConfirmingSink, IDisposable
 {
     /// <param name="Batch">Time for all attempts to deliver one batch.</param>
-    /// <param name="Connect">Time to find the address and to connect, with the TLS handshake.</param>
+    /// <param name="Connect">Time to find the addresses and to connect to one of them, with the TLS handshake.</param>
     /// <param name="Settle">Time after that, and after about one more round trip, for the receiver to refuse the connection.</param>
     /// <param name="Write">Time to hand over the messages of one attempt.</param>
     /// <param name="Close">Time for the receiver to end the connection.</param>
@@ -28,11 +28,16 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
         TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(1));
     private readonly Limits _limits = limits ?? Default;
     private long _hurryUntil;
-    // Where the last batch arrived. An address that nobody answers can cost seconds, and each batch has its own connection.
-    private IPAddress? _address;
+    // Where the next attempt begins. This is the address that took the last batch, because one that nobody answers can cost seconds
+    // and each batch has its own connection. After a failed attempt it is the next one.
+    private IPAddress? _first;
 
     /// <summary>Finds the addresses of the receiver. Tests replace it.</summary>
     internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
+
+    /// <summary>Connects to one address of the receiver. Tests replace it.</summary>
+    internal Func<TcpClient, IPAddress, int, CancellationToken, ValueTask> Connect { get; init; } =
+        static (client, address, port, limit) => client.ConnectAsync(address, port, limit);
 
     internal static SinkOptions Options(TimeSpan flushTimeout) => new()
     {
@@ -158,7 +163,7 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
         try { await end.WaitAsync(_limits.Close, limit).ConfigureAwait(false); }
         // The end of the run can come first. The messages are on their way then, and only the answer is missing.
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { return false; }
-        _address = address;
+        _first = address;
         return true;
 
         async Task ThrowIfEnded()
@@ -175,26 +180,33 @@ internal sealed class SyslogSink(SyslogSettings settings, DestinationLog log, Sy
     {
         // Not every system can cancel a lookup.
         var addresses = await Resolve(settings.Host, limit).WaitAsync(limit).ConfigureAwait(false);
-        // After a failure the order of the DNS server counts again.
-        var last = _address;
-        _address = null;
+        int first = Math.Max(0, Array.IndexOf(addresses, _first));
+        addresses = [.. addresses[first..], .. addresses[..first]];
+        // An address can also accept the connection and fail after that. So if this attempt fails, the next one begins one address further.
+        _first = addresses.ElementAtOrDefault(1);
         SocketException? problem = null;
-        foreach (var address in addresses.OrderByDescending(address => address.Equals(last)))
+        for (int i = 0; i < addresses.Length; i++)
         {
+            var address = addresses[i];
+            using var share = CancellationTokenSource.CreateLinkedTokenSource(limit);
+            // Nobody answers if a firewall drops the packets. The addresses before the last one together get less than half of the time.
+            // That leaves enough for the last one and its handshake, also in the 5 seconds that the end of a run waits by default.
+            if (i < addresses.Length - 1) share.CancelAfter(_limits.Connect / (2 * addresses.Length));
             TcpClient? client = null;
             try
             {
                 client = new TcpClient(address.AddressFamily);
                 long start = Environment.TickCount64;
-                await client.ConnectAsync(address, settings.Port, limit).ConfigureAwait(false);
+                await Connect(client, address, settings.Port, share.Token).ConfigureAwait(false);
                 // A lost packet makes this much longer than a round trip.
                 return (client, address, TimeSpan.FromMilliseconds(Math.Min(Environment.TickCount64 - start, MaxTripMs)));
             }
             catch (Exception ex)
             {
                 client?.Dispose();
-                if (ex is not SocketException refused) throw;
-                problem = refused;
+                problem = ex as SocketException;
+                // Without an answer in its share of the time the next address has its turn.
+                if (problem == null && (ex is not OperationCanceledException || limit.IsCancellationRequested)) throw;
             }
         }
         throw problem ?? new SocketException((int)SocketError.HostNotFound);
