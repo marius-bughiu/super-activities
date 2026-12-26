@@ -435,14 +435,19 @@ public sealed class AuditTrailTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheStoreThatFailedGetsASegmentAgain()
+    public async Task OnlyTheStoreThatFailedGetsASegmentAgain()
     {
         AuditSealer.RetryDelay = TimeSpan.FromMilliseconds(50);
         var second = new TestStore();
         int attempts = 0;
         second.Before = _ => Interlocked.Increment(ref attempts) < 3 ? throw new HttpRequestException() : Task.CompletedTask;
-        Assert.Null(_job.Run(Steps(20, new Delay { Duration = new InArgument<TimeSpan>(_ => TimeSpan.FromSeconds(1)) }, new StartProcess()),
-            _job.Settings(records: 10, stores: [_job.Store, second])));
+        string opening = Opening();
+        using (var sink = new AuditTrailSink(_job.Settings(records: 1, stores: [_job.Store, second]), opening, null) { End = AuditChain.Completed })
+        {
+            for (int i = 0; i < 3; i++) await sink.ExportAsync([Business(opening)], default);
+            await Until(() => second.Segments.Length >= 3);
+            await sink.ExportAsync([Business(opening)], default);
+        }
         Assert.Equal(_job.Store.Lines, second.Lines);
         Assert.Equal(_job.Store.Segments.Length, _job.Store.Segments.DistinctBy(segment => (segment.Chain, segment.Checkpoint)).Count());
         Assert.Empty(_job.Verify().Findings);
