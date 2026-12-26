@@ -46,6 +46,9 @@ depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 [MCP Client Scope](mcp.md) fails under the global switch because it cannot read its
 allow-list and the network settings. No server starts and no request is sent.
 
+[Coding Agent Scope](coding-agents.md) fails under the global switch because it cannot read what the
+project permits. No agent starts.
+
 The [coordination activities](coordination.md) ignore both switches. A job that skipped its
 lock would work at the same time as the jobs that still wait for it, and without
 [Run Once](run-once.md) it would repeat finished steps. [Rate limits and circuits](resilience.md) also stay on.
@@ -150,6 +153,7 @@ case-insensitive hosts.
 | [`Super.Siem.Splunk.Token`](splunk.md#the-token) | `SUPER_SIEM_SPLUNK_TOKEN` |
 | [`Super.Siem.Sentinel.ClientSecret`](sentinel.md#the-identity) | `SUPER_SIEM_SENTINEL_CLIENT_SECRET` |
 | [`Super.Mcp.AllowedServers`](mcp.md#allow-servers-and-tools) | `SUPER_MCP_ALLOWED_SERVERS` |
+| [`Super.CodingAgents.MaxAccess`](coding-agents.md#permit-changes) | `SUPER_CODING_AGENTS_MAX_ACCESS` |
 | [`Super.Config.FeatureFlags`](feature-flags.md#where-the-flags-come-from) | `SUPER_CONFIG_FEATURE_FLAGS` |
 
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the

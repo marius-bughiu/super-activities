@@ -13,11 +13,12 @@ author: Super Activities
 date: 2026-12-26
 falsepositives:
     - 'A guardrail that is too strict for the texts of this process'
+    - 'An AI budget that is used up. The record then has no verdict, and its error type is Super.Extensions.AiBudgetExceededException'
 level: low
 logsource:
     product: super_activities
     service: security
-    definition: 'Events of Write AI Audit Record through the Security Event Forwarder. See docs/ai-audit-records.md.'
+    definition: 'Events of Write AI Audit Record, the MCP activities and Run Coding Agent through the Security Event Forwarder. See docs/ai-audit-records.md.'
 detection:
     selection:
         io.github.marius_bughiu.super.security.event: ai.call
@@ -27,6 +28,7 @@ fields:
     - service.name
     - io.github.marius_bughiu.super.job.key
     - io.github.marius_bughiu.super.ai.verdict
+    - io.github.marius_bughiu.super.ai.error_type
     - gen_ai.tool.name
     - gen_ai.agent.name
     - io.github.marius_bughiu.super.ai.server

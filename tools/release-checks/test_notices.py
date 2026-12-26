@@ -312,6 +312,9 @@ class NoticeTests(unittest.TestCase):
     def test_governance_depends_on_extensions_without_bundling_other_exporters(self):
         self.verify_observer("Governance")
 
+    def test_coding_agents_depends_on_extensions_without_bundling_other_exporters(self):
+        self.verify_observer("CodingAgents")
+
     def test_http_references_extensions_and_protected_data_without_bundling_webapi(self):
         protected_data = "System.Security.Cryptography.ProtectedData"
         runtime = {"System.Activities.ViewModels", "System.Text.Json", protected_data}

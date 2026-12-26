@@ -95,9 +95,9 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 ## Studio and Marketplace
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
-Use **Extensions**, **App Insights**, **Audit**, **Banking**, **Building Blocks**, **Calendar**, **Configuration**,
-**Coordination**, **Data Protection**, **Diagnostics**, **EDI**, **Guardrails**, **HTTP**, **JSON**, **Messaging**,
-**OpenTelemetry**, **Security** and **Security Operations** as feature labels.
+Use **Extensions**, **App Insights**, **Audit**, **Banking**, **Building Blocks**, **Calendar**, **Coding Agents**,
+**Configuration**, **Coordination**, **Data Files**, **Data Protection**, **Diagnostics**, **EDI**, **Governance**, **Guardrails**,
+**HTTP**, **JSON**, **MCP**, **Messaging**, **OpenTelemetry**, **Security**, **Security Operations** and **Testing** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -168,6 +168,10 @@ confirm that logs omit tokens and document the token type expected by HTTP Reque
 For `M.Super.Mcp.Activities`, run the [sample](../samples/mcp-client/README.md) and verify all six designers.
 Call a tool that the [allow-list](mcp.md#allow-servers-and-tools) does not name and show the error. State that
 the user provides the server and that its texts are not trusted.
+
+For `M.Super.CodingAgents.Activities`, run the [sample](../samples/coding-agents/README.md) with synthetic files and verify both designers.
+Ask for more access than the [project setting](coding-agents.md#permit-changes) permits and show the error. State that the user
+installs the agent, needs an account with its vendor and must not trust its answer.
 
 For the four messaging packages, run the [dispatcher sample](../samples/messaging-dispatcher/README.md)
 with a test broker and synthetic messages. Confirm that an unacknowledged message comes back and that

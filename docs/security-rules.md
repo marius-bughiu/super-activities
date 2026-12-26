@@ -51,8 +51,9 @@ The rule follows the output of an AI step through the variables of the workflow.
 - **SQL query** or **SQL command** of Execute Query and Execute Non Query,
 - a value that starts a program in **Invoke Code**, in the places that [SUPER-SEC-005](#super-sec-005) lists.
 
-An AI step is an activity, a connector or an HTTP request to a host from the [lists for AI usage](ai-usage.md#what-counts-as-an-ai-call) that
-calls a model or an agent. Document Understanding does not count here, because it returns fields. The rule names the variable and the AI step.
+An AI step is [Run Coding Agent](coding-agents.md), or an activity, a connector or an HTTP request to a host from the
+[lists for AI usage](ai-usage.md#what-counts-as-an-ai-call) that calls a model or an agent. Document Understanding does not count here, because
+it returns fields. The rule names the variable and the AI step.
 
 The rule is silent if the workflow checks the variable, or a copy of it, in any place. These count as a check:
 
@@ -139,6 +140,8 @@ The rule reports an AI step inside **While** or **Do While** if nothing in the w
 - **Get AI Usage Summary** is in the loop.
 - A condition or a Boolean value in the loop reads a number, a count or a time, such as `attempts < 3` or `Now < deadline`. The condition
   of a loop inside does not count, because it starts again in each round. Activities in **Comment Out** do not count either.
+
+**Run Coding Agent** checks an [AI budget](ai-usage.md#when-a-budget-is-used-up) itself. The rule does not see this budget, so it reports the step too.
 
 If the rule cannot read the condition of the loop, the finding says so. See the [limits](#limits).
 

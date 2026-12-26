@@ -11,7 +11,7 @@ and on. **The numbers are estimates and not billing data.**
 Set a budget under **Project Settings → Super AI Usage → AI budget**, for example `{"job": {"calls": 20}}`. Place **Get AI
 Usage Summary** with **Fail if a budget is used up** before each AI step. It throws `AiBudgetExceededException` once
 the budget is used up. Super cannot stop an AI activity of UiPath itself. The activities of
-M.Super.Mcp.Activities check the budget on their own. The operator of the machine can set a lower limit.
+M.Super.Mcp.Activities and **Run Coding Agent** check the budget on their own. The operator of the machine can set a lower limit.
 
 See the [AI usage guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) for the measures, the lists and the comparison with UiPath's report.
 

@@ -124,6 +124,7 @@ finally { SuperExtensions.TryRecordAiCall(context, this, call); }
 | Coded workflow or other C# code | `SuperCode.TryRecordAiCall(call)`, or the method of the same name on a `CodedRun` |
 
 - The [MCP activities](mcp.md#follow-each-call) report their calls this way. You do not need to add a record.
+- [Run Coding Agent](coding-agents.md#follow-each-run) does the same with one record for each run.
 - An activity package needs only **M.Super.Extensions**. It does not reference Audit or Siem.
 - The method returns `false` if no destination accepted the record. It never throws because of the record.
   Throw an exception yourself if your activity must not go on without one.
@@ -192,6 +193,7 @@ email addresses. It does not recognize every name or every secret. Turn previews
 be stored where the records go.
 
 The [MCP activities](mcp.md#follow-each-call) never write previews.
+[Run Coding Agent](coding-agents.md#follow-each-run) writes none either.
 There is no preview for a step that is **Private** or excluded from logging, or inside such a container. To get
 previews, the step needs a name without `Private:`, and the Robot's Verbose log can then contain the texts. If the
 redaction policy has `allowListOnly`, add `AiInput` and `AiOutput` to its `properties`.

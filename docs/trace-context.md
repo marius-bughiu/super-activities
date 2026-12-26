@@ -171,6 +171,11 @@ executor would read it. None of these patterns is verified on a Robot yet. The
 The [MCP activities](mcp.md#follow-each-call) put both values into the `_meta` field of each request, as the
 [specification](https://modelcontextprotocol.io/specification/2026-07-28/basic) describes.
 
+### Run a coding agent
+
+[Run Coding Agent](coding-agents.md#follow-each-run) sets both variables in the environment of the agent. The variables of the
+executor stay as they are.
+
 ### Call other systems from C# code
 
 A [coded workflow](coded-workflows.md#connect-the-traces-of-several-systems) reads the same values from

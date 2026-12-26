@@ -256,6 +256,7 @@ M.Super.Audit.Activities
 M.Super.Banking.Activities
 M.Super.Calendar.Activities
 M.Super.Cli
+M.Super.CodingAgents.Activities
 M.Super.Config.Activities
 M.Super.Coordination.Activities
 M.Super.Data.Activities

@@ -197,6 +197,9 @@ For these neither value is the stricter one, so a policy could only replace them
 | `Super.Governance.AiCatalogOverride`, `Super.Governance.AiUsageDirectory` | An entry of the catalog can raise or lower a count, and the folder is a place. |
 | Activity map and volume policy | A project describes its own activities and its load with them. |
 
+The limit for coding agents, `Super.CodingAgents.MaxAccess`, has a stricter value. A policy cannot contain it yet, so
+[set it on the machine](coding-agents.md#permit-changes) too.
+
 ### See the effect on a project
 
 Collect the project's settings in one flat JSON file, in the form of the machine file. Then run:
@@ -370,7 +373,7 @@ broken extension running would take this choice away from the people who run the
 - **A project without Super is not covered.** Super Initialize or an automatic attach has to run. Enforce it with the
   [analyzer rules](governance.md). A job key in Orchestrator without a matching `run.started` event shows a gap.
 - `Closed` stops the job in **Super Initialize** or `SuperCode.Begin`. A workflow that attaches [automatically](workflow-attachment.md#attach-without-super-initialize)
-  or resumes after a suspension continues, but sends nothing. **MCP Client Scope** also refuses to start there.
+  or resumes after a suspension continues, but sends nothing. **MCP Client Scope** and **Coding Agent Scope** also refuse to start there.
 - A workflow runs with the rights of the Robot account. Code in it can avoid Super. The policy guards settings and is not a sandbox.
 - The policy is not encrypted. Do not put secrets into it.
 - A job keeps its policy until it ends. A new version applies to jobs that start after the maximum age.

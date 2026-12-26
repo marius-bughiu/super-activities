@@ -24,7 +24,7 @@ public sealed class GovernanceDesignRegistration : IRegisterWorkflowDesignApi
             Key = GovernanceSettingKeys.AiBudget,
             Label = "AI budget",
             Description = "JSON object such as {\"job\": {\"calls\": 20}}, or asset:Name. Measures are calls, tokens, units and cost, for a job or " +
-                "a process and day. A limit of the operator still applies. Get AI Usage Summary and the MCP activities can stop a workflow at the budget. Blank sets no budget.",
+                "a process and day. A limit of the operator still applies. Get AI Usage Summary, the MCP activities and Run Coding Agent can stop a workflow at the budget. Blank sets no budget.",
             DefaultValue = string.Empty,
             Validate = Validate
         });

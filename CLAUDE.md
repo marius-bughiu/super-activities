@@ -20,6 +20,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md) with [evidence of controls](docs/audit-evidence.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Banking.Activities` | `src/Super.Banking.Activities` | [Bank statements and SEPA payment files](docs/bank-files.md) without a dependency on another Super package. |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
+| `M.Super.CodingAgents.Activities` | `src/Super.CodingAgents.Activities` | [Runs of Claude Code and Codex](docs/coding-agents.md) as steps with a folder, an access level and limits. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md), validation and [feature flags](docs/feature-flags.md). **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
 | `M.Super.Data.Activities` | `src/Super.Data.Activities` | [Parquet, Avro, YAML and CSV files](docs/data-files.md) without native libraries or a dependency on another Super package. |
@@ -130,6 +131,7 @@ an isolated project with `dotnet list package --deprecated`.
   server fails the job. Without one the same tests are skipped on your machine.
   The MCP suite starts [Super.Mcp.TestServer](tests/Super.Mcp.TestServer), a .NET 10 program with the MCP SDK, so
   the .NET 8 jobs need the .NET 10 runtime too.
+  The suite of the coding agents starts [Super.CodingAgents.TestAgent](tests/Super.CodingAgents.TestAgent) in the same way.
   After packing, both `packages` jobs run `super deps agent-docs` on all packages. Any finding against the
   [content policy](docs/agent-docs-policy.md) fails the job.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
@@ -285,6 +287,10 @@ Release **M.Super.Calendar.Activities** at any time. It depends on no other Supe
 [sample](samples/sla-deadline/README.md) with both holiday files and record the
 [live checks](docs/robot-compatibility.md#verify-the-business-calendar-on-a-licensed-test-robot).
 
+Release **M.Super.CodingAgents.Activities** after its **M.Super.Extensions** dependency.
+First compare the options in [the design page](docs/coding-agents-design.md#documentation-that-was-read) with the current documentation of
+both agents. Then run the [live checks](docs/robot-compatibility.md#check-the-coding-agent-activities) with one real run of each agent.
+
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)
 with the restored YAML parser and JSON Schema evaluator. Check one [feature flag](docs/feature-flags.md) from a file and
@@ -396,7 +402,7 @@ Activities, Coordination, JSON and Testing include `src/Shared/Business/*.cs`.
 HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM also compile `src/Shared/OAuthClient/*.cs`.
 Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`, and HTTP only `AwsSignature.cs` in it. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
-compiles `src/Shared/Processes/*.cs`.
+compiles `src/Shared/Processes/*.cs`. CodingAgents compiles both.
 Governance also compiles `src/Shared/Processes/PackageLauncher.cs` and `src/Shared/Policy/McpServerList.cs`.
 Banking, JSON, Data and EDI include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.

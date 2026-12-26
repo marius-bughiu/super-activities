@@ -1,0 +1,121 @@
+#nullable enable
+Super.CodingAgents.Activities.CodingAgent
+Super.CodingAgents.Activities.CodingAgent.ClaudeCode = 0 -> Super.CodingAgents.Activities.CodingAgent
+Super.CodingAgents.Activities.CodingAgent.Codex = 1 -> Super.CodingAgents.Activities.CodingAgent
+Super.CodingAgents.Activities.CodingAgentAccess
+Super.CodingAgents.Activities.CodingAgentAccess.EditFiles = 1 -> Super.CodingAgents.Activities.CodingAgentAccess
+Super.CodingAgents.Activities.CodingAgentAccess.ReadOnly = 0 -> Super.CodingAgents.Activities.CodingAgentAccess
+Super.CodingAgents.Activities.CodingAgentDesignRegistration
+Super.CodingAgents.Activities.CodingAgentDesignRegistration.CodingAgentDesignRegistration() -> void
+Super.CodingAgents.Activities.CodingAgentDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.CodingAgents.Activities.CodingAgentException
+Super.CodingAgents.Activities.CodingAgentFailedException
+Super.CodingAgents.Activities.CodingAgentFailedException.AgentMessage.get -> string?
+Super.CodingAgents.Activities.CodingAgentFailedException.Code.get -> string!
+Super.CodingAgents.Activities.CodingAgentNotAllowedException
+Super.CodingAgents.Activities.CodingAgentOutputException
+Super.CodingAgents.Activities.CodingAgentScope
+Super.CodingAgents.Activities.CodingAgentScope.Access.get -> Super.CodingAgents.Activities.CodingAgentAccess
+Super.CodingAgents.Activities.CodingAgentScope.Access.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.Agent.get -> Super.CodingAgents.Activities.CodingAgent
+Super.CodingAgents.Activities.CodingAgentScope.Agent.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.ApiKey.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.CodingAgents.Activities.CodingAgentScope.ApiKey.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.Body.get -> System.Activities.ActivityAction?
+Super.CodingAgents.Activities.CodingAgentScope.Body.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.CodingAgentScope() -> void
+Super.CodingAgents.Activities.CodingAgentScope.EnvironmentVariables.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.CodingAgents.Activities.CodingAgentScope.EnvironmentVariables.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.KeepSessions.get -> bool
+Super.CodingAgents.Activities.CodingAgentScope.KeepSessions.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.MaxCostUsd.get -> System.Activities.InArgument<decimal>?
+Super.CodingAgents.Activities.CodingAgentScope.MaxCostUsd.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.MaxTurns.get -> System.Activities.InArgument<int>?
+Super.CodingAgents.Activities.CodingAgentScope.MaxTurns.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.Program.get -> System.Activities.InArgument<string!>?
+Super.CodingAgents.Activities.CodingAgentScope.Program.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.SecretVariables.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>?
+Super.CodingAgents.Activities.CodingAgentScope.SecretVariables.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.Timeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.CodingAgents.Activities.CodingAgentScope.Timeout.set -> void
+Super.CodingAgents.Activities.CodingAgentScope.WorkingFolder.get -> System.Activities.InArgument<string!>!
+Super.CodingAgents.Activities.CodingAgentScope.WorkingFolder.set -> void
+Super.CodingAgents.Activities.CodingAgentSettingKeys
+const Super.CodingAgents.Activities.CodingAgentSettingKeys.Category = "Super.CodingAgents" -> string!
+const Super.CodingAgents.Activities.CodingAgentSettingKeys.MaxAccess = "Super.CodingAgents.MaxAccess" -> string!
+Super.CodingAgents.Activities.CodingAgentTimeoutException
+Super.CodingAgents.Activities.RunCodingAgent
+Super.CodingAgents.Activities.RunCodingAgent.ContinueSession.get -> System.Activities.InArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.ContinueSession.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.CostUsd.get -> System.Activities.OutArgument<decimal>?
+Super.CodingAgents.Activities.RunCodingAgent.CostUsd.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.DeniedTools.get -> System.Activities.OutArgument<string![]!>?
+Super.CodingAgents.Activities.RunCodingAgent.DeniedTools.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.InputTokens.get -> System.Activities.OutArgument<long>?
+Super.CodingAgents.Activities.RunCodingAgent.InputTokens.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.Model.get -> System.Activities.InArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.Model.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.OutputSchema.get -> System.Activities.InArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.OutputSchema.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.OutputTokens.get -> System.Activities.OutArgument<long>?
+Super.CodingAgents.Activities.RunCodingAgent.OutputTokens.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.Prompt.get -> System.Activities.InArgument<string!>!
+Super.CodingAgents.Activities.RunCodingAgent.Prompt.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.RunCodingAgent() -> void
+Super.CodingAgents.Activities.RunCodingAgent.SessionId.get -> System.Activities.OutArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.SessionId.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.StructuredOutput.get -> System.Activities.OutArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.StructuredOutput.set -> void
+Super.CodingAgents.Activities.RunCodingAgent.Text.get -> System.Activities.OutArgument<string!>?
+Super.CodingAgents.Activities.RunCodingAgent.Text.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Access.get -> System.Activities.DesignViewModels.DesignProperty<Super.CodingAgents.Activities.CodingAgentAccess>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Access.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Agent.get -> System.Activities.DesignViewModels.DesignProperty<Super.CodingAgents.Activities.CodingAgent>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Agent.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.ApiKey.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.ApiKey.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Body.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.CodingAgentScopeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.EnvironmentVariables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.EnvironmentVariables.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.KeepSessions.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.KeepSessions.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.MaxCostUsd.get -> System.Activities.DesignViewModels.DesignInArgument<decimal>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.MaxCostUsd.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.MaxTurns.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.MaxTurns.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Program.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Program.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.SecretVariables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.SecretVariables.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Timeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.Timeout.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.WorkingFolder.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel.WorkingFolder.set -> void
+Super.CodingAgents.Activities.ViewModels.CodingAgentViewModel
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.ContinueSession.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.ContinueSession.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.CostUsd.get -> System.Activities.DesignViewModels.DesignOutArgument<decimal>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.CostUsd.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.DeniedTools.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.DeniedTools.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.InputTokens.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.InputTokens.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Model.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Model.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.OutputSchema.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.OutputSchema.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.OutputTokens.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.OutputTokens.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Prompt.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Prompt.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.RunCodingAgentViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.SessionId.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.SessionId.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.StructuredOutput.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.StructuredOutput.set -> void
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Text.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel.Text.set -> void

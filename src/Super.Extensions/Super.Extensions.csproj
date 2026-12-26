@@ -46,6 +46,8 @@
     <InternalsVisibleTo Include="Super.Diagnostics.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Siem.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Http.Activities" />
+    <InternalsVisibleTo Include="Super.CodingAgents.Activities" />
+    <InternalsVisibleTo Include="Super.CodingAgents.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Mcp.Activities" />
     <InternalsVisibleTo Include="Super.Mcp.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Http.Activities.Tests" />
