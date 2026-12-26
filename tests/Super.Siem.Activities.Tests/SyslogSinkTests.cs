@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text.Json;
@@ -24,6 +25,7 @@ public sealed class SyslogSinkTests : IDisposable
     // Each address that a sink connected to or tried to, and how long the others need for an answer.
     private readonly ConcurrentQueue<IPAddress> _tried = new();
     private TimeSpan _delay;
+    private int _secured, _overlaps;
 
     public SyslogSinkTests() => _log = new("The syslog receiver", (message, _) => _reports.Enqueue(message));
 
@@ -39,6 +41,7 @@ public sealed class SyslogSinkTests : IDisposable
     public void Dispose()
     {
         foreach (var item in _open) item.Dispose();
+        Assert.Equal(0, _overlaps);
         Assert.All(Reports, line => Assert.DoesNotContain("127.0.0.1", line));
     }
 
@@ -60,7 +63,32 @@ public sealed class SyslogSinkTests : IDisposable
                 ? JsonSerializer.Serialize(new { caBundle = server.Bundle }) : null, machine: () => new Dictionary<string, string>()), environmentPassword: true);
             settings = settings with { Tls = OutboundHttp.FromSettings(profile, client ? Own(server.IssueClient()) : null).CreateTlsOptions(settings.Host) };
         }
-        return new(settings, _log, limits ?? Patient) { Resolve = resolve ?? Dns.GetHostAddressesAsync, Connect = ConnectAsync };
+        return new(settings, _log, limits ?? Patient) { Resolve = resolve ?? Dns.GetHostAddressesAsync, Connect = ConnectAsync, Secure = Watch };
+    }
+
+    private SslStream Watch(Stream stream)
+    {
+        Interlocked.Increment(ref _secured);
+        return new WatchedStream(stream, () => Interlocked.Increment(ref _overlaps));
+    }
+
+    // With OpenSSL, a read during the end of a TLS connection crashes the process, but only in one of many attempts.
+    private sealed class WatchedStream(Stream stream, Action overlap) : SslStream(stream)
+    {
+        private int _reads;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _reads);
+            try { return await base.ReadAsync(buffer, cancellationToken); }
+            finally { Interlocked.Decrement(ref _reads); }
+        }
+
+        public override Task ShutdownAsync()
+        {
+            if (Volatile.Read(ref _reads) > 0) overlap();
+            return base.ShutdownAsync();
+        }
     }
 
     private async ValueTask ConnectAsync(TcpClient client, IPAddress address, int port, CancellationToken limit)
@@ -204,6 +232,15 @@ public sealed class SyslogSinkTests : IDisposable
         // The receiver can refuse a sender without a certificate after the handshake of the sender has ended.
         await Refused(Sink(server, Patient with { Settle = 2 * Limit }), Item());
         Assert.Single(server.Received);
+    }
+
+    [Fact]
+    public async Task NoReadIsOpenWhileTheSinkEndsATlsConnection()
+    {
+        var server = Own(new SyslogServer());
+        Assert.Equal(0, await Missing(Sink(server), Items(3)));
+        Assert.Equal(1, _secured);
+        Assert.Equal(0, _overlaps);
     }
 
     [Fact]
