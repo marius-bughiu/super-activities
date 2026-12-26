@@ -181,15 +181,18 @@ public sealed class BackendTests(ITestOutputHelper output)
         {
             var events = await Task.WhenAll(jobs.Select(job => job.Finishes()));
             var calls = events.SelectMany(one => one.Chunk(2).Select(call => (Enter: call[0].Time, Exit: call[1].Time))).OrderBy(call => call.Enter).ToList();
-            var first = calls.FindIndex(1, call => call.Enter - calls[calls.IndexOf(call) - 1].Enter > At(1.5));
-            output.WriteLine($"{provider}: {first} calls before the circuit opened, {calls.Count} in total.");
-            // Every process can have one more call on its way when the fifth failure opens the circuit.
-            Assert.InRange(first, 5, 7);
-            var tests = calls.Skip(first).ToList();
+            var tests = calls.Where(call => jobs.Any(job => job.Tests.Contains(call.Enter))).ToList();
             var success = tests.FindIndex(call => call.Exit >= repaired);
-            // Each test is the only call. A failed one starts a whole new break.
-            for (var test = 0; test <= success; test++)
-                Assert.True(tests[test + 1].Enter - tests[test].Exit >= (test < success ? At(1.99) : 0), $"Test {test} was not alone.");
+            string Seconds(IEnumerable<(long Enter, long Exit)> all) =>
+                string.Join(", ", all.Select(call => $"{Stopwatch.GetElapsedTime(now, call.Enter).TotalSeconds:0.00}-{Stopwatch.GetElapsedTime(now, call.Exit).TotalSeconds:0.00}"));
+            var log = $"{provider}: {calls.Count} calls at {Seconds(calls)}. Tests at {Seconds(tests)}.";
+            output.WriteLine(log);
+            Assert.True(success >= 0, log);
+            // Every process can have one more call on its way when the fifth failure opens the circuit. Until a test succeeds, there are only tests.
+            Assert.InRange(calls.Count(call => call.Enter < tests[success].Exit) - success - 1, 5, 7);
+            // A failed test starts a whole new break. The clock of a Windows server moves every 16 milliseconds.
+            for (var test = 0; test < success; test++)
+                Assert.True(tests[test + 1].Enter - tests[test].Exit >= At(1.98), $"The break after test {test} was too short. {log}");
             Assert.All(events, one => Assert.Contains(one, call => call.Time > tests[success].Exit));
         }
         finally { jobs.ForEach(job => job.Dispose()); }
