@@ -1,0 +1,42 @@
+<Activity x:Class="CheckStatement"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:banking="clr-namespace:Super.Banking.Activities;assembly=Super.Banking.Activities">
+  <x:Members>
+    <x:Property Name="in_StatementFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_Reference" Type="InArgument(x:String)" />
+    <x:Property Name="out_Paid" Type="OutArgument(x:Decimal)" />
+    <x:Property Name="out_ClosingBalance" Type="OutArgument(x:Decimal)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+      <AssemblyReference>System.Private.Xml</AssemblyReference>
+      <AssemblyReference>Super.Banking.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Find the payment of an invoice">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="sd:DataTable" Name="statements" />
+      <Variable x:TypeArguments="sd:DataTable" Name="transactions" />
+      <Variable x:TypeArguments="x:Object" Name="paid" />
+    </Sequence.Variables>
+    <banking:ReadBankStatement DisplayName="Read the statement" FilePath="[in_StatementFile]"
+        Statements="[statements]" Transactions="[transactions]" />
+    <Assign x:TypeArguments="x:Object" DisplayName="Sum of the booked payments with this reference" To="[paid]"
+        Value="[transactions.Compute(&quot;Sum(Amount)&quot;, &quot;Status = 'Booked' AND CustomerReference = '&quot; + in_Reference.Replace(&quot;'&quot;, &quot;''&quot;) + &quot;'&quot;)]" />
+    <If DisplayName="Is there a payment" Condition="[paid IsNot DBNull.Value]">
+      <If.Then>
+        <Assign x:TypeArguments="x:Decimal" DisplayName="Return its amount" To="[out_Paid]" Value="[CDec(paid)]" />
+      </If.Then>
+    </If>
+    <Assign x:TypeArguments="x:Decimal" DisplayName="Return the closing balance" To="[out_ClosingBalance]"
+        Value="[CDec(statements.Rows(0)(&quot;ClosingBalance&quot;))]" />
+  </Sequence>
+</Activity>

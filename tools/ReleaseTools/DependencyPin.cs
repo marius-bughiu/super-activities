@@ -66,6 +66,7 @@ internal static class DependencyPin
                 "M.Super.Guardrails.Activities" => [path, guardrails],
                 "M.Super.Activities" or "M.Super.Testing.Activities" => [path, business],
                 "M.Super.Json.Activities" => [path, business, files],
+                "M.Super.Banking.Activities" => [path, files],
                 "M.Super.Config.Activities" => [path, yaml],
                 "M.Super.Data.Activities" => [path, files, yaml],
                 "M.Super.Http.Activities" => [path, oauth, oauthClient],

@@ -136,6 +136,8 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Http.Activities-v", "Shared/Processes", false)]
     [InlineData("M.Super.Json.Activities-v", "Shared/Files", true)]
     [InlineData("M.Super.Json.Activities-v", "Shared/Yaml", false)]
+    [InlineData("M.Super.Banking.Activities-v", "Shared/Files", true)]
+    [InlineData("M.Super.Banking.Activities-v", "Shared/Yaml", false)]
     [InlineData("M.Super.Data.Activities-v", "Shared/Files", true)]
     [InlineData("M.Super.Data.Activities-v", "Shared/Yaml", true)]
     [InlineData("M.Super.Data.Activities-v", "Shared", false)]

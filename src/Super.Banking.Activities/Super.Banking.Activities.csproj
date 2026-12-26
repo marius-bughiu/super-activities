@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Banking.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Banking.Activities-v</MinVerTagPrefix>
+    <Description>Read bank statements in camt.052, camt.053, camt.054, MT940 and BAI2 into one set of tables. Create SEPA credit transfer files (pain.001) with checks before writing and read payment status reports (pain.002).</Description>
+    <PackageTags>UiPathActivities UiPath RPA banking SEPA ISO20022 camt.053 pain.001 pain.002 MT940 BAI2 treasury</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <InternalsVisibleTo Include="Super.Banking.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

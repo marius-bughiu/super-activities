@@ -24,6 +24,7 @@ SECONDS = {
     "Super.Activities.Tests": (12, 21),
     "Super.AppInsights.Activities.Tests": (45, 84),
     "Super.Audit.Activities.Tests": (40, 150),
+    "Super.Banking.Activities.Tests": (9, 14),
     "Super.Calendar.Activities.Tests": (11, 13),
     "Super.Cli.Tests": (270, 370),
     "Super.Config.Activities.Tests": (8, 14),

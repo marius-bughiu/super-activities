@@ -18,6 +18,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records, [Write AI Audit Record](docs/ai-audit-records.md) and the [audit trail](docs/audit-trail.md) with [evidence of controls](docs/audit-evidence.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Banking.Activities` | `src/Super.Banking.Activities` | [Bank statements and SEPA payment files](docs/bank-files.md) without a dependency on another Super package. |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md) and [rate limits and circuit breakers](docs/resilience.md) without a dependency on another Super package. |
@@ -270,6 +271,10 @@ Run one job with the [audit trail](docs/audit-trail.md) in a local folder, seal 
 released [format](docs/audit-trail.md#formats) must stay readable. Before announcing the Azure and AWS storage, run the
 [live checks](docs/robot-compatibility.md#verify-the-audit-trail).
 
+Release **M.Super.Banking.Activities** independently. It depends on no other Super package.
+First compare its [country and currency lists](docs/bank-files.md#lists-that-change) with their sources and check a payment file
+of both versions against the official schemas.
+
 Release **M.Super.Calendar.Activities** at any time. It depends on no other Super package. Run the
 [sample](samples/sla-deadline/README.md) with both holiday files and record the
 [live checks](docs/robot-compatibility.md#verify-the-business-calendar-on-a-licensed-test-robot).
@@ -379,7 +384,7 @@ HTTP, MCP, Audit and SIEM compile `src/Shared/OAuth/*.cs`. HTTP, Audit and SIEM 
 Audit and SIEM compile `src/Shared/Azure/*.cs`.
 Audit and the CLI compile `src/Shared/Chain/*.cs`. Audit compiles `src/Shared/Cloud/*.cs`. Coordination, MCP and Messaging compile `src/Shared/Scopes/*.cs`, and MCP
 compiles `src/Shared/Processes/*.cs`.
-JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
+Banking, JSON and Data include `src/Shared/Files/*.cs`. Config and Data include `src/Shared/Yaml/*.cs`.
 Coordination and the Kafka package compile `src/Shared/Native/*.cs`, which finds native files in the package folder.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
