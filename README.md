@@ -57,6 +57,9 @@ For a security review, start with the [security review pack](docs/security/READM
 local files and permissions of each package. It also has a threat model, a [hardening checklist](docs/security/host-hardening.md)
 for Robot machines and a [control mapping](docs/security/control-mapping.md) for SOC 2, ISO/IEC 27001, NIST SP 800-53 and PCI DSS.
 
+If you work with a coding agent, install the [skills](docs/agent-skills.md) for adding Super to a project, choosing a destination
+and finding the cause of a failed job.
+
 ## Quick start
 
 These instructions describe this source revision. If you use published 1.0.1 packages, see the

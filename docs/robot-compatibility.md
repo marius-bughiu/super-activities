@@ -528,6 +528,8 @@ and the `super` version with each result.
 | After an update of one package, `.local/docs` has the files that `--diff` names and no file of the old version, and `.local/docs/manifest.json` has the new version | Unverified |
 | `uip skills install` writes to the folders in the [table](agent-docs.md#skills) for each agent, and the report lists every installed skill. Repeat it with `--repo` and a test repository | Unverified |
 | GitHub code scanning accepts an uploaded report and shows a finding in a skill at its file and line | Unverified |
+| Claude Code and Codex list the three [Super skills](agent-skills.md) after the copy. With `super-adopt`, each of them changes a sample project until `super verify` ends with 0, asks before the change and leaves the commit to the user | Unverified |
+| `uip skills install --repo` with a checkout of this repository installs the Super skills for Claude Code and Codex. Record whether it needs the root or the folder `skills` | Unverified |
 
 ## Verify execution on a licensed test Robot
 
