@@ -108,7 +108,7 @@ internal sealed record AgentDocsCommand(string? Target, string? Feed, string[]? 
                 manifest = (SourceFile.Read(file).Text, map.Manifest);
                 root = "Repository root";
                 foreach (var (source, content, deep) in AgentSource.Skills(folder, Repository ?? folder, (path, reason) => check.Gap(path, reason)))
-                    foreach (var item in AgentSource.ReadFolder(content, deep, reason => check.Gap(source.Name, reason)))
+                    foreach (var item in AgentSource.ReadFolder(content, deep, reason => check.Gap(source.Name, reason), check.Budget))
                         check.Add(source, item);
             }
         }
@@ -121,7 +121,7 @@ internal sealed record AgentDocsCommand(string? Target, string? Feed, string[]? 
         foreach (var package in set.Packages.Where(package => !package.Package.Unreadable).OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase).ThenBy(package => package.Number))
         {
             var source = new AgentSource(package.Id, package.Version, AgentSource.Studio + package.Id) { Package = package };
-            foreach (var item in AgentSource.ReadPackage(package.Package.ArchiveFile!, reason => check.Gap(source.Label, reason))) check.Add(source, item);
+            foreach (var item in AgentSource.ReadPackage(package.Package.ArchiveFile!, reason => check.Gap(source.Label, reason), check.Budget)) check.Add(source, item);
         }
 
         var findings = check.Findings.Select(finding => finding with

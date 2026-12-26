@@ -13,6 +13,9 @@ public sealed class OrchestratorException : Exception
     /// <summary>HTTP response status, when available.</summary>
     public HttpStatusCode? StatusCode { get; }
 
+    /// <summary>The server answered, but with more than the caller accepts.</summary>
+    internal bool TooLarge { get; init; }
+
     internal static OrchestratorException InvalidResponse() =>
         new("Orchestrator returned an unexpected response. Check the deployment and API version.");
 }
@@ -138,7 +141,7 @@ internal sealed class OrchestratorTransport : IDisposable
         }
         return result.ToArray();
 
-        static OrchestratorException TooLarge() => new("The bucket file is larger than the caller accepts.");
+        static OrchestratorException TooLarge() => new("The bucket file is larger than the caller accepts.") { TooLarge = true };
     }
 
     public void Dispose()

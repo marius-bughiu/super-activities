@@ -231,12 +231,12 @@ A code review of the three packages found the issues that make up most of the fi
 
 ### Sequencing
 
-Horizons express order, not dates:
+The roadmap uses four horizons to show the order of work.
 
 - **Now** is the foundation.
-- **Next** is the first wave of new capability built on it.
+- **Next** (`horizon:soon`) is the first wave of new capability built on it.
 - **Later** needs earlier items or stronger demand.
-- **Exploratory** items start as time-boxed spikes.
+- **Exploratory** items (`horizon:idea`) start as time-boxed spikes.
 
 None of this is a commitment or a delivery date. Later and Exploratory items are the least settled: they wait for
 earlier work, more demand or a spike.
@@ -244,10 +244,10 @@ earlier work, more demand or a spike.
 <!-- GEN:HORIZONS -->
 | Horizon | Items | P0 | P1 | P2 | P3 | Open issues |
 | --- | --- | --- | --- | --- | --- | --- |
-| Now: foundation work to do first | 32 | 12 | 19 | 0 | 1 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Ahorizon/now) |
-| Next: first wave of new capability | 58 | 0 | 37 | 21 | 0 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Ahorizon/next) |
-| Later: second wave | 69 | 0 | 1 | 55 | 13 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Ahorizon/later) |
-| Exploratory: needs a spike or demand signal | 8 | 0 | 0 | 0 | 8 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Ahorizon/exploratory) |
+| Now: foundation work to do first | 32 | 12 | 19 | 0 | 1 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22horizon%3Anow%22) |
+| Next: first wave of new capability | 58 | 0 | 37 | 21 | 0 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22horizon%3Asoon%22) |
+| Later: second wave | 69 | 0 | 1 | 55 | 13 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22horizon%3Alater%22) |
+| Exploratory: needs a spike or demand signal | 8 | 0 | 0 | 0 | 8 | [filter](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22horizon%3Aidea%22) |
 
 **Now**, in priority order:
 
@@ -768,10 +768,10 @@ Tracking issue: [#187](https://github.com/marius-bughiu/super-activities/issues/
 
 ## Labels
 
-Every roadmap item carries one `type/`, `area/`, `priority/`, `horizon/` and `size/` label, plus a `pkg/` label for
+Every roadmap item carries one `type/`, `area/`, `priority:`, `horizon:` and `size/` label, plus a `pkg/` label for
 each package it touches (repository-wide work has none). Epics carry `type/epic` and roll up the highest priority and
 earliest horizon of their items. Combine labels in the issue search to slice the roadmap, for example
-`label:area/security-compliance label:horizon/next` or `label:pkg/opentelemetry`.
+`label:area/security-compliance label:"horizon:soon"` or `label:pkg/opentelemetry`.
 
 `good first issue` marks small, well-specified starting points. `help wanted` marks items in self-contained activity packs
 that contributors can pick up without deep knowledge of the Super runtime.
@@ -786,14 +786,14 @@ that contributors can pick up without deep knowledge of the Super runtime.
 | `type/tech-debt` | Internal cleanup with no user-facing feature |
 | `type/docs` | Documentation, templates or content |
 | `type/spike` | Time-boxed research or feasibility study before committing |
-| `priority/p0` | Critical: correctness or security defect, or blocks most other work |
-| `priority/p1` | High: core differentiator or strong demand |
-| `priority/p2` | Medium: valuable, scheduled when capacity allows |
-| `priority/p3` | Low: nice to have, or needs demand validation |
-| `horizon/now` | Foundation work to do first |
-| `horizon/next` | First wave of new capability, once the foundation lands |
-| `horizon/later` | Second wave; needs earlier items or more demand |
-| `horizon/exploratory` | Needs a spike or demand signal before it is planned |
+| `priority:p0` | Critical: correctness or security defect, or blocks most other work |
+| `priority:p1` | High: core differentiator or strong demand |
+| `priority:p2` | Medium: valuable, scheduled when capacity allows |
+| `priority:p3` | Low: nice to have, or needs demand validation |
+| `horizon:now` | Foundation work to do first |
+| `horizon:soon` | First wave of new capability, once the foundation lands |
+| `horizon:later` | Second wave; needs earlier items or more demand |
+| `horizon:idea` | Needs a spike or demand signal before it is planned |
 | `size/s` | Small: a few days |
 | `size/m` | Medium: one to two weeks |
 | `size/l` | Large: several weeks |

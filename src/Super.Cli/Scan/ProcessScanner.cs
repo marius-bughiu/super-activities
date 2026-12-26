@@ -137,6 +137,7 @@ internal sealed class ProcessScanner
             if (states.ContainsKey(path)) states[path] = XamlWorkflow.Parse(path, text).IsInitialized ? "first" : "notFirst";
             literals = LiteralReader.Xaml(text);
         }
+        CheckLength(path, literals.Select(literal => literal.Text));
         foreach (var literal in literals)
         {
             _workflowHosts.Add(literal.Text, literal.Name);
@@ -163,6 +164,7 @@ internal sealed class ProcessScanner
                     return;
                 }
                 if (bytes.Length > ConfigurationFiles.MaxBytes) Problem(path, "The file is larger than 2 MiB. The rest was not read.");
+                CheckLength(path, values.Select(value => value.Value));
                 foreach (var value in values)
                 {
                     _configurationHosts.Add(value.Value, value.Name);
@@ -178,6 +180,12 @@ internal sealed class ProcessScanner
         if (read < found || _files.MayHide(SuperSettingsReader.Folder)) return Fact.Unknown<IReadOnlyList<SuperSetting>>();
         return found == 0 ? Fact.Absent<IReadOnlyList<SuperSetting>>()
             : settings.OrderBy(setting => setting.Configuration, StringComparer.Ordinal).ThenBy(setting => setting.Key, StringComparer.Ordinal).ToArray();
+    }
+
+    private void CheckLength(string path, IEnumerable<string> values)
+    {
+        if (values.Any(value => value.Length > SecretScanner.MaxText))
+            Problem(path, $"A value is longer than {SecretScanner.MaxText} characters. The rest of it was not checked for secrets.");
     }
 
     private static int LineOf(string location) =>

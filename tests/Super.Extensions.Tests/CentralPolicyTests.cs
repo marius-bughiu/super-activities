@@ -214,7 +214,7 @@ public sealed class CentralPolicyTests : IDisposable
             ["@odata.count"] = 1,
             ["value"] = new[] { new { Id = 4, Name = "SuperPolicy", ValueType = "Text", ValueScope = "Global", StringValue = document } }
         });
-        var responses = new OutboundTestServer.Replies([.. Enumerable.Range(0, 7).Select(_ => (200, Asset(first)))]);
+        var responses = new OutboundTestServer.Replies([(200, Asset(first)), (200, Asset(first)), (200, Asset(_fixture.Sign(PolicyFixture.Payload(new { }, version: 3))))]);
         await using var server = new OutboundTestServer { Reply = (stream, headers, token) => responses.Send(stream, headers, token) };
         var robot = OrchestratorRobot.Create(AccessProvider, AccessProviderV3);
         robot.Provider.Resource = () => Task.FromResult(server.Endpoint.AbsoluteUri);
@@ -234,6 +234,28 @@ public sealed class CentralPolicyTests : IDisposable
         for (int i = 0; i < 6; i++) Assert.True(cache.Save(first));
         Assert.Equal(2, cache.Newest(DateTime.UtcNow)!.Value.Policy.Stamp.Version);
         Assert.Equal(4, Assert.Single(_fixture.Cache.GetDirectories()).GetFiles().Length);
+
+        // Another job reads version 3 first, and this one gets the same version with other rules.
+        robot.Provider.Resource = () =>
+        {
+            Assert.True(cache.Save(_fixture.Sign(PolicyFixture.Payload(Rules, version: 3))));
+            return Task.FromResult(server.Endpoint.AbsoluteUri);
+        };
+        var conflict = Run(runtime: (IExecutorRuntime)(object)robot);
+        Assert.Equal((3, CentralPolicy.RejectedKind, "old_version", false), State(conflict));
+        Assert.Equal(cache.Newest(DateTime.UtcNow)!.Value.Policy.Stamp.Sha256, conflict.Central.Rules!.Stamp.Sha256);
+    }
+
+    [Theory]
+    [InlineData("Open", 1)]
+    [InlineData("Closed", null)]
+    public void APolicyThatIsTooLargeIsNoOutage(string mode, int? version)
+    {
+        _fixture.Publish(Rules);
+        Assert.Equal((1, null, null, false), State(Run()));
+        Machine[Mode] = mode;
+        _fixture.Write(new string('a', SignedDocument.MaxLength + 1));
+        Assert.Equal((version, CentralPolicy.RejectedKind, "too_large", version == null), State(Run()));
     }
 
     [Fact]
@@ -355,11 +377,12 @@ public sealed class CentralPolicyTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ARobotReadsThePolicyFromAnAssetOrABucket(bool asset)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task ARobotReadsThePolicyFromAnAssetOrABucket(bool asset, bool large)
     {
-        string document = _fixture.Sign(PolicyFixture.Payload(Rules, version: 8));
+        string document = large ? new string('a', SignedDocument.MaxLength + 1) : _fixture.Sign(PolicyFixture.Payload(Rules, version: 8));
         var replies = new List<(int, string)>();
         OutboundTestServer.Replies? responses = null;
         await using var server = new OutboundTestServer { Reply = (stream, headers, token) => responses!.Send(stream, headers, token) };
@@ -383,6 +406,11 @@ public sealed class CentralPolicyTests : IDisposable
         Machine["Super.Policy.Folder"] = "71";
         Machine[SuperExtensionsSettingKeys.OutboundHttp] = JsonSerializer.Serialize(new { caBundle = server.Bundle, proxyMode = "none" });
 
+        if (large)
+        {
+            Assert.Equal((null, CentralPolicy.RejectedKind, "too_large", false), State(Run(runtime: (IExecutorRuntime)(object)robot)));
+            return;
+        }
         Assert.Equal((8, null, null, false), State(Run(runtime: (IExecutorRuntime)(object)robot)));
         Assert.Equal("Orchestrator", robot.Provider.ResourceScope);
         Assert.Contains(asset ? "GET /probe/odata/Assets?" : "GET /probe/odata/Buckets?", responses.Requests[0].Headers[0]);

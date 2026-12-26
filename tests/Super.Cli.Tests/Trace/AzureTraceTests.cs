@@ -52,9 +52,9 @@ public sealed class AzureTraceTests
     private static string[] Args(string backend, params string[] more) => ["failure", "--job-key", TraceData.Job, "--backend", backend, "--source", Resource, .. more];
 
     [Theory]
-    [InlineData("appinsights", "https://api.applicationinsights.io/", "v1/apps/", "customDimensions")]
-    [InlineData("loganalytics", "https://api.loganalytics.azure.com/", "v1/workspaces/", "Properties")]
-    public async Task QueriesOneResourceWithATokenOfEntraId(string backend, string service, string path, string bag)
+    [InlineData("appinsights", "https://api.applicationinsights.io/", "https://api.applicationinsights.io/.default", "v1/apps/", "customDimensions")]
+    [InlineData("loganalytics", "https://api.loganalytics.azure.com/", "https://api.loganalytics.io/.default", "v1/workspaces/", "Properties")]
+    public async Task QueriesOneResourceWithATokenOfEntraId(string backend, string service, string scope, string path, string bag)
     {
         var azure = new Service(HttpStatusCode.OK, Answer(Job()));
 
@@ -63,7 +63,7 @@ public sealed class AzureTraceTests
         Assert.Equal(1, code);
         var (method, address, token, body) = Assert.Single(azure.Requests);
         Assert.Equal((HttpMethod.Post, service + path + Resource + "/query", "Bearer synthetic-token"), (method, address, token));
-        Assert.Equal([service + ".default"], azure.Scopes);
+        Assert.Equal([scope], azure.Scopes);
         using var request = JsonDocument.Parse(body);
         Assert.Equal("P14D", request.RootElement.GetProperty("timespan"u8).GetString());
         string query = request.RootElement.GetProperty("query"u8).GetString()!;

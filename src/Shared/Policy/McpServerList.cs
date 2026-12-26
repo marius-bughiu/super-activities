@@ -19,6 +19,9 @@ internal sealed record McpServerEntry(string? Url, string? Command, string[] Arg
 /// </summary>
 internal static class McpServerList
 {
+    // Real lists need a few hundred. A mistake in one of them must not keep the run busy.
+    private const long MaxComparisons = 4_000_000;
+
     /// <exception cref="FormatException">The text is not a valid list.</exception>
     internal static IReadOnlyList<McpServerEntry> Read(string? text)
     {
@@ -59,7 +62,7 @@ internal static class McpServerList
 
     /// <summary>
     /// What both lists allow. A server, a variable or a tool that one of them leaves out is not allowed, so a project
-    /// without a list still allows nothing.
+    /// without a list still allows nothing. Two lists that are too long for a comparison allow nothing either.
     /// </summary>
     internal static PolicyResult Narrow(JsonElement rule, string? current)
     {
@@ -68,12 +71,16 @@ internal static class McpServerList
         // The package rejects such a list and allows nothing.
         try { own = Read(current); }
         catch (FormatException) { return new(current, false); }
-        var rules = Read(rule);
+        var rules = Merge(Read(rule)).ToLookup(Address);
         var result = new List<McpServerEntry>();
         bool narrower = false;
-        foreach (var entry in own)
+        long comparisons = 0;
+        foreach (var entry in Merge(own))
         {
-            var kept = rules.Select(other => Both(entry, other)).OfType<McpServerEntry>().ToArray();
+            var others = rules[Address(entry)].ToArray();
+            comparisons += others.Sum(other => 1 + (long)entry.Tools.Length * other.Tools.Length);
+            if (comparisons > MaxComparisons) return new(Write([]), true);
+            var kept = others.Select(other => Both(entry, other)).OfType<McpServerEntry>().ToArray();
             var whole = kept.Where(item => item.Arguments.SequenceEqual(entry.Arguments) &&
                 !entry.Variables.Except(item.Variables, McpServerEntry.Names).Any()).ToArray();
             narrower |= whole.Length == 0 || entry.Tools.Except(whole.SelectMany(static item => item.Tools)).Any();
@@ -82,12 +89,18 @@ internal static class McpServerList
         return narrower ? new(Write(result), true) : new(current, false);
     }
 
-    // The two entries permit a connection or a tool together exactly if the result does.
+    private static string Address(McpServerEntry entry) => entry.Url == null ? "" : new Uri(entry.Url).AbsoluteUri;
+
+    // Several entries for the same connection allow the tools of all of them.
+    private static McpServerEntry[] Merge(IReadOnlyList<McpServerEntry> list) => [.. list
+        .GroupBy(static entry => entry.Url != null ? Address(entry) : JsonSerializer.Serialize(new { entry.Command, entry.Arguments, entry.Variables }))
+        .Select(static same => same.First() with { Tools = [.. same.SelectMany(static entry => entry.Tools).Distinct()] })];
+
+    // The two entries have the same address or none. They permit a connection or a tool together exactly if the result does.
     private static McpServerEntry? Both(McpServerEntry own, McpServerEntry other)
     {
         string[] tools = [.. own.Tools.SelectMany(tool => other.Tools.Select(name => Both(tool, name))).OfType<string>().Distinct()];
-        if (own.Url != null)
-            return other.Url != null && new Uri(own.Url).AbsoluteUri == new Uri(other.Url).AbsoluteUri ? own with { Tools = tools } : null;
+        if (own.Url != null) return own with { Tools = tools };
         if (!McpServerEntry.Names.Equals(own.Command, other.Command)) return null;
         var (longer, shorter) = own.Fixed.Length >= other.Fixed.Length ? (own, other) : (other, own);
         bool same = longer.Fixed.Length == shorter.Fixed.Length;
