@@ -82,6 +82,7 @@ public sealed class StatusReportTests : Folder
         }
         Assert.Contains("The status of the file is not known", Fail(Report("<GrpSts>SECRET</GrpSts>", "")));
         Assert.Contains("The status of the payment contradicts the one above it", Fail(Report("<GrpSts>ACCP</GrpSts>", Batch("", Payment("1", "<TxSts>RJCT</TxSts>")))));
+        Assert.Contains("The status of the payment contradicts", Fail(Report("<GrpSts>ACCP</GrpSts>", Batch("<PmtInfSts>PDNG</PmtInfSts>", Payment("1", "<TxSts>RJCT</TxSts>")))));
         Assert.Contains("The status of the payment contradicts", Fail(Report("<GrpSts>PART</GrpSts>", Batch("<PmtInfSts>RJCT</PmtInfSts>", Payment("1", "<TxSts>ACCP</TxSts>")))));
         Assert.Contains("The status of the batch contradicts", Fail(Report("<GrpSts>RJCT</GrpSts>", Batch("<PmtInfSts>ACSC</PmtInfSts>", ""))));
         Assert.Contains("The report has no status", Fail(Report("", "")));

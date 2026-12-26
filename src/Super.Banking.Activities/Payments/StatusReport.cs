@@ -42,7 +42,7 @@ internal sealed class StatusReport
                     if (report.OriginalMessageId.Length > 0) throw node.Fail("OrgnlGrpInfAndSts appears twice.");
                     if (!node.Required("OrgnlMsgNmId").StartsWith("pain.001", StringComparison.Ordinal)) throw node.Fail("The report does not answer a pain.001 file.");
                     report.OriginalMessageId = node.Required("OrgnlMsgId");
-                    report.GroupStatus = report.Add(node, "File", node.Text("GrpSts"), null, null);
+                    report.GroupStatus = report.Add(node, "File", node.Text("GrpSts"), [], null);
                     break;
                 case "OrgnlPmtInfAndSts":
                     if (report.OriginalMessageId.Length == 0) throw node.Fail("It comes before OrgnlGrpInfAndSts.");
@@ -62,7 +62,7 @@ internal sealed class StatusReport
     private void ReadBatch(IsoNode batch, CancellationToken cancellation)
     {
         var id = batch.Required("OrgnlPmtInfId");
-        var status = Add(batch, "Batch", batch.Text("PmtInfSts"), GroupStatus, id);
+        var status = Add(batch, "Batch", batch.Text("PmtInfSts"), [GroupStatus], id);
         // Without a status here or above it, a reason such as a closed account would not count as a rejection.
         const string missing = "It has no status, and neither has a level above it.";
         var parent = status ?? GroupStatus;
@@ -71,15 +71,15 @@ internal sealed class StatusReport
         foreach (var payment in payments)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (Add(payment, "Payment", payment.Text("TxSts"), parent, id) is null && parent is null) throw payment.Fail(missing);
+            if (Add(payment, "Payment", payment.Text("TxSts"), [status, GroupStatus], id) is null && parent is null) throw payment.Fail(missing);
         }
     }
 
     // A part without a status still gets a row if the bank gave a reason or if it is a payment.
-    private string? Add(IsoNode node, string level, string? status, string? parent, string? batch)
+    private string? Add(IsoNode node, string level, string? status, string?[] above, string? batch)
     {
         if (status is not null && !Known.Contains(status)) throw node.Fail($"The status of the {level.ToLowerInvariant()} is not known.");
-        if (status == "RJCT" && parent is not null && Accepted.Contains(parent) || parent == "RJCT" && status is not (null or "RJCT"))
+        if (status == "RJCT" && above.Any(one => one is not null && Accepted.Contains(one)) || above.Contains("RJCT") && status is not (null or "RJCT"))
             throw node.Fail($"The status of the {level.ToLowerInvariant()} contradicts the one above it.");
         var reasons = node.All("StsRsnInf").ToList();
         if (status is null && reasons.Count == 0 && level != "Payment") return null;

@@ -187,7 +187,7 @@ A payment without a status is an error too if neither its batch nor the file has
 
 ## Limits for files from others
 
-A file can have up to 128 MiB and 1,000,000 rows in all tables. XML files must not have a document type definition, and
+A file can have up to 128 MiB and 1,000,000 rows in all tables. The schema file has the same limit in bytes. XML files must not have a document type definition, and
 elements can be nested 100 times. Nothing in a file can load another file or address. A payment file can have up to 100,000 payments.
 
 ## What is not supported

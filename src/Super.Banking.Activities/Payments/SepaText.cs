@@ -18,8 +18,11 @@ internal static class SepaText
         if (text.Length < 4 || !Lengths.TryGetValue(text[..2], out int length)) return "must be an IBAN of a SEPA country in capital letters";
         if (text.Length != length) return text.Contains(' ') ? "must be an IBAN without spaces" : "does not have the length of an IBAN in its country";
         if (!Regex.IsMatch(text, @"\A[A-Z]{2}[0-9]{2}[A-Z0-9]+\z")) return "has a character that an IBAN cannot have";
-        return Remainder(text) == 1 && text[2..4] is not ("00" or "01" or "99") ? null : "has wrong IBAN check digits";
+        return HasCheckDigits(text) ? null : "has wrong IBAN check digits";
     }
+
+    // The calculation gives 02 to 98. The other three numbers have the same remainder as one of them.
+    private static bool HasCheckDigits(string text) => Remainder(text) == 1 && text[2..4] is not ("00" or "01" or "99");
 
     // The country and the check digits move to the end. A letter counts as two digits from 10 to 35.
     private static int Remainder(string text)
@@ -39,7 +42,7 @@ internal static class SepaText
     internal static string? Country(string text) => Regex.IsMatch(text, @"\A[A-Z]{2}\z") ? null : "must be a country code with two capital letters";
 
     internal static string? CreditorReference(string text) =>
-        Regex.IsMatch(text, @"\ARF[0-9]{2}[A-Z0-9]{1,21}\z") && Remainder(text) == 1 ? null : "must be a creditor reference that starts with RF and has right check digits";
+        Regex.IsMatch(text, @"\ARF[0-9]{2}[A-Z0-9]{1,21}\z") && HasCheckDigits(text) ? null : "must be a creditor reference that starts with RF and has right check digits";
 
     /// <summary>The Latin characters that every bank in SEPA must accept.</summary>
     internal static string? Text(string text, int longest)

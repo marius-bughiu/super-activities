@@ -143,6 +143,7 @@ internal static class PaymentFile
         try
         {
             using var file = File.OpenRead(schemaFile);
+            if (file.Length > BankFile.MaxBytes) throw new InvalidDataException($"No payment file was written. SchemaFile is larger than {BankFile.MaxBytes >> 20} MiB.");
             using var reader = XmlReader.Create(file, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             schemas.Add(null, reader);
             schemas.Compile();

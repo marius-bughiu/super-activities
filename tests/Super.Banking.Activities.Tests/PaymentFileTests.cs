@@ -228,6 +228,18 @@ public sealed class PaymentFileTests : Folder
         Assert.Equal(2, PaymentCheck.Read(order, PainVersion.V09, table, null, null, Today, default).Count);
     }
 
+    // 00, 01 and 99 have the same remainder as the right check digits 97, 98 and 02.
+    [Theory]
+    [InlineData("CreditorReference", "RF9772", "RF0072")]
+    [InlineData("CreditorReference", "RF9854", "RF0154")]
+    [InlineData("CreditorReference", "RF0236", "RF9936")]
+    [InlineData("Iban", Iban, "DE00999999990000012345")]
+    public void OnlyTheCalculatedCheckDigitsAreRight(string column, string right, string wrong)
+    {
+        Assert.Equal(2, PaymentCheck.Read(Order, PainVersion.V09, Table((column, right)), null, null, Today, default).Count);
+        Assert.Contains("Row 2, column " + column, Fail(Table((column, wrong))));
+    }
+
     [Fact]
     public void AcceptsExactAmountsOnly()
     {
@@ -306,6 +318,8 @@ public sealed class PaymentFileTests : Folder
         Assert.Contains("does not describe pain.001.001.09", Assert.Throws<InvalidDataException>(() => Write(Order, Table(), schema: At("a.xsd"))).Message);
         File.WriteAllText(At("a.xsd"), "<!DOCTYPE a SYSTEM 'http://127.0.0.1:9/x'><a/>");
         Assert.Contains("is not a complete XSD file", Assert.Throws<InvalidDataException>(() => Write(Order, Table(), schema: At("a.xsd"))).Message);
+        using (var large = File.OpenWrite(At("a.xsd"))) large.SetLength(BankFile.MaxBytes + 1L);
+        Assert.Contains("SchemaFile is larger than 128 MiB", Assert.Throws<InvalidDataException>(() => Write(Order, Table(), schema: At("a.xsd"))).Message);
         Assert.Equal(["a.xsd"], Names);
     }
 
