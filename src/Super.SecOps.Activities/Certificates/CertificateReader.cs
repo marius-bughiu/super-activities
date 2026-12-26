@@ -10,6 +10,7 @@ internal static class CertificateReader
 {
     private const string ServerAuthentication = "1.3.6.1.5.5.7.3.1";
     private const string AlternativeNames = "2.5.29.17";
+    private const string IssuerKey = "2.5.29.35";
 
     private const X509ChainStatusFlags SignatureFlags = X509ChainStatusFlags.NotSignatureValid | X509ChainStatusFlags.CtlNotSignatureValid
         | X509ChainStatusFlags.HasWeakSignature;
@@ -90,7 +91,7 @@ internal static class CertificateReader
             if (status.HasFlag(X509ChainStatusFlags.PartialChain)) problems |= CertificateProblems.IncompleteChain;
             if ((status & SignatureFlags) != 0) problems |= CertificateProblems.BadSignature;
             if ((status & UsageFlags) != 0) problems |= CertificateProblems.WrongUsage;
-            if (!valid && elements.Count <= 1 && certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData)
+            if (!valid && elements.Count <= 1 && HasItselfAsIssuer(certificate)
                 && (problems & (CertificateProblems.UntrustedRoot | CertificateProblems.IncompleteChain)) != 0)
                 problems |= CertificateProblems.SelfSigned;
             if ((status & ~KnownFlags) != 0 || !valid && status == X509ChainStatusFlags.NoError) problems |= CertificateProblems.Other;
@@ -108,6 +109,25 @@ internal static class CertificateReader
         }
 
         static X509ChainStatusFlags Combine(X509ChainStatus[] items) => items.Aggregate(X509ChainStatusFlags.NoError, (all, one) => all | one.Status);
+    }
+
+    /// <summary>
+    /// An authority that changes its key can give both certificates the same name. The identifiers of the keys then
+    /// differ. RFC 5280 requires them in a certificate that is not self-signed.
+    /// </summary>
+    private static bool HasItselfAsIssuer(X509Certificate2 certificate)
+    {
+        if (!certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData)) return false;
+        try
+        {
+            string? own = certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault()?.SubjectKeyIdentifier;
+            var issuer = certificate.Extensions.FirstOrDefault(static one => one.Oid?.Value == IssuerKey);
+            if (own is null || issuer is null) return true;
+            var fields = new AsnReader(issuer.RawData, AsnEncodingRules.DER).ReadSequence();
+            var tag = new Asn1Tag(TagClass.ContextSpecific, 0);
+            return !fields.HasData || !fields.PeekTag().HasSameClassAndValue(tag) || Convert.ToHexString(fields.ReadOctetString(tag)) == own;
+        }
+        catch (Exception error) when (error is AsnContentException or CryptographicException) { return true; }
     }
 
     private static (DateTime Start, DateTime End) Period(X509Certificate2 certificate) =>

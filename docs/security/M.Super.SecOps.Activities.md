@@ -17,8 +17,14 @@ The connection is direct, without a proxy. A workflow that takes **Host** from a
 server and a port, also in your internal network. Use a list of your own.
 
 A certificate can name addresses for its issuer and for revocation. The package turns off these downloads and does not
-check revocation. Two downloads by the system remain possible. On macOS, .NET 8 can fetch a missing issuer while it compares the server
-name. Windows can fetch trusted roots from Microsoft, as for every program.
+check revocation. Some downloads by the system remain possible:
+
+- .NET 6 can fetch a missing issuer on every operating system, from an address that the server chose. .NET 6 has no
+  setting against it for this connection. The tests do not run on .NET 6, so this is not tested.
+- .NET 8 can do the same on macOS while it compares the server name.
+- Windows can fetch trusted roots from Microsoft, as for every program.
+
+.NET 6 also has no setting against resuming an earlier TLS session. The result can then be the certificate from before a renewal.
 
 ## Data
 

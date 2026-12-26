@@ -61,8 +61,12 @@ another result. An internal certificate is valid only where your internal root i
 - Certificates in files, Azure Key Vault and other vaults are not supported.
 
 The activity sends the server name, as every TLS client does, and nothing after the handshake. It does not open the
-addresses in a certificate, with one exception. On macOS with .NET 8, the system can download a missing issuer
-from the address in the certificate.
+addresses in a certificate. The system itself can still download a missing issuer from the address in the certificate
+in two cases:
+
+- With .NET 8 on macOS.
+- With .NET 6 on every operating system, because .NET 6 has no setting against it here. It also cannot refuse to resume an earlier
+  TLS session, so the step can return the certificate from before a renewal. The tests do not run on .NET 6.
 
 The names in a certificate are text of its owner. Treat them like other text of a stranger when you write them into a
 spreadsheet, a mail or a web page.

@@ -52,6 +52,21 @@ public sealed class CertificateTests
         Assert.False(info.IsValid);
     }
 
+    /// <summary>An authority that changes its key signs the new one with the old one. Both certificates have the same name.</summary>
+    [Fact]
+    public void ACertificateFromTheOldKeyOfTheSameNameIsNotSelfSigned()
+    {
+        using var old = TestCertificates.Authority("Root");
+        using var renewed = TestCertificates.Renew(old);
+        Assert.Equal(renewed.Subject, renewed.Issuer);
+        var info = CertificateReader.Read(renewed, "file", DateTime.UtcNow);
+        Assert.False(info.IsValid);
+        Assert.False(info.Problems.HasFlag(CertificateProblems.SelfSigned), $"{info.Problems}. {info.ChainStatus}");
+
+        info = CertificateReader.Read(old, "file", DateTime.UtcNow);
+        Assert.True(info.Problems.HasFlag(CertificateProblems.SelfSigned), info.ChainStatus);
+    }
+
     /// <summary>A list from a server can have the root and old issuers. The robot trusts none of them because of that.</summary>
     [Fact]
     public void TheIssuersAreChecked()

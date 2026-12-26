@@ -3,6 +3,9 @@
 Set **Host** to the name or IP address of a server that starts with TLS on **Port**. Place the activity in a
 **Try Catch** when you check a list, so that one server without an answer does not stop the others.
 
+**Host** and **Server name** have no port, so use **Port**. The step rejects IPv4 addresses with leading zeros or with
+fewer than four numbers, because the system would read `192.168.001.010` as `192.168.1.8`.
+
 ## Read the result
 
 - **Is valid** is false when **Problems** has any value. An invalid certificate does not fail the step, so check it.

@@ -604,6 +604,8 @@ create. None of the following checks has been done. Attach the Studio and Robot 
    certificate and one that offers only TLS 1.0. Record the result or the error message.
 4. **Windows stores.** List `My` of the machine and of the user as an ordinary Robot account and compare the list with
    `certlm.msc` and `certmgr.msc`. Repeat with a store that this account cannot read.
+5. **.NET 6.** On a Robot with .NET 6, check a test server without its intermediate certificate and record whether the
+   Robot opens the issuer address of the certificate. Renew the certificate and check whether the next run returns the new one.
 
 ## Check the testing activities
 

@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Activities.Statements;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -191,10 +192,40 @@ public sealed class ServerCertificateTests : IDisposable
         Assert.Equal(ActivityInstanceState.Canceled, await completed.Task.WaitAsync(TimeSpan.FromMinutes(1)));
     }
 
+    /// <summary>The first branch has its result when the second one ends and cancels it.</summary>
+    [Fact]
+    public async Task CancelingAfterTheHandshakeLeavesNoResult()
+    {
+        using var certificate = TestCertificates.Server(_root);
+        await using var server = new TlsServer(certificate);
+        var step = Step(server);
+        var valid = new Variable<bool>();
+        step.IsValid = new OutArgument<bool>(valid);
+        var seen = new Capture { Value = valid };
+        Make.Run(new Sequence
+        {
+            Variables = { valid },
+            Activities =
+            {
+                new System.Activities.Statements.Parallel { CompletionCondition = true, Branches = { step, new WaitForClient { Server = server } } },
+                seen
+            }
+        });
+        Assert.Equal([false], seen.Values);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("https://shop.example/")]
     [InlineData("shop.example:443")]
+    [InlineData("[::1]:443")]
+    [InlineData("[::1]:")]
+    [InlineData("192.168.1.10:443")]
+    [InlineData("192.168.001.010")]
+    [InlineData("192.168.001.010.")]
+    [InlineData("0x7f.0.0.1")]
+    [InlineData("192.168.1")]
+    [InlineData("12345")]
     [InlineData("shop.example/path")]
     [InlineData("user@shop.example")]
     [InlineData("a b")]
@@ -205,6 +236,17 @@ public sealed class ServerCertificateTests : IDisposable
             Assert.StartsWith("Server name must be a name",
                 Assert.Throws<ArgumentException>(() => Make.Run(new GetServerCertificate { Host = "127.0.0.1", ServerName = host })).Message);
     }
+
+    [Theory]
+    [InlineData("127.0.0.1", "127.0.0.1")]
+    [InlineData(" 127.0.0.1. ", "127.0.0.1")]
+    [InlineData("::1", "::1")]
+    [InlineData("[2001:DB8:0::1]", "2001:db8::1")]
+    [InlineData("Shop.Example", "shop.example")]
+    [InlineData("10.shop.example", "10.shop.example")]
+    [InlineData("server1", "server1")]
+    public void NamesAndAddressesKeepTheirTarget(string host, string expected) =>
+        Assert.Equal(expected, GetServerCertificate.ReadName(host, "Host"));
 
     [Fact]
     public void PortAndTimeoutHaveLimits()
@@ -242,6 +284,20 @@ public sealed class ServerCertificateTests : IDisposable
             }
         }
         Assert.Equal(["ServerProbe"], callers);
+    }
+
+    /// <summary>Holds the thread of the workflow until the step has read the certificate.</summary>
+    private sealed class WaitForClient : CodeActivity
+    {
+        internal required TlsServer Server { get; init; }
+        protected override void Execute(CodeActivityContext context) => Server.ClosedAsync().GetAwaiter().GetResult();
+    }
+
+    private sealed class Capture : CodeActivity
+    {
+        internal List<bool> Values { get; } = [];
+        public InArgument<bool> Value { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) => Values.Add(Value.Get(context));
     }
 
     private static string Outermost(MetadataReader metadata, TypeDefinitionHandle handle)

@@ -84,13 +84,13 @@ public sealed class GetServerCertificate : AsyncCodeActivity
     /// <inheritdoc />
     protected override void EndExecute(AsyncCodeActivityContext context, IAsyncResult result)
     {
-        var done = (Task<CertificateInfo>)result;
-        if (done.IsCanceled)
+        // The cancellation can arrive when the certificate has already been read.
+        if (context.IsCancellationRequested)
         {
             context.MarkCanceled();
             return;
         }
-        var info = done.GetAwaiter().GetResult();
+        var info = ((Task<CertificateInfo>)result).GetAwaiter().GetResult();
         Certificate.Set(context, info);
         IsValid.Set(context, info.IsValid);
         Problems.Set(context, info.Problems);
@@ -99,10 +99,14 @@ public sealed class GetServerCertificate : AsyncCodeActivity
     /// <inheritdoc />
     protected override void Cancel(AsyncCodeActivityContext context) => ((CancellationTokenSource)context.UserState).Cancel();
 
-    private static string ReadName(string? value, string input)
+    internal static string ReadName(string? value, string input)
     {
         string text = value?.Trim() ?? "";
-        if (IPAddress.TryParse(text, out var address) && (text.Contains(':') || text.Split('.').Length == 4)) return address.ToString();
-        return HostName.ToAscii(text) ?? throw new ArgumentException($"{input} must be a name such as shop.example or an IP address, without https:// and without a port.");
+        // .NET ignores a port after a bracket.
+        bool cut = text.StartsWith('[') && !text.EndsWith(']');
+        if (!cut && text.Contains(':') && IPAddress.TryParse(text, out var address)) return address.ToString();
+        // The system reads 010 as 8 and 192.168.1 as 192.168.0.1, so the step would check another server.
+        if (HostName.ToAscii(text) is { } name && !(IpNetwork.TryParseIPv4(name, fourParts: false, out _, out bool unusual) && unusual)) return name;
+        throw new ArgumentException($"{input} must be a name such as shop.example or an IP address, without https:// and without a port. Write an IPv4 address with four numbers and without leading zeros.");
     }
 }

@@ -22,6 +22,17 @@ internal static class TestCertificates
         return Sign(request, key, issuer, start, end);
     }
 
+    /// <summary>A certificate with the name of an authority and a new key, signed with the key that it had before.</summary>
+    internal static X509Certificate2 Renew(X509Certificate2 old)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest(old.SubjectName, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(old, true, false));
+        return Sign(request, key, old, -5, 90);
+    }
+
     internal static X509Certificate2 Server(X509Certificate2? issuer, int start = -5, int end = 90, string name = Host, string usage = ServerAuth, string? issuerUrl = null)
     {
         using var key = RSA.Create(2048);
