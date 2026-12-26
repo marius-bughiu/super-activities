@@ -20,6 +20,7 @@ This page lists every kind.
 | [Metric slots](#metric-slots) `00` to `63` | An address for OpenTelemetry, unless metrics are off | Local data folder of the Robot account | Forever, up to 64 small files | Delete the folder when no job runs |
 | [Reports and packages](#command-line-tool) of `super` | The command | Path that you pass | Forever | Delete them |
 | [Agent audit files](#agent-audit-files) `super-agent-*.jsonl` | `super guard` | Local data folder of the user, or `--audit` | Forever | Delete them |
+| [Schema for Codex](M.Super.CodingAgents.Activities.md#local-files) `super-coding-agent-*` | **Run Coding Agent** with Codex and an output schema | Temporary folder of the Robot account | Until the run ends | The step deletes it. After a crash, delete it by hand. |
 
 An operator is whoever controls the environment of the Robot or the [machine file](../machine-configuration.md).
 

@@ -517,6 +517,13 @@
           "TimeZoneConverter": "[8.0.1, )"
         }
       },
+      "M.Super.CodingAgents.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Config.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1396,6 +1403,14 @@
           "Cronos": "[0.13.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "TimeZoneConverter": "[8.0.1, )"
+        }
+      },
+      "M.Super.CodingAgents.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
         }
       },
       "M.Super.Config.Activities": {

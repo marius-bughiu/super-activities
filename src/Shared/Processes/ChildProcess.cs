@@ -161,10 +161,11 @@ internal sealed class ChildProcess
     internal void Kill()
     {
         _job?.Terminate();
-        if (_group && !Exited.IsCompleted) PosixProcess.KillGroup(Id);
+        // First, while the program is still the parent of a child that moved to a group of its own.
         try { _process.Kill(entireProcessTree: true); }
         // It has already ended, or a part of it did meanwhile.
         catch (Exception error) when (error is InvalidOperationException or Win32Exception or AggregateException or NotSupportedException) { }
+        if (_group && !Exited.IsCompleted) PosixProcess.KillGroup(Id);
     }
 
     private async Task<int> WatchAsync()

@@ -29,6 +29,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/) | 1.0.1 |
 | [M.Super.Audit.Activities](src/Super.Audit.Activities) | Unreleased |
 | [M.Super.Calendar.Activities](src/Super.Calendar.Activities) | Unreleased |
+| [M.Super.CodingAgents.Activities](src/Super.CodingAgents.Activities) | Unreleased |
 | [M.Super.Config.Activities](src/Super.Config.Activities) | Unreleased |
 | [M.Super.Coordination.Activities](src/Super.Coordination.Activities) | Unreleased |
 | [M.Super.Data.Activities](src/Super.Data.Activities) | Unreleased |

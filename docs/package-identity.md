@@ -166,6 +166,10 @@ For `M.Super.Mcp.Activities`, run the [sample](../samples/mcp-client/README.md) 
 Call a tool that the [allow-list](mcp.md#allow-servers-and-tools) does not name and show the error. State that
 the user provides the server and that its texts are not trusted.
 
+For `M.Super.CodingAgents.Activities`, run the [sample](../samples/coding-agents/README.md) with synthetic files and verify both designers.
+Ask for more access than the [project setting](coding-agents.md#permit-changes) permits and show the error. State that the user
+installs the agent, needs an account with its vendor and must not trust its answer.
+
 For the four messaging packages, run the [dispatcher sample](../samples/messaging-dispatcher/README.md)
 with a test broker and synthetic messages. Confirm that an unacknowledged message comes back and that
 logs contain no payloads or credentials. The Kafka listing must name the [native library](kafka-client.md)

@@ -54,6 +54,10 @@ baseline. Release the matching Extensions package first. Review changes to the f
 the [supported protocol revisions](mcp-client.md#protocol-revisions) for compatibility. A change that lets a
 workflow reach more servers or tools with the same setting is a breaking change.
 
+The [coding agent activities](coding-agents.md) use `M.Super.CodingAgents.Activities-v` tags and start at `1.0` without a validation
+baseline. Release the matching Extensions package first. A change that gives an agent more access with the same settings is a
+breaking change.
+
 The [messaging activities](messaging.md) use `M.Super.Messaging.Activities-v` tags. The broker packages use
 `M.Super.Messaging.Kafka.Activities-v`, `M.Super.Messaging.RabbitMQ.Activities-v` and
 `M.Super.Messaging.ServiceBus.Activities-v`. All four start at `1.0` without a validation baseline. Release the

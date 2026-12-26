@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.CodingAgents.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.CodingAgents.Activities-v</MinVerTagPrefix>
+    <Description>Run Claude Code and Codex in UiPath workflows. A step gives a prompt to the agent and returns the text, a structured result, the usage and the session. The agent can only read files by default and gets no variables of the robot.</Description>
+    <PackageTags>UiPathActivities UiPath RPA AI coding agent Claude Code Codex headless prompt structured output</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Processes/*.cs" LinkBase="Shared/Processes" />
+    <Compile Include="../Shared/Scopes/*.cs" LinkBase="Shared/Scopes" />
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="System.Text.Json" />
+    <InternalsVisibleTo Include="Super.CodingAgents.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

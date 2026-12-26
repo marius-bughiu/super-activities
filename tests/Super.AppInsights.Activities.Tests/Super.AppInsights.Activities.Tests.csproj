@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\src\Super.Governance.Activities\Super.Governance.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.CodingAgents.Activities\Super.CodingAgents.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Mcp.Activities\Super.Mcp.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Messaging.Activities\Super.Messaging.Activities.csproj" />
     <!-- The metadata tests do not connect. Leave out 100 MB of native files. -->

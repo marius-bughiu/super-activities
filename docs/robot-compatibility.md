@@ -167,6 +167,10 @@ provide no evidence of a token exchange with a live identity provider.
 [MCP activities](mcp.md) with a local and a remote server in a branch that never runs, so it starts no program
 and sends no request. [What only a Robot can show](#check-the-mcp-activities) is still open.
 
+**CodingAgents** (`SuperCodingAgents{platform}{major}`) references only `M.Super.CodingAgents.Activities`. It compiles both
+[coding agent activities](coding-agents.md) with both agents in a branch that never runs, so it starts no agent.
+[What only a real agent can show](#check-the-coding-agent-activities) is still open.
+
 **Messaging** (`SuperMessaging{platform}{major}`) references the three [broker packages](messaging.md).
 It compiles all six activities in each connection scope, in a branch that never runs. The restore
 check compares each client library with the lock file of its package. It also requires that the restored
@@ -694,6 +698,29 @@ Robot, Studio and server versions with a sanitized result to
    the Robot log at level Information.
 6. **Studio.** In 2024.10, 2025.10 and 2026.10 check icons, tooltips, both dictionary editors and the list for
    **Arguments** of all six activities. Save and reopen. Check the project setting and its error for invalid JSON.
+
+## Check the coding agent activities
+
+The [tests](../tests/Super.CodingAgents.Activities.Tests) run whole workflows with a program that stands in for the agent, in a
+.NET test host on Windows and Linux. **No real agent has run.** The options and output formats come from the
+[documentation](coding-agents-design.md#documentation-that-was-read) of the vendors. The following checks need an account with the vendor, cost money
+and are all open. Use a folder with synthetic files. Record the versions of the agent, the Robot and Studio in
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **One run of each agent.** Run the [sample](../samples/coding-agents/README.md) with Claude Code and once with Codex. Expect an answer
+   that follows the schema, tokens above zero and one audit record. Compare the costs with the console of the vendor.
+2. **Read only.** Ask for a new file. Expect none, with both agents. Repeat with **Edit files** in the scope and in the project, and ask
+   for a file outside the working folder too. That one must not appear.
+3. **Settings in the folder.** Put a hook and an allow rule into `.claude/settings.json`, a server into `.mcp.json` and a hook into
+   `.codex/config.toml`. None of them may have an effect.
+4. **Environment.** With Codex, ask for the names of all environment variables. Expect no `UIPATH_` variable and no API key.
+5. **Limits.** Set **Max turns** to 1 for a task that needs more. Expect the code `error_max_turns`. Set **Timeout** to 20 seconds, then stop a job
+   and kill another one. No process of the agent may remain, on Windows and in a Linux container.
+6. **Sessions.** Keep a session and continue it in a second run. Check that the agent still knows the first question.
+7. **Installation.** Start Claude Code from its native installer and from npm on Windows, as an attended and as a service-mode Robot.
+   Check the Windows sandbox of Codex under the Robot account.
+8. **Trace.** Turn on the telemetry of Claude Code and check that its spans have the trace ID of the job.
+9. **Studio.** In 2024.10, 2025.10 and 2026.10 check icons, tooltips, lists, dictionary editors and the project setting. Save and reopen.
 
 ## Check the data protection activities
 

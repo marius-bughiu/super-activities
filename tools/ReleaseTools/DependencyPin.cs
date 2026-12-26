@@ -74,6 +74,7 @@ internal static class DependencyPin
                 "M.Super.Coordination.Activities" => [path, business, scopes, native],
                 "M.Super.Messaging.Activities" => [path, scopes],
                 "M.Super.Messaging.Kafka.Activities" => [path, native],
+                "M.Super.CodingAgents.Activities" => [path, scopes, ":(glob)src/Shared/Processes/*.cs"],
                 "M.Super.Mcp.Activities" => [path, oauth, scopes, ":(glob)src/Shared/Processes/*.cs"],
                 "M.Super.Cli" => [path, shared, policy, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets, chain,
                     "src/Shared/Redaction/RedactedText.cs", guardrails],

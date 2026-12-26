@@ -1,0 +1,23 @@
+{
+  "AssemblyRelativePath": "Super.CodingAgents.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.CodingAgents.Activities.CodingAgentScope",
+      "ShortName": "CodingAgentScope",
+      "DisplayNameKey": "Coding Agent Scope",
+      "DescriptionKey": "Sets the agent, the folder, the access and the limits for the coding agent steps in its body.",
+      "CategoryKey": "Coding agents",
+      "IconKey": "CodingAgentScope.svg",
+      "ViewModelType": "Super.CodingAgents.Activities.ViewModels.CodingAgentScopeViewModel"
+    },
+    {
+      "FullName": "Super.CodingAgents.Activities.RunCodingAgent",
+      "ShortName": "RunCodingAgent",
+      "DisplayNameKey": "Run Coding Agent",
+      "DescriptionKey": "Gives a prompt to a coding agent and returns its answer, its usage and its session.",
+      "CategoryKey": "Coding agents",
+      "IconKey": "RunCodingAgent.svg",
+      "ViewModelType": "Super.CodingAgents.Activities.ViewModels.RunCodingAgentViewModel"
+    }
+  ]
+}
