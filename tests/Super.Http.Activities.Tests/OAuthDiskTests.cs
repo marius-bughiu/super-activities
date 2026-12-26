@@ -17,7 +17,7 @@ public sealed class OAuthDiskTests : IDisposable
 
     public void Dispose() => _root.Delete(recursive: true);
 
-    private OAuthCache Cache() => new(() => Now, _root.FullName);
+    private OAuthCache Cache() => new(() => Now, new OAuthDisk(_root.FullName));
     private static OAuthResult Token(int minutes = 60) =>
         new("synthetic-access-token", Now.AddMinutes(minutes), "synthetic-scope", "synthetic-refresh-token");
     private static Task<OAuthResult> Unexpected(CancellationToken _) => throw new InvalidOperationException("Unexpected refresh");
@@ -148,7 +148,13 @@ public sealed class OAuthDiskTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var cache = Cache();
         var pending = new TaskCompletionSource<OAuthResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var request = cache.GetAsync(Key, true, TimeSpan.Zero, _ => pending.Task, default);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = cache.GetAsync(Key, true, TimeSpan.Zero, _ =>
+        {
+            started.SetResult();
+            return pending.Task;
+        }, default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         cache.Clear(true);
         var old = Token(3);
         pending.SetResult(old);
@@ -168,6 +174,60 @@ public sealed class OAuthDiskTests : IDisposable
         await Task.WhenAll(requests).WaitAsync(TimeSpan.FromSeconds(15));
         foreach (var key in keys)
             await Cache().GetAsync(new string(key[0], 64), true, TimeSpan.Zero, Unexpected, default);
+    }
+
+    // Another process can hold the lock for a moment, and a virus scanner the file itself.
+    [Theory]
+    [InlineData(".lock")]
+    [InlineData("")]
+    public async Task AFileThatIsInUseOnlyDelaysTheWrite(string suffix)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string other = new('A', 64);
+        await Cache().GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default);
+        var held = new FileStream(FileName + suffix, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var released = Task.Delay(1_500).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        try { await Cache().GetAsync(other, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default); }
+        finally { await released; }
+        foreach (var key in new[] { Key, other }) await Cache().GetAsync(key, true, TimeSpan.Zero, Unexpected, default);
+        Assert.Empty(Directory.GetFiles(Folder, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task AFileThatIsInUseOnlyDelaysClearing()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var cache = Cache();
+        await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default);
+        var held = new FileStream(FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var released = Task.Delay(1_500).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        try { cache.Clear(true); }
+        finally { await released; }
+        Assert.False(File.Exists(FileName));
+    }
+
+    [Fact]
+    public async Task ATokenThatExpiresWhileTheFileIsInUseIsNotReturned()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var clock = Now;
+        var cache = new OAuthCache(() => clock, new OAuthDisk(_root.FullName));
+        await cache.GetAsync(new string('A', 64), true, TimeSpan.Zero, _ => Task.FromResult(Token()), default);
+        var released = Task.CompletedTask;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetAsync(Key, true, TimeSpan.Zero, _ =>
+        {
+            var held = new FileStream(FileName + ".lock", FileMode.Open, FileAccess.Read, FileShare.Read);
+            released = Task.Delay(1_500).ContinueWith(_ =>
+            {
+                clock = Now.AddMinutes(2);
+                held.Dispose();
+            }, TaskScheduler.Default);
+            return Task.FromResult(Token(1));
+        }, default));
+        await released;
+        Assert.Contains("expired", error.Message);
+        var next = Token();
+        Assert.Same(next, await cache.GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(next), default));
     }
 
     [Theory]

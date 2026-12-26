@@ -16,9 +16,8 @@ internal static class DeviceAuthorization
 }
 
 // These packages keep tokens in memory.
-internal sealed class OAuthDisk(string? testRoot)
+internal sealed class OAuthDisk
 {
-    internal string? Root { get; } = testRoot;
     internal OAuthResult? Read(string key) => throw OAuthFailure.Caching();
     internal void Write(string[] keys, OAuthResult result, DateTimeOffset now) => throw OAuthFailure.Caching();
     internal void Clear() => throw OAuthFailure.Caching();
