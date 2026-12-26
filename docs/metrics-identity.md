@@ -29,7 +29,8 @@ A job is a short process, and a computer can run several at once. OpenTelemetry 
    [unknown start time](https://opentelemetry.io/docs/specs/otel/metrics/data-model/#cumulative-streams-handling-unknown-start-time). Prometheus sees a
    counter that began again, even if the new total is larger than the last one of the run before.
 3. **Times never repeat.** Prometheus keeps milliseconds and refuses a request with a value that is not newer. A run starts one millisecond after the
-   last value in the slot, also if the clock went back by less than ten minutes. A series that begins late in a long
+   last value in the slot, also if the clock went back by less than ten minutes. The times of very short runs can be some milliseconds ahead of the clock. A query
+   at the same moment does not see their last values yet. A series that begins late in a long
    run has a zero of ten minutes ago at most, because Prometheus refuses values that are about an hour old.
 4. **A failed request is repeated without harm.** Prometheus stores all samples of a request or none, and refuses it for one that is
    too old. An answer can also get lost after the request was stored. So the next export of the run sends the zeros of the

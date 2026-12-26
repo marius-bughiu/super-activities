@@ -618,25 +618,21 @@ def main():
     output.mkdir(parents=True)
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
-    failures = []
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", *FEATURES, "Evidence"):
-            try:
-                folder = project(output, kind, target, args.platform, args.version)
-                invoke(cli, config, folder, "restore")
-                check_restore(folder, kind, hashes)
-                analysis = invoke(cli, config, folder, "analyze")
-                check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
-                if kind == "Missing":
-                    print(f"{folder.name} reported SUPER-001")
-                    continue
-                # Standalone deliberately omits Super Initialize. Check the finding before ignoring it for compilation.
-                options = ("--ignored-rules", "SUPER-001") if kind == "Standalone" else ()
-                data = invoke(cli, config, folder, "pack", output / "packages", *options)
-                check_pack(data, folder, target)
-                print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
-            except Exception as error:  # Only for the draft PR.
-                failures.append(f"{kind} {target}: {error}"); print("::error::" + failures[-1].replace("\n", " ")[:900], flush=True)
+            folder = project(output, kind, target, args.platform, args.version)
+            invoke(cli, config, folder, "restore")
+            check_restore(folder, kind, hashes)
+            analysis = invoke(cli, config, folder, "analyze")
+            check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
+            if kind == "Missing":
+                print(f"{folder.name} reported SUPER-001")
+                continue
+            # Standalone deliberately omits Super Initialize. Check the finding before ignoring it for compilation.
+            options = ("--ignored-rules", "SUPER-001") if kind == "Standalone" else ()
+            data = invoke(cli, config, folder, "pack", output / "packages", *options)
+            check_pack(data, folder, target)
+            print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
 
     # Inspect all placement cases in a single analysis per platform.
     target = "net8.0" if "net8.0" in targets else targets[0]
@@ -645,8 +641,6 @@ def main():
     check_restore(folder, "Placement", hashes)
     check_findings(invoke(cli, config, folder, "analyze"), folder, PLACEMENT_ERRORS)
     print(f"{folder.name} reported SUPER-001 only on {', '.join(PLACEMENT_ERRORS)}")
-    if failures:
-        sys.exit("\n".join(failures))
 
 
 if __name__ == "__main__":

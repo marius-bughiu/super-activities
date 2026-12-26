@@ -15,8 +15,11 @@ public sealed class PrometheusTests
 
     private static async Task<double> Query(string query)
     {
+        // The times of short runs that follow each other can be some milliseconds ahead of the clock, because no time is used
+        // twice. Prometheus leaves out what is later than the time of the query.
+        var time = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeSeconds();
         using var client = new HttpClient { Timeout = Limit };
-        using var answer = await client.GetAsync($"{Server}/api/v1/query?query=" + Uri.EscapeDataString(query));
+        using var answer = await client.GetAsync((Environment.GetEnvironmentVariable("PROBE_NOW") == "1" ? $"{Server}/api/v1/query?query=" : $"{Server}/api/v1/query?time={time}&query=") + Uri.EscapeDataString(query));
         using var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync());
         var data = Assert.Single(json.RootElement.GetProperty("data").GetProperty("result").EnumerateArray().ToArray());
         return double.Parse(data.GetProperty("value")[1].GetString()!, CultureInfo.InvariantCulture);
