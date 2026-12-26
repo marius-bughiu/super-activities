@@ -68,6 +68,8 @@ To update, check out a newer commit, copy the folders again and look at the diff
 Each skill is one short `SKILL.md`. The [tests](../tests/Super.Cli.Tests/AgentDocs/SkillsTests.cs) stop a skill that is out of date. They
 
 - check the front matter against the format
+- read every code block. A command belongs into a block with the language `sh` or `powershell`. Only `text` is allowed besides them, and it
+  cannot have a command.
 - compare each `super` command and option with the help of the command, and run the commands on a sample project
 - look up each `uip` command in the [command table](agent-guard.md#classes-and-default-policy) and accept only those that work on this
   machine or read. The one exception is a command for a person to start the debugger.

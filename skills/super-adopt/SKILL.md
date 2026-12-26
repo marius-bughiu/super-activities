@@ -29,7 +29,10 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
    super inject ./Orders --version <version> --dry-run
    ```
 
-3. Show the user which files change. Continue when they agree.
+3. Show the user which files change. Look at the direct dependencies in `project.json` too, because Super Initialize starts their extensions.
+   With `M.Super.AppInsights.Activities`, `M.Super.OpenTelemetry.Activities`, `M.Super.Siem.Activities` or `M.Super.Audit.Activities`,
+   telemetry can leave the robot with the first job. The address can already be set in the project settings, on the robot or in Orchestrator,
+   where you do not see it. Say so. Continue when they agree.
 
    ```sh
    super inject ./Orders --version <version>
@@ -57,7 +60,8 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
 ## Finish
 
 - Give the user the output of `super diff` and the list of open steps. A person reviews and commits the change.
-- Say that nothing is sent yet. A destination needs its own package and an address. Offer the skill `super-configure-sink`.
+- If the project has a package from step 3, repeat that telemetry can start with the first job. If it has none, say that Super sends no telemetry yet.
+  A destination needs its own package and an address. Offer the skill `super-configure-sink`.
 - Say that no job has run. The first run in a test environment shows `status=Attached` in the startup line of the Robot log.
 
 After the restore, Studio copies the documentation of the package to `.local/docs/packages/M.Super.Extensions/`. Read `overview.md` there for details of your version.

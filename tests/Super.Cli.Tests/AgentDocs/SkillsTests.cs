@@ -71,7 +71,10 @@ public sealed class SkillsTests
     {
         var commands = Commands(Read(skill));
         Assert.NotEmpty(commands);
-        Assert.All(commands, command => Assert.Matches("^(super|uip|git status)", command));
+        Assert.Null(Unchecked(Read(skill)));
+        Assert.All(commands, command => Assert.Matches("^(super|uip|git status$|git worktree (add|remove)) ?", command));
+        // A second command in the same line would not be checked.
+        Assert.All(commands, command => Assert.DoesNotMatch(@"[;&|`$\\]", command));
         foreach (string command in commands.Where(command => !command.StartsWith("git ", StringComparison.Ordinal)))
             Assert.Equal((command, null), (command, await ProblemAsync(command)));
     }
@@ -84,12 +87,54 @@ public sealed class SkillsTests
     [InlineData("super verify ./Orders --dry-run", "--dry-run")]
     [InlineData("super inject ./Orders --json", "--json")]
     [InlineData("super diff HEAD ./Orders --formats text", "--formats")]
-    [InlineData("uip rpa analyse ./Orders", "")]
+    [InlineData("uip rpa analyse ./Orders", "The table of known commands does not")]
     [InlineData("uip rpa publish", "rpa publish")]
     [InlineData("uip or jobs start x", "or jobs start")]
     [InlineData("uip or assets get-asset-value x", "or assets get-asset-value")]
     [InlineData("uip skills install", "skills install")]
-    public async Task AWrongOrHarmfulCommandIsFound(string command, string expected) => Assert.Contains(expected, await ProblemAsync(command) ?? "none");
+    public async Task AWrongOrHarmfulCommandIsFound(string command, string expected)
+    {
+        string? problem = await ProblemAsync(command);
+        Assert.NotNull(problem);
+        Assert.Contains(expected, problem);
+    }
+
+    [Theory]
+    [InlineData("```bash\nuip or jobs start x\n```")]
+    [InlineData("```\nuip or jobs start x\n```")]
+    [InlineData("```console\n$ uip or jobs start x\n```")]
+    [InlineData("```text\nuip or jobs start x\n```")]
+    [InlineData("```bash\ncurl https://example.com\n```")]
+    [InlineData("~~~sh\nsuper verify ./Orders\n~~~")]
+    [InlineData("Run\n\n    super publish ./Orders")]
+    [InlineData("Run `super publish\n./Orders` now.")]
+    public void ACommandThatNoTestReadsIsFound(string block)
+    {
+        const string good = "Run `super verify` or\n\n```sh\nsuper verify ./Orders\n```\n\n   ```text\n   SUPER_DISABLED=true\n   ```\n";
+        Assert.Null(Unchecked(good));
+        Assert.NotNull(Unchecked(good + "\n" + block + "\n"));
+    }
+
+    [Fact]
+    public void AdoptNamesThePackagesThatCanSendBeforeTheUserAgrees()
+    {
+        string text = Read("super-adopt");
+        string before = text[..text.IndexOf("Continue when they agree", StringComparison.Ordinal)];
+        string[] destinations = [.. Regex.Matches(Read("super-configure-sink"), @"\| `(M\.Super\.\w+\.Activities)` \|").Select(row => row.Groups[1].Value)];
+        Assert.NotEmpty(destinations);
+        Assert.All(destinations.Append("M.Super.Siem.Activities").Append("M.Super.Audit.Activities"), package => Assert.Contains($"`{package}`", before));
+    }
+
+    [Fact]
+    public void TheEventsOfASinkAreAddedToThoseOfTheProject()
+    {
+        string[][] events = [.. Regex.Matches(Read("super-configure-sink"), "AdditionalEvents=\"([^\"]+)\"").Select(match => match.Groups[1].Value.Split(", "))];
+        Assert.Equal(2, events.Length);
+        Assert.Contains("Lifecycle", events[0]);
+        Assert.Equal(events[0].Union(["Hierarchy", "Faults"]).Order(), events[1].Order());
+        string names = Regex.Match(Source, @"enum WorkflowEvents\b.*?\n\}", RegexOptions.Singleline).Value;
+        Assert.All(events[1], name => Assert.Matches($@"\b{name} = ", names));
+    }
 
     [Fact]
     public void OnlyThePersonStartsTheDebugger()
@@ -130,12 +175,35 @@ public sealed class SkillsTests
     public async Task TheCommandsFindTheCauseOfASampleJob()
     {
         using var fixture = new ReviewFixture();
-        foreach (var (from, to) in new[] { (TraceData.Project, "Orders"), (TraceData.Snapshots, "snapshots") })
-            foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) fixture.Write(Path.Combine(to, Path.GetRelativePath(from, file)), File.ReadAllText(file));
-        string output = await RunAsync(fixture.Root, "super-diagnose-job", 1, 1, 1, 0);
+        string repository = Path.Combine(fixture.Root, "repository");
+        void Copy(string from, string to)
+        {
+            foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) fixture.Write(Path.Combine(repository, to, Path.GetRelativePath(from, file)), File.ReadAllText(file));
+        }
+        Copy(TraceData.Project, "Orders");
+        ReviewFixture.GitIn(repository, "init", "--quiet", "--initial-branch=main");
+        ReviewFixture.GitIn(repository, "add", "--all");
+        ReviewFixture.GitIn(repository, "commit", "--quiet", "--message", "Version of the job");
+        ReviewFixture.GitIn(repository, "tag", "v1");
+        // The user goes on working, so only the version of the job has the activity.
+        string post = Path.Combine(repository, "Orders", "Workflows", "Post.xaml"), work = File.ReadAllText(post).Replace("Throw_1", "Throw_9");
+        File.WriteAllText(post, work);
+        Copy(TraceData.Snapshots, "snapshots");
+
+        string worktree = Assert.Single(Blocks(Read("super-diagnose-job")), line => line.StartsWith("git ", StringComparison.Ordinal));
+        ReviewFixture.GitIn(repository, worktree.Replace("<tag or commit>", "v1").Split(' ')[1..]);
+        Assert.Equal(("main", work), (ReviewFixture.GitIn(repository, "branch", "--show-current"), File.ReadAllText(post)));
+
+        string output = await RunAsync(repository, "super-diagnose-job", 1, 1, 1, 0);
         // The skill names these lines.
         Assert.Matches(@"\n  Basis +confirmed\b", output);
         Assert.Contains("\n  Breakpoint workflowFile=Workflows/Post.xaml,activityIdRef=Throw_1", output);
+        // Exit code 1 is about a workflow run, and the skill must say so as the command does.
+        Assert.Contains("A snapshot describes one workflow run.", output);
+        Assert.Matches(@"With `snapshots`, 1 only means that one workflow run of the job failed\.[\s\S]*Ask the user for the state of the job in Orchestrator", Read("super-diagnose-job"));
+
+        ReviewFixture.GitIn(repository, Assert.Single(Commands(Read("super-diagnose-job")), line => line.StartsWith("git worktree remove", StringComparison.Ordinal)).Split(' ')[1..]);
+        Assert.Equal(["repository"], Directory.GetDirectories(fixture.Root).Select(Path.GetFileName));
     }
 
     [Theory]
@@ -224,10 +292,22 @@ public sealed class SkillsTests
 
     // Every line of a code block with commands, and code in the text that starts like one.
     private static string[] Commands(string text) =>
-        [.. Blocks(text), .. Regex.Matches(Regex.Replace(text, "```.*?```", "", RegexOptions.Singleline), "`((?:super|uip|git) [^`]+)`").Select(match => match.Groups[1].Value)];
+        [.. Blocks(text), .. Regex.Matches(Regex.Replace(text, "```.*?```", "", RegexOptions.Singleline), "`((?:super|uip|git) [^`\n]+)`").Select(match => match.Groups[1].Value)];
 
-    private static IEnumerable<string> Blocks(string text) => Regex.Matches(text, @"^( *)```(?:sh|powershell)\n(.*?)^\1```$", RegexOptions.Multiline | RegexOptions.Singleline)
+    private static IEnumerable<string> Blocks(string text) => Fence("sh|powershell").Matches(text)
         .SelectMany(block => block.Groups[2].Value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private static Regex Fence(string languages) => new($@"^( *)```(?:{languages})\n(.*?)^\1```$", RegexOptions.Multiline | RegexOptions.Singleline);
+
+    /// <summary>A code block or a command that <see cref="Commands"/> does not return, or null.</summary>
+    private static string? Unchecked(string text)
+    {
+        string rest = Fence("sh|powershell").Replace(text, "");
+        var block = Regex.Match(Fence("text").Replace(rest, ""), "^ *(?:```|~~~).*", RegexOptions.Multiline);
+        if (block.Success) return block.Value;
+        var command = Regex.Match(Regex.Replace(rest, "`[^`\n]+`", ""), @"(?:^[\s$>]*|`)(?:super|uip|git) .*", RegexOptions.Multiline);
+        return command.Success ? command.Value : null;
+    }
 
     private static HashSet<string> SettingKeys() => [.. Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "setting-keys"), "*.cs", SearchOption.AllDirectories)
         .SelectMany(file => Regex.Matches(File.ReadAllText(file), "= \"(Super\\.[A-Za-z.]+)\"")).Select(match => Variable(match.Groups[1].Value))];

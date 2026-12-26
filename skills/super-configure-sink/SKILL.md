@@ -24,7 +24,9 @@ The project needs Super Initialize first. Check it with `super verify`, or use t
 
 2. Add the package as a direct dependency in `project.json`, or ask the user to install it in Studio. Super ignores a package that only another package brings.
    Use an exact version from the user's feed, such as `"[<version>]"`. NuGet.org does not have the versions for these steps yet.
-3. For both backends, set `AdditionalEvents="Hierarchy, Faults"` on Super Initialize in each entry workflow. Without it the nesting and the exceptions are missing.
+3. For both backends, Super Initialize in each entry workflow needs `Hierarchy` and `Faults` in `AdditionalEvents`. Keep the values that are
+   there, because another package can need them: `AdditionalEvents="Lifecycle, Faults"` becomes `AdditionalEvents="Lifecycle, Hierarchy, Faults"`.
+   Leave `All` as it is. Without `Faults` the exceptions are missing. Without `Hierarchy` parallel branches can have the wrong parent.
 4. For OpenTelemetry, look up the [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md) of the backend.
    It goes into `SUPER_OPENTELEMETRY_PRESET`. The key works only with a preset that expects one.
 5. Give the user the variables for each environment. With Robot 25.10 or later they belong into **Environment Configuration** of the process.

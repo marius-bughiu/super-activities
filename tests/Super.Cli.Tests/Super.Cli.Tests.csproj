@@ -28,7 +28,7 @@
     <!-- The agent skills and what they refer to. -->
     <None Include="../../skills/**" LinkBase="skills/files" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/*.md" LinkBase="skills/docs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/*/*DesignRegistration.cs;../../src/Super.Extensions/RunConfiguration.cs;../../src/Super.AppInsights.Activities/AppInsightsActivityExtension.cs;../../src/Super.OpenTelemetry.Activities/OpenTelemetryExtension.cs" LinkBase="skills/source" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/*/*DesignRegistration.cs;../../src/Super.Extensions/RunConfiguration.cs;../../src/Super.Extensions/IWorkflowEventExtension.cs;../../src/Super.AppInsights.Activities/AppInsightsActivityExtension.cs;../../src/Super.OpenTelemetry.Activities/OpenTelemetryExtension.cs" LinkBase="skills/source" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/access-report/**" LinkBase="access-report" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/siem/packages.json" Link="siem-packages.json" CopyToOutputDirectory="PreserveNewest" />
