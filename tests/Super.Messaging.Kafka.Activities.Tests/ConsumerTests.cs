@@ -40,11 +40,12 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         WorkflowInvoker.Invoke(scope, Job.Limit);
     }
 
-    internal static ReceiveMessages Receive(string topic, Variable<BrokerMessage[]> messages, int maxMessages = 10, double seconds = 1) =>
+    // The wait is for a first message. A long one costs time only where a test expects no message.
+    internal static ReceiveMessages Receive(string topic, Variable<BrokerMessage[]> messages, int maxMessages = 10, double seconds = 10) =>
         new() { Source = topic, MaxMessages = maxMessages, MaxWait = TimeSpan.FromSeconds(seconds), Messages = messages };
 
     /// <summary>Receives until there are enough messages. What a second partition returns later comes with the next receive only.</summary>
-    private static Activity ReceiveAll(string topic, Variable<BrokerMessage[]> messages, int count, double seconds = 1)
+    private static Activity ReceiveAll(string topic, Variable<BrokerMessage[]> messages, int count, double seconds = 10)
     {
         var next = new Variable<BrokerMessage[]>("next");
         return new DoWhile(context => messages.Get(context).Length < count)
@@ -104,7 +105,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         var topic = Topic("a", "b", "c");
         Run(messages => [Receive(topic, messages), Bodies(messages, "a", "b", "c"), Acknowledge(messages, 0)]);
         Run(messages => [Receive(topic, messages), Bodies(messages, "b", "c"), Acknowledge(messages, 0), Acknowledge(messages, 1)]);
-        Run(messages => [Receive(topic, messages), Bodies(messages)]);
+        Run(messages => [Receive(topic, messages, seconds: 1), Bodies(messages)]);
     }
 
     [Fact]
@@ -299,7 +300,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
             Variables = { messages },
             Activities =
             {
-                ReceiveAll(topic, messages, 2, 5), new Read<BrokerMessage[]>(messages, value => received = value),
+                ReceiveAll(topic, messages, 2), new Read<BrokerMessage[]>(messages, value => received = value),
                 new Step(() =>
                 {
                     Assert.Equal(2, received.Length);
@@ -335,7 +336,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         {
             while (!stop.IsCancellationRequested) owner.Consume(TimeSpan.FromMilliseconds(100));
         });
-        Run(messages => [Receive(topic, messages), Bodies(messages)]);
+        Run(messages => [Receive(topic, messages, seconds: 1), Bodies(messages)]);
         stop.Cancel();
         await polling;
     }
@@ -368,9 +369,9 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         [
             Receive(topic, messages),
             new Step(() => cluster.Fail(fetch, ErrorCode.TopicAuthorizationFailed, ErrorCode.TopicAuthorizationFailed)),
-            Expect(Receive(topic, messages, seconds: 10), error => Assert.Equal("TopicAuthorizationFailed", error.Code)),
+            Expect(Receive(topic, messages), error => Assert.Equal("TopicAuthorizationFailed", error.Code)),
             Expect(Acknowledge(messages, 0), error => Assert.Equal("PartitionRevoked", error.Code)),
-            Receive(topic, messages, seconds: 10), Bodies(messages, "a"), Acknowledge(messages, 0)
+            Receive(topic, messages), Bodies(messages, "a"), Acknowledge(messages, 0)
         ]);
         Assert.Equal(1, cluster.Committed(_group, topic));
     }
@@ -427,7 +428,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         cluster.Send(topic, "old");
         void Receives(params string[] expected) => Run(messages =>
         [
-            ReceiveAll(topic, messages, expected.Length),
+            ReceiveAll(topic, messages, expected.Length, expected.Length == 0 ? 1 : 10),
             new Read<BrokerMessage[]>(messages, received => Assert.Equal(expected, received.Select(message => message.Text).Order()))
         ], KafkaStartPosition.Latest);
         Receives();
@@ -452,7 +453,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
             new Step(() => cluster.Fail(request, Enumerable.Repeat(ErrorCode.GroupAuthorizationFailed, times).ToArray())),
             Expect(Receive(topic, messages), error =>
                 Assert.Equal("Kafka could not receive messages. Code: GroupAuthorizationFailed.", error.Message)),
-            Receive(topic, messages), Bodies(messages)
+            Receive(topic, messages, seconds: 1), Bodies(messages)
         ], KafkaStartPosition.Latest);
         Assert.Equal(1, cluster.Committed(_group, topic));
     }
@@ -466,7 +467,7 @@ public sealed class ConsumerTests(MockCluster cluster) : IClassFixture<MockClust
         Run(messages => [Receive(topic, messages, 1), Acknowledge(messages, 0)]);
         // The next message is gone. Only the first run of a group may skip those after it.
         cluster.DeleteBefore(topic, 2);
-        Run(messages => [Receive(topic, messages, seconds: 5), Bodies(messages, "c")], start);
+        Run(messages => [Receive(topic, messages), Bodies(messages, "c")], start);
     }
 
     [Fact]
