@@ -19,6 +19,8 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
 {
     internal static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "Workflows");
     internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    /// <summary>For a job that must deliver everything. A request can take longer than the default of 5 seconds on a busy machine.</summary>
+    internal const int FlushSeconds = 20;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _deadline = new(Timeout);
     private readonly Task<List<string>> _receiver;
@@ -38,8 +40,7 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
             ["Super.AppInsights.LegacyEvents"] = true,
             ["Super.AppInsights.EventName"] = automaticEventName,
             ["Super.AppInsights.InstrumentationKey"] = $"InstrumentationKey={_key};IngestionEndpoint=http://{_listener.LocalEndpoint}/",
-            // The first request of a process can take longer than the default of 5 seconds on a busy machine.
-            ["Super.AppInsights.FlushTimeoutSeconds"] = 20,
+            ["Super.AppInsights.FlushTimeoutSeconds"] = FlushSeconds,
             // These fixtures pin the original interleaving of explicit and automatic events.
             [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[]}""",
         }));

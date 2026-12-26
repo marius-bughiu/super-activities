@@ -67,7 +67,7 @@ public sealed class RegistrationTests
         listener.Start();
         var key = Guid.NewGuid().ToString();
         string value = $"{wrapper}InstrumentationKey={key};IngestionEndpoint=http://{listener.LocalEndpoint}/;{wrapper}";
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var deadline = new CancellationTokenSource(WorkflowTestHost.Timeout);
         var receiver = LoopbackIngestion.ReceiveBatchesAsync(listener, deadline.Token);
         TestRobot robot;
         List<string> payload;
@@ -121,6 +121,7 @@ public sealed class RegistrationTests
     {
         ["Super.AppInsights.InstrumentationKey"] = value,
         ["Super.AppInsights.LegacyEvents"] = events,
+        ["Super.AppInsights.FlushTimeoutSeconds"] = WorkflowTestHost.FlushSeconds,
     });
 
     private static string RunProject(bool withDependency, string? allowList = null)

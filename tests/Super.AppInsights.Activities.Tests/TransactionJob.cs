@@ -52,6 +52,7 @@ internal sealed class TransactionJob
     internal Dictionary<string, object> Settings { get; } = new()
     {
         [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[]}""",
+        [AppInsightsSettingKeys.FlushTimeoutSeconds] = WorkflowTestHost.FlushSeconds,
     };
     internal Exception? Error { get; private set; }
 
