@@ -226,6 +226,8 @@ public sealed class WorkflowConfigurationTests
         Assert.Equal(PrivateValue, new NetworkCredential("", actual).Password);
         Assert.Equal("Asset", result.Sources["Probe.Login"]);
         AssertPrivate(string.Join(" ", result.Sources));
+        // Super masks this output in the telemetry of later steps.
+        Assert.Equal(SecurityActivityMap.Asset, SecurityActivityMap.Default.SecretKind(typeof(GetConfigValue).FullName!, null));
     }
 
     [Fact]

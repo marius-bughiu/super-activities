@@ -15,7 +15,7 @@ internal sealed class Evidence(ExtensionDispatchTrackingParticipant owner, Secur
         try
         {
             bool complete = record.SealValues(inputs, outputs);
-            if (!complete) warn("Seal Evidence recorded a value without a hash. It needs a redaction policy with the mode hmac and its key, and values with a text of their own.", TraceEventType.Warning);
+            if (!complete) warn("Seal Evidence recorded a value without a hash. It needs a redaction policy with the mode hmac and its key, and values with a text of their own, up to 1,000,000 characters and without a secret.", TraceEventType.Warning);
             using var scope = Scope();
             return (offer(record) || NotRecorded()) && complete;
         }

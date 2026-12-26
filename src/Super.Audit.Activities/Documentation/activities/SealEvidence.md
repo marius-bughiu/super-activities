@@ -18,7 +18,9 @@ The record has the names and a keyed hash of each value. It never has a value.
 The hash needs the `hmac` mode of the redaction policy and its key. Hash for Join in
 M.Super.DataProtection.Activities creates the same hash, so you can compare a
 claimed value later. A list, a table or another object has no hash. Convert it to
-text first. A value under a sensitive name such as `Password` has none either.
+text first. A value under a sensitive name such as `Password`, a text that contains
+a secret of the workflow and a text with more than 1,000,000 characters have none
+either.
 
 **Label** and **Control ID** are readable text in the record. Leave out personal
 data, because the storage can keep it for years.

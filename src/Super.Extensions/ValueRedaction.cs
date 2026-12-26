@@ -154,7 +154,7 @@ public sealed partial class ValueRedaction
     /// Missing policies use built-in masking. Invalid policies block delivery.
     /// </summary>
     public static ValueRedaction FromSettings(IActivitiesSettingsReader? settings)
-        => settings is null ? Default : _forSettings.GetValue(settings, reader => SuperExtensionsSettings.ReadRedaction(reader));
+        => settings is null ? Default : _forSettings.GetValue(settings, static reader => ForReader(reader));
 
     /// <summary>
     /// The rules of the run an activity belongs to: under a Robot, from that run's project settings (none means
@@ -1586,6 +1586,11 @@ public sealed partial class ValueRedaction
         if (node is null)
         {
             return text; // the JSON literal null
+        }
+        if (FindJsonSecret(text) is { } secret)
+        {
+            filtered = true;
+            return secret;
         }
 
         try

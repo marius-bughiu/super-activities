@@ -133,6 +133,42 @@ public sealed class OAuthWorkflowTests : IDisposable
         Assert.Contains("refresh_token=synthetic-initial", Assert.Single(replies.Requests).Body);
     }
 
+    // Super knows the outputs of its own activity as secrets. The scopes are ordinary data.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheTokenIsMaskedInLaterTelemetry(bool secure)
+    {
+        var replies = new OutboundTestServer.Replies((200, Success.Replace("\"read\"", "\"orders.read.all\"")));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        Trust(server);
+        Variable<string> token = new(), scopes = new();
+        var request = Request(server, expose: true);
+        (request.BearerToken, request.GrantedScopes) = (token, scopes);
+        if (!secure) request.AccessToken = null;
+        var root = new Sequence
+        {
+            Variables = { token, scopes },
+            Activities = { request, new WriteLine { Text = new(context => $"?access={token.Get(context)}&scope={scopes.Get(context)}") } }
+        };
+        var texts = new Texts();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [texts], captureArguments: true).Invoke(TimeSpan.FromSeconds(15));
+        // The runtime creates an output that the workflow leaves out. So the secure form, which Super looks for, always exists.
+        Assert.NotNull(request.AccessToken);
+        Assert.Contains("?access=[redacted:secret]&scope=orders.read.all", texts.Seen);
+        Assert.DoesNotContain(texts.Seen, text => text.Contains("synthetic-access"));
+    }
+
+    private sealed class Texts : IActivityExtension
+    {
+        public string Name => "Texts";
+        public bool CapturesArguments => true;
+        internal List<string> Seen { get; } = [];
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityStarted(ExtensionExecutionContext context) => OnActivityClosed(context);
+        public void OnActivityClosed(ExtensionExecutionContext context) => Seen.AddRange(context.Arguments.Values.OfType<string>());
+    }
+
     [Fact]
     public async Task ATokenWithoutALifetimeIsReturnedWithAnUnsetExpiryAndRequestedAgain()
     {

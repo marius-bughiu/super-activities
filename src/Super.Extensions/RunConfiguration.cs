@@ -299,7 +299,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
-    // Diagnostics withhold every text that repeats a remembered value.
+    // Diagnostics withhold every text that repeats a remembered value. Every text masks the credentials among them.
     private void Remember(string value, bool credential)
     {
         if (value.Length == 0) return;
@@ -308,6 +308,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             _sensitive.Add(value);
             if (credential) _secrets.Add(value);
         }
+        if (credential) Secrets.Add(value);
     }
 
     // An administrator's limit. The environment outranks the machine file elsewhere, so a limit never reads it.
@@ -727,29 +728,37 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (part.Length >= 8) Remember(part, credential: true);
     }
 
-    // Bindings of one workflow share these append-only sets. Their size lets
-    // diagnostics discard text clipped before a new value became known.
+    /// <summary>The secret values of this workflow. All its bindings share them, and no other workflow does.</summary>
+    internal SecretFingerprints Secrets => _state.Secrets;
+
+    // Bindings of one workflow share these append-only sets. A larger number tells whoever keeps a filtered
+    // text to check it again, and to discard it if it was cut before a new value became known.
     internal int SensitiveValueCount
     {
-        get { lock (_sensitive) return _sensitive.Count + _secrets.Count; }
+        get { lock (_sensitive) return _sensitive.Count + _secrets.Count + Secrets.Generation; }
     }
 
     /// <summary>As <see cref="SensitiveValueCount"/>, without the values of ordinary settings.</summary>
     internal int CredentialCount
     {
-        get { lock (_sensitive) return _secrets.Count; }
+        get { lock (_sensitive) return _secrets.Count + Secrets.Generation; }
     }
 
     // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only
     // credentials. An ordinary setting can be as short as "1" and would hide unrelated text.
-    internal string Scrub(string message, bool credentialsOnly = false)
+    // That data passes the redaction of the run afterwards, which masks the secrets of the workflow and keeps the rest.
+    // This overload does not look for them, so that the policy can count a text or drop it.
+    internal string Scrub(string message, bool credentialsOnly)
     {
         lock (_sensitive)
         {
             foreach (var value in credentialsOnly ? _secrets : _sensitive)
                 if (message.Contains(value, StringComparison.Ordinal)) return "Configuration details withheld.";
-            return message;
         }
+        return message;
     }
+
+    /// <summary>A diagnostic without the values of settings and without the secrets of the workflow.</summary>
+    internal string Scrub(string message) => Secrets.Mask(Scrub(message, credentialsOnly: false));
 }
 #pragma warning restore SUPEREXP001

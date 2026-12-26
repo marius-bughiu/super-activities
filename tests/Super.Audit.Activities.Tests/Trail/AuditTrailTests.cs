@@ -210,6 +210,24 @@ public sealed class AuditTrailTests : IDisposable
         Assert.Empty(_job.Verify().Findings);
     }
 
+    // A keyed hash of a password would let somebody with the key check a guess.
+    [Fact]
+    public void AnInputThatRepeatsASecretOfTheWorkflowHasNoFingerprint()
+    {
+        UseHmac();
+        const string secret = "vault-canary-value";
+        Assert.Null(_job.Run(new Sequence
+        {
+            Activities =
+            {
+                new GetRobotCredential { AssetName = "Portal", Secret = secret },
+                new StartProcess { FileName = "tool", Arguments = "--key " + secret }
+            }
+        }, _job.Settings(inputs: true)));
+        Assert.Equal([["AssetName"], ["FileName"]], Actions().Select(Names));
+        Assert.DoesNotContain(_job.Store.Lines, line => line.Contains(secret) || line.Contains(Plain("--key " + secret)));
+    }
+
     private void UseHmac()
     {
         _job.ProjectSettings[SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"audit-v1","mode":"hmac"}""";

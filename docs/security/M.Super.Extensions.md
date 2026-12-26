@@ -77,6 +77,9 @@ The connection string for App Insights can come from `SUPER_APPINSIGHTS_CONNECTI
 settings, the machine file or the **Configuration** input. It keeps the values in memory for the run. The variables for
 the [proxy of the machine](M.Super.Extensions.Core.md#proxy) can contain a password too.
 
+Super also reads the outputs of steps such as **Get Credential** and **Get Secret** to [mask them in telemetry](../secret-masking.md).
+It keeps only keyed hashes and lengths of them in memory, with a random key for each workflow.
+
 ## Permissions
 
 - The account that runs the job. No administrator rights.
@@ -86,8 +89,9 @@ the [proxy of the machine](M.Super.Extensions.Core.md#proxy) can contain a passw
 
 ## Cryptography
 
-SHA-256 for the hashes of loaded extensions and for IDs in a trace, HMAC-SHA-256 for optional pseudonyms and the texts of
+SHA-256 for the hashes of loaded extensions and for IDs in a trace, HMAC-SHA-256 for the [secrets of a workflow](../secret-masking.md) in memory, optional pseudonyms and the texts of
 [AI records](../ai-audit-records.md), and TLS for connections. ECDSA or RSA checks the signature of a policy against the keys that the operator named.
+Random numbers of the operating system give the key for the secrets of a workflow.
 See the [inventory](cryptography.md#inventory).
 
 ## When it fails

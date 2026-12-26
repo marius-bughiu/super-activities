@@ -12,6 +12,7 @@ using Super.Audit.Activities.ViewModels;
 using Super.Cli.Trail;
 using Super.Extensions;
 using Super.Shared;
+using UiPath.Core.Activities;
 using Xunit;
 
 namespace Super.Audit.Activities.Tests;
@@ -125,6 +126,30 @@ public sealed class EvidenceTests : IDisposable
         Assert.Equal("partial", record.Text(Field + "hash_state"));
         Assert.Equal(new() { ["Rows"] = null, ["Password"] = null, ["Id"] = Plain("7") }, JsonSerializer.Deserialize<Dictionary<string, string?>>(record.Text(Field + "inputs")!));
         Assert.Equal([false], complete);
+    }
+
+    // Somebody with the key could test guesses with the hash of a secret. A text of this length is not searched for one.
+    [Fact]
+    public void AValueWithASecretOfTheWorkflowOrAVeryLongTextHasNoHash()
+    {
+        UseHmac();
+        const string secret = "vault-canary-value";
+        var complete = new List<bool>();
+        var step = new SealEvidence
+        {
+            Label = "Command", Inputs =
+            {
+                ["Command"] = new InArgument<string>("tool --key " + secret), ["Order"] = new InArgument<string>("4711"),
+                ["Report"] = new InArgument<string>(_ => new string('x', 1_000_001))
+            }
+        };
+        Assert.Null(_job.Run(new Sequence { Activities = { new GetRobotCredential { AssetName = "Portal", Secret = secret }, Sealed(step, complete) } }));
+        var record = Assert.Single(Of(SecurityRecord.EvidenceSealed));
+        Assert.Equal("partial", record.Text(Field + "hash_state"));
+        Assert.Equal(new() { ["Command"] = null, ["Order"] = Plain("4711"), ["Report"] = null },
+            JsonSerializer.Deserialize<Dictionary<string, string?>>(record.Text(Field + "inputs")!));
+        Assert.Equal([false], complete);
+        Assert.Contains(_job.Messages, line => line.Contains("SUPER-D058"));
     }
 
     // The longest names and the highest number must fit into the field of every schema version.

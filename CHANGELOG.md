@@ -105,6 +105,9 @@ for affected and patched versions.
 
 - [Redaction](docs/redaction-policy.md) recognizes passwords in connection strings and URLs,
   and tokens of more providers, such as GitLab, Slack, Stripe, OpenAI, Anthropic and UiPath.
+- Super [masks secret values](docs/secret-masking.md) that a workflow reads with **Get Credential**, **Get Secret** and similar
+  activities, wherever they occur in arguments, names, exception messages and events. Values of 8 characters or more become
+  `[redacted:secret]`. A run on a Robot is [not verified yet](docs/robot-compatibility.md#verify-secret-masking).
 - [M.Super.DataProtection.Activities](docs/data-protection.md) removes personal data on the
   Robot without a server or Super Initialize. It adds **Redact Text**, **Mask Value**,
   **Tokenize Value**, **Detokenize Value** and **Hash for Join**. The [token

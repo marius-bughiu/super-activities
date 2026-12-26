@@ -167,8 +167,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
         var info = fault.Exception;
-        // The handler can have resolved a credential. A message that was cut before can hold a part of it.
-        if (fault.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0)) info = info with { Message = null };
+        // The handler can have read a credential. A message that was cut before can hold a part of it.
+        if (info.Message is { } message && fault.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
+            info = info with { Message = ValueRedaction.OriginalLength(message) == null ? Policy.Redaction.Redact(Scrub(message)) : null };
         _spans?.FaultDecided(fault.Source.InstanceId, handled, Describe(fault, handled, info.Message));
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, info)

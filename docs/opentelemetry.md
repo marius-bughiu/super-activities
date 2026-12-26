@@ -272,7 +272,8 @@ extensions of the job. Read the [capture rules](telemetry-capture.md) first. **C
 messages** adds the filtered message to failed spans and to exceptions that you record. Both are off by default. Super never
 sends a stack trace. [Log messages](logs.md#private-data) are a third switch. With one of the first two on, a text that repeats a credential from Super's own
 settings reads `Configuration details withheld.`, and an input that holds an exception is left out.
-Header values with fewer than eight characters are not checked, because they would match other text.
+Header values with fewer than eight characters are not checked, because they would match other text. A longer value that is
+also an ordinary name, such as a dataset, disappears from activity names too.
 
 ## Backends
 

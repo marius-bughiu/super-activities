@@ -207,18 +207,34 @@ internal sealed class MetricStore
 
     /// <summary>
     /// The rules of the run changed. Move what has not arrived to the overflow series wherever the attributes must no longer
-    /// leave. A null filter means that other rules apply, so no text of the workflow may.
+    /// leave. If other rules apply since, no attribute of the workflow may.
     /// </summary>
-    internal void Protect(Func<string, string>? scrub)
+    internal void Protect(Func<string, string> scrub, bool rebound = false)
     {
-        foreach (var stream in _streams.Values)
+        foreach (var (name, stream) in _streams.ToArray())
+        {
+            // Only a metric of the workflow has no description. The names in the others are those of Super.
+            bool named = stream.Instrument.Description == null;
+            if (named && !IsSafe(name))
+            {
+                // As in the first filter, nothing of this metric leaves.
+                _streams.Remove(name);
+                continue;
+            }
             foreach (var (key, series) in stream.Series.ToArray())
             {
-                if (!series.Custom || scrub != null && series.Changed.Length == 0 &&
-                    series.Attributes.All(pair => pair.Value is not string text || scrub(text) == text)) continue;
+                if (!series.Custom || !rebound && series.Changed.Length == 0 &&
+                    series.Attributes.All(pair => (!named || IsSafe(pair.Key)) && IsSafe(pair.Value))) continue;
                 stream.Overflow.Pending.Add(series.Rest());
                 stream.Series.Remove(key);
             }
+        }
+
+        bool IsSafe(object value)
+        {
+            string text = Convert.ToString(value, CultureInfo.InvariantCulture)!;
+            return scrub(text) == text;
+        }
     }
 
     /// <summary>

@@ -283,6 +283,76 @@ public sealed class FailureDetailTests : IDisposable
         finally { Environment.SetEnvironmentVariable(variable, previous); }
     }
 
+    // A handler often reads the password of a mail server before it reports the failure.
+    [Theory]
+    [InlineData(ValueRedaction.DefaultMaxLength, true, "Refused [redacted:secret]")]
+    [InlineData(ValueRedaction.DefaultMaxLength, true, null, "drop")]
+    // The limit leaves "Refused vault-canary-", which nobody recognizes later.
+    [InlineData(21, false)]
+    public void ASecretThatAHandlerReadsHidesNoMoreThanItself(int limit, bool whole, string? message = null, string mode = "mask")
+    {
+        var error = new InvalidOperationException("Refused vault-canary-value", new Exception("Order 12"));
+        var root = new TryCatch
+        {
+            Try = new Sequence { DisplayName = "Use vault-canary-value", Activities = { new Fail(error) { DisplayName = "Check fee", Input = "Invoice 4" } } },
+            Catches =
+            {
+                new Catch<Exception>
+                {
+                    Action = new ActivityAction<Exception> { Handler = new Sequence { Activities = { new ReadSecret(), new Rethrow() } } }
+                }
+            }
+        };
+        var snapshot = Run(root, error, new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.MaxValueLength] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [SuperExtensionsSettingKeys.RedactionPolicy] = $$"""{"id":"late","mode":"{{mode}}"}"""
+        }));
+        Assert.DoesNotContain("vault", snapshot.GetRawText());
+        Assert.Equal(whole ? "available" : "unavailable", snapshot.GetProperty("sourceStatus"u8).GetString());
+        Assert.Equal(!whole, snapshot.GetProperty("truncated"u8).GetBoolean());
+        Assert.Equal(whole ? [message, "Order 12"] : [],
+            snapshot.GetProperty("exceptions"u8).EnumerateArray().Select(cause => cause.GetProperty("message"u8).GetString()));
+        Assert.Equal(whole ? [message == null ? "[redacted]" : "Use [redacted:secret]", "Check fee"] : [],
+            snapshot.GetProperty("activityPath"u8).EnumerateArray().Select(step => step.GetProperty("displayName"u8).GetString()).Where(name => name != "TryCatch"));
+        Assert.Equal(whole, snapshot.GetProperty("arguments"u8).TryGetProperty("Input"u8, out var input) && input.GetString() == "Invoice 4");
+    }
+
+    private sealed class ReadSecret : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Secrets.Add("vault-canary-value");
+    }
+
+    // The policy skips a text that it has filtered before, unless its search finds a new secret there. A password from the
+    // settings can be too short for this search.
+    [Fact]
+    public void AShortPasswordThatAHandlerReadsIsWithheldFromAFilteredText()
+    {
+        const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, "canary");
+        try
+        {
+            var error = new InvalidOperationException("""{"password":"one","reply":"Refused canary"}""");
+            var root = new TryCatch
+            {
+                Try = new Fail(error),
+                Catches =
+                {
+                    new Catch<Exception>
+                    {
+                        Action = new ActivityAction<Exception> { Handler = new Sequence { Activities = { new ResolveAndRead(_ => { }), new Rethrow() } } }
+                    }
+                }
+            };
+            var snapshot = Run(root, error);
+            Assert.Equal("available", snapshot.GetProperty("sourceStatus"u8).GetString());
+            Assert.DoesNotContain("canary", snapshot.GetRawText());
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
     [Fact]
     public void EarlierObserverCanResolveACredentialDuringTheSameRecord()
     {
