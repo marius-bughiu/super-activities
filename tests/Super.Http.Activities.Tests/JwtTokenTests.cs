@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -194,8 +195,47 @@ public sealed class JwtTokenTests
     public void APublicKeyIsNeverASharedSecret()
     {
         using var rsa = RSA.Create(2048);
-        foreach (string key in new[] { rsa.ExportSubjectPublicKeyInfoPem(), rsa.ExportRSAPublicKeyPem(), RfcRsaKey })
-            Assert.Contains("key document", Assert.Throws<SignatureSettingsException>(() => JwtAlgorithms.Secret(HS256, key, SecretEncoding.Utf8)).Message);
+        using var curve = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var certificate = new CertificateRequest("CN=synthetic", curve, HashAlgorithmName.SHA256).CreateSelfSigned(Now, Now.AddDays(1));
+        static void Refuse(string text, SecretEncoding encoding) => Assert.Contains("key document",
+            Assert.Throws<SignatureSettingsException>(() => JwtAlgorithms.Secret(HS256, text, encoding)).Message);
+        string[] texts =
+        [
+            rsa.ExportSubjectPublicKeyInfoPem(), rsa.ExportRSAPublicKeyPem(), certificate.ExportCertificatePem(), RfcRsaKey, $$"""{"keys":[{{RfcEcKey}}]}""",
+            "\uFEFF" + RfcEcKey
+        ];
+        foreach (string text in texts) Refuse(text, SecretEncoding.Utf8);
+        byte[][] keys =
+        [
+            .. texts.Select(Encoding.UTF8.GetBytes), rsa.ExportSubjectPublicKeyInfo(), rsa.ExportRSAPublicKey(), curve.ExportSubjectPublicKeyInfo(), certificate.RawData
+        ];
+        foreach (byte[] key in keys)
+        {
+            string base64 = Convert.ToBase64String(key), url = SecretText.ToBase64Url(key), hex = Convert.ToHexString(key);
+            Refuse(base64, SecretEncoding.Base64);
+            Refuse(url, SecretEncoding.Base64Url);
+            Refuse(hex, SecretEncoding.Hex);
+            // The author forgot the encoding. Then the secret is the text, which is as public as the key.
+            foreach (string text in new[] { base64, base64.TrimEnd('='), url, hex, Convert.ToBase64String(key, Base64FormattingOptions.InsertLineBreaks) + "\n" })
+                Refuse(text, SecretEncoding.Utf8);
+        }
+    }
+
+    [Fact]
+    public void EveryOtherSecretIsAccepted()
+    {
+        var random = new Random(50);
+        // The last ones start like the DER form of a key.
+        byte[][] secrets = [.. Enumerable.Range(0, 200).Select(_ => { var bytes = new byte[32 + random.Next(64)]; random.NextBytes(bytes); return bytes; }),
+            new byte[32], [0x30, 30, .. new byte[30]], [0x30, 30, 0x30, 2, 5, 0, 4, 24, .. new byte[24]]];
+        foreach (byte[] secret in secrets)
+        {
+            Assert.Equal(secret, JwtAlgorithms.Secret(HS256, Convert.ToBase64String(secret), SecretEncoding.Base64));
+            Assert.Equal(secret, JwtAlgorithms.Secret(HS256, SecretText.ToBase64Url(secret), SecretEncoding.Base64Url));
+            Assert.Equal(secret, JwtAlgorithms.Secret(HS256, Convert.ToHexString(secret), SecretEncoding.Hex));
+            string text = Convert.ToBase64String(secret);
+            Assert.Equal(Encoding.UTF8.GetBytes(text), JwtAlgorithms.Secret(HS256, text, SecretEncoding.Utf8));
+        }
     }
 
     [Fact]
@@ -325,9 +365,52 @@ public sealed class JwtTokenTests
         var token = JwtToken.Read(RfcRs256, [RS256]);
         Assert.True(Verify(Keys($$"""{{{rsa}},"alg":"RS256","key_ops":["verify"]}"""), token));
         Assert.False(Verify(Keys($$"""{{{rsa}},"alg":"PS256"}"""), token));
-        // A point that is not on the curve verifies nothing.
-        string one = SecretText.ToBase64Url([.. new byte[31], 1]);
-        Assert.False(Verify(Keys($$"""{"kty":"EC","crv":"P-256","x":"{{one}}","y":"{{one}}"}"""), JwtToken.Read(RfcEs256, [ES256])));
+    }
+
+    [Fact]
+    public void AnUnusableKeyVerifiesNothingAndHidesNoOther()
+    {
+        static string Number(int length, byte last) => SecretText.ToBase64Url([.. new byte[length - 1], last]);
+        string modulus = SecretText.ToBase64Url([.. Enumerable.Repeat((byte)255, 256)]);
+        var unusable = new List<JwtPublicKey>();
+        foreach (string key in new[]
+        {
+            // Two points that are not on the curve, and RSA numbers that cannot be a key.
+            $$"""{"kty":"EC","crv":"P-256","x":"{{Number(32, 1)}}","y":"{{Number(32, 1)}}"}""", $$"""{"kty":"EC","crv":"P-521","x":"{{Number(66, 1)}}","y":"{{Number(66, 1)}}"}""",
+            $$"""{"kty":"RSA","n":"{{Number(256, 0)}}","e":"AQAB"}""", """{"kty":"RSA","n":"AA","e":"AQAB"}""", $$"""{"kty":"RSA","n":"{{modulus}}","e":"AQAB"}"""
+        })
+            unusable.AddRange(Keys(key).Keys);
+        // Each system throws PlatformNotSupportedException for a curve that it does not know. Windows does so for a broken point too.
+        var unknown = new JwtPublicKey(null, new ECParameters
+        {
+            Curve = ECCurve.CreateFromValue("1.2.840.10045.3.1.127"), Q = new() { X = new byte[32], Y = new byte[32] }
+        });
+        Assert.False(unknown.Fits(ES256));
+        unusable.Add(unknown);
+
+        foreach (var (text, key, algorithm) in new[] { (RfcRs256, RfcRsaKey, RS256), (RfcEs256, RfcEcKey, ES256) })
+        {
+            var token = JwtToken.Read(text, [algorithm]);
+            Assert.All(unusable, item => Assert.False(item.Verify(algorithm, token.Data, token.Signature)));
+            Assert.True(Verify(new([.. unusable, .. Keys(key).Keys]), token));
+            Assert.False(Verify(new([.. unusable]), token));
+        }
+    }
+
+    [Fact]
+    public void AnRsaKeyWithTheExponentOneVerifiesNothing()
+    {
+        using var rsa = RSA.Create(2048);
+        byte[] data = [1, 2, 3];
+        // The padded hash of RFC 8017, section 9.2. It is its own signature if the exponent is 1.
+        byte[] info = [.. Convert.FromHexString("3031300D060960864801650304020105000420"), .. SHA256.HashData(data)];
+        byte[] forged = [0, 1, .. Enumerable.Repeat((byte)0xFF, 256 - 3 - info.Length), 0, .. info];
+        foreach (byte[] exponent in new byte[][] { [1], [0, 0, 1], [0] })
+        {
+            var key = new JwtPublicKey(rsa.ExportParameters(false) with { Exponent = exponent }, null);
+            Assert.False(key.Verify(RS256, data, forged));
+            Assert.False(key.Fits(RS256));
+        }
     }
 
     [Fact]
@@ -345,5 +428,15 @@ public sealed class JwtTokenTests
         using var rsa = RSA.Create(2048);
         Assert.Contains("private key", Assert.Throws<SignatureSettingsException>(() => JwtPublicKey.FromPem(rsa.ExportPkcs8PrivateKeyPem())).Message);
         Assert.Throws<SignatureSettingsException>(() => JwtPublicKey.FromPem("text"));
+    }
+
+    [Fact]
+    public void AKeyOnAnUnknownCurveIsAWrongSetting()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[] der = key.ExportSubjectPublicKeyInfo(), curve = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 3, 1, 7];
+        der[der.AsSpan().IndexOf(curve) + curve.Length - 1] = 0x7F;
+        var error = Assert.Throws<SignatureSettingsException>(() => JwtPublicKey.FromPem(PemEncoding.WriteString("PUBLIC KEY", der)));
+        Assert.Equal("The public key is not a usable PEM public key or JSON Web Key Set.", error.Message);
     }
 }

@@ -71,7 +71,8 @@ not check them here.
   `/.well-known/openid-configuration` document of the issuer. Put it into the reviewed configuration and never take it from
   the token. The step does not read that document itself.
 - **Public key** needs no network. It takes a PEM public key or the JSON of a key set.
-- **Shared secret** is only for HS algorithms. A PEM text or a JSON Web Key is refused as a shared secret, so nobody can sign with your public key.
+- **Shared secret** is only for HS algorithms. A public key or a certificate is refused here, because everyone who knows it could sign with it.
+  The step recognizes PEM, DER and JSON Web Keys, also as Base64, Base64Url or Hex text.
 
 The download uses the [network settings](outbound-http.md) of Super Extensions. It follows no redirect, stops at 256 KB and needs a
 trusted certificate. With `SUPER_DISABLED=true` the step fails if it needs the download. The other key sources and activities
@@ -82,7 +83,8 @@ once more, but at most once a minute for each address. A key that the issuer rem
 
 Steps that wait for the same download share its result, also when it fails. A step that starts later tries again.
 
-Keys for encryption, RSA keys below 2048 bits and other key types are ignored.
+Keys for encryption, RSA keys below 2048 bits, other key types and keys that the system cannot use are ignored. The other keys of the
+set still work.
 
 ## Sign an AWS request
 
@@ -168,11 +170,14 @@ Select `Custom` and fill in these properties. Read them in the documentation of 
 **Signed content** must contain `{body}` once. If you set a timestamp header, it must contain `{timestamp}` too. A time outside the signature
 would prove nothing.
 
+Some senders put no separator between the two, as in `{timestamp}{body}`. Then the timestamp must be in milliseconds. If seconds were valid
+too, digits could move between the timestamp and the body and the signature would still match. A digit is not a separator.
+
 For a [webhook of UiPath Orchestrator](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-webhooks), set the header
 `X-UiPath-Signature` and the encoding `Base64`, and leave the other properties at their defaults.
 
 SHA-1 signatures, such as `X-Hub-Signature` of GitHub, and signatures with a public key, such as `v1a` and `v2a` of Standard
-Webhooks, are not supported.
+Webhooks, are not supported. A public key as **Secret** is an error.
 
 ## Secrets and telemetry
 

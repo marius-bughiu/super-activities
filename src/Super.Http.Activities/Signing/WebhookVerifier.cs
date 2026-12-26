@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Super.Http.Activities;
 
@@ -52,6 +53,8 @@ internal sealed class WebhookVerifier
     internal string? TimestampHeader { get; init; }
     internal string? IdHeader { get; init; }
     internal string Template { get; init; } = BodyMark;
+    /// <summary>No separator stands between the timestamp and the body, so only a timestamp of one length shows where it ends.</summary>
+    internal bool OnlyMilliseconds { get; init; }
     internal HashAlgorithmName Hash { get; init; } = HashAlgorithmName.SHA256;
     internal WebhookSignatureEncoding Encoding { get; init; }
     internal SecretEncoding SecretEncoding { get; init; }
@@ -98,6 +101,8 @@ internal sealed class WebhookVerifier
         return new()
         {
             SignatureHeader = header, Prefix = prefix ?? "", TimestampHeader = timestampHeader, Template = template,
+            // A digit separates nothing, because the timestamp has only digits.
+            OnlyMilliseconds = Regex.IsMatch(template, @"\{timestamp\}[0-9]*\{body\}|\{body\}[0-9]*\{timestamp\}"),
             Encoding = Enum.IsDefined(encoding) ? encoding : throw new SignatureSettingsException("Choose one of the listed encodings."),
             SecretEncoding = secretEncoding,
             Hash = hash switch
@@ -130,9 +135,14 @@ internal sealed class WebhookVerifier
             time = times.Length == 1 ? times[0][2..] : throw new SignatureRejectedException("The signature header has no single timestamp.");
         }
         else if (TimestampHeader != null) time = Header(headers, TimestampHeader);
-        // Check the form first. Only digits can be a part of the signed text.
-        long? stamp = time == null ? null : time.Length <= 13 && long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+        // Check the form first. Only digits can be a part of the signed text. The parser alone also takes NUL characters at the end.
+        long? stamp = time == null ? null : time.Length <= 13 && time.All(c => c is >= '0' and <= '9')
+            && long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out long value)
             ? value : throw new SignatureRejectedException("The timestamp is not a Unix time.");
+        // HubSpot and Cashfree send 13 digits here. If 10 digits were valid too, three digits could move from the body into the timestamp or back
+        // and the signature would still match.
+        if (OnlyMilliseconds && stamp is not >= 1_000_000_000_000)
+            throw new SignatureRejectedException("The signed content has no separator between the timestamp and the body, so the timestamp must be in milliseconds.");
         string? id = IdHeader == null ? null : Header(headers, IdHeader);
         // The full stop separates the parts of the signed text. An ID with one could move the border between them.
         if (id?.Contains('.') == true) throw new SignatureRejectedException("The message ID contains a full stop.");

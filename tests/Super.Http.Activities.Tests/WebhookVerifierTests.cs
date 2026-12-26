@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Xunit;
 
@@ -95,7 +96,7 @@ public sealed class WebhookVerifierTests
         var headers = slack.Map;
         headers["X-Slack-Request-Timestamp"] = "1531420619";
         Assert.Equal("The signature does not match the body and the secret.", Check(slack, headers));
-        foreach (string time in new[] { "-1531420618", "+1531420618", "1531420618.0", "0x5b47", "15314206181234", "now", "１５３１４２０６１８" })
+        foreach (string time in new[] { "-1531420618", "+1531420618", "1531420618.0", "0x5b47", "15314206181234", "now", "１５３１４２０６１８", "1531420618\0" })
         {
             headers["X-Slack-Request-Timestamp"] = time;
             Assert.Equal("The timestamp is not a Unix time.", Check(slack, headers));
@@ -164,6 +165,41 @@ public sealed class WebhookVerifierTests
         Assert.Equal("The signature does not match the body and the secret.", Check(verifier, headers, "{timestamp}"u8.ToArray(), secret, 1700000010));
     }
 
+    private const string TestSecret = "synthetic";
+    private const string NoSeparator = "The signed content has no separator between the timestamp and the body, so the timestamp must be in milliseconds.";
+
+    private static string? Check(string template, string time, string body, long now, string signed)
+    {
+        byte[] mac = HMACSHA256.HashData(Encoding.UTF8.GetBytes(TestSecret), Encoding.UTF8.GetBytes(signed));
+        return Check(WebhookVerifier.Custom("X-Mac", null, default, default, "X-Time", template, default),
+            new Dictionary<string, string> { ["X-Mac"] = Convert.ToHexString(mac), ["X-Time"] = time }, Encoding.UTF8.GetBytes(body), [TestSecret], now);
+    }
+
+    // Each pair of a time and a body gives the same signed text and is inside the replay window at its own time.
+    [Theory]
+    [InlineData("{timestamp}{body}", "1700000000123hello", "1700000000", "123hello", 1700000010, "1700000000123", "hello", 1700000010)]
+    [InlineData("v1:{timestamp}0{body}", "v1:17000000000120hello", "1700000000", "120hello", 1700000010, "1700000000012", "hello", 1700000010)]
+    [InlineData("{body}{timestamp}", "n=1701700000000", "1700000000", "n=170", 1700000010, "1701700000000", "n=", 1701700010)]
+    public void DigitsCannotMoveBetweenTheTimestampAndTheBody(string template, string signed, string shortTime, string body, long now,
+        string longTime, string otherBody, long later)
+    {
+        Assert.Equal(NoSeparator, Check(template, shortTime, body, now, signed));
+        Assert.Null(Check(template, longTime, otherBody, later, signed));
+        // Seconds with three zeros before them have 13 digits too.
+        string zeros = "000" + shortTime;
+        Assert.Equal(NoSeparator, Check(template, zeros, "", now, template.Replace("{timestamp}", zeros).Replace("{body}", "")));
+    }
+
+    [Theory]
+    [InlineData("{timestamp}.{body}")]
+    [InlineData("{body}\n0{timestamp}")]
+    [InlineData("{timestamp}/1{body}")]
+    public void ASeparatorLeavesTheUnitToTheSender(string template)
+    {
+        foreach (string time in new[] { "1700000000", "1700000000123" })
+            Assert.Null(Check(template, time, "123", 1700000010, template.Replace("{timestamp}", time).Replace("{body}", "123")));
+    }
+
     [Theory]
     [InlineData("", null, null)]
     [InlineData("X-Mac", null, "{timestamp}.{body}")]
@@ -184,6 +220,16 @@ public sealed class WebhookVerifierTests
     {
         var error = Assert.Throws<SignatureSettingsException>(() => WebhookVerifier.For(preset).Secret(secret));
         Assert.Equal("The shared secret is empty or does not match its encoding.", error.Message);
+    }
+
+    [Fact]
+    public void APublicKeyIsNoWebhookSecret()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string der = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        foreach (var preset in new[] { WebhookPreset.GitHub, WebhookPreset.StandardWebhooks })
+            foreach (string text in new[] { der, Convert.ToBase64String(Encoding.UTF8.GetBytes(key.ExportSubjectPublicKeyInfoPem())) })
+                Assert.Contains("key document", Assert.Throws<SignatureSettingsException>(() => WebhookVerifier.For(preset).Secret(text)).Message);
     }
 
     [Fact]

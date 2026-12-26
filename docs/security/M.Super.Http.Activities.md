@@ -59,7 +59,8 @@ SHA-1 thumbprint only finds a certificate in its store. SHA-256 names cache entr
 cache file.
 
 The signature activities use RSA and ECDSA with SHA-256, SHA-384 or SHA-512, and HMAC-SHA-256, HMAC-SHA-384 or HMAC-SHA-512. The author lists the algorithms that a token can
-have. `none` does not exist, and a PEM text or a JSON Web Key is refused as a shared secret. HMAC values are compared in constant time.
+have. `none` does not exist. A public key or a certificate in PEM, DER or JSON Web Key form is refused as a shared secret, also as Base64,
+Base64Url or Hex text. HMAC values are compared in constant time.
 See the [inventory](cryptography.md#inventory).
 
 ## When it fails

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Super.Extensions;
@@ -29,7 +30,6 @@ internal static class JwtAlgorithms
     internal static byte[] Secret(JwtAlgorithm algorithm, string? text, SecretEncoding encoding)
     {
         byte[] secret = SecretText.Decode(text, encoding);
-        SecretText.RefuseKeyDocument(text!);
         int least = algorithm switch { JwtAlgorithm.HS256 => 32, JwtAlgorithm.HS384 => 48, _ => 64 };
         return secret.Length >= least ? secret
             : throw new SignatureSettingsException($"The shared secret for {algorithm} needs at least {least} bytes.");
@@ -72,20 +72,23 @@ internal sealed class JwtPublicKey(RSAParameters? rsa, ECParameters? curve, stri
         if (algorithm != null && algorithm != wanted.ToString()) return false;
         try
         {
-            if (rsa is { } modulus)
+            if (rsa is { } numbers)
             {
-                using var key = RSA.Create(modulus);
+                // With the exponent 1 a signature is only the padded hash, so everyone could make one.
+                if (new BigInteger(numbers.Exponent, isUnsigned: true, isBigEndian: true) <= 1) return false;
+                using var key = RSA.Create(numbers);
                 return wanted.Fits(key) && withRsa(key);
             }
             using var point = ECDsa.Create(curve!.Value);
             return wanted.Fits(point) && withCurve(point);
         }
-        catch (CryptographicException) { return false; }
+        // Each system throws something else for a key that it cannot use. Such a key verifies nothing and hides no other key of the set.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
     internal static JwtPublicKey FromPem(string text)
     {
-        const string message = "The public key is not a PEM public key or a JSON Web Key Set.";
+        const string message = "The public key is not a usable PEM public key or JSON Web Key Set.";
         if (text.Contains("PRIVATE KEY", StringComparison.Ordinal))
             throw new SignatureSettingsException("Pass only the public key. A private key does not belong in this step.");
         try
@@ -94,14 +97,14 @@ internal sealed class JwtPublicKey(RSAParameters? rsa, ECParameters? curve, stri
             key.ImportFromPem(text);
             return new(key.ExportParameters(false), null);
         }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException) { }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
         try
         {
             using var key = ECDsa.Create();
             key.ImportFromPem(text);
             return new(null, key.ExportParameters(false));
         }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException) { throw new SignatureSettingsException(message); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { throw new SignatureSettingsException(message); }
     }
 }
 
