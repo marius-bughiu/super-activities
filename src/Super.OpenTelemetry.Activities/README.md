@@ -82,7 +82,7 @@ Names and values pass the redaction policy. See the [guide](https://github.com/m
 ## Measure jobs, activities and transactions
 
 The same address receives metrics: the duration of activities, jobs and queue transactions, exceptions by type,
-transactions by queue and status, and retry attempts. They count every activity, also those that the trace leaves out.
+transactions by queue and status, and retry attempts. They also count activities that the trace leaves out, except at the capture level `Off`.
 
 - **Record Metric** records a value of your own, such as an amount, as a histogram or a gauge.
 - **Increment Counter** adds to a sum, such as processed pages.

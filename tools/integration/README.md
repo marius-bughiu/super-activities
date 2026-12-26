@@ -33,8 +33,8 @@ The same job sends the [metrics](../../docs/metrics.md) of 21 jobs to the OTLP r
 after another and some at the same time. The [test](../../tests/Super.OpenTelemetry.Activities.Tests/PrometheusTests.cs)
 then asks Prometheus for the sums and for the number of series. Two more tests send an export of several requests, a request whose
 answer gets lost and a gauge of two jobs. To run it locally, use the commands above with the service
-`prometheus` and the filter `FullyQualifiedName~PrometheusTests`. Prometheus is licensed under Apache-2.0. This check was
-written without the program and had not run on 2026-12-25.
+`prometheus` and the filter `FullyQualifiedName~PrometheusTests`. Prometheus is licensed under Apache-2.0. The check
+passed on 2026-12-26.
 
 ## Kafka and RabbitMQ
 

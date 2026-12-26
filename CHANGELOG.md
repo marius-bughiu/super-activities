@@ -38,7 +38,7 @@ for affected and patched versions.
   and **Check Activity Runs** checks a flight recording. Try the [test cases](samples/test-cases/README.md).
 - [Metrics](docs/metrics.md) of activities, faults, jobs, queue transactions and retries go from M.Super.OpenTelemetry.Activities to any
   OTLP backend, also to Prometheus without a series per job. **Record Metric**, **Increment Counter** and `SuperCode` add your own
-  values. A run with a real Prometheus and on a Robot is
+  values. A run on a Robot is
   [not verified yet](docs/robot-compatibility.md#verify-metrics). Try the [sample](samples/metrics/README.md).
 - [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
   spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
