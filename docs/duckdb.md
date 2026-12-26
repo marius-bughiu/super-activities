@@ -104,6 +104,7 @@ SET autoinstall_known_extensions = false;
 SET autoload_known_extensions = false;
 SET allow_community_extensions = false;
 SET allowed_directories = ['/data/in'];
+SET temp_directory = '/data/tmp';
 SET enable_external_access = false;
 SET lock_configuration = true;
 ```
@@ -116,7 +117,12 @@ SET lock_configuration = true;
 | Change a setting | Refused |
 | Write to another folder with `COPY` or `ATTACH` | Refused |
 | Write to the allowed folder with `COPY` or `ATTACH` | **Works, and replaces an existing file** |
+| Read or write in the temporary folder | **Works, and replaces an existing file** |
 
+- DuckDB adds its `temp_directory` to the allowed folders. Without that setting it is `.tmp` in the working directory for a
+  database in memory, and a query could read and write there. Use an empty folder for this query only, and set it before
+  `enable_external_access`, because DuckDB refuses the change later. With an empty string no folder is added, but a
+  sort that does not fit into `memory_limit` fails.
 - `access_mode=READ_ONLY` protects only the tables of a DuckDB database. `COPY` still wrote files, and a database in memory
   cannot be opened in this mode.
 - DuckDB.NET did not accept `allowed_directories` in the connection string in the two forms that we tried. A provider for
