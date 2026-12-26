@@ -260,6 +260,14 @@ public sealed class PolicyRunTests : IDisposable
     }
 
     [Fact]
+    public void APolicyCanBlockARunThatCannotAttachWithoutTheHelpOfTheOperator()
+    {
+        _fixture.Publish(new Dictionary<string, object> { [E + "FailJobOnAttachFailure"] = true, [E + "RequiredExtensionTypes"] = new[] { typeof(PolicySink).FullName! } });
+        Assert.IsType<SuperAttachException>(Run(new() { [E + "RedactionPolicy"] = "{" }));
+        Assert.Equal("True", Field(Assert.Single(_sink.Records), SecurityRecord.Prefix + "policy_blocked"));
+    }
+
+    [Fact]
     public void WithoutAPolicyAFailedAttachReportsNothingMore()
     {
         MachineConfiguration.Source = MachineConfiguration.EmptySource;

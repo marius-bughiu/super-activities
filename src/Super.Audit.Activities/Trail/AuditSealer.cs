@@ -23,8 +23,9 @@ internal sealed class AuditSealer
     // Whether this run left closed segments in the spool that it can try again, and when.
     private volatile bool _left;
     private long _recoverAt, _retryAt;
-    // How many of the waiting segments the current attempt has.
+    // How many of the waiting segments the current attempt has, and its last delivery to each store.
     private int _current;
+    private volatile Task<bool>[] _sent = [];
     private volatile bool _closing;
     private readonly HashSet<string> _warned = [];
     private long _stampAfter;
@@ -69,8 +70,11 @@ internal sealed class AuditSealer
         // Leave the caller time to log before its own limit ends.
         limit -= TimeSpan.FromMilliseconds(200);
         if (_work.Wait(limit / 2)) return;
-        // A store that does not answer must not keep the last segments from another one. The last attempt has all of them.
-        lock (_waiting) if (_waiting.Count > _current) _restart.Cancel();
+        // A store that does not answer must not keep the last segments from one that has nothing else to do. The last attempt has all of them.
+        bool more;
+        lock (_waiting) more = _waiting.Count > _current;
+        int busy = _sent.Count(static delivery => !delivery.IsCompleted);
+        if (more && busy > 0 && busy < _stores.Length) _restart.Cancel();
         if (_work.Wait(limit / 2)) return;
         Warn();
         _stop.Cancel();
@@ -191,7 +195,7 @@ internal sealed class AuditSealer
     private async Task DeliverAsync(Segment[] segments, HashSet<string> failed, CancellationToken stop)
     {
         var stores = _stores.Where(store => !failed.Contains(store.Place)).ToArray();
-        var sent = Array.ConvertAll(stores, _ => Task.FromResult(true));
+        var sent = _sent = Array.ConvertAll(stores, _ => Task.FromResult(true));
         try
         {
             foreach (var segment in segments)
@@ -210,7 +214,7 @@ internal sealed class AuditSealer
         }
     }
 
-    private static async Task<bool> SendAsync(Task<bool> before, (IAuditStore Store, string Place) to, Segment segment, (Guid Chain, int Checkpoint) id, CancellationToken stop)
+    private async Task<bool> SendAsync(Task<bool> before, (IAuditStore Store, string Place) to, Segment segment, (Guid Chain, int Checkpoint) id, CancellationToken stop)
     {
         if (!await before.ConfigureAwait(false)) return false;
         try
@@ -227,9 +231,14 @@ internal sealed class AuditSealer
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
         lock (segment)
-            try { segment.Mark(to.Place); }
-            // On a full disk only this process remembers it.
-            catch (IOException) { }
+            try
+            {
+                segment.Mark(to.Place);
+                // At once, so that only what is missing somewhere is left if the run ends here.
+                if (IsDelivered(segment)) segment.Delete();
+            }
+            // On a full disk only this process remembers it. Who takes a complete file over deletes it.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return true;
     }
 

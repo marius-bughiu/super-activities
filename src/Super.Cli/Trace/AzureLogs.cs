@@ -13,13 +13,16 @@ internal sealed class AzureLogs(AzureLogs.Store store, Guid resource, int days, 
     /// <summary>One query can return 500,000 records and about 100 MB. This is far below both.</summary>
     internal const int MaxRecords = 20_000;
 
-    /// <summary>The names of one service. Its address is also the audience of the token.</summary>
-    internal sealed record Store(string Service, string Path, string Jobs, string Activities, string Faults,
+    /// <summary>
+    /// The names of one service. Audience is what a token is for. Log Analytics answers at a new address, but its tokens are for the
+    /// older one, as in Azure.Monitor.Query.Logs.
+    /// </summary>
+    internal sealed record Store(string Service, string Audience, string Path, string Jobs, string Activities, string Faults,
         string Time, string Id, string Parent, string Name, string Success, string Duration, string Bag, string Version, string Type, string Message);
 
-    internal static readonly Store ApplicationInsights = new("https://api.applicationinsights.io", "v1/apps", "requests", "dependencies", "exceptions",
+    internal static readonly Store ApplicationInsights = new("https://api.applicationinsights.io", "https://api.applicationinsights.io", "v1/apps", "requests", "dependencies", "exceptions",
         "timestamp", "id", "operation_ParentId", "name", "success", "duration", "customDimensions", "application_Version", "type", "outerMessage");
-    internal static readonly Store LogAnalytics = new("https://api.loganalytics.azure.com", "v1/workspaces", "AppRequests", "AppDependencies", "AppExceptions",
+    internal static readonly Store LogAnalytics = new("https://api.loganalytics.azure.com", "https://api.loganalytics.io", "v1/workspaces", "AppRequests", "AppDependencies", "AppExceptions",
         "TimeGenerated", "Id", "ParentId", "Name", "Success", "DurationMs", "Properties", "AppVersion", "ExceptionType", "OuterMessage");
 
     // The exporter needs a message, so the package sends this one instead of none.
@@ -84,7 +87,7 @@ internal sealed class AzureLogs(AzureLogs.Store store, Guid resource, int days, 
     {
         var service = new Uri(store.Service);
         AccessToken access;
-        try { access = await credential.GetTokenAsync(new([store.Service + "/.default"]), token); }
+        try { access = await credential.GetTokenAsync(new([store.Audience + "/.default"]), token); }
         catch (AuthenticationFailedException)
         {
             // The original text can name accounts, tenants and folders.

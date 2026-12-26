@@ -103,6 +103,7 @@ internal sealed class Segment : IDisposable
         if (lines.Length == 0 || lines[^1] != '\n') throw new ArgumentException("Append complete lines.", nameof(lines));
         _marks = "";
         Write(lines);
+        _file.Flush(flushToDisk: true);
         Length += lines.Length;
     }
 
@@ -111,10 +112,12 @@ internal sealed class Segment : IDisposable
         _file.SetLength(Length);
         _file.Position = Length;
         _file.Write(text);
-        _file.Flush(flushToDisk: true);
     }
 
-    /// <summary>Remember a word about these lines for whoever takes the file over. It is no part of the content, and other lines remove it.</summary>
+    /// <summary>
+    /// Remember a word about these lines for whoever takes the file over. It is no part of the content, and other lines remove it.
+    /// This does not wait for the disk, so a machine that loses its power can forget the word.
+    /// </summary>
     internal void Mark(string word)
     {
         _marks += "#" + word;
