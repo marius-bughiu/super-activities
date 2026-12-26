@@ -313,6 +313,19 @@ class SentinelTests(unittest.TestCase):
                 self.assertEqual(set(), used - own - columns - {"SuperSecurity_CL"})
                 self.assertLessEqual(set(re.findall(r"\.([A-Z]\w*)", text)), {"AssetName", "FolderPath", "OrchestratorFolderPath", "RequestUrl"})
 
+    def test_a_counting_query_groups_like_its_sigma_rule(self):
+        # One more column can split a group. A suspended job, for example, can continue on another Robot.
+        columns = {column["field"]: column["name"] for column in COLUMNS}
+        pairs = [(name, rule) for name, query in QUERIES.items() for rule in re.findall(r"sigma/(mr_\w+)\.yml", query)]
+        self.assertEqual({name for name in RULES if name.startswith("mr_")}, {rule for _, rule in pairs})
+        for name, rule in pairs:
+            with self.subTest(name):
+                correlation = RULES[rule][0]["correlation"]
+                group, = re.findall(r"\n    by (.+)\n", QUERIES[name])
+                self.assertEqual(", ".join(columns[field] for field in correlation["group-by"]),
+                                 group.replace(f", Period = bin(EventTime, {correlation['timespan']})", ""))
+                self.assertIn(f"let Threshold = {correlation['condition']['gte']};", QUERIES[name])
+
     def test_the_template_deploys_each_query(self):
         template = (FOLDER / "sentinel/rules.bicep").read_text(encoding="utf-8")
         self.assertEqual(sorted(QUERIES), sorted(re.findall(r"loadTextContent\('(\w+)\.kql'\)", template)))

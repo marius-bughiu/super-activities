@@ -851,11 +851,22 @@ read the KQL and SPL queries but do not run them.
 | Check | Expected result |
 | --- | --- |
 | Convert all rules with the Sigma command line tool and the two pipelines | No error, except for the three `mr_` files with the Kusto plugin. The query for `policy_not_enforced.yml` contains `PolicyBlocked == false`. |
-| Load each file of [samples](../detections/samples) into Sentinel and Splunk with times moved to the present, and run its rule or query | Only the records in `match` give a result, and it is the `expected` one |
+| Load the [samples](../detections/samples) into Sentinel and Splunk with the steps below, and run the rule or query of each file | The part `no_match` gives no result, and the part `match` gives the ones in `expected`. In a file without `expected`, a rule with `mr_` gives one result, and any other rule finds each record of `match`. |
 | Deploy `detections/sentinel/rules.bicep` twice, then with `enabled=true` | Eight rules, first off and then on. No rule is there twice. |
 | Install the Splunk add-on and search for events from the HTTP Event Collector and from a file | The same short names on both routes |
 | Change a role, a user, a credential store and a webhook, delete ten assets and start a job from Studio in a test tenant | The names of component, action and source are the ones in the rules. Record how many entries a deletion of several objects writes. |
-| Turn the forwarder off on one robot and run a job | The query for jobs without security events lists the job, and after a day the other one lists the machine |
+| Turn the forwarder off on a robot that sent events before, and run a job there. One day later, run three more jobs there. | The query for jobs without security events lists each job in the hour that begins ten minutes after the event of its end arrived. After the three jobs, the query for quiet robots lists the machine. |
+
+Most queries look at the time at which a record arrives, so the samples give wrong results if you load everything at once.
+Use a test workspace and a test index.
+
+1. Load each part of a file alone into an empty table or index. The parts use the same names of jobs, machines and users.
+2. Move all times of a part by the same number of whole hours, so that its last record is less than one hour old. The counting
+   rules use fixed periods, and another shift can split a group.
+3. In the files that start with `new_`, load the older days first and the last day more than one hour later. The queries take
+   everything that arrived within the last hour as new.
+4. Run the rule or query for the last 14 days and within one hour after the last record arrived. For
+   `jobs_without_security_events`, wait ten minutes first. The query gives the events of a job this time to arrive.
 
 ## Verify OpenTelemetry traces
 

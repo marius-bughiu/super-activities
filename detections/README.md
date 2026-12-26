@@ -148,8 +148,8 @@ rules, for example the role **Microsoft Sentinel Contributor**. Events that arri
 3. The rules are off. Turn on the ones that fit in the list of analytics rules, or deploy again with `enabled=true`. A deployment
    sets every rule again and replaces your changes in the portal. Without `enabled=true` it also turns the rules off.
 
-The rules run every hour, and the one for quiet robots once a day. They look at the time of arrival, because Orchestrator events come later than
-the action. An event that arrives twice can cause a second alert.
+The rules run every hour, and the one for quiet robots once a day. The hourly ones look at the time of arrival, because Orchestrator events come
+later than the action. An event that arrives twice can cause a second alert.
 
 ### Install them in Splunk
 
@@ -186,6 +186,7 @@ An alert appears under **Triggered Alerts**. Add an action if you want a message
 
 1. Edit the rule and its file in [samples](samples). A sample has complete records in `match` and `no_match`. For the native queries, `now` is the
    time at which the query runs, each record arrives at its own time, and `expected` is the job, machine, host or asset in the result.
+   To load the samples into Sentinel or Splunk, follow [these steps](../docs/robot-compatibility.md#verify-the-detection-rules).
 2. Run the tests from the root of the repository. They need Python 3 and [yq](https://github.com/mikefarah/yq) version 4.
 
    ```sh

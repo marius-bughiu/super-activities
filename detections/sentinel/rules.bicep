@@ -90,7 +90,7 @@ var rules = [
     file: 'repeated_credential_failures'
     query: loadTextContent('repeated_credential_failures.kql')
     name: 'UiPath process failed to read credentials repeatedly'
-    description: 'Steps of one process failed at least five times within ten minutes to read a credential, an asset or a secret. Check the steps and the permissions of the robot account.'
+    description: 'Steps of one process on one machine failed at least five times within ten minutes to read a credential, an asset or a secret. Check the steps and the permissions of the robot account.'
     severity: 'Medium'
     frequency: 'PT1H'
     period: 'P1D'
