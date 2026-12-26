@@ -115,6 +115,8 @@ case-insensitive hosts.
 | [`Super.Diagnostics.RunSummary.Enabled`](run-summary.md#turn-it-on) | `SUPER_DIAGNOSTICS_RUN_SUMMARY_ENABLED` |
 | [`Super.OpenTelemetry.Endpoint`](opentelemetry.md#settings) | `SUPER_OPENTELEMETRY_ENDPOINT`, then `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, then `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `Super.OpenTelemetry.Headers` | `SUPER_OPENTELEMETRY_HEADERS`, then `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, then `OTEL_EXPORTER_OTLP_HEADERS` |
+| [`Super.OpenTelemetry.Preset`](opentelemetry-backends.md) | `SUPER_OPENTELEMETRY_PRESET` |
+| `Super.OpenTelemetry.ApiKey` | `SUPER_OPENTELEMETRY_API_KEY` |
 | `Super.OpenTelemetry.AllowPlainHttp` | `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP` (environment or machine file only) |
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
@@ -161,8 +163,8 @@ routing key. Existing projects keep working. Treat the destination as sensitive
 and prefer an environment variable or an asset reference. A service principal
 credential is separate. Use a protected job variable, a credential input or an
 asset provider for it. Literal client secrets in Studio, JSON or the plain
-Configuration dictionary are ignored. The same rule applies to the request
-headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key), to the
+Configuration dictionary are ignored. The same rule applies to the API key and the
+request headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key), to the
 [Splunk token](splunk.md#the-token) and to the secrets of the [audit trail](audit-trail.md#settings).
 
 ## Supply assets from the workflow

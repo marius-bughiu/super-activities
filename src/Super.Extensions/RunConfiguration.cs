@@ -30,6 +30,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private const string ClientSecret = "Super.AppInsights.ClientSecret";
     // The sink depends on this assembly. Collector headers usually carry an API key.
     internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
+    internal const string OtlpApiKey = "Super.OpenTelemetry.ApiKey";
     internal const string SplunkToken = "Super.Siem.Splunk.Token";
     // So does the audit trail. Its other settings belong to the operator and are not secret.
     internal static readonly HashSet<string> AuditCredentials = new(StringComparer.OrdinalIgnoreCase)
@@ -381,6 +382,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || key.Equals(SplunkToken, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(OtlpApiKey, StringComparison.OrdinalIgnoreCase) ||
             AuditCredentials.Contains(key) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||

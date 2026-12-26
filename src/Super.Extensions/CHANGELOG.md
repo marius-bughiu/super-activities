@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- The API key of the [OpenTelemetry presets](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md)
+  is a credential. Super ignores a literal in the project settings, and SUPER-006 reports it.
 - The project setting **Test profile** turns on fault injection and whole-run recordings for tests. It is off by
   default. Each run with it logs a warning, and only Project Settings can turn it on. See the
   [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/testing-activities.md#turn-on-the-test-profile).

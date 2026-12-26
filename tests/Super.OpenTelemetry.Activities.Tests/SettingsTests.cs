@@ -382,7 +382,7 @@ public sealed class SettingsTests
             ((int)absent.Timeout.TotalMilliseconds, (int)absent.FlushTimeout.TotalSeconds, absent.Compress ? "gzip" : "none"));
     }
 
-    private sealed class SettingsRecorder : IActivitiesSettingsService
+    internal sealed class SettingsRecorder : IActivitiesSettingsService
     {
         internal List<SettingsCategory> Categories { get; } = [];
         internal List<SettingDescriptionBase> Settings { get; } = [];

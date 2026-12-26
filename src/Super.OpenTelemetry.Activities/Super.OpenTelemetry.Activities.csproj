@@ -16,6 +16,8 @@
   <ItemGroup>
     <None Remove="Resources/ActivitiesMetadata.json" />
     <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <None Remove="Resources/Presets.json" />
+    <EmbeddedResource Include="Resources/Presets.json" />
     <EmbeddedResource Include="Resources/Icons/*.svg" />
   </ItemGroup>
 </Project>

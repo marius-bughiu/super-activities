@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Presets for OpenTelemetry backends](docs/opentelemetry-backends.md) in M.Super.OpenTelemetry.Activities supply the paths
+  and the header for the key. Select one for a Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic,
+  Dynatrace, Elastic, Splunk Observability, Sentry or Prometheus, and enter the address and the key.
 - [`super access usage-report`](docs/access-report.md) lists the systems that each process used, with counts and the first
   and last time, from the security events of a SIEM or a file. With the grants of Orchestrator it finds access of robot accounts
   that no event used. The CSV files can go into an access review. Live systems are

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select a [preset](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-backends.md) for the
+  OpenTelemetry Collector, Azure Monitor, Datadog, Grafana Cloud, Honeycomb, New Relic, Dynatrace, Elastic, Splunk
+  Observability, Sentry or Prometheus. It supplies the path, the header for the key and fixed headers. The new settings are
+  **Preset** and **API key asset**, or `SUPER_OPENTELEMETRY_PRESET` and `SUPER_OPENTELEMETRY_API_KEY`. All other settings and
+  variables win over the preset. Nothing changes without one.
 - Add your own spans with [Start Span, Add Span Attributes, Add Span Event and Record Exception](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md).
   They work with every destination for spans, also with Application Insights alone. A failed body gives the span the
   status Error and the exception continues unchanged. Stack traces are never sent. A workflow that contains one of
