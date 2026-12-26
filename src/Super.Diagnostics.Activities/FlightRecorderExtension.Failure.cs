@@ -67,7 +67,9 @@ public sealed partial class FlightRecorderExtension
             // but withhold all text. A part that was cut under the old set shows nothing below.
             evidence = new(evidence.Key, evidence.Time, "unavailable", [], [], true);
         }
-        string? Safe(string? value) => value != null && owner.Configuration != null ? owner.Configuration.Scrub(value) : value;
+        // The policy has filtered every text before, but a handler can have read a secret since then.
+        string? Safe(string? value) => value == null ? null : policy.Redact(owner.Scrub(value));
+        string Label(string value) => Safe(value) ?? ValueRedaction.RedactedValue;
         bool truncated = evidence?.Truncated ?? false;
         string? Clip(string? value)
         {
@@ -86,7 +88,7 @@ public sealed partial class FlightRecorderExtension
         var frames = (evidence?.Path ?? []).Select(frame => new
         {
             frame.DefinitionId, frame.InstanceId,
-            DisplayName = Safe(frame.DisplayName), ActivityType = Safe(frame.ActivityType),
+            DisplayName = Label(frame.DisplayName), ActivityType = Label(frame.ActivityType),
             WorkflowFile = file,
             WorkflowFileUnavailable = file == null ? "Workflow file missing or filtered" : null,
             IdRef = SourceLocation(frame.IdRef),
@@ -94,7 +96,7 @@ public sealed partial class FlightRecorderExtension
         }).ToArray();
         var exceptions = (evidence?.Causes ?? []).Select(cause => new
         {
-            Type = Safe(cause.Type), Message = Safe(cause.Message), Stack = cause.Stack.Select(Safe).ToArray(), cause.Parent
+            Type = Label(cause.Type), Message = Safe(cause.Message), Stack = cause.Stack.Select(Label).ToArray(), cause.Parent
         }).ToArray();
 
         using var history = JsonDocument.Parse(snapshot.Json);
@@ -127,7 +129,7 @@ public sealed partial class FlightRecorderExtension
                     item.Value is null or string or bool or char or byte or sbyte or short or ushort or int or uint
                         or long or ulong or float or double or decimal or DateTime or DateTimeOffset or Guid or TimeSpan);
                 foreach (var (key, value) in policy.WriteProperties(allowed, policy.Format))
-                    values[key] = Clip(Safe(value))!;
+                    values[key] = Clip(Label(value))!;
             }
         }
 

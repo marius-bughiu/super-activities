@@ -115,11 +115,13 @@ public sealed partial class ValueRedaction : IRedactionPolicy
     private bool RepeatsSecret(string text) => _secrets is { IsEmpty: false } secrets &&
         (text.Length > SecretFingerprints.MaxTextLength || SearchTime.FindSecrets(this, secrets, text) is not { Count: 0 });
 
-    // A secret can be a JSON document itself, such as the key of a service account. The rules for names would change a part
-    // of it, and nothing would recognize the rest. Returns the document as the text spells it. Every caller filters the
+    // A secret can be JSON itself, such as the key file of a service account or a part of it. The rules for names would change
+    // one field, and nothing would recognize the rest. Returns the secret as the text spells it. Every caller filters the
     // result like any other text, so in the end one marker stands for the whole text.
     private string? FindJsonSecret(string text) => _secrets is not { IsEmpty: false } secrets ? null :
-        SearchTime.FindSecrets(this, secrets, text)?.Select(match => text.Substring(match.Index, match.Length)).FirstOrDefault(LooksLikeJson);
+        SearchTime.FindSecrets(this, secrets, text)?.Select(match => text.Substring(match.Index, match.Length)).FirstOrDefault(static match =>
+            // Inside one field, each quote has a backslash.
+            LooksLikeJson(match) || match.Replace(@"\\", "").Replace("\\\"", "").Contains('"'));
 
     // Called only for a freshly serialized, typed companion record whose variable
     // text was already filtered by this policy. Running detectors on the entire

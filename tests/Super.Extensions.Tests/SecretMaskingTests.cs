@@ -16,10 +16,10 @@ namespace Super.Extensions.Tests;
 /// <summary>Secret values that a workflow has read leave no Super text, wherever the workflow writes them.</summary>
 public sealed class SecretMaskingTests
 {
-    // The second one changes in an address and in JSON text.
-    private const string Secret = "Tr0ub4dor-canary", Special = "p@ss \"w<rd>/canary", Marker = SecretFingerprints.Marker;
+    // The others change in an address and in JSON text.
+    private const string Secret = "Tr0ub4dor-canary", Special = "p@ss \"w<rd>/canary", Foreign = "Größe+Schlüssel \U0001F511/50%2F\\n", Marker = SecretFingerprints.Marker;
 
-    public static TheoryData<string> Secrets => [Secret, Special];
+    public static TheoryData<string> Secrets => [Secret, Special, Foreign];
 
     // ---------- the set of values
 
@@ -35,6 +35,10 @@ public sealed class SecretMaskingTests
         Assert.Equal($"https://host/?q={Marker}&n=1", known.Mask($"https://host/?q={Uri.EscapeDataString(secret)}&n=1"));
         Assert.Equal($"q={Marker}", known.Mask($"q={WebUtility.UrlEncode(secret)}"));
         Assert.Equal($"q={Marker}", known.Mask($"q={System.Web.HttpUtility.UrlEncode(secret)}"));
+        // .NET shows an address with some of its escapes only. Another program can escape every character and mix the case.
+        Assert.Equal($"https://host/?q={Marker}&n=1", known.Mask(new Uri($"https://host/?q={Uri.EscapeDataString(secret)}&n=1").ToString()));
+        string all = string.Concat(System.Text.Encoding.UTF8.GetBytes(secret).Select((value, i) => "%" + value.ToString(i % 2 == 0 ? "x2" : "X2")));
+        Assert.Equal($"50% of {Marker}%zz", known.Mask($"50% of {all}%zz"));
         Assert.Equal($$"""{"a":"{{Marker}}","b":1}""", known.Mask(json));
         Assert.Equal(secret[..^1], known.Mask(secret[..^1]));
         Assert.Equal(secret.ToUpperInvariant(), known.Mask(secret.ToUpperInvariant()));
@@ -44,7 +48,7 @@ public sealed class SecretMaskingTests
     public void OnlyValuesOfEightCharactersOrMoreAreMasked()
     {
         var known = new SecretFingerprints();
-        foreach (object? value in new object?[] { null, "", "1234567", "         ", 12345678, SafeCaptureTests.SecureText("1234567"), new NetworkCredential("long-user-name", "1234567") })
+        foreach (object? value in new object?[] { null, "", "1234567", "         ", "+++++++++", 12345678, SafeCaptureTests.SecureText("1234567"), new NetworkCredential("long-user-name", "1234567") })
             known.Add(value);
         Assert.True(known.IsEmpty);
         known.Add("12345678");
@@ -77,6 +81,8 @@ public sealed class SecretMaskingTests
         Assert.True(known.Overflowed);
         Assert.False(Knows("secret value 0001"));
         Assert.True(Knows("secret value 0000") && Knows("secret value 0002") && Knows("one more value"));
+        for (int i = 0; i < SecretFingerprints.MaxValues; i++) known.Add($"newer value {i:D4}");
+        Assert.False(Knows("secret value 0000") || Knows("one more value"));
         bool Knows(string value) => known.Mask(value) == Marker;
     }
 
@@ -156,16 +162,20 @@ public sealed class SecretMaskingTests
         Assert.True(policy.Counts[SecretFingerprints.Detector] >= 8);
     }
 
-    // JSON can spell each character as an escape, and a JSON text can hold another one. Everything around the value stays.
+    // JSON and addresses can spell each character as an escape, and one can hold the other. Everything around the value stays.
     [Theory]
     [InlineData("""failed {"url":"\u0061bcdefgh","path":"C:\\temp"}""", """failed {"url":"[redacted:secret]","path":"C:\\temp"}""")]
     [InlineData("""sent {"body":"{\"url\":\"x\\u0061bc\\u0064efgh\"}"} twice""", """sent {"body":"{\"url\":\"x[redacted:secret]\"}"} twice""")]
     [InlineData(@"C:\exports\abcdefgh\", @"C:\exports\[redacted:secret]\")]
     [InlineData(@"cut to \u0061bcdefgh", "cut to [redacted:secret]")]
+    [InlineData(@"sent {""url"":""https:\/\/host\/?q=%61bcd\u0025%36%35fgh\u0026n=1""} twice", @"sent {""url"":""https:\/\/host\/?q=[redacted:secret]\u0026n=1""} twice")]
+    [InlineData("?body=%7B%22q%22%3A%22%5Cu0061bcdefgh%22%7D", "?body=%7B%22q%22%3A%22[redacted:secret]%22%7D")]
+    // A form has a plus sign for a space.
+    [InlineData("?q=one+two%2Bthree%20four+5", "?q=[redacted:secret]+5")]
     [InlineData(@"C:\exports\", @"C:\exports\")]
-    public void AValueIsFoundBehindTheEscapesOfJson(string text, string expected)
+    public void AValueIsFoundBehindEscapes(string text, string expected)
     {
-        var (policy, run) = Known(null, "abcdefgh");
+        var (policy, run) = Known(null, "abcdefgh", "one two+three four");
         Assert.Equal(expected, policy.Redact(text));
         Assert.Equal(expected, run.Scrub(text));
     }
@@ -199,6 +209,17 @@ public sealed class SecretMaskingTests
             Assert.DoesNotContain("canary", policy.Serialize(value));
         // The same names in another text are no secret.
         Assert.Contains("other", policy.Format("""{"password":"x","note":"other"}"""));
+    }
+
+    // A secret can be a part of a JSON text and reach over several fields. A quote inside one field has a backslash.
+    [Fact]
+    public void AValueThatIsAPartOfAJsonTextLeavesNoPart()
+    {
+        const string json = """{"password":"synthetic-pass","note":"vault-canary-value","count":1}""";
+        var (policy, _) = Known(null, """synthetic-pass","note":"vault-canary-value""", Special);
+        Assert.Equal(Marker, policy.Redact(json));
+        Assert.Equal(JsonSerializer.Serialize(new { reply = Marker, count = 1 }), policy.Redact(JsonSerializer.Serialize(new { reply = json, count = 1 })));
+        Assert.Equal(JsonSerializer.Serialize(new { reply = Marker, count = 1 }), policy.Redact(JsonSerializer.Serialize(new { reply = Special, count = 1 })));
     }
 
     [Fact]

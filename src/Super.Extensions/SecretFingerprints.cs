@@ -1,11 +1,11 @@
 using System.Activities;
+using System.Buffers;
 using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Super.Extensions;
@@ -40,10 +40,10 @@ internal sealed class SecretFingerprints
     /// <summary>All values of one length. <paramref name="Leaving"/> removes the character that leaves the window.</summary>
     private sealed record Group(int Length, ulong Leaving, Entry[] Entries);
     /// <summary>
-    /// One spelling of a value. Hint is only 20 bits of a rolling hash. It selects the places that are worth an HMAC and
-    /// is too short to calculate the value from it.
+    /// One value. Hint is only 20 bits of a rolling hash. It selects the places that are worth an HMAC and is too short to
+    /// calculate the value from it.
     /// </summary>
-    private sealed record Entry(uint Hint, byte[] Hash, byte[] Value);
+    private sealed record Entry(uint Hint, byte[] Hash);
 
     internal bool IsEmpty => _groups.Length == 0;
 
@@ -64,6 +64,7 @@ internal sealed class SecretFingerprints
             NetworkCredential credential => credential.Password,
             _ => null
         };
+        text = text?.Replace('+', ' '); // See Find.
         if (text is not { Length: >= MinLength } || string.IsNullOrWhiteSpace(text)) return;
 
         lock (_gate)
@@ -91,31 +92,15 @@ internal sealed class SecretFingerprints
                 // A long loop reads new values all the time. The last ones are the most likely to appear again.
                 var oldest = _order[0];
                 _order.RemoveAt(0);
-                entries.RemoveAll(item => item.Entry.Value.AsSpan().SequenceEqual(oldest));
+                entries.RemoveAll(item => item.Entry.Hash.AsSpan().SequenceEqual(oldest));
                 Overflowed = true;
             }
             _order.Add(id);
-            foreach (var spelling in Spellings(text)) entries.Add((spelling.Length, new(Hint(spelling), Hash(spelling), id)));
+            entries.Add((text.Length, new(Hint(text), id)));
             _groups = [.. entries.GroupBy(static item => item.Length)
                 .Select(group => new Group(group.Key, Power(group.Key), [.. group.Select(static item => item.Entry)]))];
             Interlocked.Increment(ref _generation);
         }
-    }
-
-    // A workflow often joins a value into an address or into JSON text.
-    private static HashSet<string> Spellings(string text)
-    {
-        var spellings = new HashSet<string>(StringComparer.Ordinal) { text };
-        try
-        {
-            spellings.Add(Uri.EscapeDataString(text));
-            spellings.Add(WebUtility.UrlEncode(text));
-            spellings.Add(System.Web.HttpUtility.UrlEncode(text)); // Lowercase digits.
-            spellings.Add(JavaScriptEncoder.Default.Encode(text));
-            spellings.Add(JavaScriptEncoder.UnsafeRelaxedJsonEscaping.Encode(text));
-        }
-        catch (Exception ex) when (ex is ArgumentException or FormatException) { } // Half of a surrogate pair.
-        return spellings;
     }
 
     /// <summary>
@@ -136,9 +121,9 @@ internal sealed class SecretFingerprints
     }
 
     /// <summary>
-    /// The places that repeat a known value, in order and without overlaps. JSON can spell any character as an escape, also
-    /// inside a text that holds JSON itself, so each level of escapes is read and searched too. Null if the time ended
-    /// before all of the text was checked.
+    /// The places that repeat a known value, in order and without overlaps. JSON and addresses can spell any character as an
+    /// escape, and one can hold the other, so each level of escapes is read and searched too. Null if the time ended before
+    /// all of the text was checked.
     /// </summary>
     internal IReadOnlyList<RedactionMatch>? Find(string text, Func<bool> expired)
     {
@@ -147,39 +132,59 @@ internal sealed class SecretFingerprints
         int[]? places = null;
         while (true)
         {
+            // An address can have a plus sign for a space, so both count as the same character.
+            string plain = text.Replace('+', ' ');
             foreach (var group in groups)
-                if (group.Length <= text.Length && !Search(text, places, group, expired, found)) return null;
-            if (!Unescape(ref text, ref places)) return Merge(found);
+                if (group.Length <= plain.Length && !Search(plain, places, group, expired, found)) return null;
+            if (!Unescape('\\', ref text, ref places) && !Unescape('%', ref text, ref places)) return Merge(found);
             if (expired()) return null;
         }
     }
 
-    // Read one level of escapes. A place is where a character of the text begins in the original one. Returns false if the
-    // text has no escape.
-    private static bool Unescape(ref string text, ref int[]? places)
+    // Read one level of the escapes that begin with this character. A place is where a character of the text begins in the
+    // original one. Returns false if the text has no such escape.
+    private static bool Unescape(char first, ref string text, ref int[]? places)
     {
-        if (!text.Contains('\\')) return false;
+        if (!text.Contains(first)) return false;
         var plain = new StringBuilder(text.Length);
         var from = new int[text.Length + 1];
-        for (int i = 0; i < text.Length; i++)
+        Span<char> read = stackalloc char[2];
+        for (int i = 0; i < text.Length;)
         {
-            from[plain.Length] = places?[i] ?? i;
-            char c = text[i];
-            if (c == '\\' && i + 1 < text.Length)
+            var (length, count) = text[i] != first ? default : first == '%' ? ReadAddress(text.AsSpan(i), read) : ReadJson(text.AsSpan(i), read);
+            if (count == 0) (read[0], length, count) = (text[i], 1, 1);
+            foreach (char c in read[..count])
             {
-                // Another character after a backslash is no escape. A path of Windows keeps its own backslashes.
-                int simple = "\"\\/'bfnrt".IndexOf(text[i + 1]);
-                if (simple >= 0) (c, i) = ("\"\\/'\b\f\n\r\t"[simple], i + 1);
-                else if (text[i + 1] == 'u' && i + 5 < text.Length &&
-                    ushort.TryParse(text.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ushort code))
-                    (c, i) = ((char)code, i + 5);
+                from[plain.Length] = places?[i] ?? i;
+                plain.Append(c);
             }
-            plain.Append(c);
+            i += length;
         }
         if (plain.Length == text.Length) return false;
         from[plain.Length] = places?[text.Length] ?? text.Length;
         (text, places) = (plain.ToString(), from);
         return true;
+    }
+
+    // Another character after a backslash is no escape. A path of Windows keeps its own backslashes.
+    private static (int Length, int Count) ReadJson(ReadOnlySpan<char> text, Span<char> read)
+    {
+        int simple = text.Length < 2 ? -1 : "\"\\/'bfnrt".IndexOf(text[1]);
+        if (simple >= 0) read[0] = "\"\\/'\b\f\n\r\t"[simple];
+        else if (text.Length >= 6 && text[1] == 'u' &&
+            ushort.TryParse(text.Slice(2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ushort code)) read[0] = (char)code;
+        else return default;
+        return (simple >= 0 ? 2 : 6, 1);
+    }
+
+    // An address spells the bytes of a character in UTF-8. Programs differ in what they escape and in the case of the digits.
+    private static (int Length, int Count) ReadAddress(ReadOnlySpan<char> text, Span<char> read)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        int count = 0;
+        while (count < 4 && text.Length >= 3 * count + 3 && text[3 * count] == '%' &&
+            byte.TryParse(text.Slice(3 * count + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out bytes[count])) count++;
+        return Rune.DecodeFromUtf8(bytes[..count], out var rune, out int used) == OperationStatus.Done ? (3 * used, rune.EncodeToUtf16(read)) : default;
     }
 
     /// <summary>

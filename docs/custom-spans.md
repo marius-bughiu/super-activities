@@ -109,8 +109,9 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
   them outside. No filter recognizes every sensitive value, so keep sensitive data out.
 - **Credentials that the job reads later.** When the workflow or Super reads another credential, such as an OAuth token,
   Super searches the spans that it still holds for it. A text that repeats the credential becomes `[redacted]`. So does a text
-  that was shortened or masked, or that came from an object, because it could have only a part of the credential. Other texts,
-  numbers and dates stay. What was already sent cannot be changed anymore.
+  that was shortened or masked, or that came from an object, because it could have only a part of the credential. An attribute
+  whose name repeats the credential is left out. Other texts, numbers and dates stay. What was already sent cannot be changed
+  anymore.
 - **Selection.** You asked for a Start Span, so it is sent even if the volume policy leaves out other
   successful activities. It counts towards `perJob` and `perMinute`.
 - **Rules.** An [activity rule](activity-rules.md) or a [capture level](capture-level.md) can hide a Start Span. `Off` and

@@ -43,13 +43,15 @@ the masking for an activity that Super knows as a credential read.
 ## Limits
 
 - **Only values with 8 characters or more are masked.** A shorter value, such as a PIN or `admin`, would also hide
-  ordinary words and numbers. A value of white space only is ignored too.
+  ordinary words and numbers. A value that has only white space or plus signs is ignored too.
 - A longer value that is also an ordinary word or name disappears wherever it occurs.
-- Super finds the exact value, its URL-encoded form and its form in JSON text. It does not find a part of the value,
-  another case, Base64, XML escapes or a hash. A Basic authorization header is Base64, for example.
-- A secret can be a JSON document, such as the key file of a service account. Super finds the whole document. It does not
-  find one field of it or the same data with other spaces. A JSON text that contains the document becomes
-  `[redacted:secret]` as a whole.
+- Super finds the exact value, also if escapes of JSON or of a URL in UTF-8 stand for some of its characters or a plus sign
+  for a space. It does not find a part of the value, another case, Base64, XML escapes or a hash. A Basic authorization
+  header is Base64, for example.
+- A secret can be JSON itself, such as the key file of a service account or several fields of a document. Super finds the
+  whole secret. It does not find one field of it or the same data with other spaces. A JSON text that contains such a secret
+  becomes `[redacted:secret]` as a whole.
+- In the `drop` mode, a diagnostic of Super can still show the rest of a text with the marker.
 - Super remembers the last 256 values of a workflow. After that it forgets the one that the workflow has not read for the
   longest time and writes `SUPER-D054`.
 - A text with more than 1,000,000 characters is not searched. Super withholds it as a whole, and an
@@ -78,7 +80,8 @@ keep this text in memory until its next garbage collection. Super keeps the cred
 the run, because it needs them.
 
 A workflow that reads no secret and has no credential in its settings has no key and no search. With secrets, Super checks
-a text once for each different length. This time counts towards the [one second](telemetry-capture.md#limits) for the searches in one value.
+a text once for each different length, and again for each level of escapes in it. This time counts towards the
+[one second](telemetry-capture.md#limits) for the searches in one value.
 
 ## Find the place
 

@@ -562,7 +562,8 @@ public sealed class CustomSpanTests
         job.Settings[Keys.CaptureArguments] = job.Settings[Keys.CaptureExceptionMessages] = true;
         job.Settings[SecurityActivityMap.SettingKey] = $$"""{"{{SecurityActivityMap.TypeName(typeof(ReadPassword))}}":"credential.read"}""";
         job.Run(Workflow(Work("Open", address), Work("Count", "3 invoices"), Work("Long", cut), Work("Use " + password),
-            Span("Request", Set("address", address), Set("count", "3 invoices"), Set("long", cut)),
+            Span("Request", Set("address", address), Set("count", "3 invoices"), Set("long", cut), Set(password, 1),
+                new AddSpanEvent { EventName = "Sent", Attributes = Rows((password, 1), ("count", 3)) }),
             Catch<Exception>(new Fail(new InvalidOperationException("Refused " + password)) { DisplayName = "Fail" }, _ => new Sequence()),
             new ReadPassword { DisplayName = "Read", Value = password }, Work("Later", address)));
 
@@ -573,6 +574,7 @@ public sealed class CustomSpanTests
         Assert.Equal(Unsure, One(receiver, "Fail").StatusMessage);
         var span = One(receiver, "Request");
         Assert.Equal([Unsure, "3 invoices", Unsure], new[] { "address", "count", "long" }.Select(name => span.Attributes[name]));
+        Assert.Equal("count", Assert.Single(Assert.Single(span.Events).Attributes).Key);
     }
 
     private sealed class ReadPassword : CodeActivity<System.Security.SecureString>
