@@ -262,7 +262,7 @@ public sealed class FailureLifecycleTests : IDisposable
         Assert.False(run.Failed);
     }
 
-    // The policy names the same setting, but a value that the reader refuses stays refused.
+    // The policy names the same setting, but a value that the reader refuses stays refused. The workflow cannot set any of them.
     [Theory]
     [InlineData("RetentionDays", "30", false)]
     [InlineData("IncludeMessages", "true", false)]
@@ -280,10 +280,11 @@ public sealed class FailureLifecycleTests : IDisposable
         policy.Machine[FailureSettings.Prefix + "Directory"] = _folder.FullName;
         FailureSettings? Read(Dictionary<string, string> inputs) =>
             RecorderSettings.Read(new RunConfiguration(inputs: inputs, machine: () => policy.Machine, environment: _ => null)).Failures;
-        var applied = Assert.IsType<FailureSettings>(Read([]));
-        Assert.Equal((3, new FaultDetailOptions(false, false)), (applied.Days, applied.Details));
+        void Applies(FailureSettings? settings) => Assert.Equal((3, new FaultDetailOptions(false, false)), (settings!.Days, settings.Details));
+        Applies(Read([]));
         if (machine) policy.Machine[FailureSettings.Prefix + field] = value;
-        Assert.Null(Read(machine ? [] : new() { [FailureSettings.Prefix + field] = value }));
+        else Applies(Read(new() { [FailureSettings.Prefix + field] = value }));
+        if (machine) Assert.Null(Read([]));
     }
 
     [Fact]

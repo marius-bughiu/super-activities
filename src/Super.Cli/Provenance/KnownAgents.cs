@@ -22,26 +22,26 @@ internal static class KnownAgents
     private static readonly string[] People = ["Co-authored-by", "Co-developed-by", "Signed-off-by"];
     private static readonly string[] Generic = ["ai", "ai *", "llm", "agent", "coding agent", "bot", "*[bot]", "none", "n/a", "tbd", "todo"];
 
-    /// <summary>The agent that wrote or helped with a commit, or null.</summary>
-    internal static string? In(GitCommit commit)
+    /// <summary>The agents that wrote or helped with a commit. The first one stands for all in a report. A name can repeat.</summary>
+    internal static IEnumerable<string> In(GitCommit commit)
     {
-        if ((Person(commit.Author) ?? Person(commit.Committer)) is { } person) return person;
+        if (Person(commit.Author) is { } author) yield return author;
+        if (Person(commit.Committer) is { } committer) yield return committer;
         // A squash merge can carry the trailers of its commits in the middle of the message. So every line counts.
         string[] lines = commit.Message.Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i].Trim();
-            if (All.FirstOrDefault(agent => agent.Lines.Any(text => line.Contains(text, StringComparison.OrdinalIgnoreCase))) is { } made) return made.Id;
+            if (All.FirstOrDefault(agent => agent.Lines.Any(text => line.Contains(text, StringComparison.OrdinalIgnoreCase))) is { } made) yield return made.Id;
             int colon = line.IndexOf(':');
             if (colon <= 0) continue;
             string key = line[..colon].TrimEnd(), value = line[(colon + 1)..].Trim();
             // Git lets a value go on in the next line.
             if (i + 1 < lines.Length && lines[i + 1] is [' ' or '\t', ..] next) value = (value + " " + next.Trim()).Trim();
-            if (All.FirstOrDefault(agent => agent.Trailers.Any(trailer => IsTrailer(trailer, key, value))) is { } known) return known.Id;
-            if (People.Contains(key, StringComparer.OrdinalIgnoreCase) && Person(value) is { } named) return named;
-            if (value.Length != 0 && Marks.Contains(key, StringComparer.OrdinalIgnoreCase)) return Marked(value);
+            if (All.FirstOrDefault(agent => agent.Trailers.Any(trailer => IsTrailer(trailer, key, value))) is { } known) yield return known.Id;
+            if (People.Contains(key, StringComparer.OrdinalIgnoreCase) && Person(value) is { } named) yield return named;
+            if (value.Length != 0 && Marks.Contains(key, StringComparer.OrdinalIgnoreCase)) yield return Marked(value);
         }
-        return null;
     }
 
     private static bool IsTrailer(string trailer, string key, string value)

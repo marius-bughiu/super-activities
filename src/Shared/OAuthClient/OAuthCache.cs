@@ -16,13 +16,15 @@ internal sealed class OAuthCache
     private long _generation;
     private int _active;
 
-    // One acquisition for all callers with the same key. It runs on its own token
-    // because the provider can consume a refresh token or assertion on first use.
+    // One look at the disk and one acquisition for all callers with the same key. It runs on its
+    // own token because the provider can consume a refresh token or assertion on first use.
     // Cancelling one caller must not make the others replay that grant.
     private sealed class Flight(long generation)
     {
         internal long Generation { get; } = generation;
         internal int Callers { get; set; }
+        // Whether the token was on the disk. It can then end too early for a caller that joined with a longer skew.
+        internal bool Stored { get; set; }
         // Never disposed. The last caller can cancel it after the request ended.
         internal CancellationTokenSource Stop { get; } = new();
         internal TaskCompletionSource<OAuthResult> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,14 +53,12 @@ internal sealed class OAuthCache
         {
             Flight? flight;
             bool first = false;
-            long generation;
             lock (_gate)
             {
                 cancellation.ThrowIfCancellationRequested();
-                generation = _generation;
-                if (!_pending.TryGetValue(id, out flight) && _tokens.TryGetValue(id, out var hit) && hit.ExpiresAt - _now() > skew) return hit;
-                if (flight == null && !readDisk)
+                if (!_pending.TryGetValue(id, out flight))
                 {
+                    if (_tokens.TryGetValue(id, out var hit) && hit.ExpiresAt - _now() > skew) return hit;
                     if (_active >= Capacity)
                         throw new InvalidOperationException("Too many concurrent OAuth token requests.");
                     flight = new Flight(_generation);
@@ -66,28 +66,16 @@ internal sealed class OAuthCache
                     _active++;
                     first = true;
                 }
-                if (flight != null) flight.Callers++;
+                flight.Callers++;
             }
-            if (flight == null)
-            {
-                OAuthResult? stored = null;
-                await OnDiskAsync(() => stored = _disk.Read(key), cancellation).WaitAsync(cancellation).ConfigureAwait(false);
-                lock (_gate)
-                {
-                    // A token that was read before the cache was cleared must not come back.
-                    if (generation != _generation) continue;
-                    if (stored != null && stored.ExpiresAt - _now() > skew)
-                    {
-                        Put(_tokens, Capacity, stored, id);
-                        return stored;
-                    }
-                }
-                readDisk = false;
-                continue;
-            }
-            if (first) _ = RunAsync(id, flight, acquire, nextKey);
+            if (first) _ = RunAsync(id, flight, readDisk ? skew : null, acquire, nextKey);
 
-            try { return await flight.Done.Task.WaitAsync(cancellation).ConfigureAwait(false); }
+            try
+            {
+                var result = await flight.Done.Task.WaitAsync(cancellation).ConfigureAwait(false);
+                if (!flight.Stored || result.ExpiresAt - _now() > skew) return result;
+                readDisk = false;
+            }
             // This caller joined after all others had cancelled. Now that the
             // old request has ended, it can acquire with its own resources.
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && flight.Done.Task.IsCanceled) { }
@@ -96,7 +84,7 @@ internal sealed class OAuthCache
     }
 
     // On its own thread, because the wait for a file blocks it.
-    private async Task OnDiskAsync(Action access, CancellationToken cancellation = default)
+    private async Task OnDiskAsync(Action access, CancellationToken cancellation)
     {
         await _diskTurn.WaitAsync(cancellation).ConfigureAwait(false);
         try { await Task.Run(access, CancellationToken.None).ConfigureAwait(false); }
@@ -113,39 +101,19 @@ internal sealed class OAuthCache
         flight.Stop.Cancel();
     }
 
-    private async Task RunAsync((string Key, bool Disk) id, Flight flight,
+    // skew: For the token on the disk, or null to ask the provider at once
+    private async Task RunAsync((string Key, bool Disk) id, Flight flight, TimeSpan? skew,
         Func<CancellationToken, Task<OAuthResult>> acquire, Func<OAuthResult, string?>? nextKey)
     {
         OAuthResult? result = null;
         Exception? failure = null;
         try
         {
-            result = await acquire(flight.Stop.Token).ConfigureAwait(false);
-            string? next = nextKey?.Invoke(result);
-            string[] keys = next == null ? [id.Key] : [id.Key, next];
-            Check();
-            // Keep a complete response even after the last caller has left.
-            // Its grant can be spent. A token without a lifetime is never reused.
-            if (id.Disk && result.ExpiresAt != null)
-                await OnDiskAsync(() =>
-                {
-                    lock (_gate)
-                        if (flight.Generation != _generation) return;
-                    // Clear waits for its turn and then removes what this writes.
-                    _disk.Write(keys, result, _now());
-                }).ConfigureAwait(false);
-            lock (_gate)
+            if (skew != null && await FindAsync(id, flight, skew.Value).ConfigureAwait(false) is { } stored) result = stored;
+            else
             {
-                // The token can have expired while the disk was in use.
-                Check();
-                if (flight.Generation == _generation && result.ExpiresAt != null)
-                    Put(_tokens, Capacity, result, keys.Select(key => (key, id.Disk)).ToArray());
-            }
-
-            void Check()
-            {
-                if (!ValidSize(result) || result.ExpiresAt <= _now())
-                    throw new InvalidOperationException("The OAuth token is invalid or expired.");
+                flight.Stop.Token.ThrowIfCancellationRequested();
+                result = await AcquireAsync(id, flight, acquire, nextKey).ConfigureAwait(false);
             }
         }
         catch (Exception error)
@@ -165,6 +133,53 @@ internal sealed class OAuthCache
         }
         // Mark a failure as observed when no caller is left to receive it.
         _ = flight.Done.Task.Exception;
+    }
+
+    private async Task<OAuthResult> AcquireAsync((string Key, bool Disk) id, Flight flight,
+        Func<CancellationToken, Task<OAuthResult>> acquire, Func<OAuthResult, string?>? nextKey)
+    {
+        var result = await acquire(flight.Stop.Token).ConfigureAwait(false);
+        string? next = nextKey?.Invoke(result);
+        string[] keys = next == null ? [id.Key] : [id.Key, next];
+        Check();
+        // Keep a complete response even after the last caller has left.
+        // Its grant can be spent. A token without a lifetime is never reused.
+        if (id.Disk && result.ExpiresAt != null)
+            await OnDiskAsync(() =>
+            {
+                lock (_gate)
+                    if (flight.Generation != _generation) return;
+                // Clear waits for its turn and then removes what this writes.
+                _disk.Write(keys, result, _now());
+            }, CancellationToken.None).ConfigureAwait(false);
+        lock (_gate)
+        {
+            // The token can have expired while the disk was in use.
+            Check();
+            if (flight.Generation == _generation && result.ExpiresAt != null)
+                Put(_tokens, Capacity, result, keys.Select(key => (key, id.Disk)).ToArray());
+        }
+        return result;
+
+        void Check()
+        {
+            if (!ValidSize(result) || result.ExpiresAt <= _now())
+                throw new InvalidOperationException("The OAuth token is invalid or expired.");
+        }
+    }
+
+    private async Task<OAuthResult?> FindAsync((string Key, bool Disk) id, Flight flight, TimeSpan skew)
+    {
+        OAuthResult? stored = null;
+        await OnDiskAsync(() => stored = _disk.Read(id.Key), flight.Stop.Token).ConfigureAwait(false);
+        lock (_gate)
+        {
+            // A token that was read before the cache was cleared must not come back.
+            if (stored == null || flight.Generation != _generation || !(stored.ExpiresAt - _now() > skew)) return null;
+            Put(_tokens, Capacity, stored, id);
+            flight.Stored = true;
+            return stored;
+        }
     }
 
     internal void Clear(bool disk)

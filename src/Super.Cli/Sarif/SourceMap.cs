@@ -93,7 +93,7 @@ internal sealed class SourceMap
         {
             try
             {
-                foreach (var (activity, displayName, column, end) in XamlWorkflow.SourceLocations(file, SourceFile.Read(file).Text))
+                foreach (var (activity, displayName, column, end, _) in XamlWorkflow.SourceLocations(file, SourceFile.Read(file).Text))
                 {
                     var location = new SourceLocation(uri, activity.Line, column, end, "activity", activity.IdRef);
                     Add(_ids, location.IdRef, location);
