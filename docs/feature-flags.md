@@ -67,10 +67,14 @@ A workflow reads its file or setting once, so all steps see the same flags. The 
 variable therefore needs no new version of the process. A separate workflow, such as an isolated Invoke Workflow File, and a
 workflow that was suspended and loaded again read it again too.
 
-Set **Refresh** to read a file again in a running workflow. It does not read an asset again. The input **Flags** can name up to 16
-different files in one workflow. Another file counts as a broken source.
+Set **Refresh** to read a file again in a running workflow. The later steps then see the new flags too. It does not read an asset
+again.
 
-**Super Initialize** can bring new settings into the workflow. The setting is then read again.
+A step can write the path of a file in different ways. `flags.json`, `./flags.json` and the full path share one version, and so does
+the same file in the setting. Upper and lower case matter only on Linux. A link to a file counts as another file. A workflow can use
+up to 16 different files. One more counts as a broken source.
+
+**Load Configuration** and **Super Initialize** can bring new settings into the workflow. The flags are then read again.
 
 ## Stop a running queue job
 

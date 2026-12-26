@@ -223,8 +223,65 @@ public sealed class FeatureFlagTests : IDisposable
         Assert.Equal((null, "ERROR", "Default"), (result["Variant"], result["Reason"], result["Source"]));
         Assert.Contains("16 files", Assert.Single(Log("SUPER-D060")));
         Assert.Equal("ERROR", Invoke([.. First(), Read(16, refresh: true)])["Reason"]);
-        // The known files still work.
+        // The known files still work, also with another name.
+        var other = new GetFeatureFlag { Key = "dark-launch", Flags = Text(Path.Combine(_folder.FullName, "other", "..", "flags-0.json")) };
+        Assert.Equal("on", Invoke([.. First(), other])["Variant"]);
         Assert.Equal("off", Invoke([.. First(), Read(16), new Do(() => File.WriteAllText(paths[0], Off)), Read(0, refresh: true)])["Variant"]);
+    }
+
+    [Theory]
+    [InlineData("./flags.json")]
+    [InlineData(" other/../flags.json ")]
+    [InlineData("{folder}/flags.json")]
+    [InlineData(null)]
+    public void EachNameOfAFileGivesTheSameFlags(string? name)
+    {
+        // Without a name the setting counts.
+        Environment.SetEnvironmentVariable(Variable, "flags.json");
+        _robot.JobInformation = Job.Create(_folder.FullName);
+        GetFeatureFlag Read(string? flags, bool refresh = false) =>
+            new() { Key = "dark-launch", Flags = Text(flags?.Replace("{folder}", _folder.FullName)), Refresh = refresh };
+        Do Write(string flags) => new(() => File.WriteAllText(Path.Combine(_folder.FullName, "flags.json"), flags));
+        var result = Invoke(Write(On), Read("flags.json"), Write(Off), Read(name));
+        Assert.Equal(("on", name is null ? "Environment" : "Input"), (result["Variant"], result["Source"]));
+        Assert.Equal("on", Invoke(Write(On), Read(name), Write(Off), Read("flags.json"))["Variant"]);
+        Assert.Equal("off", Invoke(Write(On), Read(name), Write(Off), Read("flags.json", refresh: true), Read(name))["Variant"]);
+    }
+
+    [Fact]
+    public void UpperAndLowerCaseNameAnotherFileOnlyOnLinux()
+    {
+        _robot.JobInformation = Job.Create(_folder.FullName);
+        GetFeatureFlag Read(string flags) => new() { Key = "dark-launch", Flags = Text(flags) };
+        Do Write(string name, string flags) => new(() => File.WriteAllText(Path.Combine(_folder.FullName, name), flags));
+        // On Windows and macOS the second name changes the first file.
+        var result = Invoke(Write("flags.json", On), Read("flags.json"), Write("FLAGS.json", Off), Read("FLAGS.json"));
+        Assert.Equal(OperatingSystem.IsLinux() ? "off" : "on", result["Variant"]);
+    }
+
+    [Theory]
+    [InlineData("flags\0.json", "could not be read")]
+    [InlineData("https://flags.example/flags.json", "web address")]
+    public void AnInputThatIsNoPathGivesTheDefaultValue(string flags, string reason)
+    {
+        Assert.Equal("ERROR", Invoke(new GetFeatureFlag { Key = "dark-launch", Flags = Text(flags) })["Reason"]);
+        Assert.Contains(reason, Assert.Single(Log("SUPER-D060")));
+    }
+
+    [Fact]
+    public void ARelativePathKeepsItsFolderIfAStepChangesTheCurrentDirectory()
+    {
+        // This Robot does not report the project directory.
+        File.WriteAllText(Path.Combine(_folder.FullName, "flags.json"), On);
+        GetFeatureFlag Read(bool refresh) => new() { Key = "dark-launch", Flags = "flags.json", Refresh = refresh };
+        string before = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = _folder.FullName;
+            Assert.Equal("on", Invoke(Read(false), new Do(() => Environment.CurrentDirectory = before), Read(false), Read(true))["Variant"]);
+            Assert.Empty(Log("SUPER-D060"));
+        }
+        finally { Environment.CurrentDirectory = before; }
     }
 
     [Fact]
@@ -332,7 +389,7 @@ public sealed class FeatureFlagTests : IDisposable
     [Fact]
     public void TheLogOfOneWorkflowIsLimited()
     {
-        var run = RunFlags.For(new RunConfiguration());
+        var run = RunFlags.For(new RunConfiguration(), _folder.FullName);
         Assert.Equal(200, Enumerable.Range(0, 300).Count(i => run.IsNew($"flag-{i}", null, "STATIC", "Input")));
         Assert.False(run.IsNew("flag-1", null, "STATIC", "Input"));
     }

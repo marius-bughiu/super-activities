@@ -28,9 +28,9 @@ internal static class FlagEvaluation
         var settings = (RunConfiguration)SuperExtensions.SettingsForRun(context);
         var runtime = context.GetExtension<IExecutorRuntime>();
         var job = JobInformation.Read(runtime);
-        var run = RunFlags.For(settings);
+        var run = RunFlags.For(settings, job.ProjectDirectory ?? Environment.CurrentDirectory);
         using var scope = new RuntimeScope(runtime, settings);
-        var source = run.Source(settings, request.Flags, request.Refresh, job.ProjectDirectory ?? Environment.CurrentDirectory);
+        var source = run.Source(settings, request.Flags, request.Refresh);
 
         FlagResult result;
         string? problem = null;
