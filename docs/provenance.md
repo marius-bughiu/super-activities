@@ -41,7 +41,8 @@ required check must fail for 1 and 2.
 | Before a release | The tag of the last release and `HEAD` |
 
 Two branches can change the same file, and the merged file then has content that nobody reviewed. Require branches to be up to
-date before merging, or check the range of the release as well.
+date before merging, or check the range of the release as well. The same is true for an entry that only the target branch has. The check of
+your branch does not see it until you merge the target branch into yours.
 
 ## Which files come from an agent
 
@@ -50,6 +51,8 @@ A file needs a review if it changed in the range, still exists and one of these 
 - A commit in the range that names an agent wrote or changed it, also under an earlier name.
 - `.super/provenance.json` has an entry for its path, at the start or at the end of the range, also under an earlier name. Removing the entry does not
   help.
+
+The start of a range is the last commit that `<base>` and `<head>` have in common.
 
 A file with the same content as at the start needs no review, also if its executable bit changed. `.super/provenance.json` itself
 needs none either.
@@ -136,8 +139,9 @@ properties. It refuses another version.
 An entry counts as a review if all of these are true.
 
 - Its path, its kind and its hash are those of the file. Every later change and every new name needs a new entry.
-- Its reviewer is no agent, no placeholder and not the `agent` or `model` of an entry for the same file, nor the agent that the
-  report names for it. The name and the address of `Name <address>` both count, and so does the agent of `agent:model`.
+- Its reviewer is no agent and no placeholder. It is not the `agent` of any entry, not the `model` of an entry for the same file and
+  no agent that a commit of the range names, also if the report shows another one. The name and the address of
+  `Name <address>` both count, and so does the agent of `agent:model`.
 - A commit without an agent added it, or it was there at the start of the range.
 
 Keep old entries or remove them. Both work. If two branches add entries, keep both sides of the conflict.

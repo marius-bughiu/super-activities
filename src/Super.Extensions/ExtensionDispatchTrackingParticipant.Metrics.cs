@@ -37,9 +37,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 if (Skip(sink)) continue;
                 try
                 {
-                    sink.OnMetric(this, measurement);
+                    taken |= sink.OnMetric(this, measurement);
                     Failures.RecordSuccess(sink, nameof(IMetricSink.OnMetric));
-                    taken = true;
                 }
                 catch (Exception ex) { Failures.RecordFailure(sink, nameof(IMetricSink.OnMetric), null, ex, includeMessage: false); }
             }

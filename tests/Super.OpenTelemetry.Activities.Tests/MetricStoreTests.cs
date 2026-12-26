@@ -174,6 +174,32 @@ public sealed class MetricStoreTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void LongAttributesKeepEachRequestBelowTheLimit(bool cumulative)
+    {
+        const int count = 200;
+        var store = new MetricStore(cumulative, 200, Start);
+        // One metric within its default limits. The texts of all its series have more than 2.5 MB.
+        for (int i = 0; i < count; i++)
+            store.Add(Metric("large", MetricKind.Histogram), 1, [new("row", i % 90), new("block", i / 90),
+                .. Enumerable.Range(0, 14).Select(static k => new KeyValuePair<string, object>("k" + k, new string('x', 900)))], custom: true);
+        var model = new PrometheusModel();
+        var sizes = new List<int>();
+        var (points, problem, _) = Send(store, Start.AddMinutes(1), cumulative, request =>
+        {
+            sizes.Add(request.Length);
+            return cumulative ? Prometheus(model)(request) : default;
+        });
+        Assert.Null(problem.Error);
+        Assert.All(sizes, static size => Assert.InRange(size, 1, OtlpRequest.MaxBytes));
+        // The parts of a metric fill the requests.
+        Assert.Equal(cumulative ? 6 : 3, sizes.Count);
+        Assert.Equal(cumulative ? 2 * count : count, points.Length);
+        if (cumulative) Assert.Equal(count, model.Increase("large_count"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void ACumulativeValueArrivesAfterAFailure(bool stored)
     {
         var model = new PrometheusModel();
@@ -315,7 +341,7 @@ public sealed class MetricStoreTests
         Assert.Equal((17, 4), ((int)model.Increase("orders"), (int)model.Increase("orders", Overflow)));
     }
 
-    private static void InFolder(Action<string> test)
+    internal static void InFolder(Action<string> test)
     {
         var (folder, previous) = (Directory.CreateTempSubdirectory("super-slots-"), MetricSlot.Folder);
         MetricSlot.Folder = Path.Combine(folder.FullName, "New", "Slots");

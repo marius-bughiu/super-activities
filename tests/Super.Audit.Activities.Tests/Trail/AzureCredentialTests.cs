@@ -141,6 +141,70 @@ public sealed class AzureCredentialTests : IDisposable
         Assert.EndsWith("client_assertion=second.synthetic.token", service.Text(1));
     }
 
+    // Without a length in the headers only the reader can stop.
+    [Theory]
+    [InlineData(200)]
+    [InlineData(503)]
+    public async Task AnAnswerThatIsMuchTooLongIsNotRead(int status)
+    {
+        var body = new Slow(1024 * 1024);
+        var error = await Assert.ThrowsAsync<OAuthFailure>(() => Federated(status, body).TokenAsync(Resource, default));
+        Assert.Equal(status == 503, error.Transient);
+        Assert.InRange(body.Sent, 1, 2 * OAuthEndpoint.BodyLimit);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatStopsInTheMiddleEndsWithTheTimeLimit()
+    {
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Federated(200, new Slow(10) { Wait = Timeout.Infinite }).TokenAsync(Resource, default));
+        Assert.True(AzureCredential.IsTransient(error));
+    }
+
+    [Fact]
+    public async Task AnAnswerThatBreaksOffIsTriedAgain() => Assert.True(AzureCredential.IsTransient(
+        await Assert.ThrowsAsync<HttpRequestException>(() => Federated(200, new Slow(10) { Error = new IOException() }).TokenAsync(Resource, default))));
+
+    private AzureCredential Federated(int status, Slow body) => new(Profile, new HttpClient(new Answer(status, body)) { Timeout = TimeSpan.FromSeconds(2) })
+    {
+        TenantId = "contoso.example", ClientId = "app", TokenFile = FileWith("token", "first.synthetic.token")
+    };
+
+    private sealed class Answer(int status, Stream body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StreamContent(body) });
+    }
+
+    private sealed class Slow(int length) : Stream
+    {
+        internal int Sent { get; private set; }
+        internal int Wait { get; init; }
+        internal Exception? Error { get; init; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Sent > 0) await Task.Delay(Wait, cancellationToken);
+            if (Sent > 0 && Error != null) throw Error;
+            int count = Math.Min(buffer.Length, Math.Min(length - Sent, 16 * 1024));
+            buffer.Span[..count].Fill((byte)' ');
+            Sent += count;
+            return count;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Theory]
     [InlineData(null, "Cannot read the file")]
     [InlineData("", "holds no JSON Web Token")]

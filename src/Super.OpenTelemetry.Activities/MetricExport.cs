@@ -63,11 +63,16 @@ internal sealed class MetricExport(bool cumulative, IReadOnlyCollection<KeyValue
                 foreach (var point in fresh) point.Series.Started = true;
             return problem;
         }
-        finally
-        {
-            foreach (var metric in values)
-                foreach (var point in metric.Points) point.Series.Close(delivered ? point.Totals : null);
-        }
+        finally { Close(delivered); }
+    }
+
+    /// <summary>Call this instead of <see cref="SendAsync"/> if the export never leaves.</summary>
+    internal void Drop() => Close(delivered: false);
+
+    private void Close(bool delivered)
+    {
+        foreach (var metric in values)
+            foreach (var point in metric.Points) point.Series.Close(delivered ? point.Totals : null);
     }
 
     // A cumulative series starts with a zero. A backend without start times then sees that it began again, also if its

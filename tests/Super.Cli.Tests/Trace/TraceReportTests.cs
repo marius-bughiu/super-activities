@@ -64,6 +64,60 @@ public sealed class TraceReportTests : IDisposable
         if (view == "get") Assert.Equal(10_000, report.Activities.Count + report.Omitted.Activities);
     }
 
+    [Theory]
+    [InlineData("get")]
+    [InlineData("failure")]
+    [InlineData("slowest")]
+    public void TheLongestTextsStayBelowTheLimit(string view)
+    {
+        // Every field, note and outcome is as long as it can be, and only the smallest report can hold them.
+        string wide = new('\u8acb', 250), type = $"{wide}.{wide}", part = new('\u8acb', 60), file = $"{part}/{part}/{part}.xaml", id = new('x', 190);
+        var spans = Enumerable.Range(0, 7).Select(i => new TraceSpan($"j{i}", null, wide, TraceData.Start, 60_000, false, new Dictionary<string, string>
+            { [Names.RunOutcome] = i + wide, [Names.ServiceName] = wide, [Names.ServiceVersion] = wide, [Names.RunExecuted] = "1000000" }) { IsJob = true }).ToList();
+        for (int i = 0; i < 100; i++)
+            spans.Add(new($"s{i}", "j0", wide, TraceData.Start, 5, true, new Dictionary<string, string> { [Names.ActivityClrType] = wide, [Names.ActivityState] = wide }));
+        var fault = new TraceFault(TraceData.Start, "s0", wide, wide, false, wide) { Activity = wide, ActivityType = type, IdRef = id };
+        Directory.CreateDirectory(Path.Combine(_project.FullName, part, part));
+        Workflow(file, $"""<o:{wide} xmlns:o="clr-namespace:{wide}" DisplayName="{wide}" v:WorkflowViewState.IdRef="{id}" />""");
+        string[] notes = Enumerable.Range(0, 15).Select(i => new string((char)('a' + i), 200)).ToArray();
+
+        var report = TraceReport.Create(view, TraceData.JobKey, "loganalytics", new(spans, [fault], false, notes), new(_project.FullName), TraceReport.LeastSize);
+
+        Assert.InRange(report.ToAscii().Length, 1, TraceReport.LeastSize);
+        Assert.Equal(3, report.ExitCode);
+        Assert.All(notes, note => Assert.Contains(note, report.Notes));
+        Assert.Contains(report.Notes, note => note.Contains("they ended differently"));
+        if (view == "slowest") return;
+        var written = Assert.Single(report.Faults);
+        Assert.StartsWith("\u8acb", written.Exception);
+        // One activity of the project fits. A part of its name would lead to another file.
+        Assert.Equal((TraceLocation.Confirmed, null), (written.Location.Basis, written.Breakpoint));
+        Assert.Equal((null, null), (written.Location.File, written.Location.IdRef));
+        Assert.Contains(report.Notes, note => note.EndsWith("So are long file names and IdRefs."));
+    }
+
+    [Fact]
+    public void AFailedActivityWithoutAnExceptionIsListedNextToOthers()
+    {
+        static TraceSpan Step(string id, string? parent, int start, bool failed, bool job = false) => new(id, parent, id, TraceData.Start.AddSeconds(start), 1000, failed,
+            new Dictionary<string, string> { [job ? Names.RunOutcome : Names.ActivityState] = failed ? "Faulted" : "Closed" }) { IsJob = job };
+        TraceSpan[] spans = [Step("job", null, 0, true, job: true), Step("Main", "job", 0, true), Step("Before", "Main", 1, false), Step("Recovered", "Main", 2, true),
+            Step("Between", "Main", 5, false), Step("Last", "Main", 8, true)];
+        TraceFault recovered = new(TraceData.Start.AddSeconds(3), "Recovered", "E", null, true, null) { Activity = "Recovered" };
+
+        var report = TraceReport.Create("failure", TraceData.JobKey, "test", new(spans, [recovered], true, []), null, TraceReport.DefaultSize);
+
+        // Main only passed the failure on.
+        Assert.Equal([("Last", null), ("Recovered", "E")], report.Faults.Select(fault => (fault.Activity, fault.Exception)));
+        Assert.Contains(report.Activities, item => item.Name == "Between");
+        Assert.Contains(report.Notes, note => note.StartsWith("1 failed activities have no recorded exception."));
+
+        // A snapshot does not say that Main contains Last. Its fault is the one that ended the run.
+        var flat = spans.Select(span => span with { Parent = null }).ToArray();
+        report = TraceReport.Create("failure", TraceData.JobKey, "test", new(flat, [recovered with { Span = "Last", Handled = false }], true, []), null, TraceReport.DefaultSize);
+        Assert.Single(report.Faults);
+    }
+
     private static TraceReport Faults(int faults, int values, int size = TraceReport.DefaultSize, char fill = 'v') => TraceReport.Create("failure", TraceData.JobKey, "test",
         new([], Enumerable.Range(0, faults).Select(i => new TraceFault(TraceData.Start.AddSeconds(i), null, "E", new string('m', 400), false, null)
         {
@@ -136,6 +190,42 @@ public sealed class TraceReportTests : IDisposable
         Assert.Equal((TraceLocation.Confirmed, "B.xaml"), index.Find("Delay", "System.Activities.Statements.Delay", "Delay_2", null) is var found ? (found.Basis, found.File) : default);
         // The same IdRef on another type belongs to another version of the project.
         Assert.Equal(TraceLocation.Recorded, index.Find("Wait", Sequence, "Delay_1", null).Basis);
+    }
+
+    [Theory]
+    [InlineData("""<Throw DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "System.Activities.Statements.Throw", TraceLocation.Confirmed)]
+    [InlineData("""<Throw DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "Other.Activities.Throw", TraceLocation.Recorded)]
+    [InlineData("""<o:Throw xmlns:o="clr-namespace:Other.Activities;assembly=Other" DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "System.Activities.Statements.Throw", TraceLocation.Recorded)]
+    [InlineData("""<o:Throw xmlns:o="clr-namespace:Other.Activities;assembly=Other" DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "Other.Activities.Throw", TraceLocation.Confirmed)]
+    [InlineData("""<o:Throw xmlns:o="clr-namespace:Other.Activities;assembly=Other" x:TypeArguments="x:String" DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""",
+        "Other.Activities.Throw`1[[System.String, System.Private.CoreLib]]", TraceLocation.Confirmed)]
+    // This address stands for many namespaces of UiPath and for no other.
+    [InlineData("""<u:Throw xmlns:u="http://schemas.uipath.com/workflow/activities" DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "UiPath.Mail.Activities.Throw", TraceLocation.Confirmed)]
+    [InlineData("""<u:Throw xmlns:u="http://schemas.uipath.com/workflow/activities" DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""", "System.Activities.Statements.Throw", TraceLocation.Recorded)]
+    public void ATypeOfAnotherNamespaceIsAnotherActivity(string activity, string type, string basis)
+    {
+        Workflow("A.xaml", activity);
+        var index = new ProjectIndex(_project.FullName);
+        var found = index.Find("Stop", type, "Throw_1", "Main.xaml");
+        Assert.Equal((basis, basis == TraceLocation.Confirmed), (found.Basis, found.Breakpoint != null));
+        Assert.Null(found.Candidates);
+        // Without an IdRef too.
+        Assert.Equal(basis == TraceLocation.Confirmed ? TraceLocation.Matched : TraceLocation.Unknown, index.Find("Stop", type, null, null).Basis);
+    }
+
+    [Fact]
+    public void AnAddressWithoutAKnownNamespaceIsNotConfirmed()
+    {
+        Workflow("A.xaml", """<o:Post xmlns:o="http://schemas.example.com/activities" DisplayName="Send" v:WorkflowViewState.IdRef="Post_1" />""");
+        var index = new ProjectIndex(_project.FullName);
+        var found = index.Find("Send", "Company.Activities.Post", "Post_1", "Main.xaml");
+        Assert.Equal((TraceLocation.Recorded, null), (found.Basis, found.Breakpoint));
+        Assert.Equal(["A.xaml:2 Post_1"], found.Candidates!);
+        Assert.Equal(TraceLocation.Matched, index.Find("Send", "Company.Activities.Post", null, null).Basis);
+        // A run can also record the short name only.
+        Workflow("A.xaml", """<Throw DisplayName="Stop" v:WorkflowViewState.IdRef="Throw_1" />""");
+        index = new ProjectIndex(_project.FullName);
+        Assert.Equal((TraceLocation.Recorded, TraceLocation.Matched), (index.Find("Stop", "Throw", "Throw_1", null).Basis, index.Find("Stop", "Throw", null, null).Basis));
     }
 
     [Fact]
