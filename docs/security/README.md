@@ -43,7 +43,7 @@ ask for it.
 | [M.Super.Messaging.RabbitMQ.Activities](M.Super.Messaging.RabbitMQ.Activities.md) | Your RabbitMQ server | Nothing | The step fails |
 | [M.Super.Messaging.ServiceBus.Activities](M.Super.Messaging.ServiceBus.Activities.md) | Your Service Bus namespace | Nothing | The step fails |
 | [M.Super.OpenTelemetry.Activities](M.Super.OpenTelemetry.Activities.md) | **Your OpenTelemetry collector or backend** | Small files that name the source of metrics | The job continues |
-| [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | Nothing | Nothing | The step fails |
+| [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | The server in a certificate check, on request | Nothing | The step fails |
 | [M.Super.Siem.Activities](M.Super.Siem.Activities.md) | Splunk, Microsoft Sentinel and Orchestrator, on request | Security events, on request | The job continues |
 | [M.Super.Testing.Activities](M.Super.Testing.Activities.md) | Nothing | Snapshots of tests, on request | The step reports it |
 | [M.Super.Governance.Activities](M.Super.Governance.Activities.md) | Nothing | AI usage of a process, on request | AI calls stop at a budget |
@@ -89,6 +89,7 @@ flowchart TB
     evidence["Your key service and audit storage"]
     shared["Your message broker, lock server or MCP server"]
     advisories["Public advisories, trace stores and Git servers"]
+    checked["Server in a certificate check"]
 
     feeds -->|"1"| packageFolder
     packageFolder -->|"2"| superPackages
@@ -109,6 +110,7 @@ flowchart TB
     superPackages -->|"14"| evidence
     superPackages -->|"15"| shared
     superPackages -->|"15"| mcpProgram
+    superPackages -->|"16"| checked
 ```
 
 | Flow | What moves | Details |
@@ -126,9 +128,10 @@ flowchart TB
 | 13 | Spans, metrics, log messages if turned on, or security events | [OpenTelemetry](M.Super.OpenTelemetry.Activities.md#data) and [Splunk or Microsoft Sentinel](M.Super.Siem.Activities.md#destinations) |
 | 14 | A digest to sign, signed records, and the files of **Attach Evidence File** | [Audit trail](M.Super.Audit.Activities.md#destinations). Off by default. |
 | 15 | What the workflow sends: messages, hashed names of locks, arguments of tools. Messages and calls of tools also have the trace of the job. | [Messaging](M.Super.Messaging.Activities.md), [Coordination](M.Super.Coordination.Activities.md#destinations) and [MCP](M.Super.Mcp.Activities.md#destinations) |
+| 16 | A TLS handshake with the server name, to a host and port in the workflow. No data follows. | [Certificate checks](M.Super.SecOps.Activities.md#destinations) |
 
 By default the requests in flows 5 to 9 and 12 to 14 go through the [proxy of the machine](M.Super.Extensions.Core.md#proxy). For flow 15 the
-page of each package says what applies. The diagram leaves the proxy out. A request to the Azure host for a token never uses a proxy.
+page of each package says what applies. Flow 16 never uses a proxy. The diagram leaves the proxy out. A request to the Azure host for a token never uses a proxy.
 
 Your firewall log can also show requests that belong to no package. Windows and .NET make them to look up host names and to
 check the certificate of a server. Windows loads

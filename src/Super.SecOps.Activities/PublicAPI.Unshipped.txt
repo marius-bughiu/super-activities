@@ -13,6 +13,70 @@ Super.SecOps.Activities.BuildStixBundle.ValidFrom.get -> System.Activities.InArg
 Super.SecOps.Activities.BuildStixBundle.ValidFrom.set -> void
 Super.SecOps.Activities.BuildStixBundle.ValidUntil.get -> System.Activities.InArgument<System.DateTime>!
 Super.SecOps.Activities.BuildStixBundle.ValidUntil.set -> void
+Super.SecOps.Activities.CertificateInfo
+Super.SecOps.Activities.CertificateInfo.<Clone>$() -> Super.SecOps.Activities.CertificateInfo!
+Super.SecOps.Activities.CertificateInfo.CertificateInfo() -> void
+Super.SecOps.Activities.CertificateInfo.Chain.get -> string![]!
+Super.SecOps.Activities.CertificateInfo.Chain.init -> void
+Super.SecOps.Activities.CertificateInfo.ChainStatus.get -> string!
+Super.SecOps.Activities.CertificateInfo.ChainStatus.init -> void
+Super.SecOps.Activities.CertificateInfo.CipherSuite.get -> string!
+Super.SecOps.Activities.CertificateInfo.CipherSuite.init -> void
+Super.SecOps.Activities.CertificateInfo.Equals(Super.SecOps.Activities.CertificateInfo? other) -> bool
+Super.SecOps.Activities.CertificateInfo.HasPrivateKey.get -> bool
+Super.SecOps.Activities.CertificateInfo.HasPrivateKey.init -> void
+Super.SecOps.Activities.CertificateInfo.IsValid.get -> bool
+Super.SecOps.Activities.CertificateInfo.IsValid.init -> void
+Super.SecOps.Activities.CertificateInfo.Issuer.get -> string!
+Super.SecOps.Activities.CertificateInfo.Issuer.init -> void
+Super.SecOps.Activities.CertificateInfo.KeyAlgorithm.get -> string!
+Super.SecOps.Activities.CertificateInfo.KeyAlgorithm.init -> void
+Super.SecOps.Activities.CertificateInfo.KeySize.get -> int
+Super.SecOps.Activities.CertificateInfo.KeySize.init -> void
+Super.SecOps.Activities.CertificateInfo.Names.get -> string![]!
+Super.SecOps.Activities.CertificateInfo.Names.init -> void
+Super.SecOps.Activities.CertificateInfo.NotAfter.get -> System.DateTime
+Super.SecOps.Activities.CertificateInfo.NotAfter.init -> void
+Super.SecOps.Activities.CertificateInfo.NotBefore.get -> System.DateTime
+Super.SecOps.Activities.CertificateInfo.NotBefore.init -> void
+Super.SecOps.Activities.CertificateInfo.Problems.get -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateInfo.Problems.init -> void
+Super.SecOps.Activities.CertificateInfo.Protocol.get -> string!
+Super.SecOps.Activities.CertificateInfo.Protocol.init -> void
+Super.SecOps.Activities.CertificateInfo.SerialNumber.get -> string!
+Super.SecOps.Activities.CertificateInfo.SerialNumber.init -> void
+Super.SecOps.Activities.CertificateInfo.Sha1Thumbprint.get -> string!
+Super.SecOps.Activities.CertificateInfo.Sha1Thumbprint.init -> void
+Super.SecOps.Activities.CertificateInfo.Sha256Thumbprint.get -> string!
+Super.SecOps.Activities.CertificateInfo.Sha256Thumbprint.init -> void
+Super.SecOps.Activities.CertificateInfo.SignatureAlgorithm.get -> string!
+Super.SecOps.Activities.CertificateInfo.SignatureAlgorithm.init -> void
+Super.SecOps.Activities.CertificateInfo.Source.get -> string!
+Super.SecOps.Activities.CertificateInfo.Source.init -> void
+Super.SecOps.Activities.CertificateInfo.Subject.get -> string!
+Super.SecOps.Activities.CertificateInfo.Subject.init -> void
+Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.BadSignature = 128 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.Expired = 1 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.IncompleteChain = 32 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.IssuerNotInDate = 64 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.None = 0 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.NotYetValid = 2 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.Other = 512 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.SelfSigned = 8 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.UntrustedRoot = 16 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.WrongName = 4 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CertificateProblems.WrongUsage = 256 -> Super.SecOps.Activities.CertificateProblems
+Super.SecOps.Activities.CheckCertificateExpiry
+Super.SecOps.Activities.CheckCertificateExpiry.Certificates.get -> System.Activities.InArgument<object!>!
+Super.SecOps.Activities.CheckCertificateExpiry.Certificates.set -> void
+Super.SecOps.Activities.CheckCertificateExpiry.CheckCertificateExpiry() -> void
+Super.SecOps.Activities.CheckCertificateExpiry.Expiring.get -> System.Activities.OutArgument<Super.SecOps.Activities.CertificateInfo![]!>!
+Super.SecOps.Activities.CheckCertificateExpiry.Expiring.set -> void
+Super.SecOps.Activities.CheckCertificateExpiry.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.SecOps.Activities.CheckCertificateExpiry.Table.set -> void
+Super.SecOps.Activities.CheckCertificateExpiry.WarningDays.get -> System.Activities.InArgument<int>!
+Super.SecOps.Activities.CheckCertificateExpiry.WarningDays.set -> void
 Super.SecOps.Activities.ClassifyIndicator
 Super.SecOps.Activities.ClassifyIndicator.ClassifyIndicator() -> void
 Super.SecOps.Activities.ClassifyIndicator.Indicator.get -> System.Activities.OutArgument<Super.SecOps.Activities.Indicator?>!
@@ -49,6 +113,30 @@ Super.SecOps.Activities.ExtractIocs.Table.get -> System.Activities.OutArgument<S
 Super.SecOps.Activities.ExtractIocs.Table.set -> void
 Super.SecOps.Activities.ExtractIocs.Text.get -> System.Activities.InArgument<string!>!
 Super.SecOps.Activities.ExtractIocs.Text.set -> void
+Super.SecOps.Activities.GetCertificatesFromStore
+Super.SecOps.Activities.GetCertificatesFromStore.Certificates.get -> System.Activities.OutArgument<Super.SecOps.Activities.CertificateInfo![]!>!
+Super.SecOps.Activities.GetCertificatesFromStore.Certificates.set -> void
+Super.SecOps.Activities.GetCertificatesFromStore.GetCertificatesFromStore() -> void
+Super.SecOps.Activities.GetCertificatesFromStore.Location.get -> System.Security.Cryptography.X509Certificates.StoreLocation
+Super.SecOps.Activities.GetCertificatesFromStore.Location.set -> void
+Super.SecOps.Activities.GetCertificatesFromStore.Store.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.GetCertificatesFromStore.Store.set -> void
+Super.SecOps.Activities.GetServerCertificate
+Super.SecOps.Activities.GetServerCertificate.Certificate.get -> System.Activities.OutArgument<Super.SecOps.Activities.CertificateInfo!>!
+Super.SecOps.Activities.GetServerCertificate.Certificate.set -> void
+Super.SecOps.Activities.GetServerCertificate.GetServerCertificate() -> void
+Super.SecOps.Activities.GetServerCertificate.Host.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.GetServerCertificate.Host.set -> void
+Super.SecOps.Activities.GetServerCertificate.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.SecOps.Activities.GetServerCertificate.IsValid.set -> void
+Super.SecOps.Activities.GetServerCertificate.Port.get -> System.Activities.InArgument<int>!
+Super.SecOps.Activities.GetServerCertificate.Port.set -> void
+Super.SecOps.Activities.GetServerCertificate.Problems.get -> System.Activities.OutArgument<Super.SecOps.Activities.CertificateProblems>!
+Super.SecOps.Activities.GetServerCertificate.Problems.set -> void
+Super.SecOps.Activities.GetServerCertificate.ServerName.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.GetServerCertificate.ServerName.set -> void
+Super.SecOps.Activities.GetServerCertificate.Timeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.SecOps.Activities.GetServerCertificate.Timeout.set -> void
 Super.SecOps.Activities.Indicator
 Super.SecOps.Activities.Indicator.<Clone>$() -> Super.SecOps.Activities.Indicator!
 Super.SecOps.Activities.Indicator.Equals(Super.SecOps.Activities.Indicator? other) -> bool
@@ -213,6 +301,16 @@ Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidFrom.get -> Sys
 Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidFrom.set -> void
 Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidUntil.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
 Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidUntil.set -> void
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Certificates.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Certificates.set -> void
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.CheckCertificateExpiryViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Expiring.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.CertificateInfo![]!>!
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Expiring.set -> void
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.Table.set -> void
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.WarningDays.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel.WarningDays.set -> void
 Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel
 Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.ClassifyIndicatorViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.Indicator.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.Indicator?>!
@@ -249,6 +347,30 @@ Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Table.get -> System.Acti
 Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Table.set -> void
 Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Text.set -> void
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Certificates.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.CertificateInfo![]!>!
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Certificates.set -> void
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.GetCertificatesFromStoreViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Location.get -> System.Activities.DesignViewModels.DesignProperty<System.Security.Cryptography.X509Certificates.StoreLocation>!
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Location.set -> void
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Store.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel.Store.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Certificate.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.CertificateInfo!>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Certificate.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.GetServerCertificateViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Host.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Host.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.IsValid.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Port.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Port.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Problems.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.CertificateProblems>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Problems.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.ServerName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.ServerName.set -> void
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Timeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel.Timeout.set -> void
 Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel
 Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Column.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Column.set -> void
@@ -303,6 +425,9 @@ Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.SuffixListPath.get 
 Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.SuffixListPath.set -> void
 Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Text.set -> void
+override Super.SecOps.Activities.CertificateInfo.Equals(object? obj) -> bool
+override Super.SecOps.Activities.CertificateInfo.GetHashCode() -> int
+override Super.SecOps.Activities.CertificateInfo.ToString() -> string!
 override Super.SecOps.Activities.Indicator.Equals(object? obj) -> bool
 override Super.SecOps.Activities.Indicator.GetHashCode() -> int
 override Super.SecOps.Activities.Indicator.ToString() -> string!
@@ -315,6 +440,8 @@ override Super.SecOps.Activities.StixIndicator.ToString() -> string!
 override Super.SecOps.Activities.StixRelationship.Equals(object? obj) -> bool
 override Super.SecOps.Activities.StixRelationship.GetHashCode() -> int
 override Super.SecOps.Activities.StixRelationship.ToString() -> string!
+static Super.SecOps.Activities.CertificateInfo.operator !=(Super.SecOps.Activities.CertificateInfo? left, Super.SecOps.Activities.CertificateInfo? right) -> bool
+static Super.SecOps.Activities.CertificateInfo.operator ==(Super.SecOps.Activities.CertificateInfo? left, Super.SecOps.Activities.CertificateInfo? right) -> bool
 static Super.SecOps.Activities.Indicator.operator !=(Super.SecOps.Activities.Indicator? left, Super.SecOps.Activities.Indicator? right) -> bool
 static Super.SecOps.Activities.Indicator.operator ==(Super.SecOps.Activities.Indicator? left, Super.SecOps.Activities.Indicator? right) -> bool
 static Super.SecOps.Activities.IndicatorMatch.operator !=(Super.SecOps.Activities.IndicatorMatch? left, Super.SecOps.Activities.IndicatorMatch? right) -> bool

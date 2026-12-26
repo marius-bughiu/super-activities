@@ -127,6 +127,9 @@ for affected and patched versions.
 - [M.Super.Edi.Activities](docs/edi.md) reads, writes, splits and acknowledges X12 and EDIFACT files.
   Your own JSON map turns segments into named fields and tables, and the same map writes new files. The activities check
   counts and control numbers and write 997, 999 and CONTRL. Try the [sample](samples/edi-orders/README.md).
+- **Get Server Certificate**, **Get Certificates From Store** and **Check Certificate Expiry** in
+  M.Super.SecOps.Activities [find certificates that end soon](docs/certificates.md). An expired certificate or a wrong
+  name is reported and does not fail the step. Revocation is not checked.
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
