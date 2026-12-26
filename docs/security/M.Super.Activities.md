@@ -47,8 +47,8 @@ None.
 When the attempts or the time run out, the workflow gets the last error of the inner steps. With **Continue On Error** the
 activity returns this error in **Last Exception** instead, and the workflow must check it.
 
-The template activities raise an error for a mistake in the template, an unknown name or a result above a fixed limit. They
-return no partial text.
+The template activities raise an error for a mistake in the template, an unknown name, or a template or result above a fixed
+limit. They return no partial text.
 
 **Poll Until** and the validation activities raise an error too, or return the result if the author prefers that. Super's
 [operations switches](../configuration.md#start-with-the-two-operations-switches) do not affect this package.

@@ -19,6 +19,7 @@ that contains the tag. The included file uses the data of that place, so inside 
 cannot be a value from the data.
 
 Files can be included ten levels deep. A file cannot include itself, also not through another file.
+The template and all its files can have 1,000,000 characters together.
 All files are read again in each run.
 
 ## Files that it reads

@@ -148,9 +148,28 @@ public sealed class TemplateFileTests : IDisposable
         File.WriteAllBytes(Path.Combine(_project, "a.html"), Encoding.Latin1.GetBytes("\u00e4 {{Name}}"));
         Assert.Contains("is not UTF-8 text.", Failure(() => RenderFile(_project, "a.html", Data)));
         Write("b.html", new string('x', TemplateParser.MaxLength + 1));
-        Assert.Equal("b.html, line 1, column 1: The template has more than 1,000,000 characters.", Failure(() => RenderFile(_project, "b.html", Data)));
+        Assert.Equal("b.html, line 1, column 1: The template has more than 1,000,000 characters. All included files count too.", Failure(() => RenderFile(_project, "b.html", Data)));
         Write("c.html", new string('x', TemplateParser.MaxLength * 3 + 4));
         Assert.Contains("more than 1,000,000 characters.", Failure(() => RenderFile(_project, "c.html", Data)));
+    }
+
+    // Otherwise a short template could load any number of long files.
+    [Fact]
+    public void AllFilesShareTheLimitOfTheLength()
+    {
+        const string root = "{{> 1.html}}{{> 1.html}}{{> 2.html}}{{> 3.html}}";
+        Write("a.html", root);
+        Write("1.html", new string('x', 500_000));
+        Write("2.html", new string('x', TemplateParser.MaxLength - 500_000 - root.Length));
+        Write("3.html", "");
+        // A file that is included twice counts once.
+        Assert.Equal(TemplateParser.MaxLength - root.Length + 500_000, RenderFile(_project, "a.html", Data).Length);
+        Write("3.html", "x");
+        Assert.Equal("3.html, line 1, column 1: The template has more than 1,000,000 characters. All included files count too.", Failure(() => RenderFile(_project, "a.html", Data)));
+        // The files after it are not read any more.
+        Write("2.html", new string('x', TemplateParser.MaxLength));
+        File.Delete(Path.Combine(_project, "3.html"));
+        Assert.Equal("2.html", Assert.Single(ProblemsOf(_project, "a.html")).File);
     }
 
     private void Write(string file, string text)

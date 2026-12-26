@@ -63,7 +63,9 @@ internal static class TemplateValue
     internal static string? SortText(object key) => Unwrap(key) switch
     {
         null => "",
-        IFormattable date and (DateTime or DateTimeOffset or DateOnly or TimeOnly) => date.ToString("O", CultureInfo.InvariantCulture),
+        // A local date would add the offset of the computer.
+        DateTime date => DateTime.SpecifyKind(date, DateTimeKind.Unspecified).ToString("O", CultureInfo.InvariantCulture),
+        IFormattable date and (DateTimeOffset or DateOnly or TimeOnly) => date.ToString("O", CultureInfo.InvariantCulture),
         var value => IsSimple(value) ? Convert.ToString(value, CultureInfo.InvariantCulture) : null
     };
 

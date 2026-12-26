@@ -121,10 +121,11 @@ objects, data rows and data tables. Any other object raises an error, so a templ
 its properties or methods or the types of .NET. Convert such an object to a dictionary or
 JSON object first. A value is never read as a template.
 
-A template can have 1,000,000 characters and 32 nested blocks. The result can have 20,000,000
-characters and take 10,000,000 steps. A step is one tag, one piece of text or one item of a list.
-The items before the one that `{{Orders.100.Id}}` reads count too. These
-limits do not depend on the speed of the machine. The step cannot be canceled while it runs.
+A template can have 1,000,000 characters, counted with all files that it includes. Each file can
+have 32 nested blocks. The result can have 20,000,000 characters and take 10,000,000 steps. A step
+is one tag, one piece of text or one item of a list. The items before the one that
+`{{Orders.100.Id}}` reads count too. These limits do not depend on the speed of the machine. The
+step cannot be canceled while it runs.
 
 ## Errors
 

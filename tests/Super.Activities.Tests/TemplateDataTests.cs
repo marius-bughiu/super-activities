@@ -123,6 +123,15 @@ public sealed class TemplateDataTests
             numbers.ToDictionary(number => new DateOnly(2026, 4, 3).AddMonths(number)),
             numbers.ToDictionary(number => new TimeOnly(8, 30, 15).Add(TimeSpan.FromMilliseconds(number)))
         }, dates => Assert.Equal(string.Concat(numbers), Render("{{#each this}}{{this}}{{/each}}", new Hashtable(dates))));
+
+        // The time zone of the computer is not a part of a local date.
+        table.Clear();
+        foreach (var number in numbers)
+        {
+            table[DateTime.SpecifyKind(start.AddDays(number), DateTimeKind.Local)] = "date";
+            table[start.AddDays(number).ToString("O")] = "text";
+        }
+        Assert.Equal(string.Concat(numbers.Select(_ => "date text ")), Render("{{#each this}}{{this}} {{/each}}", table));
     }
 
     [Theory]

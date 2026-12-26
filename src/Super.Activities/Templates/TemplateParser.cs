@@ -8,12 +8,14 @@ internal sealed class TemplateParser(TemplateFiles? files)
     internal const int MaxIncludeDepth = 10;
     internal const int MaxErrors = 50;
     internal const int MaxFormatLength = 100;
-    internal static readonly string TooLong = FormattableString.Invariant($"The template has more than {MaxLength:N0} characters.");
+    internal static readonly string TooLong = FormattableString.Invariant($"The template has more than {MaxLength:N0} characters. All included files count too.");
 
     private readonly Dictionary<string, (IReadOnlyList<TemplateNode> Nodes, int Height)> _parsed = new(StringComparer.Ordinal);
     private readonly List<string> _open = [];
     // Levels of files below the current one.
     private int _height;
+    // Characters of all files. Otherwise a short template could load any number of long files.
+    private int _length;
     internal List<TemplateError> Errors { get; } = [];
 
     internal IReadOnlyList<TemplateNode> ParseText(string text) => Parse(text, null);
@@ -34,6 +36,8 @@ internal sealed class TemplateParser(TemplateFiles? files)
             // A known file can be deeper here than where it was included first.
             else if (_open.Count + parsed.Height > MaxIncludeDepth) mistake = $"Files are included more than {MaxIncludeDepth} levels deep.";
             else if (known) return Include(parsed.Nodes, parsed.Height);
+            // The first file above the limit is reported, so do not read more of them.
+            else if (_length > MaxLength) return [];
             else if (files!.Read(file, out mistake) is { } text)
             {
                 var above = _height;
@@ -59,7 +63,8 @@ internal sealed class TemplateParser(TemplateFiles? files)
     {
         // Git and editors change the line ends of a file, but the result must stay the same.
         text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        if (text.Length <= MaxLength) return new Source(this, text, file).Read();
+        _length += text.Length;
+        if (_length <= MaxLength) return new Source(this, text, file).Read();
         Errors.Add(new(file, 1, 1, TooLong));
         return [];
     }

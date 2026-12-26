@@ -138,6 +138,6 @@ public sealed class TemplateSyntaxTests
     public void LimitsTheLengthOfTheTemplate()
     {
         Assert.Equal(TemplateParser.MaxLength, Render(new string('x', TemplateParser.MaxLength), Data).Length);
-        Assert.Equal("Line 1, column 1: The template has more than 1,000,000 characters.", Failure(() => Render(new string('x', TemplateParser.MaxLength + 1), Data)));
+        Assert.Equal("Line 1, column 1: The template has more than 1,000,000 characters. All included files count too.", Failure(() => Render(new string('x', TemplateParser.MaxLength + 1), Data)));
     }
 }
