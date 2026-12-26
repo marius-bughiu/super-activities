@@ -99,6 +99,76 @@ public sealed class AuditStoreTests
         await Assert.ThrowsAsync<HttpRequestException>(() => Bucket(new StubService((409, ""))).SaveAsync(Segment, default));
     }
 
+    private static readonly byte[] Attachment = "approved"u8.ToArray();
+    private const string Name = "super-evidence-20260319T1015400000000Z-9c1f7a345d0e4b7b8a552f6f3a1e0c42.bin";
+    private static EvidenceFile File() => new(Name, new MemoryStream(Attachment) { Position = 3 }, Attachment.Length, SHA256.HashData(Attachment));
+
+    [Fact]
+    public async Task AFileBecomesABlobThatIsNeverReplaced()
+    {
+        // The client of the segments has a short limit for each request.
+        var (segments, files) = (new StubService(), new StubService((201, "")));
+        await new AzureBlobStore(segments.Client, Azure(), Container + "/robots") { Files = files.Client }.SaveFileAsync(File(), default);
+        var (line, headers, body) = Assert.Single(files.Requests);
+        Assert.Equal($"PUT {Container}/robots/{Name}", line);
+        Assert.Equal(Attachment, body);
+        Assert.Equal(("BlockBlob", "*", "8", "application/octet-stream", "Bearer synthetic-token"),
+            (headers["x-ms-blob-type"], headers["If-None-Match"], headers["Content-Length"], headers["Content-Type"], headers["Authorization"]));
+        Assert.Empty(segments.Requests);
+    }
+
+    [Theory]
+    [InlineData(409, "BlobAlreadyExists", true)]
+    [InlineData(409, "BlobImmutableDueToPolicy", true)]
+    [InlineData(409, "ContainerBeingDeleted", false)]
+    [InlineData(409, null, false)]
+    [InlineData(412, null, true)]
+    [InlineData(403, null, false)]
+    [InlineData(200, null, false)]
+    public async Task OnlyABlobThatExistsIsAsGoodAsANewOne(int status, string? code, bool stored)
+    {
+        using var client = new HttpClient(new Coded(status, code));
+        var error = await Record.ExceptionAsync(() => new AzureBlobStore(client, Azure(), Container).SaveFileAsync(File(), default));
+        if (stored) Assert.Null(error);
+        else Assert.DoesNotContain("account", Assert.IsType<HttpRequestException>(error).ToString());
+    }
+
+    private sealed class Coded(int status, string? code) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent("account-details") };
+            if (code != null) response.Headers.Add("x-ms-error-code", code);
+            return Task.FromResult(response);
+        }
+    }
+
+    [Fact]
+    public async Task AFileBecomesALockedObjectWhoseDigestIsSigned()
+    {
+        var (segments, files) = (new StubService(), new StubService((200, ""), (412, ""), (500, "account-details")));
+        var bucket = new S3Store(segments.Client, Aws, "sample-audit", "eu-central-1", "robots", 365) { UtcNow = () => Now, Files = files.Client };
+        await bucket.SaveFileAsync(File(), default);
+        var (line, headers, body) = Assert.Single(files.Requests);
+        Assert.Equal("PUT https://sample-audit.s3.eu-central-1.amazonaws.com/robots/" + Name, line);
+        Assert.Equal(Attachment, body);
+        Assert.Equal(("COMPLIANCE", "2027-03-19T10:15:30Z", "*", "8"),
+            (headers["x-amz-object-lock-mode"], headers["x-amz-object-lock-retain-until-date"], headers["If-None-Match"], headers["Content-Length"]));
+        byte[] digest = SHA256.HashData(Attachment);
+        Assert.Equal((Convert.ToBase64String(digest), Convert.ToHexString(digest).ToLowerInvariant()), (headers["x-amz-checksum-sha256"], headers["x-amz-content-sha256"]));
+        Assert.Contains("SignedHeaders=content-length;content-type;host;if-none-match;x-amz-checksum-sha256;", headers["Authorization"]);
+        // The same request with its body in memory has the same signature.
+        using var whole = new HttpRequestMessage(HttpMethod.Put, line["PUT ".Length..]) { Content = new ByteArrayContent(Attachment) };
+        foreach (var (name, value) in headers)
+            if (name is not ("Authorization" or "x-amz-date" or "x-amz-content-sha256") && !whole.Headers.TryAddWithoutValidation(name, value)) whole.Content.Headers.TryAddWithoutValidation(name, value);
+        Super.Shared.AwsSignature.Sign(whole, Attachment, Example, "eu-central-1", "s3", Now);
+        Assert.Equal(whole.Headers.NonValidated["Authorization"].ToString(), headers["Authorization"]);
+        // The object is there already, and then the service fails.
+        await bucket.SaveFileAsync(File(), default);
+        Assert.DoesNotContain("account-details", (await Assert.ThrowsAsync<HttpRequestException>(() => bucket.SaveFileAsync(File(), default))).ToString());
+        Assert.Empty(segments.Requests);
+    }
+
     [Fact]
     public void AnAddressThatNeedsEncodingOrCarriesACredentialIsRefused()
     {
@@ -116,7 +186,7 @@ public sealed class AuditStoreTests
         {
             await new FolderStore(Path.Combine(root.FullName, "sealed"), 30).SaveAsync(Segment, default);
             var file = Assert.Single(root.GetFiles("*", SearchOption.AllDirectories));
-            Assert.Equal(Segment.Content, await File.ReadAllBytesAsync(file.FullName));
+            Assert.Equal(Segment.Content, await System.IO.File.ReadAllBytesAsync(file.FullName));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FolderStore(root.FullName, 30).SaveAsync(Segment, new CancellationToken(true)));
         }
         finally { root.Delete(recursive: true); }

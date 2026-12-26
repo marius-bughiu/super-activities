@@ -1031,6 +1031,21 @@ account and synthetic data, with retention times of one day.
 | Compare a folder with `--orchestrator` after one job without the package | `no_chain` for that job only |
 | Repeat a job on Windows with the [FIPS policy](#windows-fips-policy) and on a cross-platform Robot | The same result |
 
+## Verify evidence
+
+**Every check below is unverified.** The automated tests of [evidence](audit-evidence.md) use replaced services and local
+folders. Use the test tenant and account of the [audit trail](#verify-the-audit-trail) and synthetic files.
+
+| Check | Expected result |
+| --- | --- |
+| Attach a file of 10 bytes, 100 MiB and 4 GiB with the custom storage role and a locked container | One block blob for each. `super audit verify` exits 0 after the download. The Robot process does not grow with the file. |
+| Repeat with a bucket with Object Lock and the sample policy | One locked object for each with the expected date |
+| Copy one file back to the local `evidence` folder after its upload and run another job | Both services refuse to replace it, and the folder is empty at the end |
+| Block the storage in the firewall for one job and allow it for the next one | The first job keeps its result and logs `SUPER-D059`. The next job sends the file. |
+| Stop a job from Orchestrator during an upload | The copy waits, and the next job sends it |
+| Open both activities in Studio 2024.10, 2025.10 and 2026.10. Add two rows to **Inputs**, save and reopen. | Icons, labels, tooltips, rows and bindings survive. A name with a space shows an error. |
+| Seal a String, Int32, Decimal and Boolean value and compare each hash with **Hash for Join** | The hashes are equal |
+
 ## Verify the access report on live systems
 
 None of these checks has been run. The automated tests use the [sample](../samples/access-report/README.md), exports written

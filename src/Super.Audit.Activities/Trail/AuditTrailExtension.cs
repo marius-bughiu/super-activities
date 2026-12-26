@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Super.Audit.Activities;
 using Super.Extensions;
 using Super.Shared;
+using TraceEventType = System.Diagnostics.TraceEventType;
 
 [assembly: SuperExtension(typeof(AuditTrailExtension))]
 
@@ -95,6 +96,31 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
     internal static AuditTrailExtension? In(ExtensionDispatchTrackingParticipant owner) => owner.Extensions.OfType<AuditTrailExtension>()
         .FirstOrDefault(extension => extension._settings.Enabled && !owner.Failures.IsDisabled(extension));
 
+    internal const string Undelivered = "The audit trail could not send every attached file yet. They stay in the local folder, and a later run tries again.";
+
+    /// <summary>Start a record of evidence for a step. Null without a trail, which the log then says.</summary>
+    internal static Evidence? Open(ActivityContext context, Activity step, string kind, string label, string? controlId)
+    {
+        try
+        {
+            if (SuperExtensions.TryDispatcherFor(context) is { } owner && owner.Configuration?.Disabled != true && In(owner) is { } trail)
+            {
+                using var scope = new RuntimeScope(owner.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
+                var run = owner.ContextFor(context.WorkflowInstanceId);
+                var record = owner.Locate(run, new(step.DisplayName, step.Id, context.ActivityInstanceId, SecurityActivityMap.TypeName(step.GetType())),
+                    kind, "Reported", out _);
+                var id = Guid.NewGuid();
+                record.DescribeEvidence(id, label, controlId);
+                return new(owner, record, id, trail.For(owner, run).Offer, trail._settings.Evidence,
+                    SuperExtensions.CaptureLogger("SUPER-D058"), SuperExtensions.CaptureLogger("SUPER-D059"));
+            }
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        if (!SuperExtensions.IsTurnedOff(context))
+            SuperExtensions.LogDiagnostic(context, "SUPER-D058", "No evidence was recorded. Turn on the audit trail on this machine and run Super Initialize first.");
+        return null;
+    }
+
     /// <summary>Add what the job provenance collector of the same run found.</summary>
     internal void Describe(ExtensionDispatchTrackingParticipant owner, RunContext run, string kind, string json, DateTime time) =>
         For(owner, run).Offer(new SecurityRecord(owner, run, time, AuditChain.Package, "Reported").Describe(kind, json));
@@ -119,6 +145,7 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
         private readonly ExtensionDispatchTrackingParticipant _owner;
         private readonly AuditTrailSink _sink;
         private readonly SinkPipeline _pipeline;
+        private readonly CancellationTokenSource _stop = new();
         private long _withheld;
 
         internal SecurityActivityTracker Actions { get; }
@@ -135,6 +162,18 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
                 DiagnosticName = "AuditTrail", Capacity = 2048, BatchSize = AuditTrailSink.BatchSize, MaxRetries = 0, DrainTimeout = settings.Flush
             });
             _sink.Lost = () => _pipeline.DroppedCount + _pipeline.FailedCount + Interlocked.Read(ref _withheld);
+            var warn = SuperExtensions.CaptureLogger("SUPER-D059");
+            using var flow = ExecutionContext.IsFlowSuppressed() ? (AsyncFlowControl?)null : ExecutionContext.SuppressFlow();
+            _ = Task.Run(() => RecoverAsync(settings.Evidence, warn));
+        }
+
+        // Send the files that earlier runs left. The end of this run does not wait for it.
+        private async Task RecoverAsync(EvidenceFiles files, Action<string, TraceEventType> warn)
+        {
+            bool complete = false;
+            try { complete = await files.RecoverAsync(_stop.Token).ConfigureAwait(false); }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+            if (!complete && !_stop.IsCancellationRequested) warn(Undelivered, TraceEventType.Warning);
         }
 
         internal bool Offer(SecurityRecord record)
@@ -146,6 +185,7 @@ public sealed class AuditTrailExtension : IWorkflowEventExtension, IStaticActivi
 
         public void Dispose()
         {
+            _stop.Cancel();
             Actions.Settle();
             _sink.End = _owner.HasEnded ? AuditChain.Completed : _owner.Unloaded ? AuditChain.Suspended : AuditChain.Released;
             _pipeline.Dispose();

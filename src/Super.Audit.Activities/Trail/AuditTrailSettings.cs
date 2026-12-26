@@ -27,6 +27,8 @@ internal sealed class AuditTrailSettings
     internal IDigestSigner Signer { get; init; } = null!;
     internal TimestampClient? Timestamps { get; init; }
     internal IReadOnlyList<IAuditStore> Stores { get; init; } = [];
+    /// <summary>Files that a workflow attached and that wait for the stores.</summary>
+    internal EvidenceFiles Evidence { get; init; } = null!;
 
     internal static AuditTrailSettings Read(IActivitiesSettingsReader? reader)
     {
@@ -79,11 +81,14 @@ internal sealed class AuditTrailSettings
                 "Certificate" => CertificateSigner.Open(key, Flag(Operator("MachineStore"))),
                 _ => throw new FormatException()
             };
+            // The trail itself ends an upload that takes too long. The operator's limit for a request is made for small ones.
+            var files = http.CreateClient();
+            files.Timeout = Timeout.InfiniteTimeSpan;
             var stores = new List<IAuditStore>();
-            if (Operator("Azure.ContainerUrl") is { } container) stores.Add(new AzureBlobStore(client, azure.Value, container));
+            if (Operator("Azure.ContainerUrl") is { } container) stores.Add(new AzureBlobStore(client, azure.Value, container) { Files = files });
             if (Operator("Aws.Bucket") is { } bucket)
                 stores.Add(new S3Store(client, aws.Value, bucket, Needed("Aws.Region"), Operator("Aws.Prefix"),
-                    Limit(Needed("Aws.RetentionDays"), 0, 1, 36500)));
+                    Limit(Needed("Aws.RetentionDays"), 0, 1, 36500)) { Files = files });
             if (stores.Count == 0)
                 stores.Add(new FolderStore(Path.Combine(directory, "sealed"), Limit(Operator("LocalRetentionDays"), 30, 1, 3650)));
 
@@ -98,6 +103,8 @@ internal sealed class AuditTrailSettings
                 Signer = signer,
                 Timestamps = Operator("TimestampUrl") is { } url ? new(client, url) : null,
                 Stores = stores,
+                Evidence = new(Path.Combine(directory, "evidence"), Limit(Operator("EvidenceMegabytes"), 1024, 1, 102400) * 1024L * 1024,
+                    TimeSpan.FromSeconds(Limit(Operator("EvidenceSeconds"), 120, 1, 3600)), stores),
                 Map = ProjectMap(settings)
             };
         }

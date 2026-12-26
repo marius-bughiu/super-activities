@@ -122,7 +122,7 @@ public sealed class TargetReaderTests
             Assert.Equal([$"{expected}.read|"], Read(kind, ("activity.clr_type", type), ("AssetName", "[redacted]")));
             Assert.Equal([$"{expected}|Portal"], Read(kind, ("activity.clr_type", type), ("AssetName", "Portal")));
         }
-        foreach (string kind in new[] { "business", "activity.fault", "run.completed", "run.faulted" })
+        foreach (string kind in new[] { "business", "activity.fault", "evidence.sealed", "run.completed", "run.faulted" })
             Assert.Empty(Read(kind, ("activity.clr_type", type)));
         Assert.Equal(["ai.call|"], Read("ai.call", ("activity.clr_type", type)));
         Assert.Equal(["credential.read.windows|"], Read("http.request", ("activity.clr_type", "UiPath.Credentials.Activities.GetSecureCredential")));

@@ -71,9 +71,13 @@ internal sealed class TrailJob : IDisposable
     private string Project => Path.Combine(_root.FullName, "project");
     internal Dictionary<string, string> ProjectSettings { get; } = [];
 
+    internal string Evidence => Path.Combine(Folder, "evidence");
+    internal FileInfo[] Waiting => new DirectoryInfo(Evidence) is { Exists: true } folder ? folder.GetFiles() : [];
+
     internal AuditTrailSettings Settings(int records = 200, double seconds = 60, double flush = 10, long megabytes = 16, bool inputs = false,
         string? map = null, TimestampClient? timestamps = null, params IAuditStore[] stores) => new()
     {
+        Evidence = new(Evidence, megabytes * 1024 * 1024, Limit, stores.Length > 0 ? stores : [Store]),
         Enabled = true, Spool = new(PrivateFiles.Audit, Folder, megabytes * 1024 * 1024), CheckpointRecords = records,
         CheckpointAge = TimeSpan.FromSeconds(seconds), Flush = TimeSpan.FromSeconds(flush), Signer = Signer, CaptureInputs = inputs,
         Map = SecurityActivityMap.Parse(map), Timestamps = timestamps, Stores = stores.Length > 0 ? stores : [Store]
@@ -197,5 +201,18 @@ internal sealed class TestStore : IAuditStore
         if (Before is { } before) await before(cancellation);
         if (Refuse?.Invoke(segment) == true) throw new HttpRequestException();
         lock (_segments) _segments.Add(segment);
+    }
+
+    internal Func<EvidenceFile, bool>? RefuseFile { get; set; }
+    internal Dictionary<string, byte[]> Files { get; } = [];
+
+    public async Task SaveFileAsync(EvidenceFile file, CancellationToken cancellation)
+    {
+        if (Before is { } before) await before(cancellation);
+        if (RefuseFile?.Invoke(file) == true) throw new HttpRequestException();
+        using var copy = new MemoryStream();
+        file.Content.Position = 0;
+        await file.Content.CopyToAsync(copy, cancellation);
+        lock (Files) Files.TryAdd(file.Name, copy.ToArray());
     }
 }

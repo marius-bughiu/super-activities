@@ -416,6 +416,104 @@ public sealed class TrailCommandTests : IDisposable
         Assert.Equal("missing", Kind(Assert.Single(await Findings())));
     }
 
+    // Adds a record of an attached file to a chain and signs it again.
+    private List<string> WithEvidence(string file, string content, Action<JsonObject>? change = null)
+    {
+        var records = Chain()[..^1].Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
+        byte[] bytes = Encoding.UTF8.GetBytes(content);
+        records[1][AuditChain.Name] = AuditChain.EvidenceAttached;
+        records[1][AuditChain.EvidenceFile] = file;
+        records[1][AuditChain.EvidenceSha256] = AuditChain.Digest(bytes);
+        records[1][AuditChain.EvidenceBytes] = bytes.Length;
+        change?.Invoke(records[1]);
+        var (lines, previous) = (new List<string>(), (string?)null);
+        foreach (var record in records)
+        {
+            if (previous != null) record[AuditChain.Previous] = previous;
+            byte[] line = CanonicalJson.From(record.ToJsonString());
+            previous = AuditChain.Digest(line);
+            lines.Add(Encoding.UTF8.GetString(line));
+        }
+        var signature = new CheckpointSignature { Algorithm = "ES256", KeyId = "sample/1", Time = "2026-03-19T10:16:00.0000000Z", CheckpointSha256 = previous! };
+        signature.Value = _key.SignHash(signature.SigningDigest());
+        return [.. lines, Encoding.UTF8.GetString(signature.ToLine())];
+    }
+
+    private static string EvidenceName(char last = '2') => $"super-evidence-20260319T1015400000000Z-9c1f7a345d0e4b7b8a552f6f3a1e0c4{last}.bin";
+
+    [Fact]
+    public async Task AnAttachedFileMustBeTheOneOfItsRecord()
+    {
+        string file = Path.Combine(Folder, "files", EvidenceName());
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // Its content can look like a trail and is still only a file.
+        File.WriteAllText(file, "{\"note\":1}\n");
+        Write("a/chain.jsonl", WithEvidence(EvidenceName(), "{\"note\":1}\n"));
+        var (exit, output, error) = await Run();
+        Assert.Equal((0, "Checked 3 records in 1 chains. Compared 1 attached files. 0 problems." + Environment.NewLine, ""), (exit, output, error));
+
+        // The same length, another length and a changed second copy.
+        foreach (string text in new[] { "{\"note\":2}\n", "" })
+        {
+            File.WriteAllText(file, text);
+            var changed = Assert.Single(await Findings());
+            Assert.Equal(("evidence_changed", 1), (Kind(changed), changed.GetProperty("sequence").GetInt32()));
+            Assert.Contains(file, changed.GetProperty("message").GetString());
+        }
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "{\"note\":1}\n");
+        Assert.Equal("evidence_changed", Kind(Assert.Single(await Findings())));
+        File.Delete(file);
+        Assert.Empty(await Findings());
+
+        File.Delete(Path.Combine(Folder, EvidenceName()));
+        Assert.Equal("evidence_missing", Kind(Assert.Single(await Findings())));
+        // An auditor may have downloaded the records only. The result says so.
+        (exit, output, _) = await Run(["--skip-evidence"]);
+        Assert.Equal((0, true), (exit, output.Contains("1 attached files were not checked.")));
+        var result = JsonSerializer.Deserialize<JsonElement>((await Run(["--skip-evidence", "--json"])).Output);
+        Assert.Equal((1, false), (result.GetProperty("attached").GetInt32(), result.GetProperty("attachedChecked").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task ASingleTrailFileUsesTheFilesNextToIt()
+    {
+        Write("chain.jsonl", WithEvidence(EvidenceName(), "a"));
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "a");
+        Assert.Equal(0, await TrailCommand.RunAsync(["audit", "verify", Path.Combine(Folder, "chain.jsonl"), "--key", KeyFile], TextWriter.Null, TextWriter.Null, default));
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "b");
+        Assert.Equal(1, await TrailCommand.RunAsync(["audit", "verify", Path.Combine(Folder, "chain.jsonl"), "--key", KeyFile], TextWriter.Null, TextWriter.Null, default));
+    }
+
+    [Fact]
+    public async Task ARecordCannotNameAFileOutsideOfTheFolder()
+    {
+        string outside = Path.Combine(_root.FullName, EvidenceName());
+        File.WriteAllText(outside, "a");
+        foreach (string name in new[] { "../" + EvidenceName(), outside, "\u001b[31m" })
+        {
+            Write("chain.jsonl", WithEvidence(name, "a"));
+            var (exit, output, _) = await Run();
+            Assert.Equal((1, true), (exit, output.Contains("evidence_missing")));
+            Assert.DoesNotContain('\u001b', output);
+        }
+        // A digest that this version cannot read is never a success.
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "a");
+        foreach (string field in new[] { AuditChain.EvidenceFile, AuditChain.EvidenceSha256, AuditChain.EvidenceBytes })
+        {
+            Write("chain.jsonl", WithEvidence(EvidenceName(), "a", record => record.Remove(field)));
+            Assert.Equal("evidence_changed", Kind((await Findings())[0]));
+        }
+    }
+
+    [Fact]
+    public async Task AFileWithoutARecordIsANote()
+    {
+        Write("chain.jsonl", Chain());
+        File.WriteAllText(Path.Combine(Folder, EvidenceName()), "a");
+        var finding = Assert.Single(await Findings());
+        Assert.Equal(("unknown_evidence", true), (Kind(finding), finding.GetProperty("note").GetBoolean()));
+    }
+
     private string Jobs(long count, params (Guid Key, string State)[] jobs)
     {
         string file = Path.Combine(_root.FullName, "jobs.json");

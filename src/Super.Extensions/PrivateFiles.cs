@@ -12,6 +12,7 @@ internal sealed class PrivateFiles
     internal static readonly PrivateFiles Failure = new("super-failure-", ".json", "Failure bundle");
     internal static readonly PrivateFiles Security = new("super-security-", ".jsonl", "Security event");
     internal static readonly PrivateFiles Audit = new("super-audit-", ".jsonl", "Audit trail");
+    internal static readonly PrivateFiles Evidence = new("super-evidence-", ".bin", "Evidence");
     internal static readonly PrivateFiles AiUsage = new("super-ai-usage-", ".jsonl", "AI usage");
     internal static readonly PrivateFiles Policy = new("super-policy-", ".jws", "Policy cache");
 
@@ -22,7 +23,7 @@ internal sealed class PrivateFiles
 
     internal string Pattern => _prefix + "*" + _suffix;
 
-    private string Name(DateTime stamp, Guid id) =>
+    internal string Name(DateTime stamp, Guid id) =>
         _prefix + stamp.ToString(Timestamp, CultureInfo.InvariantCulture) + $"-{id:N}" + _suffix;
 
     internal const string Timestamp = "yyyyMMdd'T'HHmmssfffffff'Z'";
@@ -67,6 +68,46 @@ internal sealed class PrivateFiles
         var folder = Local(directory);
         Prepare(folder);
         return OpenNew(Path.Combine(folder.FullName, Name(utcNow, Guid.NewGuid())));
+    }
+
+    // Write a file of any size. Its name exists only once the content is complete, and it never replaces another file.
+    // False if the name is taken.
+    internal async Task<bool> WriteAsync(string directory, string name, Func<Stream, Task> write)
+    {
+        var folder = Local(directory);
+        Prepare(folder);
+        string path = Path.Combine(folder.FullName, name);
+        if (File.Exists(path)) return false;
+        string? temporary = null;
+        try
+        {
+            using (var stream = CreateTemporary(folder.FullName, _prefix, out temporary))
+            {
+                await write(stream).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+            try { File.Move(temporary, path, overwrite: false); }
+            catch (IOException) when (File.Exists(path)) { return false; }
+            temporary = null;
+            return true;
+        }
+        finally
+        {
+            if (temporary != null) File.Delete(temporary);
+        }
+    }
+
+    // Remove what a process left that ended during WriteAsync. With a number of days, also apply that retention.
+    internal void Clean(string directory, int? days, DateTime utcNow)
+    {
+        var folder = Local(directory);
+        if (!folder.Exists) return;
+        lock (Gate)
+        {
+            if (days is { } age) Prune(folder, "", maxFiles: 10000, TimeSpan.FromDays(age), utcNow, DeleteUnlessOpen);
+            foreach (var file in folder.EnumerateFiles("." + _prefix + "*"))
+                if (utcNow - file.LastWriteTimeUtc > TimeSpan.FromDays(1)) DeleteUnlessOpen(file);
+        }
     }
 
     private (FileStream, string) OpenNew(string path)

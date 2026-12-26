@@ -95,6 +95,7 @@ set environment variables for the process in Orchestrator therefore counts as an
 | `Aws.Bucket`, `Aws.Region`, `Aws.Prefix` | None | S3 bucket, its region and an optional folder |
 | `Aws.RetentionDays` | Required with a bucket | Days for which S3 locks each object, 1 to 36500 |
 | `LocalRetentionDays` | 30 | Age at which files in the `sealed` folder are deleted, 1 to 3650 |
+| `EvidenceMegabytes`, `EvidenceSeconds` | 1024, 120 | Limits for [attached files](audit-evidence.md#settings) |
 
 - **Secrets.** `Azure.ClientSecret`, `Azure.CertificatePassword`, `Aws.SecretAccessKey` and `Aws.SessionToken` come from
   the environment of the process. The **Credentials** input, Load Configuration and project settings cannot supply or
@@ -181,6 +182,7 @@ for 30 seconds, so more checkpoints can lack a token. An authority that refuses 
   [AI records](ai-audit-records.md) that the workflow reports. They also arrive while the forwarder is off. The project
   setting **Business properties** lists the properties that may be recorded. Such a record has the same `security.id`
   here and in the forwarder's files.
+- [Evidence](audit-evidence.md) from **Seal Evidence** and **Attach Evidence File**. Other destinations do not get it.
 - Problems with the operator's [signed policy](signed-policy.md#read-the-reports). Every record also names the policy.
 - `ai.budget` and `ai.usage` with the [AI usage](ai-usage.md) of the run, if M.Super.Governance.Activities is installed.
 - Each fault with the class of the exception and never its message, and the start and end of the run.
@@ -291,6 +293,7 @@ ends with exit code 2.
 | `abandoned` | A later run signed what an ended process left on the disk |
 | `no_chain` | A job ran and has no chain |
 | `unknown_job` | A chain names a job that is not among the compared ones. This is a note. |
+| `evidence_changed`, `evidence_missing`, `unknown_evidence` | An [attached file](audit-evidence.md#verify-the-evidence) is another one, is not here or has no record. The last one is a note. |
 
 ### Find jobs without a chain
 

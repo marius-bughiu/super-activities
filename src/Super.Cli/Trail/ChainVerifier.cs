@@ -9,6 +9,9 @@ namespace Super.Cli.Trail;
 internal sealed record ChainFinding(string Kind, string Message, Guid? Chain = null, long? Sequence = null,
     string? File = null, int? Line = null, bool Note = false);
 
+/// <summary>A file that a record of a chain names.</summary>
+internal sealed record AttachedFile(Guid Chain, long? Sequence, string File, int Line, string? Name, string? Sha256, long? Bytes);
+
 /// <summary>What one chain is, after its lines were checked.</summary>
 internal sealed class ChainSummary
 {
@@ -32,6 +35,8 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
     private const string Ongoing = "The chain has no final checkpoint. The job is still running, its process ended early or the end is missing.";
     internal List<ChainFinding> Findings { get; } = [];
     internal List<ChainSummary> Chains { get; } = [];
+    /// <summary>The attached files that sound records name.</summary>
+    internal List<AttachedFile> Attached { get; } = [];
 
     // The digests that a later line or a signature repeats. A line with such a digest is as the robot wrote it,
     // as far as a single change goes, so its position can order the files and tell a missing line from a changed one.
@@ -270,6 +275,9 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
             chain.Before = line.Id(AuditChain.Before);
             (chain.Part, chain.Started) = (line.Long(AuditChain.Part) ?? 1, line.Text(AuditChain.Time) ?? "");
         }
+        if (line.Text(AuditChain.Name) == AuditChain.EvidenceAttached)
+            Attached.Add(new(chain.Id, line.Long(AuditChain.Sequence), line.File, line.Number, line.Text(AuditChain.EvidenceFile),
+                line.Text(AuditChain.EvidenceSha256), line.Long(AuditChain.EvidenceBytes)));
         if (line.Text(AuditChain.Name) == AuditChain.Gap)
             Add("gap", $"The robot lost {line.Long(AuditChain.LostRecords)} records here.", chain.Id, line, line.Long(AuditChain.Sequence));
     }
@@ -370,6 +378,42 @@ internal sealed class ChainVerifier(IReadOnlyList<TrustedKey> keys, X509Certific
         for (int i = 0; i < Findings.Count; i++)
             if (Findings[i] is { Kind: "open", Chain: { } id } open && byId[id].First().Job is { } job && IsActive(jobs.GetValueOrDefault(job)))
                 Findings[i] = open with { Note = true };
+    }
+
+    /// <summary>
+    /// Compare the attached files with their records. A record names a file and never a place, so a changed one cannot make
+    /// this read a file outside of the folder.
+    /// </summary>
+    internal void CheckAttached(IEnumerable<string> files, CancellationToken token)
+    {
+        var found = files.ToLookup(Path.GetFileName, StringComparer.Ordinal);
+        foreach (var file in Attached)
+        {
+            void Report(string kind, string message) => Findings.Add(new(kind, message, file.Chain, file.Sequence, file.File, file.Line));
+            string name = Printable(file.Name ?? "");
+            if (file.Name == null || file.Sha256 == null) Report("evidence_changed", "The record names no file or no digest that this version can check.");
+            else if (!found.Contains(file.Name)) Report("evidence_missing", $"The attached file {name} is not here. It was removed or not downloaded, or it still waits on the robot.");
+            // Every copy counts. A reader could open any of them.
+            else foreach (string path in found[file.Name].Where(path => !Matches(path, file, token)))
+                Report("evidence_changed", $"The attached file {path} is not the one that the record describes.");
+        }
+        var known = Attached.Select(file => file.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (string path in found.Where(group => !known.Contains(group.Key)).SelectMany(group => group))
+            Findings.Add(new("unknown_evidence", "No checked record names this attached file.", File: path, Note: true));
+    }
+
+    private static bool Matches(string path, AttachedFile expected, CancellationToken token)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
+        if (stream.Length != expected.Bytes) return false;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[128 * 1024];
+        for (int count; (count = stream.Read(buffer)) > 0;)
+        {
+            token.ThrowIfCancellationRequested();
+            hash.AppendData(buffer, 0, count);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() == expected.Sha256;
     }
 
     // The first segment of such a job can still wait on the robot.

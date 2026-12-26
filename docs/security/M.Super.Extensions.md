@@ -54,6 +54,7 @@ or a project turns them on:
 | `super-flight-*.jsonl`, `super-failure-*.json` | [Diagnostics](M.Super.Diagnostics.Activities.md#local-files) |
 | `super-security-*.jsonl` | [Siem](M.Super.Siem.Activities.md#local-files) |
 | `super-audit-*.jsonl` | [Audit](M.Super.Audit.Activities.md#local-files) |
+| `super-evidence-*.bin` | [Audit](M.Super.Audit.Activities.md#local-files) |
 | `super-ai-usage-*.jsonl` | [Governance](M.Super.Governance.Activities.md#local-files) |
 
 It reads the [machine settings file](../machine-configuration.md) `settings.json` and refuses it if anyone except
