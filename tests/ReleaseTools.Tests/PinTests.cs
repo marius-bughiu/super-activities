@@ -141,6 +141,8 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Data.Activities-v", "Shared/Files", true)]
     [InlineData("M.Super.Data.Activities-v", "Shared/Yaml", true)]
     [InlineData("M.Super.Data.Activities-v", "Shared", false)]
+    [InlineData("M.Super.Edi.Activities-v", "Shared/Files", true)]
+    [InlineData("M.Super.Edi.Activities-v", "Shared/Yaml", false)]
     [InlineData("M.Super.Config.Activities-v", "Shared/Yaml", true)]
     [InlineData("M.Super.Config.Activities-v", "Shared/Files", false)]
     [InlineData("M.Super.Governance.Activities-v", "Shared", true)]

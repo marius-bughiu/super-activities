@@ -196,6 +196,8 @@ def verify_archive(path, projects):
                     # Managed code only. See docs/target-frameworks.md.
                     "m.super.data.activities": {"system.activities.viewmodels", "newtonsoft.json", "snappier",
                                                 "yamldotnet", "zstdsharp.port"},
+                    # JSON is text, so the package needs no JSON library.
+                    "m.super.edi.activities": {"system.activities.viewmodels"},
                     "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},

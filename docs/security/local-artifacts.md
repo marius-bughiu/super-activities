@@ -288,10 +288,12 @@ No step deletes it later.
 | **Write JSON Lines** | The path in the step | `.super-json-<GUID>.tmp` |
 | **Create Payment File**, which never replaces a file | The path in the step | `.super-banking-<GUID>.tmp` |
 | **Write Parquet**, **Write Avro**, **Write YAML** and the converters | The path in the step | `.super-data-<GUID>.tmp` |
+| **Build X12**, **Build EDIFACT**, **Create X12 Acknowledgment** and **Create CONTRL Acknowledgment**, only with **Output path** | The path in the step | `.super-edi-<GUID>.tmp` |
+| **Split EDI Interchange**, only with **Output folder**. It never replaces a file. | Files such as `orders-000001.x12` in that folder | None. It writes the parts directly and deletes them if it fails. |
 | **Verify Snapshot** | Below `Snapshots` in the project, only with **Update snapshots** in Studio or in a test host without a Robot | `<file>.<GUID>.tmp` |
 
 The temporary file is in the same folder and gets the final name at the end, so a failed step keeps the previous file. A job that is
-stopped by force can leave it behind.
+stopped by force can leave it or the parts of a split behind.
 
 ## Command line tool
 

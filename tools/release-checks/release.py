@@ -22,6 +22,7 @@ BANKING = "M.Super.Banking.Activities"
 CONFIG = "M.Super.Config.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
 DATA = "M.Super.Data.Activities"
+EDI = "M.Super.Edi.Activities"
 HTTP = "M.Super.Http.Activities"
 JSON = "M.Super.Json.Activities"
 MCP = "M.Super.Mcp.Activities"
@@ -31,7 +32,7 @@ SIEM = "M.Super.Siem.Activities"
 SHARED = {"OAuth": (HTTP, AUDIT, MCP, SIEM), "OAuthClient": (HTTP, AUDIT, SIEM), "Azure": (AUDIT, SIEM),
           "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
           "Scopes": (COORDINATION, MCP, MESSAGING), "Processes": (MCP,),
-          "Files": (BANKING, DATA, JSON), "Yaml": (CONFIG, DATA), "Native": (COORDINATION, KAFKA)}
+          "Files": (BANKING, DATA, EDI, JSON), "Yaml": (CONFIG, DATA), "Native": (COORDINATION, KAFKA)}
 BUSINESS = ("M.Super.Activities", COORDINATION, JSON, "M.Super.Testing.Activities")
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
