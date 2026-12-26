@@ -2,7 +2,7 @@
 
 `M.Super.SecOps.Activities` reads indicators of compromise (IOCs) from reports, mails and tickets,
 makes them safe to share, compares them with your lists and exchanges them as STIX 2.1. No activity
-uses the network. Run the [sample](../samples/ioc-report/README.md) for a first look. Each activity has a
+on this page uses the network. Run the [sample](../samples/ioc-report/README.md) for a first look. Each activity has a
 [reference page](../src/Super.SecOps.Activities/Documentation/overview.md).
 
 [Runs on a Robot and in Studio](robot-compatibility.md#check-the-ioc-activities) are still open.

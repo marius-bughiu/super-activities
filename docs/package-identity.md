@@ -194,8 +194,9 @@ synthetic values. Check all five designers, a wrong key and the Verbose log. Sta
 detectors miss, and that the package is not FIPS validated.
 
 For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.md) with the network
-disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its
-license, and describe the [known mistakes](ioc-toolkit.md#know-the-mistakes) of the extraction.
+disabled. Check the designers of the eight IOC activities and the TLP list. Name the bundled Public Suffix List with its
+license, and describe the [known mistakes](ioc-toolkit.md#know-the-mistakes) of the extraction. Check one public server with
+**Get Server Certificate** and state the [limits of the certificate check](certificates.md#know-the-limits).
 
 For `M.Super.Testing.Activities`, run the [test cases](../samples/test-cases/README.md) in Studio with the current
 UiPath.Testing.Activities. Check the four designers and both project settings. Run RetryOrder once with the test profile off

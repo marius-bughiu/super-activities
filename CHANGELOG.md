@@ -109,6 +109,9 @@ for affected and patched versions.
   addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more
   activities defang, refang, normalize, classify and match them, and write and read
   STIX 2.1 bundles. Try the [sample report](samples/ioc-report/README.md).
+- **Get Server Certificate**, **Get Certificates From Store** and **Check Certificate Expiry** in
+  M.Super.SecOps.Activities [find certificates that end soon](docs/certificates.md). An expired certificate or a wrong
+  name is reported and does not fail the step. Revocation is not checked.
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

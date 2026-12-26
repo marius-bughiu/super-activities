@@ -72,6 +72,33 @@
       "CategoryKey": "Security Operations",
       "IconKey": "ParseStixBundle.svg",
       "ViewModelType": "Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.GetServerCertificate",
+      "ShortName": "GetServerCertificate",
+      "DisplayNameKey": "Get Server Certificate",
+      "DescriptionKey": "Connects to a server, reads its TLS certificate and reports every problem. Sends no data after the handshake. Check Is valid, because an invalid certificate does not fail the step.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "GetServerCertificate.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.GetServerCertificateViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.GetCertificatesFromStore",
+      "ShortName": "GetCertificatesFromStore",
+      "DisplayNameKey": "Get Certificates From Store",
+      "DescriptionKey": "Lists the certificates in a Windows certificate store with their dates and problems. Reads no private key and changes nothing. Fails on Linux.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "GetCertificatesFromStore.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.GetCertificatesFromStoreViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.CheckCertificateExpiry",
+      "ShortName": "CheckCertificateExpiry",
+      "DisplayNameKey": "Check Certificate Expiry",
+      "DescriptionKey": "Sorts certificates by the days until they end and returns those that end soon, as a list and as a table for tickets.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "CheckCertificateExpiry.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.CheckCertificateExpiryViewModel"
     }
   ]
 }

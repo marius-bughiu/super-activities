@@ -2,9 +2,11 @@
 
 # M.Super.SecOps.Activities
 
-Work with indicators of compromise in UiPath without a network connection. **Extract IOCs** finds
+Work with indicators of compromise in UiPath without a network connection, and find certificates that
+end soon. **Extract IOCs** finds
 addresses, domains, URLs, email addresses, hashes, CVE identifiers and MITRE ATT&CK techniques in a
-text, also when they are defanged. Seven more activities defang, compare and exchange them. The package
+text, also when they are defanged. Seven more activities defang, compare and exchange them. **Get Server
+Certificate** is the only activity that makes a connection. The package
 works in Windows and cross-platform projects without Super Initialize.
 
 ## Check a report
@@ -29,18 +31,33 @@ this workflow and a report to try it with.
 | Classify Indicator | Tells what a single value is |
 | Match Indicators | Compares with a list, including IP ranges and subdomains |
 | Build STIX Bundle, Parse STIX Bundle | Write and read STIX 2.1 with TLP 2.0 labels |
+| Get Server Certificate | Reads the certificate of a TLS server and reports every problem |
+| Get Certificates From Store | Lists the certificates in a Windows store |
+| Check Certificate Expiry | Sorts certificates by the days that are left and returns those that end soon |
+
+## Find certificates that end soon
+
+1. Add **Get Server Certificate** to a loop over your servers and collect **Certificate** in a list. On Windows, you can
+   use **Get Certificates From Store** instead.
+2. Give the list to **Check Certificate Expiry** and set **Warning days**.
+3. Create a ticket for each item of **Expiring**.
+
+An invalid certificate does not fail the step, so check **Is valid**. Revocation is not checked. The
+[certificate guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/certificates.md) lists the
+problems and limits.
 
 ## Know the limits
 
 - Extraction makes mistakes. `build.rs` can be a file or a Serbian domain, and four numbers can be a version.
   Let a person check the result before it blocks anything. The [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/ioc-toolkit.md#know-the-mistakes)
   lists the known cases and the results of the test corpus.
-- The activities never open, resolve or look up an indicator. They cannot tell whether it is malicious.
+- The indicator activities never open, resolve or look up an indicator. They cannot tell whether it is malicious.
 - STIX patterns with more than one comparison are returned and not evaluated.
 - The package has a copy of the [Public Suffix List](https://publicsuffix.org) under the MPL 2.0. New domain
   endings need a new package version or your own copy of the file.
 
-Runs on a licensed Robot and in Studio are [still open](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#check-the-ioc-activities).
+Runs on a licensed Robot and in Studio are still open for the [indicator](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#check-the-ioc-activities)
+and the [certificate](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#check-the-certificate-activities) activities.
 
 ## Package reference
 

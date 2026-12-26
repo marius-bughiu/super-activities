@@ -41,7 +41,7 @@ ask for it.
 | [M.Super.Messaging.RabbitMQ.Activities](M.Super.Messaging.RabbitMQ.Activities.md) | Your RabbitMQ server | Nothing | The step fails |
 | [M.Super.Messaging.ServiceBus.Activities](M.Super.Messaging.ServiceBus.Activities.md) | Your Service Bus namespace | Nothing | The step fails |
 | [M.Super.OpenTelemetry.Activities](M.Super.OpenTelemetry.Activities.md) | **Your OpenTelemetry collector or backend** | Small files that name the source of metrics | The job continues |
-| [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | Nothing | Nothing | The step fails |
+| [M.Super.SecOps.Activities](M.Super.SecOps.Activities.md) | The server in a certificate check, on request | Nothing | The step fails |
 | [M.Super.Siem.Activities](M.Super.Siem.Activities.md) | Splunk, Microsoft Sentinel and Orchestrator, on request | Security events, on request | The job continues |
 | [M.Super.Testing.Activities](M.Super.Testing.Activities.md) | Nothing | Snapshots of tests, on request | The step reports it |
 | [M.Super.Governance.Activities](M.Super.Governance.Activities.md) | Nothing | AI usage of a process, on request | AI calls stop at a budget |

@@ -100,6 +100,7 @@ The standalone [IOC activities](ioc-toolkit.md) use `M.Super.SecOps.Activities-v
 `1.0` without a validation baseline. They need no other Super package. Workflows store normalized
 values and compare them later, so treat a different normalized form of the same input as a breaking
 change. A better extraction or a newer Public Suffix List is a minor change. Name it in the changelog.
+A new value of `CertificateProblems` for the [certificate activities](certificates.md) is a minor change too.
 
 The [testing activities](testing-activities.md) use `M.Super.Testing.Activities-v` tags and start at `1.0`
 without a validation baseline. Release the matching Extensions and JSON packages first. Test results depend on the
