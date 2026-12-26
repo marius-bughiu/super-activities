@@ -120,12 +120,13 @@ internal static class DocumentTables
                 if (element > 1_000_000 || repetition > 1_000_000 || component > 1_000_000 || Math.Min(repetition, component) < 1
                     || values.Count > element || values.Count == element && (values[^1].Count > repetition || values[^1].Count == repetition && values[^1][^1].Count >= component))
                     throw row.Error("has a position that is not valid, or that is not after the row before it");
-                if ((long)element + repetition + component - values.Count > 10_000) throw row.Error("leaves out more than 10000 values");
+                int repetitions = values.Count == element ? values[^1].Count : 0, components = repetitions == repetition ? values[^1][^1].Count : 0;
+                if ((long)element - values.Count + repetition - repetitions + component - components > 10_000) throw row.Error("leaves out more than 10000 values");
                 while (values.Count < element) values.Add([[""]]);
                 while (values[^1].Count < repetition) values[^1].Add([""]);
-                var components = values[^1][^1];
-                while (components.Count < component) components.Add("");
-                components[^1] = row.Text("Value") ?? "";
+                var last = values[^1][^1];
+                while (last.Count < component) last.Add("");
+                last[^1] = row.Text("Value") ?? "";
             }
             if (any) yield return Finish();
 

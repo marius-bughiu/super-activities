@@ -70,14 +70,14 @@ internal sealed class MapReader
                     (frame, entry) = (_frames[^1], loop.Entries[0]);
                     frame.Used[0] = true;
                 }
-                Apply(segment, entry, frame.Item, written: starts || entry.Required);
+                Apply(segment, entry, frame.Item, written: entry.Fixed.Length > 0 && (starts || entry.Required));
                 return true;
             }
             return false;
         }
     }
 
-    /// <summary>Copies the fields. A required segment and the start of a loop are written without a value too.</summary>
+    /// <summary>Copies the fields. A required segment or the start of a loop with fixed values is written without a value too.</summary>
     private void Apply(Segment segment, MapEntry entry, MapItem item, bool written)
     {
         foreach (var (path, field) in entry.Fields)
@@ -85,7 +85,7 @@ internal sealed class MapReader
         if (_map.IgnoreUnmapped) return;
         if (!written)
             _issues.Add(segment.Number, segment.Id, 0, _reference,
-                "The data has no trace of this segment, because no field of the map has a value here. Set required if the segment always occurs, or set ignoreUnmapped in the map.");
+                "The data has no trace of this segment, because no field of the map has a value here. Set required and a fixed value if the segment always occurs, or set ignoreUnmapped in the map.");
         for (int element = 1; element <= segment.Elements.Count; element++)
         {
             var repetitions = segment[element].Repetitions;

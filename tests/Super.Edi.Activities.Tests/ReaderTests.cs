@@ -195,4 +195,27 @@ public sealed class ReaderTests
     [Fact]
     public void HalfOfACharacterIsRefused() =>
         Assert.Throws<InvalidDataException>(() => Make.Read(Make.X12.Replace("Blue", "\uD83D")));
+
+    [Fact]
+    public void TheLongestSegmentCanBeWrittenAndReadAgain()
+    {
+        static string Text(int length) => Make.X12.Replace("Blue cup", new string('x', length - "PID*F****~".Length));
+        var text = Text(Limits.SegmentCharacters);
+        var document = Make.Read(text);
+        Assert.Equal(text, document.ToText());
+        Assert.Contains("longer than", Assert.Throws<InvalidDataException>(() => Make.Read(Text(Limits.SegmentCharacters + 1))).Message);
+        var transaction = document.Interchanges[0].Groups[0].Transactions[0];
+        transaction.Segments[4] = transaction.Segments[4].With(5, transaction.Segments[4].Text(5) + "x");
+        Assert.Contains("(PID): The segment is longer than", Assert.Throws<InvalidDataException>(() => document.ToText()).Message);
+    }
+
+    [Theory]
+    [InlineData('*')]
+    [InlineData(':')]
+    [InlineData('^')]
+    public void ManyPartsOfOneSegmentSurviveTheTables(char separator)
+    {
+        var text = Make.X12.Replace("Blue cup", string.Join(separator, Enumerable.Repeat("x", 12_000)));
+        Assert.Equal(text, DocumentTables.Read(DocumentTables.Write(Make.Read(text)), EdiFormat.X12).ToText());
+    }
 }

@@ -277,13 +277,15 @@ public sealed class MapTests
     [InlineData("""{"id":"UNS","fixed":{"1":"S"}}""", "UNS+S'")]
     [InlineData("""{"id":"NAD","fixed":{"1":"BY"},"fields":{"Buyer":2}}""", "NAD+BY'")]
     [InlineData("""{"id":"UNS"}""", "UNS'")]
+    [InlineData("""{"id":"UNS","required":true}""", "UNS'")]
+    [InlineData("""{"loop":"L","segments":[{"id":"NAD","fields":{"Buyer":2}}]}""", "NAD+'")]
     public void ASegmentWithoutAFieldIsNotLostWithoutAnIssue(string entry, string segment)
     {
         var text = $"UNB+UNOC:3+A+B+261201:0930+1'UNH+1+X:D:1:UN'BGM+7'{segment}UNT+4+1'UNZ+1+1'";
         var map = $$$"""{"transaction":"X","segments":[{"id":"BGM","fields":{"No":1}},{{{entry}}}]}""";
         Assert.Contains($"Segment 4 ({segment[..3]}): The data has no trace of this segment", Assert.Throws<InvalidDataException>(() => Make.Run(new ParseEdifact { Text = text, Map = map })).Message);
-        Assert.Empty(Parse(text, map.Replace("\"segments\"", "\"ignoreUnmapped\":true,\"segments\""), EdiFormat.Edifact).Issues.Rows);
-        if (entry == """{"id":"UNS"}""") return;
+        Assert.Empty(Parse(text, map.Replace("\"X\",", "\"X\",\"ignoreUnmapped\":true,"), EdiFormat.Edifact).Issues.Rows);
+        if (!entry.Contains("fixed")) return;
         map = map.Replace(entry, entry.Replace("\"fixed\"", "\"required\":true,\"fixed\""));
         var json = (string)Make.Run(new ParseEdifact { Text = text, Map = map })["Json"];
         Assert.Equal(text, Make.Run(new BuildEdifact { Json = json, Map = map })["Output"]);

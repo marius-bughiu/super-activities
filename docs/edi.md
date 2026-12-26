@@ -81,8 +81,9 @@ the address of the N1 before it. The segments that follow are only assigned to p
 with the same identifier starts.
 
 A map works in both directions only if it names every value. `ignoreUnmapped` is for reading. It drops the other values without an issue.
-Build writes a segment if one of its fields has a value, if it starts a loop, or if it is `required`. Use `required` for a segment that always occurs and
-has only `fixed` values. Without it, such a segment is an issue when you read a file, because the data would not show that it was there.
+Build writes a segment if one of its fields has a value. A segment with `fixed` values that starts a loop or is `required` is always written. Use `required` for
+a segment that always occurs and has only `fixed` values. Any other segment without a value in its fields is an issue when you read a file, because the
+data would not show that it was there.
 
 ## Check a file
 

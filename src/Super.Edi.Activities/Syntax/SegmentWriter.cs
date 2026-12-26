@@ -112,7 +112,8 @@ internal sealed class SegmentWriter
 
     private void End(string id, bool withoutBreak)
     {
-        if (_text.Length > Limits.SegmentCharacters)
+        // The reader counts the terminator too.
+        if (_text.Length >= Limits.SegmentCharacters)
             throw EdiError.At(_number, id, 0, $"The segment is longer than {Limits.SegmentCharacters} characters.");
         _text.Append(_delimiters.Segment);
         if (!withoutBreak) _text.Append(_delimiters.LineBreak);

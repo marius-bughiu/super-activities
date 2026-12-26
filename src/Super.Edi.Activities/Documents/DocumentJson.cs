@@ -83,7 +83,6 @@ internal static class DocumentJson
         json.WriteEndArray();
     }
 
-    /// <summary>Writes a segment without line breaks inside, so that the text stays readable.</summary>
     private static void Line(Utf8JsonWriter json, string? name, Segment segment)
     {
         if (name is not null) json.WriteStartArray(name);
@@ -133,7 +132,7 @@ internal static class DocumentJson
 
     internal static JsonDocument Parse(string text)
     {
-        if (text.Length > Limits.Characters * 4L) throw new InvalidDataException($"The JSON text is longer than {Limits.Characters * 4L} characters.");
+        // There is no limit, because the text is already in memory and Parse can return a very long one. The written text has a limit.
         try { return JsonDocument.Parse(text); }
         catch (JsonException error) { throw new InvalidDataException($"The JSON text is not valid. See line {error.LineNumber + 1}."); }
     }
