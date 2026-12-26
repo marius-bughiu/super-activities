@@ -84,6 +84,7 @@ after restore to check the evaluated project names and tag prefixes.
    Run `python3 -B tools/release-checks/manifest.py --write` to update the workflow, then run
    [tag tests](tools/release-checks/test-tags.sh) and the [train preview](CLAUDE.md#release-trains).
    Shared targets apply the [dependency pins](CLAUDE.md#cross-package-dependency-important).
+   Write `docs/security/<PackageId>.md` and link it as the [security pack](docs/security/README.md#keep-this-pack-current) requires.
 5. Update [README packages](README.md#packages), the [project map](CONTRIBUTING.md#find-the-right-project),
    [roadmap package map](ROADMAP.md#package-map), [supported releases](SECURITY.md#supported-versions)
    and [package table](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing

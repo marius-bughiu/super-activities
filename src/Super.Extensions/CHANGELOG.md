@@ -148,5 +148,7 @@
 - SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
   retries, counters and drain deadlines. The default queue holds 4,096 pending events.
   IStaticActivityFilter opts into cached matching.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

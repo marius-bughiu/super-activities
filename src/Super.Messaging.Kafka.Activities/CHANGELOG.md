@@ -9,3 +9,5 @@
 - Keep the partitions during long work and give them up after **Maximum processing time**.
 - Copy dead letters to a topic with the reason, and acknowledge the original after the copy is stored.
 - Find the native library in the NuGet package folder if the workflow host does not.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.Kafka.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

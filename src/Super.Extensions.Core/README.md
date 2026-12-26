@@ -14,3 +14,8 @@ with `ListJobsAsync` or one text, integer or Boolean asset with
 and `ReadBucketFileAsync` a file from a storage bucket. Dispose the client after outstanding reads complete.
 For the Robot's own credentials use `SuperExtensions.OrchestratorForRunAsync`
 from [M.Super.Extensions](https://github.com/marius-bughiu/super-activities/tree/main/src/Super.Extensions).
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.Core.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

@@ -36,21 +36,24 @@ internal sealed class RecorderSettings
             WholeRun = true };
     }
 
-#pragma warning disable SUPEREXP001
     internal static RecorderSettings Read(IActivitiesSettingsReader? settings)
     {
+        FailureSettings? failure = null;
         try
         {
             // A self-hosted caller may create the extension outside activation.
-            var resolver = settings as IConfigurationResolver ?? new RunConfiguration(settings);
-            if (resolver is RunConfiguration { Disabled: true } or RunConfiguration { Failed: true }) return Off;
-            string? Value(string key, string? alias = null) =>
-                resolver.Resolve(Prefix + key, environmentVariable: alias)?.GetValue();
+            var run = settings as RunConfiguration ?? new RunConfiguration(settings);
+            if (run.Disabled || run.Failed) return Off;
+            failure = FailureSettings.Read(run);
+            // If the operator turned the recorder on, only the operator's values and the defaults count. A project
+            // could otherwise turn it off or break it with a value for another setting.
+            string? Operator(string key) => run.ResolveOperator(Prefix + key);
+            bool required = Flag(Operator("Enabled"));
+            string? Value(string key) => required ? Operator(key) : run.ResolveOptional(Prefix + key);
 
-            var failure = FailureSettings.Read(resolver);
-            bool flight = Flag(Value("Enabled", "SUPER_FLIGHT_RECORDER"));
+            bool flight = Flag(Value("Enabled"));
             // The project's test profile needs no second switch and no target. Workflows read the recording.
-            bool test = resolver is RunConfiguration { TestProfile: true };
+            bool test = run.TestProfile;
             if (!flight && failure == null && !test) return Off;
             var targets = FlightTarget.None;
             foreach (var target in flight ? (Value("Targets") ?? "RobotLog").Split(',') : Array.Empty<string>())
@@ -68,11 +71,8 @@ internal sealed class RecorderSettings
             if (targets.HasFlag(FlightTarget.File))
             {
                 // A workflow file or input cannot choose where to write and prune.
-                var location = resolver.Resolve(Prefix + "Directory");
-                directory = location?.GetValue();
-                if (location?.Source is not (ConfigurationSource.Machine or ConfigurationSource.Environment) ||
-                    string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
-                    throw new FormatException();
+                directory = Operator("Directory");
+                if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory)) throw new FormatException();
             }
             return new()
             {
@@ -91,10 +91,10 @@ internal sealed class RecorderSettings
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             RunHealth.Warn("SUPER-D014", "Flight recording is disabled. Check the recorder settings and target directory.");
-            return Off;
+            // A mistake here must not stop the snapshots of the operator.
+            return failure == null ? Off : new() { Enabled = true, Failures = failure, Targets = FlightTarget.None };
         }
     }
-#pragma warning restore SUPEREXP001
 
     internal static bool Flag(string? text) =>
         text == null ? false : bool.TryParse(text, out bool result) ? result : throw new FormatException();

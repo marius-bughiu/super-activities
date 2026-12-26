@@ -117,9 +117,9 @@ rules, rate limits and queue capacity still apply.
 The built-in sender uses **Super Extensions → Outbound HTTP** for ingestion and
 offline retries. The defaults use .NET's system proxy and trust settings. See the
 [outbound HTTP guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
-for forward proxies, custom trust and client certificates. The Azure SDK's
-[Statsbeat diagnostics](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md#http-transport)
-use independent clients.
+for forward proxies, custom trust and client certificates. The Azure SDK also sends
+[usage statistics](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds)
+to Microsoft through its own clients. Two environment variables stop this extra traffic.
 
 Run **Check Super Connections** after **Super Initialize** or the first standalone
 **Track Event**. Inspect `Connectivity` on the `AppInsights` entry in `Status.Sinks`.
@@ -168,6 +168,11 @@ text. Read the
 before enabling argument capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.
 
 ## Verify the package
 

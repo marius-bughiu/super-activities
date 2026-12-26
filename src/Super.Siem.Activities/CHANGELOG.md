@@ -30,6 +30,8 @@
   with a JSON schema, a compatibility policy and reserved fields for hash chains, agent
   commands and Orchestrator events. Each record of a run has the process ID and creation
   time of its executor.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Siem.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

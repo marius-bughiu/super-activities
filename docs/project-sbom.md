@@ -43,7 +43,7 @@ the inventory. Treat the results and the cached packages as internal artifacts.
 
 | Option | Effect |
 | --- | --- |
-| `--configfile` | Pass an explicit, trusted [NuGet configuration](https://learn.microsoft.com/nuget/reference/nuget-config-file) to the SDK. Include the same sources and mappings as the project. Without this option, SDK settings apply from the temporary restore location. The project directory's config is not implicitly loaded. |
+| `--configfile` | Pass an explicit, trusted [NuGet configuration](https://learn.microsoft.com/nuget/reference/nuget-config-file) to the SDK. Include the same sources and mappings as the project. Without this option, the NuGet settings of the current user and the machine apply, and a `nuget.config` in the root of the system drive if there is one. The SDK does not search the project directory or the temporary folder. |
 | `--offline` | Supply a local, flat or hierarchical NuGet feed. The generated config clears other feeds. The SDK uses offline certificate revocation checks. Do not combine with `--configfile`. |
 | `--cache` | Select a package cache. A temporary cache is removed by default. Offline restore requires an empty destination or a new path. For a fresh online resolution, start with an empty cache as well. |
 | `--rid` | Select the [runtime identifier](https://learn.microsoft.com/dotnet/core/rid-catalog), such as `win-x64` or `linux-x64`. Portable projects default to the current runtime. Windows and Legacy use a Windows RID and default to `win-x64` when scanning from another OS. |

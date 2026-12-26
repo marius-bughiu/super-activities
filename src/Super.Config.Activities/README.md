@@ -37,3 +37,8 @@ access. The package includes activity reference pages under `content/docs`.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Config.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

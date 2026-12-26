@@ -78,5 +78,8 @@
 - Use versioned dimensions to opt into namespaced keys and job GUIDs when available.
   They carry the schema version 1.2.0. See the local Studio reference for both query
   formats and troubleshooting.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.AppInsights.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
+  It names the two variables that stop the requests that the Azure SDK makes on its own.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

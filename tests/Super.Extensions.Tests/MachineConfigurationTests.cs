@@ -134,6 +134,16 @@ public sealed class MachineConfigurationTests
         security.SetSecurityDescriptorSddlForm("O:SYG:SYD:P(A;OICIIO;FA;;;BU)(A;;0x4;;;BU)");
         Assert.True(MachineConfiguration.Protected(security, ancestor: true));
         Assert.False(MachineConfiguration.Protected(security, ancestor: false));
+        // The usual permissions of C:\ProgramData. icacls shows the last entry as BUILTIN\Users:(CI)(WD,AD,WEA,WA).
+        security.SetSecurityDescriptorSddlForm(
+            "O:SYG:SYD:P(A;OICIIO;FA;;;CO)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;CI;0x116;;;BU)");
+        Assert.True(MachineConfiguration.Protected(security, ancestor: true));
+        Assert.False(MachineConfiguration.Protected(security, ancestor: false));
+        foreach (var rights in new[] { "0x2", "0x4", "0x10", "0x100" })
+        {
+            security.SetSecurityDescriptorSddlForm($"O:SYG:SYD:P(A;;{rights};;;BU)");
+            Assert.False(MachineConfiguration.Protected(security, ancestor: false));
+        }
         foreach (var rights in new[] { "FA", "GW", "WD", "WO", "SD", "0x40" })
         {
             security.SetSecurityDescriptorSddlForm($"O:SYG:SYD:P(A;;{rights};;;BU)");

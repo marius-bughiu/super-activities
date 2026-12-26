@@ -213,6 +213,8 @@ public sealed class FailureLifecycleTests : IDisposable
 
     [Theory]
     [InlineData("Enabled", "true")]
+    [InlineData("Enabled", "false")]
+    [InlineData("Enabled", "invalid")]
     [InlineData("Directory", "elsewhere")]
     [InlineData("MaxFiles", "50")]
     [InlineData("RetentionDays", "1")]
@@ -220,10 +222,10 @@ public sealed class FailureLifecycleTests : IDisposable
     [InlineData("IncludeStack", "true")]
     [InlineData("IncludeScreenshotReference", "true")]
     [InlineData("VariableNames", "InvoiceNumber")]
-    public void WorkflowInputsCannotAuthorizeOrChangeOperatorSettings(string field, string value)
+    public void WorkflowInputsCannotTurnOffOrChangeOperatorSettings(string field, string value)
     {
         var settings = new RunConfiguration(
-            inputs: new() { [FailureSettings.Prefix + field] = field == "Directory" ? _folder.FullName : value },
+            inputs: new() { [FailureSettings.Prefix + field] = value },
             machine: () => new Dictionary<string, string>
             {
                 [FailureSettings.Prefix + "Enabled"] = "true",
@@ -231,10 +233,36 @@ public sealed class FailureLifecycleTests : IDisposable
             },
             environment: _ => null);
 
-        Assert.Null(RecorderSettings.Read(settings).Failures);
+        var failures = Assert.IsType<FailureSettings>(RecorderSettings.Read(settings).Failures);
+        Assert.Equal((_folder.FullName, 10, 7, false), (failures.Directory, failures.Files, failures.Days, failures.Screenshot));
+        Assert.Equal((true, true), (failures.Details.Messages, failures.Details.Stack));
+        Assert.Empty(failures.Variables);
     }
 
-    // The policy names the same setting, but a value that the reader refuses stays refused.
+    [Theory]
+    [InlineData("Enabled", "invalid")]
+    [InlineData("Targets", "invalid")]
+    [InlineData("MaxTransitions", "asset:Missing")]
+    public void AMistakeInTheProjectsRecorderSettingsKeepsTheSnapshotsOfTheOperator(string field, string value)
+    {
+        var environment = new Dictionary<string, string>
+        {
+            ["SUPER_FAILURE_SNAPSHOT"] = "true",
+            [DirectoryKey] = _folder.FullName
+        };
+        var run = new RunConfiguration(
+            inputs: new() { [RecorderSettings.Prefix + "Enabled"] = "true", [RecorderSettings.Prefix + field] = value },
+            environment: environment.GetValueOrDefault);
+
+        var settings = RecorderSettings.Read(run);
+
+        Assert.True(settings.Enabled);
+        Assert.Equal(FlightTarget.None, settings.Targets);
+        Assert.NotNull(settings.Failures);
+        Assert.False(run.Failed);
+    }
+
+    // The policy names the same setting, but a value that the reader refuses stays refused. The workflow cannot set any of them.
     [Theory]
     [InlineData("RetentionDays", "30", false)]
     [InlineData("IncludeMessages", "true", false)]
@@ -252,10 +280,11 @@ public sealed class FailureLifecycleTests : IDisposable
         policy.Machine[FailureSettings.Prefix + "Directory"] = _folder.FullName;
         FailureSettings? Read(Dictionary<string, string> inputs) =>
             RecorderSettings.Read(new RunConfiguration(inputs: inputs, machine: () => policy.Machine, environment: _ => null)).Failures;
-        var applied = Assert.IsType<FailureSettings>(Read([]));
-        Assert.Equal((3, new FaultDetailOptions(false, false)), (applied.Days, applied.Details));
+        void Applies(FailureSettings? settings) => Assert.Equal((3, new FaultDetailOptions(false, false)), (settings!.Days, settings.Details));
+        Applies(Read([]));
         if (machine) policy.Machine[FailureSettings.Prefix + field] = value;
-        Assert.Null(Read(machine ? [] : new() { [FailureSettings.Prefix + field] = value }));
+        else Applies(Read(new() { [FailureSettings.Prefix + field] = value }));
+        if (machine) Assert.Null(Read([]));
     }
 
     [Fact]

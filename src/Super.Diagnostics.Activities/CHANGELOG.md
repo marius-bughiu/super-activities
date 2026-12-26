@@ -18,6 +18,8 @@
 - Add opt-in [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
   for unhandled failures. Each local JSON file combines recent transitions,
   runtime details and available activity and exception information.
+- A project cannot turn off or change a flight recorder or failure snapshots that the
+  [operator turned on](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md#choose-a-target-and-limits).
 - Add **Save Failure Snapshot** for Catch blocks. It returns the local path,
   JSON and save status. The [REFramework example](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-failure)
   includes an optional storage bucket upload.
@@ -29,6 +31,8 @@
 - Add **Get Run Summary** to read the counts so far as JSON or as a DataTable.
 - Add **Set Capture Level** to change how much Super records about the steps in its body.
   See [capture levels](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md) for the order of precedence.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Diagnostics.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

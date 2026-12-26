@@ -13,6 +13,8 @@
 - The operator's [signed policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/signed-policy.md#settings-with-their-own-rule) can narrow this list for all robots.
 - Stop before a call with `AiBudgetExceededException` when an
   [AI budget](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-usage.md) of M.Super.Governance.Activities is used up.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Mcp.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

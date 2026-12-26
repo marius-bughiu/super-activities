@@ -38,3 +38,8 @@ covers duplicates, stop requests, error codes and what stays out of the logs.
 
 The package uses [RabbitMQ.Client 7.2.2](https://www.nuget.org/packages/RabbitMQ.Client/7.2.2). CI tests it with
 RabbitMQ 4.4 on Linux. TLS, Studio and a live Robot have not been checked yet.
+
+## Security review
+
+The [security page of this package](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Messaging.RabbitMQ.Activities.md)
+lists every connection, local file, secret and permission. It also says what happens when something fails.

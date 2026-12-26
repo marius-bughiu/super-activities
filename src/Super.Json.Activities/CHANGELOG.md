@@ -13,3 +13,5 @@
 - `JsonComparer.ToToken` reads a document with the same rules as the comparison and keeps up to 28 digits of a number.
 - **Read JSON Lines** processes a file in batches with bounded memory. **Write JSON Lines** replaces
   or extends a file and keeps the previous content if a record fails.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Json.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

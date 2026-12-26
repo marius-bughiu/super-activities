@@ -13,3 +13,5 @@
 - Support bounded folder asset listings and queue checks for the Config activities.
 
 - Read Orchestrator jobs and assets with a shared HTTP client on the Robot or in a .NET tool.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Extensions.Core.md)
+  that lists the connections, data, local files, secrets and permissions of this package.

@@ -9,6 +9,7 @@ namespace Super.AppInsights.Activities.Tests;
 public sealed class AzureMonitorEventSinkTests
 {
     private static string Connection => $"InstrumentationKey={Guid.NewGuid()};EndpointSuffix=applicationinsights.us";
+    private static readonly Uri EastUs = new("https://eastus-8.in.applicationinsights.azure.com/v2.1/track");
 
     [Fact]
     public void SharingAResourceDoesNotShareCredentialsOrEvents()
@@ -66,6 +67,24 @@ public sealed class AzureMonitorEventSinkTests
         Assert.Equal(properties.Count, dimensions.EnumerateObject().Count());
         foreach (var (key, value) in properties)
             Assert.Equal(value, dimensions.GetProperty(key == "OrderId" ? key : "super.property." + key).GetString());
+    }
+
+    [Theory]
+    [InlineData("https://westus-0.in.applicationinsights.azure.com/v2.1/track", true)]
+    [InlineData("https://collector.example/v2.1/track", false)]
+    [InlineData("https://applicationinsights.azure.com.example/v2.1/track", false)]
+    [InlineData("http://westus-0.in.applicationinsights.azure.com/v2.1/track", false)]
+    public void ARedirectCannotMoveEventsOutsideAzure(string target, bool followed)
+    {
+        using var receiver = new TestIngestion { Redirect = target };
+        using var sender = new AzureMonitorEventSink(
+            $"InstrumentationKey={Guid.NewGuid()};IngestionEndpoint={EastUs.GetLeftPart(UriPartial.Authority)}",
+            null, null, receiver.Transport);
+        sender.TrackEvent("one", new Dictionary<string, string>());
+        var failure = Record.Exception(sender.Flush);
+
+        Assert.Equal(followed, failure == null);
+        Assert.Equal(followed ? [EastUs, new Uri(target)] : [EastUs], receiver.Destinations);
     }
 
     [Fact]

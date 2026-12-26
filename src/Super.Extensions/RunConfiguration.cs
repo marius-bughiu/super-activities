@@ -166,7 +166,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
 
     private ConfigurationValue? FromOperator(string variable, string key)
     {
-        if (_environment(variable) is { } value) return new(value, ConfigurationSource.Environment);
+        var value = _environment(variable) ?? (StandardVariable(key) is { } alias ? _environment(alias) : null);
+        if (value != null) return new(value, ConfigurationSource.Environment);
         return _machine.Value.TryGetValue(key, out value) ? new(value, ConfigurationSource.Machine) : null;
     }
 

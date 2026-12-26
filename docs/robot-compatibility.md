@@ -1243,3 +1243,24 @@ build and the `super` version with each result.
    there is one comment with the new report. Check its links, names and code on GitHub.
 7. **Fork.** Open a pull request from a fork. Expect no comment and the report in the job summary. Do the same with a job without
    `pull-requests: write`, and expect a warning too.
+
+## Verify the security review pack
+
+None of these checks has been run. The [security review pack](security/README.md) was written from the source code, the
+automated tests and public documentation. Use test Robots, a test resource in Application Insights and synthetic values.
+Record the Robot build, the operating system and the package versions with each result.
+
+| Check | Expected result |
+| --- | --- |
+| Record the outgoing traffic of a job on Windows. Use a regional connection string, then only an instrumentation key, then both Entra modes. | Only the destinations on the [App Insights page](security/M.Super.AppInsights.Activities.md#destinations) and the [certificate requests](security/README.md#data-flow) of Windows and .NET |
+| Set both variables from [SUPER-H012](security/host-hardening.md#super-h012), restart the Robot Service and record again | No request to the hosts for usage statistics and none for VM metadata |
+| Read the received events in the test resource | Only the [fields on the page](security/M.Super.AppInsights.Activities.md#data). The machine name is there, unless the redaction policy hides it. |
+| Use the [example NuGet.config](security/NuGet.example.config) on Robot 2025.10 and 2026.10 and delete the installed packages. Run a process that you signed and a copy without a signature. | The signed process runs. The other one does not start, and the Robot log names the signature. |
+| Remove the entry for `nuget.org`, then the two entries for UiPath | The packages of the process no longer install |
+| Repeat the last two checks on a Linux Robot, with and without `DOTNET_NUGET_SIGNATURE_VERIFICATION=true` | Note whether the Robot checks signatures |
+| Update Robot 2026.10 with and without **Enforce signed execution** | The mode stays `require` only with it. Note what happens to the entry for `nuget.org`. |
+| Add `<owners>` and package source mapping to the file | Note whether the Robot follows them |
+| On a new Windows Robot, record the output of `icacls C:\ProgramData`. Create the folder from [SUPER-H010](security/host-hardening.md#super-h010) with a settings file and run a job. Then delete only the file and run another one. | The first job uses the settings and the second one runs without them. Super attaches in both. A standard account can neither change the file nor add one to the folder. |
+| On a Windows machine without this folder, create it with a `settings.json` as a standard user and run a job. Then follow the steps for an existing folder and use the commands from [SUPER-H010](security/host-hardening.md#super-h010). | The first job runs without extensions and logs `SUPER-D004`. After the change Super attaches again. |
+| Turn on the recorder and failure snapshots in the machine file. Run a failing job whose project settings turn both off. | Both reports are written with the operator's values |
+| Set the permissions from [SUPER-H003](security/host-hardening.md#super-h003), [SUPER-H004](security/host-hardening.md#super-h004) and [SUPER-H013](security/host-hardening.md#super-h013). Run a job in Service Mode and in User Mode. | The job runs and writes its files. Another standard account cannot change them. |

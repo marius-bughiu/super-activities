@@ -68,6 +68,12 @@ SUPER_DIAGNOSTICS_FLIGHT_RECORDER_MAX_FILES=5
 SUPER_DIAGNOSTICS_FLIGHT_RECORDER_RETENTION_DAYS=2
 ```
 
+**If the operator enables the recorder, project settings and workflow inputs do not count.** An operator is
+whoever sets the environment or the [machine file](machine-configuration.md). Super then uses only the
+operator's values and the defaults in the table, so a project can neither turn the recorder off nor change
+where it writes. If the operator says nothing, a project can enable the recorder and choose everything except
+**Directory**.
+
 An invalid option disables the recorder for that activation. Check
 `SUPER-D014` and the global disable settings. A failing target cannot change
 the workflow outcome or prevent an attempt at the next target.
@@ -151,6 +157,8 @@ part of the secret. This cannot recall copies already returned or published.
 The project setting **Super Extensions > Test profile** is a second way to turn on the recorder. It keeps the whole
 run in memory with limits of 10,000 transitions and 4 MiB and adds no target. Explicit limits
 from the table above win. Argument values stay out unless **CaptureArguments** is on.
+If the operator turned on the recorder as well, a failed test writes this whole recording to the operator's targets. To
+keep it short, set **MaxTransitions** and **MaxBytes** in the machine file or turn the profile off there.
 
 Read the recording with **Get Flight Recorder** and check it with
 [Check Activity Runs](testing-activities.md#check-which-steps-ran). With this profile, `dropped` also counts transitions that a

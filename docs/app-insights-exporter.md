@@ -50,10 +50,16 @@ mutual TLS at the collector.
 
 The exporter's internal Statsbeat metrics use [separate exporter options](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/Statsbeat/AzureMonitorStatsbeat.cs#L268-L280)
 and can query [VM metadata independently](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/Statsbeat/AzureMonitorStatsbeat.cs#L422-L432).
-For deployments requiring all traffic to follow Super's settings, disable Statsbeat
-before executor startup. The [pinned SDK](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs#L225-L247)
-accepts either `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` or
-`APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true`. These switches affect the process.
+A second feature, the [customer SDK statistics](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/CustomerSdkStats/CustomerSdkStatsHelper.cs#L42-L53),
+[repeats the metadata query](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/CustomerSdkStats/CustomerSdkStatsDimensions.cs#L73-L81) after the first
+attempt to deliver events. An HTTP error does not trigger it while offline storage is off.
+
+For deployments requiring all traffic to follow Super's settings, turn off both features
+before executor startup. Set `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` for the
+[Statsbeat metrics](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs#L225-L247)
+and `APPLICATIONINSIGHTS_SDKSTATS_DISABLED=true` for the second query. These switches
+affect the process. The [security page](security/M.Super.AppInsights.Activities.md#traffic-that-the-azure-sdk-adds)
+lists the destinations and what is sent.
 
 ## Requests, dependencies and exceptions
 

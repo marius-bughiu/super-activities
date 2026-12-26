@@ -13,6 +13,8 @@
   Schema checks through M.Super.Json.Activities. See the
   [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md)
   for setup and migration.
+- Add a [security review page](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/M.Super.Config.Activities.md)
+  that lists the connections, data, local files, secrets and permissions of this package.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

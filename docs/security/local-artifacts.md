@@ -1,5 +1,37 @@
 # Local file inventory
 
+By default no Super package writes a file. A file appears only after an operator, a workflow or a command asks for it.
+This page lists every kind.
+
+| File | What turns it on | Where | Kept by default | How to remove it |
+| --- | --- | --- | --- | --- |
+| [Flight recordings](#flight-recorder) `super-flight-*.jsonl` | Recorder with the target `File` | Folder of the operator | 7 days, 10 files | Turn it off, then delete the files |
+| [Failure snapshots](#failure-snapshots) `super-failure-*.json` | `SUPER_FAILURE_SNAPSHOT=true` | Folder of the operator | 7 days, 10 files | Turn it off, then delete the files |
+| [Security events](#security-events) `super-security-*.jsonl` | `SUPER_SIEM_ENABLED=true` with the file as a destination | Folder of the operator | 7 days, 1,000 files | Turn it off, collect the files, then delete them |
+| [Windows event log](#windows-event-log) `SuperActivities.evtx` | An administrator registers it and `SUPER_SIEM_EVENT_LOG_ENABLED=true` | Log folder of Windows | Until 64 MB are full | The script with `-Uninstall` |
+| [Audit trail](#audit-trail) `super-audit-*.jsonl` | `SUPER_AUDIT_TRAIL_ENABLED=true` | Folder of the operator | Until each destination has it. `sealed` 30 days. | Let the last records leave, then turn it off |
+| [AI usage](#ai-usage-of-a-process) `super-ai-usage-*.jsonl` | An AI budget for a process | Local data folder of the Robot account, or folder of the operator | 7 days | Remove the budget, then delete the files |
+| [Signed policy](#signed-policy) `super-policy-*.jws` | The operator names a policy | Local data folder of the Robot account, or folder of the operator | 4 copies for each source | Delete the folder at any time |
+| [Output of a workflow](#output-of-a-workflow) | A step that writes a file | Path in the step | Forever | Delete it |
+| [OAuth tokens](#oauth-token-cache) `oauth-v1.bin` | **Use Windows disk cache** | Profile of the Robot account | Until the token expires and another one is saved | **Clear Token Cache** |
+| [Private key](#oauth-token-cache) for mutual TLS | **Mutual TLS** with a PFX file on Windows | Profile of the Robot account | Until the call ends | Super deletes it. After a crash, delete it by hand. |
+| [Unsent events](#application-insights-offline-events) `*.blob` | **Allow offline storage** | Profile of the Robot account | 48 hours, 50 MiB | Turn it off, stop the jobs, then delete the folder |
+| [OpenTelemetry log](#opentelemetry-diagnostics-log) `*.log` | A file `OTEL_DIAGNOSTICS.json` | Folder named in that file | Forever, fixed size | Delete both files |
+| [Reports and packages](#command-line-tool) of `super` | The command | Path that you pass | Forever | Delete them |
+| [Agent audit files](#agent-audit-files) `super-agent-*.jsonl` | `super guard` | Local data folder of the user, or `--audit` | Forever | Delete them |
+
+An operator is whoever controls the environment of the Robot or the [machine file](../machine-configuration.md).
+
+**Planned.** These files do not exist yet. Their issues will add them to this page.
+
+| File | Issue |
+| --- | --- |
+| Encrypted queue of events for Robots without a connection | [#97](https://github.com/marius-bughiu/super-activities/issues/97) |
+| Screenshots of failures | [#88](https://github.com/marius-bughiu/super-activities/issues/88) |
+
+Super reads but never changes its machine settings file, `project.json`, the packages of the process and the files that you
+name in a setting or an activity. Its messages also go to the Robot log. The Robot stores that log and sends it to Orchestrator.
+
 ## Flight recorder
 
 The [Diagnostics package](../flight-recorder.md) writes only when recording
@@ -132,6 +164,7 @@ before they were sent appear as a missing part of their chain.
 | Retention | None. Delete old files with your own schedule. |
 
 If a record cannot be written, the guard denies the command.
+
 ## AI usage of a process
 
 **M.Super.Governance.Activities** keeps the [AI usage of a process](../ai-usage.md#budgets-of-a-process) in a file for each
@@ -191,6 +224,65 @@ disk cache** explicitly allows storage under the Robot's Windows account.
   The activity removes it when it releases the certificate. An executor that
   is stopped before then can leave the file behind. To avoid it, install the
   certificate in the Windows store and select it by thumbprint.
+
+## Application Insights offline events
+
+The [App Insights package](M.Super.AppInsights.Activities.md) writes events to disk only with **Allow offline storage**. Then
+Microsoft's exporter stores events that it could not send yet, for example during an outage or at the end of a run.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | `Super.Activities/AppInsights/<hash>/<hash>` in the local application data folder of the Robot account. On Windows this is `%LOCALAPPDATA%\Super.Activities\AppInsights`. The place is fixed. Other connection, identity or network settings get another folder. |
+| Protection | Readable JSON with the permissions of the profile. Use an encrypted disk. |
+| Contents | [Everything that an event holds](M.Super.AppInsights.Activities.md#data), including argument values if capture is on. |
+| Size | Up to 50 MiB in each folder. |
+| Retention | 48 hours. The exporter checks every two minutes, but only while a job with the same settings runs. Without such a job the files stay. |
+
+To remove the files, turn the setting off, stop the jobs of the account and delete `Super.Activities/AppInsights`. Turning the
+setting off does not delete them. [`ReopeningTheSinkReplaysAnEventAfterServiceUnavailable`](../../tests/Super.AppInsights.Activities.Tests/OfflineReplayTests.cs)
+shows that a file disappears after it was sent.
+
+## OpenTelemetry diagnostics log
+
+The OpenTelemetry library in the App Insights package can write
+[its own log](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.18.0/src/OpenTelemetry/README.md#self-diagnostics). It does so only if
+the working folder of the job or the folder of its program contains a file `OTEL_DIAGNOSTICS.json`. No Super package creates this file.
+
+The log goes to the `LogDirectory` in that file. Its name is the program and process ID with the ending `.log`. A test with Super's sender
+showed the instrumentation key and technical messages, but no event. The size is fixed and nothing deletes old logs. Delete the log and
+`OTEL_DIAGNOSTICS.json` when you have finished.
+
+## Output of a workflow
+
+These steps write a file because the author asks for it. The file has the default permissions of the Robot account and is not encrypted.
+No step deletes it later.
+
+| Step | File | Temporary file |
+| --- | --- | --- |
+| **Write JSON Lines** | The path in the step | `.super-json-<GUID>.tmp` |
+| **Write Parquet**, **Write Avro**, **Write YAML** and the converters | The path in the step | `.super-data-<GUID>.tmp` |
+| **Verify Snapshot** | Below `Snapshots` in the project, only with **Update snapshots** in Studio or in a test host without a Robot | `<file>.<GUID>.tmp` |
+
+The temporary file is in the same folder and gets the final name at the end, so a failed step keeps the previous file. A job that is
+stopped by force can leave it behind.
+
+## Command line tool
+
+`super` runs on a build machine or a developer's computer and writes only what the command asks for.
+
+- **Reports.** `super sbom`, `super sarif`, `super diff` and `super digest` write to the path in `--output`, and `super deps audit` to the ones in `--json` and `--sarif`.
+  They never replace an existing file. A report names packages, activities and files, so treat it like the project.
+- **Advisories.** `super deps snapshot` writes public data to the new folder that you name: `snapshot.json`, `nuget-advisories.json` and
+  `osv-nuget.zip`.
+- **Policies.** `super policy sign` writes the signed policy or the bytes for a key service to the path in `--out` or `--signing-input`. It never
+  writes the key.
+- **Access reports and agent audit files** have their own sections [below](#access-reports) and [above](#agent-audit-files).
+- **Project files.** `super inject` changes workflows and `project.json` in place. Use `--dry-run` to see the changes first.
+- **Packages.** `super sbom` unpacks packages in a temporary folder `super-sbom-*`, and `super deps audit` in `super-deps-*`. They delete it
+  at the end. The one of `super deps audit` can have a [copy of the NuGet settings](M.Super.Cli.md#local-files) with the sign-ins in them. With `--cache` the packages stay in the folder that you name.
+- **Temporary files.** Names such as `.super-<GUID>.tmp` or `<file>.<GUID>.tmp` exist while a file is written.
+
+There is no automatic cleanup. If the tool is killed, delete the temporary folder and files yourself.
 
 ## Access reports
 
