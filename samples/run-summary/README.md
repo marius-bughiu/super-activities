@@ -13,8 +13,9 @@ parallel and one step fails. A Catch handles the failure. At the end the workflo
 ## Read the document
 
 - `partial` is `true`, because the workflow still runs when it reads the summary.
-- `slowest` starts with **Wait for the portal** and **Wait for the price list**. They overlap and
-  both count in full. The Parallel around them is a container and is not listed.
+- `slowest` lists **Wait for the portal** before **Wait for the price list**. They overlap and
+  both count in full. The Parallel around them is a container and is not listed. **Attach monitoring** loads
+  Super and can take longer than both.
 - `exceptions.groups` has one entry with the type `System.TimeoutException` and the activity
   **Call the price service**. `handled` is 1.
 - `activities.faulted` is 1.
