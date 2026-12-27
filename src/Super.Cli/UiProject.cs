@@ -31,6 +31,14 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         var result = new UiProject(folder, report, []);
         if (project.Library) return result;
 
+        if (project.IsWindowsLegacy)
+        {
+            const string message = "Super does not support Windows-Legacy. Convert the project to Windows in Studio " +
+                "or use a cross-platform project before adding Super.";
+            if (inject) throw new InvalidDataException($"{source.Path}: {message}");
+            report.Findings.Add(new("unsupported-target", manifest, 1, null, message));
+        }
+
         // Only XAML projects get a new direct dependency. An existing range always stays unresolved.
         var runtime = ProjectManifest.ExactVersion(project.Extensions);
         if (project.Extensions == null && version != null &&
@@ -45,6 +53,9 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
             if (inject) throw new InvalidDataException($"{source.Path}: {message}");
             report.Findings.Add(new("incompatible-dependency", manifest, 1, null, message));
         }
+
+        // Report both manifest problems before skipping unsupported workflows.
+        if (project.IsWindowsLegacy) return result;
 
         foreach (var file in project.Entries)
         {

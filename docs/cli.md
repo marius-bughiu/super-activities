@@ -65,6 +65,13 @@ existing version or range, omit `--version`. A conflicting request stops the edi
 Use Studio or its [Project Dependencies Mass Update tool](https://docs.uipath.com/studio/standalone/latest/user-guide/project-dependencies-mass-update)
 to change package versions.
 
+Use a Windows or cross-platform (`Portable`) project. If `targetFramework` in
+`project.json` is `Legacy`, `verify` reports `unsupported-target` even if Super
+Initialize is already present. Convert the Windows-Legacy project to Windows
+in Studio before adopting Super. `inject` stops the entire batch before showing
+a preview or writing any file. Both commands skip libraries and make no
+assumption about a missing `targetFramework`.
+
 If you use `M.Super.AppInsights.Activities` 1.0.1, keep `M.Super.Extensions` at 1.0.1
 or [upgrade both together](package-identity.md#upgrading-existing-projects) in Studio.
 `verify` reports `incompatible-dependency` for an exact 1.0.1 and 2.x pair, including
@@ -131,7 +138,7 @@ original encoding, byte order mark and line endings, apply edits with
 | Exit | Meaning |
 | --- | --- |
 | 0 | All applicable checks passed, or injection or preview succeeded. Review skipped projects and manual steps. |
-| 1 | Verification found missing initialization, a missing direct dependency or incompatible package pins. |
+| 1 | Verification found an unsupported target, missing initialization, a missing direct dependency or incompatible package pins. |
 | 2 | Invalid input, unsupported edit, unreadable file or Git failure. |
 
 `verify --json` writes one object to stdout. Each item in `projects` includes the
@@ -195,8 +202,13 @@ super inject --repos ./repos.txt --version 2.0.0-preview.1 --branch codex/add-in
 super verify --repos ./repos.txt --json
 ```
 
+Selecting one project checks only its `project.json`. If it names a workflow such
+as `Child/Main.xaml`, injection can edit that file even when `Child/project.json`
+targets Windows-Legacy. For shared workflows, use `--tree` on the common
+folder for verification, preview and injection so both projects are checked.
+
 Tree mode searches recursively and edits files in place, including nested
-projects. When two manifests name the same workflow, both reports include it
+projects. When two supported projects name the same workflow, both reports include it
 and injection edits the file once. Conflicting edits or ambiguous differences
 in path casing stop planning before any file is written. The search skips linked directories,
 `.git`, `.local`, `.settings`, `.nuget`,

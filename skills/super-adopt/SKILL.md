@@ -24,6 +24,10 @@ description: Adds Super Activities to a UiPath project. Finds entry workflows wi
    super verify ./Orders
    ```
 
+   Stop if you see `unsupported-target`. A `targetFramework` of `Legacy` in `project.json` means Windows-Legacy,
+   even if Super Initialize is already there. Ask the user to convert the project to Windows in Studio or use a
+   cross-platform (`Portable`) project before continuing.
+
 2. Preview the change. The preview can show expressions of the project, so keep it out of shared logs.
    Leave `--version` out here and in step 3 if the project already has `M.Super.Extensions`. The command never changes an existing version
    and stops if you name another one.
