@@ -225,6 +225,82 @@ public sealed class BatchTests : IDisposable
         Assert.Equal("unsupported-target", projects[1].GetProperty("findings")[0].GetProperty("code").GetString());
     }
 
+    [Theory]
+    [InlineData("Caf\u00e9.xaml", "Cafe\u0301.xaml")]
+    [InlineData("Cafe\u0301.xaml", "Caf\u00e9.xaml")]
+    [InlineData("Cafe\u0301/Main.xaml", "Caf\u00e9/Main.xaml")]
+    [InlineData("Cases/Caf\u00c9.xaml", "Cases/Cafe\u0301.xaml")]
+    [InlineData("\ufb01le.xaml", "file.xaml")]
+    [InlineData("Strasse.xaml", "Straße.xaml")]
+    [InlineData("Ca\u017fes.xaml", "Cases.xaml")]
+    public void EquivalentLegacyEntryNamesBlockPreviewAndWrite(string selected, string legacy)
+    {
+        var root = _root.FullName;
+        var child = _root.CreateSubdirectory("Child").FullName;
+        var path = Path.Combine(child, selected);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Workflow);
+        File.WriteAllText(Path.Combine(root, "project.json"), $$"""{"targetFramework":"Windows","main":"Child/{{selected}}"}""");
+        var owner = Path.Combine(child, "project.json");
+        File.WriteAllText(owner, $$"""{"targetFramework":"Legacy","main":"{{legacy}}"}""");
+
+        AssertRejected(["inject", root, "--version", "2.0.0"], owner, "Windows-Legacy");
+        AssertRejected(["inject", "--tree", root, "--version", "2.0.0"], owner, "Windows-Legacy");
+        Assert.Contains("Child/project.json(1) unsupported-target", Run(1, "verify", root).Output.Replace('\\', '/'));
+        using var report = JsonDocument.Parse(Run(1, "verify", root, "--json").Output);
+        var finding = Assert.Single(report.RootElement.GetProperty("projects")[0].GetProperty("findings").EnumerateArray());
+        Assert.Equal("unsupported-target", finding.GetProperty("code").GetString());
+        Assert.Equal("Child/project.json", finding.GetProperty("file").GetString());
+    }
+
+    [Theory]
+    [InlineData("Cafe\u0301.xaml", "Cafe.xaml")]
+    [InlineData("Cafe\u0301.xaml", "Caf\u00e9.xaml")]
+    [InlineData("Cafe\u0301/Main.xaml", "Caf\u00e9/Main.xaml")]
+    [InlineData("main.xaml", "Main.xaml")]
+    [InlineData("\ufb01le.xaml", "file.xaml")]
+    [InlineData("Straße.xaml", "Strasse.xaml")]
+    public void OnlySeparatelyStoredNamesCanBeEditedIndependently(string selected, string legacy)
+    {
+        var root = _root.FullName;
+        var child = _root.CreateSubdirectory("Child").FullName;
+        var path = Path.Combine(child, selected);
+        var other = Path.Combine(child, legacy);
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, Workflow);
+        File.WriteAllText(Path.Combine(root, "project.json"), $$"""{"targetFramework":"Windows","main":"Child/{{selected}}"}""");
+        var owner = Path.Combine(child, "project.json");
+        File.WriteAllText(owner, $$"""{"targetFramework":"Legacy","main":"{{legacy}}"}""");
+        if (File.Exists(path)) // The two spellings already resolve to the one file we created.
+        {
+            AssertRejected(["inject", root, "--version", "2.0.0"], owner, "Windows-Legacy");
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Workflow);
+        Assert.Contains($"+++ b/Child/{selected}", Run(0, "inject", root, "--version", "2.0.0", "--dry-run").Output);
+        Run(0, "inject", root, "--version", "2.0.0");
+        Assert.Equal(Workflow, File.ReadAllText(other));
+        Assert.Contains("SuperInitialize", File.ReadAllText(path));
+        Run(0, "verify", root);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvalidUnicodeInAnEntryPathIsAnInputError(bool nested)
+    {
+        var root = _root.FullName;
+        const string invalid = """{"targetFramework":"Legacy","main":"private\uD800.xaml"}""";
+        Project(Path.Combine(root, "Child"), nested ? invalid : Manifest);
+        File.WriteAllText(Path.Combine(root, "project.json"), nested ? Manifest.Replace("Main.xaml", "Child/Main.xaml") : invalid);
+        AssertRejected(["inject", root, "--version", "2.0.0"], "project.json", "Unicode");
+        using var report = JsonDocument.Parse(Run(2, "verify", root, "--json").Output);
+        Assert.Empty(report.RootElement.GetProperty("projects").EnumerateArray());
+        Assert.DoesNotContain("private", report.RootElement.GetProperty("error").GetString());
+    }
+
     [Fact]
     public void VerificationReportsBothProblemsOnceForASharedOwnerAndChecksSupportedSiblings()
     {
@@ -255,6 +331,7 @@ public sealed class BatchTests : IDisposable
     [InlineData(null)]
     [InlineData("""{"targetFramework":"Portable","main":"Main.xaml"}""")]
     [InlineData("""{"targetFramework":"Legacy","main":"Other.xaml"}""")]
+    [InlineData("""{"targetFramework":"Legacy","main":"Ｍain.xaml"}""")]
     [InlineData("""{"targetFramework":"Legacy","main":"Main.xaml","designOptions":{"outputType":"Library"}}""")]
     public void SingleSelectionChecksOnlyOwnersOnTheEntryPath(string? nested)
     {

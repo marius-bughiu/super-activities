@@ -1,3 +1,4 @@
+using System.Text;
 using Super.Shared;
 
 namespace Super.Cli;
@@ -25,7 +26,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
 
         SourceFile.RequireOrdinaryPath(folder);
         var source = SourceFile.Read(Path.Combine(folder, manifest));
-        var project = ProjectManifest.Parse(source.Text);
+        var project = ParseManifest(source.Text);
         var report = new ProjectReport(folder, project.Library ? "Library" : null,
             new(Directory.Exists(Path.Combine(folder, ".settings"))), project.Extensions, [], [], []);
         var result = new UiProject(folder, report, []);
@@ -63,7 +64,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
                 var candidate = Path.Combine(directory, manifest);
                 if (!nested.TryGetValue(candidate, out var owner))
                     nested[candidate] = owner = LegacyOwner.Read(candidate);
-                if (owner == null || !owner.Entries.Contains(string.Join('/', parts[(i + 1)..]))) continue;
+                if (owner == null || !owner.Owns(directory, string.Join('/', parts[(i + 1)..]))) continue;
                 unsupported = true;
                 if (owner.Reported) continue;
                 result.CheckManifest(candidate, owner.Project, ProjectManifest.ExactVersion(owner.Project.Extensions), inject);
@@ -101,7 +102,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
             if (inject)
             {
                 var updated = project.WithDependency(source.Text, version);
-                if (ProjectManifest.Parse(updated).Extensions != $"[{version}]")
+                if (ParseManifest(updated).Extensions != $"[{version}]")
                     throw new InvalidDataException("Could not verify the proposed dependency.");
                 result.Changes.Insert(0, new(source, updated));
             }
@@ -116,18 +117,73 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         return result;
     }
 
+    private static ProjectManifest ParseManifest(string text)
+    {
+        try { return ProjectManifest.Parse(text); }
+        // GetString rejects unpaired surrogates in JSON escapes.
+        catch (InvalidOperationException ex) { throw new InvalidDataException("Invalid Unicode in project.json.", ex); }
+    }
+
     private sealed class LegacyOwner(ProjectManifest project)
     {
+        // APFS can resolve composed and decomposed spellings to the same entry.
+        // Normalize only the lookup keys, never a path used for file access.
+        private readonly ILookup<string, string> _entries = project.Entries.ToLookup(Key, StringComparer.OrdinalIgnoreCase);
+        private static string Key(string path)
+        {
+            if (Ascii.IsValid(path)) return path;
+            var key = new StringBuilder(path.Length);
+            foreach (char c in path.Normalize(NormalizationForm.FormD))
+            {
+                // OrdinalIgnoreCase does not expand sharp S or ligatures. Limit compatibility
+                // decomposition to case folds so unrelated names like ① and 1 stay distinct.
+                if (c is 'ß' or 'ẞ') key.Append("ss");
+                else if (c is '\u0149' or '\u017f' or '\u0587' or '\u1e9a' or
+                         >= '\ufb00' and <= '\ufb06' or >= '\ufb13' and <= '\ufb17')
+                    key.Append(c.ToString().Normalize(NormalizationForm.FormKD));
+                else key.Append(c);
+            }
+            return key.ToString();
+        }
+
         internal ProjectManifest Project { get; } = project;
-        internal HashSet<string> Entries { get; } = new(project.Entries, StringComparer.OrdinalIgnoreCase);
         internal bool Reported { get; set; }
+
+        internal bool Owns(string directory, string relative) =>
+            _entries[Key(relative)].Any(entry => entry == relative || !DistinctPaths(directory, relative, entry));
+
+        // Only a directory that lists both exact names proves they are separate.
+        // Stay on the selected path even if the other spelling names a different directory.
+        private static bool DistinctPaths(string directory, string relative, string entry)
+        {
+            var selected = relative.Split('/');
+            var declared = entry.Split('/');
+            for (int i = 0; i < selected.Length; i++)
+            {
+                if (i > 0)
+                {
+                    directory = Path.Combine(directory, selected[i - 1]);
+                    SourceFile.RequireOrdinaryPath(directory);
+                }
+                if (selected[i] == declared[i]) continue;
+                bool foundSelected = false, foundDeclared = false;
+                foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+                {
+                    var name = Path.GetFileName(path);
+                    foundSelected |= name == selected[i];
+                    foundDeclared |= name == declared[i];
+                    if (foundSelected && foundDeclared) return true;
+                }
+            }
+            return false;
+        }
 
         internal static LegacyOwner? Read(string path)
         {
             SourceFile source;
             try { source = SourceFile.Read(path); }
             catch (FileNotFoundException) { return null; }
-            var project = ProjectManifest.Parse(source.Text);
+            var project = ParseManifest(source.Text);
             return project.IsWindowsLegacy ? new(project) : null;
         }
     }

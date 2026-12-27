@@ -133,6 +133,9 @@ Even for one selected project, they read nested `project.json` files along each
 XAML entry path to check whether a Windows-Legacy project also lists that workflow.
 They reject links and files over 32 MiB. This check stays below the selected
 project and never searches unrelated folders or follows other entries in a nested manifest.
+If two paths differ only in case or Unicode composition, the check lists names in
+the affected folders on the selected path to distinguish separate entries. Invalid
+Unicode in an entry path stops planning without printing the value.
 `inject` rejects edits that would put a file over the 32 MiB read limit, since rollback
 must read the edited file. If a write fails, it tries to undo the others and lists the files that it could not restore.
 

@@ -209,6 +209,12 @@ targets Windows-Legacy and lists `Main.xaml`, `verify` reports `unsupported-targ
 on `Child/project.json` and `inject` stops before preview or write. You can still
 edit the parent's entry if the child lists only `Other.xaml` or is a library.
 
+When checking a nested owner, the CLI compares names without regard to case,
+including spellings such as `Straße.xaml` and `Strasse.xaml`. It also matches
+`Café.xaml` whether the accent is part of the letter or a separate character.
+If the directory lists both spellings as separate entries, the CLI treats
+them as distinct. It keeps the original path for file access.
+
 Neither command searches above the selected project or in unrelated folders
 for other projects that share the workflow. Use `--tree` on the common folder
 to check all the projects together. Any selected Windows-Legacy process
