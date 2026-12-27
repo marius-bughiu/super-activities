@@ -32,7 +32,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
         {
             string path = Path.GetFullPath(options.Path);
             var projects = options.Target == "--tree" ? UiProject.Find(path) : [path];
-            var plans = projects.Select(Inspect).ToArray();
+            var plans = Inspect(projects);
             return [new(options.Target == "--tree" ? path : plans.Single().Folder, null, plans)];
         }
 
@@ -45,7 +45,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
             if (!Path.Exists(Path.Combine(root, ".git")) || Git(root, "rev-parse", "--show-prefix").Length != 0)
                 throw new InvalidDataException("Each repository path must be the root of a local Git worktree.");
             var batch = new Batch(root, options.Inject ? options.Branch : null,
-                UiProject.Find(root, singleRepository: true).Select(Inspect).ToArray());
+                Inspect(UiProject.Find(root, singleRepository: true)));
             if (batch.Branch != null && batch.Changes.Length != 0)
             {
                 // Linked worktrees share refs. Detect a collision before switching
@@ -71,7 +71,12 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
         }
         return batches.ToArray();
 
-        UiProject Inspect(string file) => UiProject.Inspect(file, options.Inject, options.Version);
+        UiProject[] Inspect(IReadOnlyList<string> projects)
+        {
+            // A selected nested project already has its own manifest checks and report.
+            var selected = projects.ToHashSet(StringComparer.Ordinal);
+            return projects.Select(path => UiProject.Inspect(path, options.Inject, options.Version, selected)).ToArray();
+        }
     }
 
     private string[] Paths => Changes.Select(change => Path.GetRelativePath(Root, change.Source.Path)).ToArray();

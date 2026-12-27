@@ -129,6 +129,10 @@ It fails closed. The exit code is 0 for success, 1 if a check found something an
 before it changes the first file. It stops the whole batch before preview or write if a project explicitly
 targets Windows-Legacy or the planned result contains [incompatible App Insights and Extensions pins](../cli.md#try-one-project).
 `verify` reports either problem in `project.json`. Both commands skip libraries.
+Even for one selected project, they read nested `project.json` files along each
+XAML entry path to check whether a Windows-Legacy project also lists that workflow.
+They reject links and files over 32 MiB. This check stays below the selected
+project and never searches unrelated folders or follows other entries in a nested manifest.
 `inject` rejects edits that would put a file over the 32 MiB read limit, since rollback
 must read the edited file. If a write fails, it tries to undo the others and lists the files that it could not restore.
 

@@ -13,12 +13,12 @@ internal sealed record ProjectReport(string Project, string? Skipped, ProjectSet
     string? Dependency, List<WorkflowFile> Files, List<Finding> Findings, List<string> Manual);
 internal sealed record UiProject(string Folder, ProjectReport Report, List<Change> Changes)
 {
-    internal static UiProject Inspect(string path, bool inject, string? version)
+    internal static UiProject Inspect(string path, bool inject, string? version, IReadOnlySet<string>? selected = null)
     {
         const string manifest = "project.json";
         var location = Path.GetFullPath(path);
         string folder;
-        if (Directory.Exists(location)) folder = location;
+        if (Directory.Exists(location)) folder = Path.TrimEndingDirectorySeparator(location);
         else if (Path.GetFileName(location).Equals(manifest, StringComparison.OrdinalIgnoreCase))
             folder = Path.GetDirectoryName(location)!;
         else throw new InvalidDataException("Expected a project folder or project.json.");
@@ -31,32 +31,17 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         var result = new UiProject(folder, report, []);
         if (project.Library) return result;
 
-        if (project.IsWindowsLegacy)
-        {
-            const string message = "Super does not support Windows-Legacy. Convert the project to Windows in Studio " +
-                "or use a cross-platform project before adding Super.";
-            if (inject) throw new InvalidDataException($"{source.Path}: {message}");
-            report.Findings.Add(new("unsupported-target", manifest, 1, null, message));
-        }
-
         // Only XAML projects get a new direct dependency. An existing range always stays unresolved.
         var runtime = ProjectManifest.ExactVersion(project.Extensions);
         if (project.Extensions == null && version != null &&
             project.Entries.Any(file => file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)))
             runtime = version;
 
-        if (ProjectManifest.ExactVersion(project.AppInsights) == "1.0.1" &&
-            runtime?.StartsWith("2.", StringComparison.Ordinal) == true)
-        {
-            const string message = $"{ProjectManifest.AppInsightsPackage} 1.0.1 is incompatible with {ProjectManifest.Package} 2.x. " +
-                $"Upgrade both packages together in Studio or keep {ProjectManifest.Package} 1.0.1.";
-            if (inject) throw new InvalidDataException($"{source.Path}: {message}");
-            report.Findings.Add(new("incompatible-dependency", manifest, 1, null, message));
-        }
-
         // Report both manifest problems before skipping unsupported workflows.
+        result.CheckManifest(source.Path, project, runtime, inject);
         if (project.IsWindowsLegacy) return result;
 
+        var nested = new Dictionary<string, LegacyOwner?>(StringComparer.Ordinal);
         foreach (var file in project.Entries)
         {
             if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
@@ -66,13 +51,26 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
                 continue;
             }
 
-            var target = folder;
-            foreach (var component in file.Split('/'))
+            // Descend only through the normalized entry path. Check each directory before probing inside it.
+            var parts = file.Split('/');
+            var directory = folder;
+            bool unsupported = false;
+            for (int i = 0; i < parts.Length - 1; i++)
             {
-                target = Path.Combine(target, component);
-                SourceFile.RequireOrdinaryPath(target);
+                directory = Path.Combine(directory, parts[i]);
+                SourceFile.RequireOrdinaryPath(directory);
+                if (selected?.Contains(directory) == true) continue;
+                var candidate = Path.Combine(directory, manifest);
+                if (!nested.TryGetValue(candidate, out var owner))
+                    nested[candidate] = owner = LegacyOwner.Read(candidate);
+                if (owner == null || !owner.Entries.Contains(string.Join('/', parts[(i + 1)..]))) continue;
+                unsupported = true;
+                if (owner.Reported) continue;
+                result.CheckManifest(candidate, owner.Project, ProjectManifest.ExactVersion(owner.Project.Extensions), inject);
+                owner.Reported = true;
             }
-            var input = SourceFile.Read(target);
+            if (unsupported) continue;
+            var input = SourceFile.Read(Path.Combine(directory, parts[^1]));
             XamlWorkflow workflow;
             try
             {
@@ -118,12 +116,45 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         return result;
     }
 
+    private sealed class LegacyOwner(ProjectManifest project)
+    {
+        internal ProjectManifest Project { get; } = project;
+        internal HashSet<string> Entries { get; } = new(project.Entries, StringComparer.OrdinalIgnoreCase);
+        internal bool Reported { get; set; }
+
+        internal static LegacyOwner? Read(string path)
+        {
+            SourceFile source;
+            try { source = SourceFile.Read(path); }
+            catch (FileNotFoundException) { return null; }
+            var project = ProjectManifest.Parse(source.Text);
+            return project.IsWindowsLegacy ? new(project) : null;
+        }
+    }
+
+    private void CheckManifest(string path, ProjectManifest project, string? runtime, bool inject)
+    {
+        if (project.IsWindowsLegacy)
+            Problem("unsupported-target", "Super does not support Windows-Legacy. Convert the project to Windows in Studio " +
+                "or use a cross-platform project before adding Super.");
+        if (ProjectManifest.ExactVersion(project.AppInsights) == "1.0.1" &&
+            runtime?.StartsWith("2.", StringComparison.Ordinal) == true)
+            Problem("incompatible-dependency", $"{ProjectManifest.AppInsightsPackage} 1.0.1 is incompatible with {ProjectManifest.Package} 2.x. " +
+                $"Upgrade both packages together in Studio or keep {ProjectManifest.Package} 1.0.1.");
+
+        void Problem(string code, string message)
+        {
+            if (inject) throw new InvalidDataException($"{path}: {message}");
+            Report.Findings.Add(new(code, DiskPaths.Relative(Folder, path), 1, null, message));
+        }
+    }
+
     // unreadable: Gets each folder that cannot be read. Without it, such a folder or an empty result is an error.
     internal static IReadOnlyList<string> Find(string directory, bool singleRepository = false, Action<string>? unreadable = null)
     {
         var found = new List<string>();
         var folders = new Stack<string>();
-        string root = Path.GetFullPath(directory);
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         folders.Push(root);
         while (folders.TryPop(out string? folder))
         {

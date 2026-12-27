@@ -84,14 +84,19 @@ public sealed class BatchTests : IDisposable
         var root = _root.FullName;
         Project(Path.Combine(root, "First"), """{"main":"Main.xaml","targetFramework":"Windows"}""");
         Project(Path.Combine(root, "Last"), manifest);
+        AssertRejected(["inject", "--tree", root, "--version", version], "Last", reason);
+    }
+
+    private void AssertRejected(string[] inject, string location, string reason)
+    {
+        var root = _root.FullName;
         var before = Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
 
-        string[] inject = ["inject", "--tree", root, "--version", version];
         foreach (var args in new[] { [.. inject, "--dry-run"], inject })
         {
             var result = Run(2, args);
             Assert.Empty(result.Output);
-            Assert.Contains("Last", result.Error);
+            Assert.Contains(location, result.Error);
             Assert.Contains(reason, result.Error);
             Assert.Equal(before.Count, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
             foreach (var (path, bytes) in before) Assert.Equal(bytes, File.ReadAllBytes(path));
@@ -188,6 +193,136 @@ public sealed class BatchTests : IDisposable
         Run(0, "inject", "--tree", root, "--version", "2.0.0");
         Run(0, "verify", "--tree", root);
         Assert.Empty(Run(0, "inject", "--tree", root).Output);
+    }
+
+    [Theory]
+    [InlineData("""{"targetFramework":"Legacy","main":"Main.xaml"}""")]
+    [InlineData("""{"targetFramework":" legacy ","entryPoints":[{"filePath":".\\Main.xaml"}]}""")]
+    [InlineData("""{"targetFramework":"Legacy","designOptions":{"fileInfoCollection":[{"testCaseId":"abc","fileName":"Main.xaml"}]}}""")]
+    public void SingleSelectionRejectsAnEntrySharedWithWindowsLegacy(string legacy)
+    {
+        var root = _root.FullName;
+        var child = Path.Combine(root, "Child");
+        Project(child, legacy);
+        var parent = Path.Combine(root, "project.json");
+        File.WriteAllText(parent, """{"targetFramework":"Windows","main":"Child/Main.xaml"}""");
+        var owner = Path.Combine(child, "project.json");
+        AssertRejected(["inject", root, "--version", "2.0.0"], owner, "Windows-Legacy");
+        AssertRejected(["inject", "--tree", root, "--version", "2.0.0"], owner, "Windows-Legacy");
+
+        Assert.Contains("Child/project.json(1) unsupported-target", Run(1, "verify", parent).Output.Replace('\\', '/'));
+        using var report = JsonDocument.Parse(Run(1, "verify", root, "--json").Output);
+        var project = Assert.Single(report.RootElement.GetProperty("projects").EnumerateArray());
+        var finding = Assert.Single(project.GetProperty("findings").EnumerateArray());
+        Assert.Equal("unsupported-target", finding.GetProperty("code").GetString());
+        Assert.Equal("Child/project.json", finding.GetProperty("file").GetString());
+        Assert.Contains("Studio", finding.GetProperty("message").GetString());
+
+        using var tree = JsonDocument.Parse(Run(1, "verify", "--tree", root, "--json").Output);
+        var projects = tree.RootElement.GetProperty("projects");
+        Assert.Single(projects.EnumerateArray().SelectMany(p => p.GetProperty("findings").EnumerateArray()),
+            f => f.GetProperty("code").GetString() == "unsupported-target");
+        Assert.Equal("unsupported-target", projects[1].GetProperty("findings")[0].GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public void VerificationReportsBothProblemsOnceForASharedOwnerAndChecksSupportedSiblings()
+    {
+        var root = _root.FullName;
+        Project(root, """
+            {"main":"Child/Main.xaml","entryPoints":[{"filePath":"Child/Suite/Test.xaml"},{"filePath":"Child/Suite/Main.xaml"}],
+             "dependencies":{"M.Super.Extensions":"[2.0.0]"}}
+            """);
+        Project(Path.Combine(root, "Child"), """
+            {"targetFramework":"Legacy","main":"Main.xaml","entryPoints":[{"filePath":"Suite\\Test.xaml"}],
+             "dependencies":{"M.Super.Extensions":"[2.0.0]","M.Super.AppInsights.Activities":"[1.0.1]"}}
+            """);
+        Project(Path.Combine(root, "Child", "Suite"));
+        File.WriteAllText(Path.Combine(root, "Child", "Suite", "Test.xaml"), XamlWorkflow.Parse("Test.xaml", Workflow).Inject());
+        var text = Run(1, "verify", root).Output;
+        Assert.Contains("incompatible-dependency", text);
+        Assert.Contains("unsupported-target", text);
+        Assert.Contains("SUPER-001", text);
+        using var report = JsonDocument.Parse(Run(1, "verify", root, "--json").Output);
+        var project = report.RootElement.GetProperty("projects")[0];
+        var file = Assert.Single(project.GetProperty("files").EnumerateArray());
+        Assert.Equal("Child/Suite/Main.xaml", file.GetProperty("path").GetString());
+        var findings = project.GetProperty("findings").EnumerateArray();
+        Assert.Equal(["unsupported-target", "incompatible-dependency", "SUPER-001"], findings.Select(f => f.GetProperty("code").GetString()));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"targetFramework":"Portable","main":"Main.xaml"}""")]
+    [InlineData("""{"targetFramework":"Legacy","main":"Other.xaml"}""")]
+    [InlineData("""{"targetFramework":"Legacy","main":"Main.xaml","designOptions":{"outputType":"Library"}}""")]
+    public void SingleSelectionChecksOnlyOwnersOnTheEntryPath(string? nested)
+    {
+        var root = _root.CreateSubdirectory("Selected").FullName;
+        File.WriteAllText(Path.Combine(_root.FullName, "project.json"), """{"targetFramework":"Legacy","main":"Selected/Child/Main.xaml"}""");
+        Project(Path.Combine(root, "Unrelated"), "invalid");
+        var child = Directory.CreateDirectory(Path.Combine(root, "Child")).FullName;
+        var manifest = Path.Combine(child, "project.json");
+        if (nested != null) File.WriteAllText(manifest, nested);
+        File.WriteAllText(Path.Combine(child, "Main.xaml"), Workflow);
+        File.WriteAllText(Path.Combine(root, "project.json"), """{"targetFramework":"Windows","main":"Child/Main.xaml"}""");
+
+        Assert.Contains("+++ b/Child/Main.xaml", Run(0, "inject", root, "--version", "2.0.0", "--dry-run").Output);
+        Run(0, "inject", root, "--version", "2.0.0");
+        Run(0, "verify", root);
+        using var report = JsonDocument.Parse(Run(0, "verify", root, "--json").Output);
+        Assert.Empty(report.RootElement.GetProperty("projects")[0].GetProperty("findings").EnumerateArray());
+        Assert.Equal(nested, File.Exists(manifest) ? File.ReadAllText(manifest) : null);
+    }
+
+    [Fact]
+    public void NestedManifestUsesTheSameReadLimitAndLinkChecksAsTheSelectedManifest()
+    {
+        var root = _root.CreateSubdirectory("Selected").FullName;
+        var parent = Path.Combine(root, "project.json");
+        var manifest = Manifest.Replace("Main.xaml", "Child/Main.xaml");
+        File.WriteAllText(parent, manifest);
+        var child = Path.Combine(root, "Child");
+        Project(child);
+        var nested = Path.Combine(child, "project.json");
+        using (var file = File.OpenWrite(nested)) file.SetLength(SourceFile.MaxBytes + 1);
+        Assert.Contains("32 MiB", Run(2, "inject", root, "--version", "2.0.0").Error);
+        Assert.Equal(manifest, File.ReadAllText(parent));
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+
+        var outside = Path.Combine(_root.FullName, "Outside");
+        Project(outside, """{"targetFramework":"Legacy","main":"Main.xaml"}""");
+        File.Delete(nested);
+        File.CreateSymbolicLink(nested, Path.Combine(outside, "project.json"));
+        Assert.Contains("Symbolic", Run(2, "verify", root).Error);
+        Directory.Delete(child, recursive: true);
+        Directory.CreateSymbolicLink(child, outside);
+        Assert.Contains("Symbolic", Run(2, "inject", root, "--version", "2.0.0").Error);
+        Assert.Contains("Symbolic", Run(2, "verify", child + Path.DirectorySeparatorChar).Error);
+        Assert.Contains("Symbolic", Run(2, "verify", "--tree", child + Path.DirectorySeparatorChar).Error);
+        Assert.Equal(Workflow, File.ReadAllText(Path.Combine(outside, "Main.xaml")));
+    }
+
+    [Fact]
+    public void LateConflictRollsBackTheSharedWorkflowAndBothProjects()
+    {
+        var root = _root.FullName;
+        var child = Path.Combine(root, "Child");
+        Project(child);
+        var parent = Path.Combine(root, "project.json");
+        var manifest = Manifest.Replace("Main.xaml", "Child/Main.xaml");
+        File.WriteAllText(parent, manifest);
+        var last = Path.Combine(root, "Last");
+        Project(last);
+        var batch = Assert.Single(Batch.Plan(Options.Parse(["inject", "--tree", root, "--version", "2.0.0"])));
+        var conflict = Path.Combine(last, "Main.xaml");
+        File.WriteAllText(conflict, "concurrent edit");
+        Assert.Throws<InvalidDataException>(() => batch.Apply(false, TextWriter.Null));
+        Assert.Equal("concurrent edit", File.ReadAllText(conflict));
+        Assert.Equal(Manifest, File.ReadAllText(Path.Combine(last, "project.json")));
+        Assert.Equal(manifest, File.ReadAllText(parent));
+        AssertUnchanged(child);
+        Assert.Empty(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories));
     }
 
     [Fact]
