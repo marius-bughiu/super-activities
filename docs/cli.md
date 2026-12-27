@@ -202,10 +202,23 @@ super inject --repos ./repos.txt --version 2.0.0-preview.1 --branch codex/add-in
 super verify --repos ./repos.txt --json
 ```
 
-Selecting one project checks only its `project.json`. If it names a workflow such
-as `Child/Main.xaml`, injection can edit that file even when `Child/project.json`
-targets Windows-Legacy. For shared workflows, use `--tree` on the common
-folder for verification, preview and injection so both projects are checked.
+When you select one project, `verify` and `inject` also check for a nested
+`project.json` in each folder on the path to a XAML entry or test. Suppose
+you select a Windows project that lists `Child/Main.xaml`. If `Child/project.json`
+targets Windows-Legacy and lists `Main.xaml`, `verify` reports `unsupported-target`
+on `Child/project.json` and `inject` stops before preview or write. You can still
+edit the parent's entry if the child lists only `Other.xaml` or is a library.
+
+When checking a nested owner, the CLI compares names without regard to case,
+including spellings such as `Straße.xaml` and `Strasse.xaml`. It also matches
+`Café.xaml` whether the accent is part of the letter or a separate character.
+If the directory lists both spellings as separate entries, the CLI treats
+them as distinct. It keeps the original path for file access.
+
+Neither command searches above the selected project or in unrelated folders
+for other projects that share the workflow. Use `--tree` on the common folder
+to check all the projects together. Any selected Windows-Legacy process
+blocks injection for the whole batch.
 
 Tree mode searches recursively and edits files in place, including nested
 projects. When two supported projects name the same workflow, both reports include it
