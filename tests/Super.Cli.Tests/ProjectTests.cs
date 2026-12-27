@@ -256,6 +256,23 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(workflow, File.ReadAllBytes(Main));
     }
 
+    [Fact]
+    public void WindowsLegacyStillReportsIncompatiblePinsWithoutReadingTheWorkflow()
+    {
+        const string manifest = """
+            {"main":"Missing.xaml","targetFramework":"Legacy","dependencies":{
+                "M.Super.AppInsights.Activities":"[1.0.1]","M.Super.Extensions":"[2.0.0]"}}
+            """;
+        File.WriteAllText(Manifest, manifest);
+
+        using var report = JsonDocument.Parse(Run(1, "verify", Folder, "--json").Output);
+        var findings = report.RootElement.GetProperty("projects")[0].GetProperty("findings").EnumerateArray();
+        Assert.Equal(["unsupported-target", "incompatible-dependency"], findings.Select(f => f.GetProperty("code").GetString()));
+        Assert.Contains("Windows-Legacy", Run(2, "inject", Folder, "--dry-run").Error);
+        Assert.Contains("Windows-Legacy", Run(2, "inject", Folder).Error);
+        Assert.Equal(manifest, File.ReadAllText(Manifest));
+    }
+
     [Theory]
     [InlineData("Windows", "net6.0")]
     [InlineData("Windows", "net8.0")]

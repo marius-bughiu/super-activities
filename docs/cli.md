@@ -202,8 +202,13 @@ super inject --repos ./repos.txt --version 2.0.0-preview.1 --branch codex/add-in
 super verify --repos ./repos.txt --json
 ```
 
+Selecting one project checks only its `project.json`. If it names a workflow such
+as `Child/Main.xaml`, injection can edit that file even when `Child/project.json`
+targets Windows-Legacy. For shared workflows, use `--tree` on the common
+folder for verification, preview and injection so both projects are checked.
+
 Tree mode searches recursively and edits files in place, including nested
-projects. When two manifests name the same workflow, both reports include it
+projects. When two supported projects name the same workflow, both reports include it
 and injection edits the file once. Conflicting edits or ambiguous differences
 in path casing stop planning before any file is written. The search skips linked directories,
 `.git`, `.local`, `.settings`, `.nuget`,
