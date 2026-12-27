@@ -9,6 +9,7 @@ internal sealed record ProjectManifest(bool Library, string[] Entries, string? E
 {
     internal const string Package = "M.Super.Extensions";
     internal const string AppInsightsPackage = "M.Super.AppInsights.Activities";
+    internal bool IsWindowsLegacy { get; private init; }
     /// <summary>The entries that are test cases. Studio does not publish them.</summary>
     internal string[] Tests { get; private init; } = [];
     private const string Dependencies = "dependencies";
@@ -66,6 +67,7 @@ internal sealed record ProjectManifest(bool Library, string[] Entries, string? E
 
         return new(false, entries.Order(StringComparer.Ordinal).ToArray(), Dependency(Package), Dependency(AppInsightsPackage))
         {
+            IsWindowsLegacy = string.Equals(Text(root, "targetFramework")?.Trim(), "Legacy", StringComparison.OrdinalIgnoreCase),
             Tests = TestCases(root).Select(test => Relative(test)).ToArray()
         };
     }

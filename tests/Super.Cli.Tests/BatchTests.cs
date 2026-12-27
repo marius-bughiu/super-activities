@@ -71,14 +71,19 @@ public sealed class BatchTests : IDisposable
     [Theory]
     [InlineData("2.0.0")]
     [InlineData("2.0.0-preview.1")]
-    public void LegacyAppInsightsStopsTheWholeTreeBeforePreviewOrWrite(string version)
+    public void LegacyAppInsightsStopsTheWholeTreeBeforePreviewOrWrite(string version) =>
+        AssertTreeRejected(version, """{"main":"Main.xaml","dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}""",
+            "M.Super.AppInsights.Activities 1.0.1");
+
+    [Fact]
+    public void WindowsLegacyStopsTheWholeTreeBeforePreviewOrWrite() =>
+        AssertTreeRejected("2.0.0", """{"main":"Main.xaml","targetFramework":"Legacy"}""", "Windows-Legacy");
+
+    private void AssertTreeRejected(string version, string manifest, string reason)
     {
         var root = _root.FullName;
-        Project(Path.Combine(root, "First"));
-        var last = Path.Combine(root, "Last");
-        Project(last);
-        File.WriteAllText(Path.Combine(last, "project.json"),
-            """{"main":"Main.xaml","dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}""");
+        Project(Path.Combine(root, "First"), """{"main":"Main.xaml","targetFramework":"Windows"}""");
+        Project(Path.Combine(root, "Last"), manifest);
         var before = Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
 
         string[] inject = ["inject", "--tree", root, "--version", version];
@@ -87,7 +92,7 @@ public sealed class BatchTests : IDisposable
             var result = Run(2, args);
             Assert.Empty(result.Output);
             Assert.Contains("Last", result.Error);
-            Assert.Contains("M.Super.AppInsights.Activities 1.0.1", result.Error);
+            Assert.Contains(reason, result.Error);
             Assert.Equal(before.Count, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
             foreach (var (path, bytes) in before) Assert.Equal(bytes, File.ReadAllBytes(path));
         }
@@ -238,10 +243,10 @@ public sealed class BatchTests : IDisposable
         return path;
     }
 
-    private static void Project(string folder)
+    private static void Project(string folder, string manifest = Manifest)
     {
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "project.json"), Manifest);
+        File.WriteAllText(Path.Combine(folder, "project.json"), manifest);
         File.WriteAllText(Path.Combine(folder, "Main.xaml"), Workflow);
     }
 

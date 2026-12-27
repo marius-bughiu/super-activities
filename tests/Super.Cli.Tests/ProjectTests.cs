@@ -213,6 +213,70 @@ public sealed class ProjectTests : IDisposable
         Run(0, "verify", Folder);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WindowsLegacyRejectsPreviewAndInjection(bool preview)
+    {
+        const string manifest = """{"main":"Main.xaml","targetFramework":"Legacy","dependencies":{}}""";
+        File.WriteAllText(Manifest, manifest);
+        string[] inject = ["inject", Folder, "--version", "2.0.0"];
+        var result = Run(2, preview ? [.. inject, "--dry-run"] : inject);
+        Assert.Empty(result.Output);
+        Assert.Contains(Manifest, result.Error);
+        Assert.Contains("Windows-Legacy", result.Error);
+        Assert.Equal(manifest, File.ReadAllText(Manifest));
+        Assert.Equal(Workflow, File.ReadAllText(Main));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WindowsLegacyIsAFindingEvenAfterInjection(bool initialized)
+    {
+        File.WriteAllText(Manifest, initialized
+            ? """{"main":"Main.xaml","targetFramework":"Legacy","dependencies":{"M.Super.Extensions":"[2.0.0]"}}"""
+            : """{"main":"Main.xaml","targetFramework":"Legacy"}""");
+        if (initialized) File.WriteAllText(Main, XamlWorkflow.Parse("Main.xaml", Workflow).Inject());
+        var manifest = File.ReadAllBytes(Manifest);
+        var workflow = File.ReadAllBytes(Main);
+
+        var text = Run(1, "verify", Folder).Output;
+        using var report = JsonDocument.Parse(Run(1, "verify", Folder, "--json").Output);
+        var finding = Assert.Single(report.RootElement.GetProperty("projects")[0].GetProperty("findings").EnumerateArray());
+        Assert.Equal("unsupported-target", finding.GetProperty("code").GetString());
+        Assert.Equal("project.json", finding.GetProperty("file").GetString());
+        string message = finding.GetProperty("message").GetString()!;
+        Assert.Contains("Windows-Legacy", message);
+        Assert.Contains("Studio", message);
+        Assert.Contains(message, text);
+        Assert.Contains(message, Run(2, "inject", Folder, "--dry-run").Error);
+        Assert.Contains(message, Run(2, "inject", Folder).Error);
+        Assert.Equal(manifest, File.ReadAllBytes(Manifest));
+        Assert.Equal(workflow, File.ReadAllBytes(Main));
+    }
+
+    [Theory]
+    [InlineData("Windows", "net6.0")]
+    [InlineData("Windows", "net8.0")]
+    [InlineData("Windows", "net10.0")]
+    [InlineData("Portable", "net6.0")]
+    [InlineData("Portable", "net8.0")]
+    [InlineData("Portable", "net10.0")]
+    [InlineData(null, null)]
+    public void SupportedOrOmittedTargetsStillPreviewInjectAndVerify(string? target, string? framework)
+    {
+        string manifest = target == null
+            ? """{"main":"Main.xaml","studioVersion":"20.10.0"}"""
+            : $$"""{"main":"Main.xaml","targetFramework":"{{target}}","dotNetVersion":"{{framework}}"}""";
+        File.WriteAllText(Manifest, manifest);
+        Assert.Contains("+++ b/Main.xaml", Run(0, "inject", Folder, "--version", "2.0.0", "--dry-run").Output);
+        Assert.Equal(manifest, File.ReadAllText(Manifest));
+        Run(0, "inject", Folder, "--version", "2.0.0");
+        Run(0, "verify", Folder);
+        Assert.Empty(Run(0, "inject", Folder).Output);
+    }
+
     [Fact]
     public void LegacyAppInsightsCanKeepItsCompatibleRuntime()
     {
@@ -291,6 +355,7 @@ public sealed class ProjectTests : IDisposable
 
     [Theory]
     [InlineData("""{"designOptions":{"outputType":"Library"}}""", "Skipped Library")]
+    [InlineData("""{"targetFramework":"Legacy","designOptions":{"outputType":"Library"}}""", "Skipped Library")]
     [InlineData("""{"main":"Code.cs"}""", "SUPER-007")]
     [InlineData("""{"main":"Code.cs","dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}""", "SUPER-007")]
     public void ProjectsWithoutApplicableWorkflowsAreLeftAlone(string manifest, string reason)

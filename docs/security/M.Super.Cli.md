@@ -126,9 +126,10 @@ The libraries for Orchestrator are the ones of [M.Super.Extensions.Core](M.Super
 ## When it fails
 
 It fails closed. The exit code is 0 for success, 1 if a check found something and 2 for an error. `inject` plans every edit
-before it changes the first file. It stops before preview or write if a project has or would get the
-[incompatible App Insights and Extensions pins](../cli.md#try-one-project) that `verify` reports.
-It rejects edits that would put a file over the 32 MiB read limit, since rollback
+before it changes the first file. It stops the whole batch before preview or write if a project explicitly
+targets Windows-Legacy or the planned result contains [incompatible App Insights and Extensions pins](../cli.md#try-one-project).
+`verify` reports either problem in `project.json`. Both commands skip libraries.
+`inject` rejects edits that would put a file over the 32 MiB read limit, since rollback
 must read the edited file. If a write fails, it tries to undo the others and lists the files that it could not restore.
 
 - `super deps audit` has the exit code 3 if a source did not answer, so an incomplete audit never looks like a clean one.
