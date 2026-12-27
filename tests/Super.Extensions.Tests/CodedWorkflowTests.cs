@@ -73,14 +73,31 @@ namespace Super.Extensions.Tests
             Assert.StartsWith(Environment.Version.Major == 8 ? "24.10." : "26.10.", version);
         }
 
+        // Revisit the decision in docs/logs.md if the public logging contracts change.
+        [Fact]
+        public void TheCodedLoggerAcceptsFieldsAndTheActivityLoggerTakesLevelAndText()
+        {
+            var log = Assert.Single(typeof(IExecutorRuntime).GetMethods(),
+                method => method.Name == nameof(IExecutorRuntime.LogMessage));
+            Assert.Equal(typeof(LogMessage), Assert.Single(log.GetParameters()).ParameterType);
+            const BindingFlags members = BindingFlags.Public | BindingFlags.Instance;
+            Assert.Empty(typeof(LogMessage).GetFields(members));
+            Assert.Equal(new[] { nameof(LogMessage.EventType), nameof(LogMessage.Message) },
+                typeof(LogMessage).GetProperties(members).Select(p => p.Name).Order(StringComparer.Ordinal));
+
+            var service = typeof(UiPath.CodedWorkflows.Interfaces.IOutputLoggerService);
+            Assert.NotNull(service.GetMethod("Log", [typeof(string), typeof(LogLevel), typeof(IDictionary<string, object>)]));
+        }
+
         [Theory]
-        [InlineData("coded-workflows.md", 4)]
+        [InlineData("coded-workflows.md", 5)]
         [InlineData("README.md", 1)]
         public void TheDocumentedCodeCompiles(string file, int expected)
         {
             var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", file)).ReplaceLineEndings("\n");
             var blocks = Regex.Matches(text, "```csharp\n(.*?)```", RegexOptions.Singleline)
-                .Select(match => match.Groups[1].Value).Where(code => code.Contains("SuperCode")).ToList();
+                .Select(match => match.Groups[1].Value)
+                .Where(code => file == "coded-workflows.md" || code.Contains("SuperCode")).ToList();
             Assert.Equal(expected, blocks.Count);
             var types = string.Join("\n", blocks.Where(code => code.Contains(" class ")));
             var statements = blocks.Where(code => !code.Contains(" class ")).Select((code, i) => $"async Task Use{i}(string path) {{\n{code}}}");

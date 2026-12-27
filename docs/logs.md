@@ -123,6 +123,55 @@ so with `SUPER-D021`. Send logs through a Collector instead.
 - **Application Insights.** That exporter does not send Log Message output. Azure Monitor gets the messages through a
   [Collector](opentelemetry-backends.md#azure-monitor).
 
+## Custom fields in Robot logs
+
+To include a field on several **Log Message** entries in a XAML workflow, use UiPath's own activities.
+For example, give one stage a distinct label.
+
+1. In the **Try** section of **Try Catch**, use
+   [Add Log Fields](https://docs.uipath.com/activities/other/latest/workflow/add-log-fields)
+   to add the string field `demoStage` with the value `validate`.
+2. Run the stage and its [Log Message](https://docs.uipath.com/activities/other/latest/workflow/log-message)
+   activities. The field stays in effect until removed.
+3. In **Finally**, use [Remove Log Fields](https://docs.uipath.com/activities/other/latest/workflow/remove-log-fields)
+   for `demoStage` so the next stage does not inherit it, including after a fault.
+   Choose a name the surrounding workflow does not use. After
+   [Invoke Workflow File](https://docs.uipath.com/activities/other/latest/workflow/invoke-workflow-file)
+   returns, the caller's fields are restored.
+
+Keep values short and non-sensitive. [Robot 2026.10](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/log-fields)
+ignores collisions with existing fields such as `jobId` and replaces values longer than 50,000 characters.
+[Private](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information)
+hides argument values in default Verbose logs where available. Cross-platform projects lack this option.
+Explicit **Log Message** and **Write Line** output can still expose those values.
+
+### Decision for Super activities
+
+Keep the proposed [context fields in #17](https://github.com/marius-bughiu/super-activities/issues/17)
+on Super output only. The public APIs checked in December 2026 give a workflow control over its own
+messages. We found no supported way for a Super extension to set or clear fields on subsequent Robot
+messages through the [activity API](https://docs.uipath.com/sdk/other/latest/developer-guide/building-activities-project-settings).
+
+| [Pinned package](../Directory.Packages.props) | Public surface checked |
+| --- | --- |
+| `UiPath.Activities.Api` 24.10.1 | In `UiPath.Robot.Activities.Api`, `IExecutorRuntime.LogMessage` takes one `LogMessage`. It exposes only `EventType` and `Message`. The [activity logger](../src/Super.Extensions/DiagnosticLog.cs) checks `ExecutorFeatureKeys.LogMessage`. JSON in the text would still be one message. |
+| `UiPath.CodedWorkflows` 24.10.0 and 26.10.0 | The [coded workflow's Log call](coded-workflows.md#add-a-field-to-one-message) and `IOutputLoggerService.Log` accept an `IDictionary<string, object>` for that message. Neither establishes a scope for a third-party activity. |
+
+The [observer](../src/Super.Extensions/ExtensionDispatchTrackingParticipant.Logs.cs) reads **Log Message**
+arguments. It cannot change the Robot's Verbose entries. It does not copy UiPath's custom fields into OTLP.
+Do not rely on Super fields appearing in Orchestrator, Insights or Data Export.
+
+After the [locked restore and build](../CONTRIBUTING.md#build-and-test), run the offline
+[contract and example checks](../tests/Super.Extensions.Tests/CodedWorkflowTests.cs) on .NET 8 and 10.
+
+```sh
+dotnet test tests/Super.Extensions.Tests -c Release --no-build -p:TestTfmsInParallel=false --filter "FullyQualifiedName~TheCodedLogger|FullyQualifiedName~TheDocumentedCodeCompiles|FullyQualifiedName~TheSampleRunsAgainstTheExpectedApi"
+```
+
+These checks inspect public signatures and compile the example. Field delivery on a Robot remains unverified.
+A Robot check should look for `demoStage` on the intended entry and confirm it is absent on the next stage's
+message after both success and a fault.
+
 ## What is verified
 
 The [tests](../tests/Super.OpenTelemetry.Activities.Tests/LogTests.cs) run workflows on .NET 8 and .NET 10 with a copy of the Log Message
