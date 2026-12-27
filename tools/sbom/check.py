@@ -12,6 +12,20 @@ from zipfile import ZipFile
 FIXED = "2026-03-04T05:06:07Z"
 
 
+def fetch_schema(path, repo, ref, directory):
+    # Both endpoints serve the same tagged file. Leave all digest and schema
+    # errors to ValidateSbom.cs, outside the transport retry.
+    curl = ["curl", "-q", "-fsSL", "--proto", "=https", "--retry", "3", "-o", str(path)]
+    try:
+        subprocess.run([*curl, f"https://raw.githubusercontent.com/{repo}/{ref}/{directory}/{path.name}"],
+                       check=True, timeout=45)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        path.unlink(missing_ok=True)
+        subprocess.run([*curl, "-H", "Accept: application/vnd.github.raw+json",
+                        f"https://api.github.com/repos/{repo}/contents/{directory}/{path.name}?ref={ref}"],
+                       check=True, timeout=45)
+
+
 def validate_schemas(folder, reports):
     # The validator verifies all eight schema digests before using them.
     with tempfile.TemporaryDirectory() as work:
@@ -24,17 +38,16 @@ def validate_schemas(folder, reports):
             folder = Path(work) / "schema"
             for version in ("1.6", "1.7", "spdx"):
                 if version == "spdx":
-                    source = "spdx/spdx-spec/v2.3/schemas"
+                    source = ("spdx/spdx-spec", "v2.3", "schemas")
                     files = ["spdx-schema.json"]
                 else:
-                    source = f"CycloneDX/specification/{version}/schema"
+                    source = ("CycloneDX/specification", version, "schema")
                     files = [f"bom-{version}.schema.json", "jsf-0.82.schema.json", "spdx.schema.json"]
                     if version == "1.7":
                         files.append("cryptography-defs.schema.json")
                 (folder / version).mkdir(parents=True)
                 for name in files:
-                    subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", str(folder / version / name),
-                                    f"https://raw.githubusercontent.com/{source}/{name}"], check=True, timeout=90)
+                    fetch_schema(folder / version / name, *source)
         subprocess.run(["dotnet", "run", "--file", str(script), "--", str(folder.resolve()), str(reports.resolve())],
                        cwd=work, check=True, timeout=180)
 

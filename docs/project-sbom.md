@@ -145,3 +145,10 @@ results, independently hashes every DLL, checks offline reproducibility and runs
 schemas and intentionally invalid reports. The validator uses the
 [shared Corvus engine](json-schema-engine.md) with local references for these
 multi-document schemas.
+
+If a schema download from `raw.githubusercontent.com` fails, the CI checker
+requests the same file at the same tag from the GitHub Contents API without
+credentials. Each endpoint gets up to 45 seconds per file. A digest mismatch
+or an invalid report still fails the check. Pass `--schemas DIRECTORY` to
+`tools/sbom/check.py` to use local schema files instead. Run the fetch tests
+offline with `python3 -B -m unittest discover tools/sbom`.
