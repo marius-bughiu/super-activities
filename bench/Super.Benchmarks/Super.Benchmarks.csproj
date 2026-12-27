@@ -5,6 +5,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The diagnostics client brings its own transitive logging dependency.
+         Keep App Insights version changes out of the benchmark lock file. -->
+    <PackageVersion Remove="Microsoft.Extensions.Logging" />
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="UiPath.Workflow.Runtime" />
