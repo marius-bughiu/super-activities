@@ -1,0 +1,31 @@
+{
+  "author": "Super Activities contributors",
+  "identity": "Super.Sample.ActivityPackage.CSharp",
+  "name": "UiPath activity package with workflow and designer tests",
+  "shortName": "super-activity-package",
+  "sourceName": "SampleCompany.Activities",
+  "preferNameDirectory": true,
+  "defaultName": "Example.Activities",
+  "classifications": [ "UiPath", "Library" ],
+  "tags": { "language": "C#", "type": "project" },
+  "sources": [
+    {
+      "include": [
+        ".gitignore", "AGENTS.md", "README.md", "global.json", "nuget.config",
+        "Directory.*.props", "*.slnx", "src/*.csproj", "src/*.cs", "src/ViewModels/*.cs",
+        "src/Resources/ActivitiesMetadata.json", "src/Resources/Icons/*.svg",
+        "src/Documentation/overview.md", "src/Documentation/activities/*.md",
+        "tests/*.csproj", "tests/*.cs", "src/packages.lock.json", "tests/packages.lock.json"
+      ],
+      "exclude": [ ".template.config/**" ]
+    }
+  ],
+  "symbols": {
+    "lockFileProjectId": {
+      "type": "generated",
+      "generator": "casing",
+      "parameters": { "source": "name", "toLower": true },
+      "replaces": "samplecompany.activities"
+    }
+  }
+}
