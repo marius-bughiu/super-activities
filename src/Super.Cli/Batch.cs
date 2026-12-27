@@ -14,6 +14,9 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
         foreach (var change in changes)
         {
             string path = change.Source.Path;
+            // Both verification and rollback have to read the edited file.
+            if (!change.Source.FitsReadLimit(change.Updated))
+                throw new InvalidDataException($"The edit to {path} would exceed 32 MiB. Review it in Studio.");
             if (files.TryAdd(path, change)) continue;
             var previous = files[path];
             if (previous.Source.Path != path || previous.Updated != change.Updated ||

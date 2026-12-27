@@ -109,8 +109,9 @@ with [idempotent attachment](workflow-attachment.md).
 Only the inserted elements and required graph connections change. The tool
 reuses in-scope namespaces or adds local declarations, selects unused designer
 IDs, preserves ViewState and keeps source encoding and line endings. Use UTF-8
-or BOM-marked UTF-16. Each source file is limited to 32 MiB. XAML is limited
-to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
+or BOM-marked UTF-16. The 32 MiB limit applies to each original file and its proposed
+edit, including the byte order mark. The CLI checks both before previewing or writing.
+XAML is limited to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
 nodes, unsupported roots, DTDs, links in project paths and paths outside the
 project require manual review. A project can be in OneDrive. Windows downloads
 a file that is only in the cloud when the tool reads it.

@@ -50,6 +50,8 @@ internal sealed class SourceFile
 
     internal bool SameEncoding(SourceFile other) => _encoding.Equals(other._encoding);
 
+    internal bool FitsReadLimit(string text) => _encoding.GetByteCount(text) <= MaxBytes - _encoding.Preamble.Length;
+
     internal void Replace(string expected, string replacement)
     {
         string temporary = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
