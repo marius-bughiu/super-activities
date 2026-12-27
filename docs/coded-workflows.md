@@ -38,6 +38,26 @@ add the two calls to it. Begin the run first in `Before` and complete it last in
 The adapter is source code on purpose. A project with XAML files only then needs no coded workflow
 package, and you can change the adapter to fit your own `Before` and `After`.
 
+## Add a field to one message
+
+For a message you write in a coded workflow, pass `additionalLogFields` to UiPath's `Log`. Both
+[Studio 2024.10](https://docs.uipath.com/studio/standalone/2024.10/user-guide/coded-automations-introduction)
+and [Studio 2026.10](https://docs.uipath.com/studio/standalone/2026.10/user-guide/coded-automations-introduction)
+document this argument. For example, put this helper in your project's namespace and import
+`System.Collections.Generic`. Call `LogValidation()` from the workflow.
+
+```csharp
+public partial class CodedWorkflow
+{
+    protected void LogValidation() =>
+        Log("Stage complete", additionalLogFields: new Dictionary<string, object> { ["demoStage"] = "validate" });
+}
+```
+
+This works independently of the Super adapter. Supply the fields on each call that needs them.
+Use fixed, non-sensitive labels. Super's redaction and [Log Message export](logs.md#which-messages-leave)
+do not process this call. For XAML workflows, see [custom fields in Robot logs](logs.md#custom-fields-in-robot-logs).
+
 ## Use another C# host
 
 Any other program can call `Begin` and `Complete` itself. Without a Robot there is no project to search, so
