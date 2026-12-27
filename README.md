@@ -2,10 +2,14 @@
 
 # Super Activities for UiPath
 
-Use **Super Initialize** to observe the activities of a UiPath workflow. The Application
+Use **Super Initialize** to observe the activities of a UiPath workflow. In this source revision, the Application
 Insights extension sends each job as [one transaction](docs/app-insights-transactions.md): a request
 for the job, a dependency for each selected activity and an exception for each fault. The [OpenTelemetry extension](docs/opentelemetry.md) sends each job
 as one trace to a collector. Argument capture is off by default.
+
+**Installing from NuGet?** Start with [your first App Insights workflow on 1.0.1](docs/getting-started.md).
+Check loading without Azure. If you connect a test resource, look for an `Activity` event.
+For packages built from this repository, use the [source quick start](#quick-start).
 
 ## Packages
 
@@ -65,8 +69,9 @@ and finding the cause of a failed job.
 
 ## Quick start
 
-These instructions describe this source revision. If you use published 1.0.1 packages, see the
-[registration changes](#how-super-finds-extensions) before upgrading.
+These instructions describe this source revision. For published packages, follow the
+[1.0.1 guide](docs/getting-started.md). Review the [registration changes](#how-super-finds-extensions)
+before upgrading.
 
 1. Enable the **Official** source in Studio and install **M.Super.AppInsights.Activities**
    from your NuGet feed. NuGet restores **M.Super.Extensions** automatically. For builds
@@ -497,3 +502,12 @@ See the [contribution guide](https://github.com/marius-bughiu/super-activities/b
 for build and test commands, activity examples and pull request guidance. Follow the
 [security policy](https://github.com/marius-bughiu/super-activities/security/policy)
 to report suspected vulnerabilities privately.
+
+## Get help and support the project
+
+Use the [issue forms](https://github.com/marius-bughiu/super-activities/issues/new/choose)
+for bugs and feature requests. Share a small example with synthetic data. Report suspected
+vulnerabilities [privately](SECURITY.md#report-a-vulnerability-privately).
+
+If Super Activities helps your team, you can [sponsor the maintainer on GitHub](https://github.com/sponsors/marius-bughiu).
+Sponsorship is optional.

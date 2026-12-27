@@ -16,6 +16,25 @@ def read_yaml(path):
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_published_getting_started_query_counts_only_the_sample_activity(self):
+        readme = Path("README.md").read_text(encoding="utf-8")
+        self.assertIn("](docs/getting-started.md)", readme.partition("## Packages")[0])
+        guide = Path("docs/getting-started.md").read_text(encoding="utf-8")
+        for package in ("M.Super.AppInsights.Activities", "M.Super.Extensions"):
+            self.assertIn(f"](https://www.nuget.org/packages/{package}/1.0.1)", guide)
+        # Version 1.0.1 uses this field and event shape. The source quick start uses requests.
+        self.assertIn("Instrumentation Key", guide)
+        self.assertIn("App Insights extension is DORMANT", guide)
+        queries = re.findall(r"^```kusto\n(.+?)\n```$", guide, re.MULTILINE | re.DOTALL)
+        self.assertEqual(len(queries), 1)
+        self.assertNotIn(";", queries[0])
+        lines = queries[0].strip().splitlines()
+        self.assertEqual(lines[0], "customEvents")
+        self.assertIn('| where name == "Activity"', lines)
+        self.assertIn('| where tostring(customDimensions.ActivityName) == "SuperSmoke"', lines)
+        self.assertIn('| where tostring(customDimensions.State) == "Closed"', lines)
+        self.assertEqual(lines[-1], "| summarize MatchingRows = count()")
+
     def test_diagnostic_codes_have_one_documented_cause_and_action(self):
         codes = set()
         for path in Path("src").rglob("*.cs"):
