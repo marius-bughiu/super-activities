@@ -135,3 +135,8 @@ The project is non-packable. BenchmarkDotNet 0.14.0 works with the same
 requires Roslyn 4.14.0 or later, unavailable from the mapped Official feed during baseline
 testing. Review upgrades together, keep [source mapping](../nuget.config) intact and run both
 the locked restore and a full benchmark before accepting a new toolchain.
+
+The diagnostics client brings in `Microsoft.Extensions.Logging` transitively. The benchmark
+project excludes the App Insights version from its central package list so an App Insights
+update can leave the benchmark lock unchanged. When updating the harness, check that the
+lock records logging as a transitive dependency if the client still needs it.

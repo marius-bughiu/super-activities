@@ -11,6 +11,17 @@ from unittest.mock import patch
 import run
 
 
+class BenchmarkRestore(unittest.TestCase):
+    def test_logging_does_not_track_the_app_insights_version(self):
+        lock = json.loads((run.ROOT / run.PROJECT / "packages.lock.json").read_text(encoding="utf-8-sig"))
+        for framework, packages in lock["dependencies"].items():
+            with self.subTest(framework=framework):
+                logging = packages.get("Microsoft.Extensions.Logging")
+                if logging is not None:
+                    self.assertEqual("Transitive", logging["type"])
+                    self.assertNotIn("requested", logging)
+
+
 def case(name):
     return {
         "FullName": "Super.Benchmarks." + name,
