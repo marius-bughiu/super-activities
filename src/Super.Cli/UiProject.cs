@@ -31,6 +31,21 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         var result = new UiProject(folder, report, []);
         if (project.Library) return result;
 
+        // Only XAML projects get a new direct dependency. An existing range always stays unresolved.
+        var runtime = ProjectManifest.ExactVersion(project.Extensions);
+        if (project.Extensions == null && version != null &&
+            project.Entries.Any(file => file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)))
+            runtime = version;
+
+        if (ProjectManifest.ExactVersion(project.AppInsights) == "1.0.1" &&
+            runtime?.StartsWith("2.", StringComparison.Ordinal) == true)
+        {
+            const string message = $"{ProjectManifest.AppInsightsPackage} 1.0.1 is incompatible with {ProjectManifest.Package} 2.x. " +
+                $"Upgrade both packages together in Studio or keep {ProjectManifest.Package} 1.0.1.";
+            if (inject) throw new InvalidDataException($"{source.Path}: {message}");
+            report.Findings.Add(new("incompatible-dependency", manifest, 1, null, message));
+        }
+
         foreach (var file in project.Entries)
         {
             if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
@@ -82,8 +97,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
                 result.Changes.Insert(0, new(source, updated));
             }
         }
-        else if (version != null && !string.Equals(project.Extensions, $"[{version}]", StringComparison.Ordinal) &&
-                 !string.Equals(project.Extensions, version, StringComparison.Ordinal))
+        else if (version != null && runtime != version)
         {
             throw new InvalidDataException("The existing M.Super.Extensions dependency differs. " +
                 "Review it in Studio or omit --version to keep it.");

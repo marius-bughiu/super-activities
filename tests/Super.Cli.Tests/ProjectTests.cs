@@ -214,6 +214,69 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public void LegacyAppInsightsCanKeepItsCompatibleRuntime()
+    {
+        const string manifest = """{"main":"Main.xaml","dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}""";
+        File.WriteAllText(Manifest, manifest);
+        Assert.Contains("Add a direct M.Super.Extensions", Run(1, "verify", Folder).Output);
+        Assert.Contains("M.Super.AppInsights.Activities", Run(2, "inject", Folder, "--version", "2.0.0-preview.1").Error);
+        Assert.Equal(manifest, File.ReadAllText(Manifest));
+        Assert.Equal(Workflow, File.ReadAllText(Main));
+
+        Run(0, "inject", Folder, "--version", "1.0.1");
+        var updated = ProjectManifest.Parse(File.ReadAllText(Manifest));
+        Assert.Equal("[1.0.1]", updated.Extensions);
+        Assert.Equal("[1.0.1]", updated.AppInsights);
+        Run(0, "verify", Folder);
+    }
+
+    [Theory]
+    [InlineData("[1.0.1]", "[2.0.0]")]
+    [InlineData("1.0.1", "2.1.0-RC.1")]
+    public void LegacyAppInsightsWithV2IsAFindingEvenAfterInitialization(string insights, string extensions)
+    {
+        File.WriteAllText(Manifest, Header.Replace("{}", $$"""
+            {"m.SUPER.Extensions":"{{extensions}}","m.super.AppInsights.activities":"{{insights}}"}
+            """));
+        File.WriteAllText(Main, XamlWorkflow.Parse("Main.xaml", Workflow).Inject());
+        var manifest = File.ReadAllBytes(Manifest);
+        var workflow = File.ReadAllBytes(Main);
+
+        var text = Run(1, "verify", Folder).Output;
+        using var report = JsonDocument.Parse(Run(1, "verify", Folder, "--json").Output);
+        var finding = Assert.Single(report.RootElement.GetProperty("projects")[0].GetProperty("findings").EnumerateArray());
+        Assert.Equal("incompatible-dependency", finding.GetProperty("code").GetString());
+        Assert.Equal("project.json", finding.GetProperty("file").GetString());
+        string message = finding.GetProperty("message").GetString()!;
+        Assert.Contains("M.Super.AppInsights.Activities 1.0.1", message);
+        Assert.Contains("M.Super.Extensions 2", message);
+        Assert.Contains("Studio", message);
+        Assert.Contains("M.Super.Extensions 1.0.1", message);
+        Assert.Contains(message, text);
+        Assert.Contains(message, Run(2, "inject", Folder, "--dry-run").Error);
+        Assert.Contains(message, Run(2, "inject", Folder).Error);
+        Assert.Equal(manifest, File.ReadAllBytes(Manifest));
+        Assert.Equal(workflow, File.ReadAllBytes(Main));
+    }
+
+    [Theory]
+    [InlineData("M.Super.AppInsights.Activities", "[1.0.1]", "1.0.1")]
+    [InlineData("M.Super.AppInsights.Activities", "[2.0.0]", "[2.0.0]")]
+    [InlineData("M.Super.AppInsights.Activities", "[1.0.1,2.1.0)", "[2.0.0]")]
+    [InlineData("M.Super.AppInsights.Activities", "[1.0.1]", "[2.0.0,3.0.0)")]
+    [InlineData("M.Super.AppInsights.Activities", "[1.0.1]", "2.*")]
+    [InlineData("M.Super.AppInsights.Activities", "[1.0.1]", "20.0.0")]
+    [InlineData("Super.AppInsights.Activities", "[1.0.1]", "[2.0.0]")]
+    public void CompatibleOrUnresolvedDependenciesStayUnchanged(string id, string insights, string extensions)
+    {
+        var manifest = Header.Replace("{}", $$"""{"{{id}}":"{{insights}}","M.Super.Extensions":"{{extensions}}"}""");
+        File.WriteAllText(Manifest, manifest);
+        Run(0, "inject", Folder);
+        Assert.Equal(manifest, File.ReadAllText(Manifest));
+        Run(0, "verify", Folder);
+    }
+
+    [Fact]
     public void DependencyOnlyRepairLeavesInitializedSourceIntact()
     {
         var ready = XamlWorkflow.Parse("Main.xaml", Workflow).Inject();
@@ -229,10 +292,12 @@ public sealed class ProjectTests : IDisposable
     [Theory]
     [InlineData("""{"designOptions":{"outputType":"Library"}}""", "Skipped Library")]
     [InlineData("""{"main":"Code.cs"}""", "SUPER-007")]
+    [InlineData("""{"main":"Code.cs","dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}""", "SUPER-007")]
     public void ProjectsWithoutApplicableWorkflowsAreLeftAlone(string manifest, string reason)
     {
         File.WriteAllText(Manifest, manifest);
         Assert.Contains(reason, Run(0, "inject", Folder).Error);
+        Assert.Contains(reason, Run(0, "inject", Folder, "--version", "2.0.0").Error);
         Assert.Contains(reason, Run(0, "verify", Folder).Error);
         Assert.Equal(manifest, File.ReadAllText(Manifest));
         Assert.Equal(Workflow, File.ReadAllText(Main));
@@ -247,6 +312,8 @@ public sealed class ProjectTests : IDisposable
     [InlineData("""{"main":"Main.xaml","dependencies":[]}""")]
     [InlineData("""{"main":"Main.xaml","dependencies":{"M.Super.Extensions":false}}""")]
     [InlineData("""{"main":"Main.xaml","dependencies":{"M.Super.Extensions":"2","m.super.extensions":"3"}}""")]
+    [InlineData("""{"main":"Main.xaml","dependencies":{"M.Super.AppInsights.Activities":false}}""")]
+    [InlineData("""{"main":"Main.xaml","dependencies":{"M.Super.AppInsights.Activities":"2","m.super.appinsights.activities":"[1.0.1]"}}""")]
     [InlineData("""{"main":"Main.xaml","entryPoints":[{"filePath":"MAIN.xaml"}]}""")]
     [InlineData("""{"main":"C:\\Main.xaml"}""")]
     [InlineData("""{"main":"../Main.xaml"}""")]

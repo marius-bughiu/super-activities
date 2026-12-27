@@ -5,9 +5,10 @@ using static Super.Shared.ManifestEntries;
 
 namespace Super.Cli;
 
-internal sealed record ProjectManifest(bool Library, string[] Entries, string? Extensions)
+internal sealed record ProjectManifest(bool Library, string[] Entries, string? Extensions, string? AppInsights)
 {
     internal const string Package = "M.Super.Extensions";
+    internal const string AppInsightsPackage = "M.Super.AppInsights.Activities";
     /// <summary>The entries that are test cases. Studio does not publish them.</summary>
     internal string[] Tests { get; private init; } = [];
     private const string Dependencies = "dependencies";
@@ -20,7 +21,7 @@ internal sealed record ProjectManifest(bool Library, string[] Entries, string? E
             throw new InvalidDataException("Expected a project.json object.");
         var design = Property(root, "designOptions");
         if (string.Equals(Text(design, "outputType"), "Library", StringComparison.OrdinalIgnoreCase))
-            return new(true, [], null);
+            return new(true, [], null, null);
         if (Property(root, "entryPoints").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Array) ||
             Property(design, "fileInfoCollection").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Array))
             throw new InvalidDataException("Expected an array of entry points or test cases.");
@@ -45,21 +46,35 @@ internal sealed record ProjectManifest(bool Library, string[] Entries, string? E
         if (entries.Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
             throw new InvalidDataException("Ambiguous casing in entry point paths.");
 
-        string? version = null;
         var packages = Property(root, Dependencies);
-        if (packages.ValueKind != JsonValueKind.Undefined)
+        if (packages.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Object))
+            throw new InvalidDataException("Expected a project dependencies object.");
+
+        string? Dependency(string id)
         {
-            if (packages.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("Expected a project dependencies object.");
+            if (packages.ValueKind == JsonValueKind.Undefined) return null;
+            string? version = null;
             foreach (var property in packages.EnumerateObject())
             {
-                if (!property.Name.Equals(Package, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!property.Name.Equals(id, StringComparison.OrdinalIgnoreCase)) continue;
                 if (version != null || property.Value.ValueKind != JsonValueKind.String ||
                     string.IsNullOrWhiteSpace(version = property.Value.GetString()))
-                    throw new InvalidDataException("Invalid or ambiguous M.Super.Extensions dependency.");
+                    throw new InvalidDataException($"Invalid or ambiguous {id} dependency.");
             }
+            return version;
         }
-        return new(false, entries.Order(StringComparer.Ordinal).ToArray(), version) { Tests = TestCases(root).Select(test => Relative(test)).ToArray() };
+
+        return new(false, entries.Order(StringComparer.Ordinal).ToArray(), Dependency(Package), Dependency(AppInsightsPackage))
+        {
+            Tests = TestCases(root).Select(test => Relative(test)).ToArray()
+        };
+    }
+
+    // Match --version against both bare versions and Studio's [version] pins. Never infer a version from a range.
+    internal static string? ExactVersion(string? dependency)
+    {
+        if (dependency is ['[', .. var pin, ']']) dependency = pin;
+        return dependency != null && ValidVersion(dependency) ? dependency : null;
     }
 
     internal static bool ValidVersion(string version)
