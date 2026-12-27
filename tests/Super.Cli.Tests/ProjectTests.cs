@@ -305,6 +305,31 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(Workflow, File.ReadAllText(Main));
     }
 
+    [Theory]
+    [InlineData("utf-8", '界')]
+    [InlineData("utf-16", 'x')]
+    public void BatchChecksTheReadLimitIncludingThePreamble(string charset, char padding)
+    {
+        var encoding = Encoding.GetEncoding(charset);
+        File.WriteAllText(Main, Workflow, encoding);
+        var project = UiProject.Inspect(Folder, true, "2.0.0");
+        int index = project.Changes.FindIndex(change => change.Source.Path == Main);
+        var edit = project.Changes[index];
+        // Pad the proposed edit to test the byte boundary without parsing a 32 MiB fixture.
+        string prefix = edit.Updated + "<!--";
+        int remaining = SourceFile.MaxBytes - encoding.GetPreamble().Length - encoding.GetByteCount(prefix + "-->");
+        int width = encoding.GetByteCount(padding.ToString());
+        string full = prefix + new string(padding, remaining / width) + new string(' ', remaining % width) + "-->";
+        project.Changes[index] = edit with { Updated = full };
+        Assert.Equal(2, new Batch(Folder, null, [project]).Changes.Length);
+        project.Changes[index] = edit with { Updated = full + " " };
+        var error = Assert.Throws<InvalidDataException>(() => new Batch(Folder, null, [project]));
+        Assert.Contains("32 MiB", error.Message);
+        Assert.Contains("Main.xaml", error.Message);
+        Assert.Equal(Header, File.ReadAllText(Manifest));
+        Assert.Equal(Workflow, File.ReadAllText(Main));
+    }
+
     [Fact]
     public void RollbackContinuesAfterAConcurrentEditAndReportsTheConflict()
     {
