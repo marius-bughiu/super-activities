@@ -65,6 +65,11 @@ existing version or range, omit `--version`. A conflicting request stops the edi
 Use Studio or its [Project Dependencies Mass Update tool](https://docs.uipath.com/studio/standalone/latest/user-guide/project-dependencies-mass-update)
 to change package versions.
 
+If you use `M.Super.AppInsights.Activities` 1.0.1, keep `M.Super.Extensions` at 1.0.1
+or [upgrade both together](package-identity.md#upgrading-existing-projects) in Studio.
+`verify` reports `incompatible-dependency` for an exact 1.0.1 and 2.x pair, including
+2.x previews. `inject` refuses that pair before previewing or writing any file.
+
 **After editing**, restore dependencies and review [Project Settings → Super Extensions](https://docs.uipath.com/studio/standalone/2026.10/user-guide/configuring-activity-project-settings)
 in Studio. Accept the defaults or configure the allowed extensions and capture
 policy there. Studio owns the undocumented `.settings` files. The tool reports
@@ -126,7 +131,7 @@ original encoding, byte order mark and line endings, apply edits with
 | Exit | Meaning |
 | --- | --- |
 | 0 | All applicable checks passed, or injection or preview succeeded. Review skipped projects and manual steps. |
-| 1 | Verification found missing initialization or a missing direct dependency. |
+| 1 | Verification found missing initialization, a missing direct dependency or incompatible package pins. |
 | 2 | Invalid input, unsupported edit, unreadable file or Git failure. |
 
 `verify --json` writes one object to stdout. Each item in `projects` includes the
