@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1603;NU5104</WarningsAsErrors>
+    <!-- A throwaway folder may sit inside an unrelated Git checkout. -->
+    <EnableSourceControlManagerQueries Condition="!Exists('$(MSBuildThisFileDirectory).git')">false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>

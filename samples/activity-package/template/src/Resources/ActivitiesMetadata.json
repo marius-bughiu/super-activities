@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "SampleCompany.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "SampleCompany.Activities.FormatCaseReference",
+      "ShortName": "FormatCaseReference",
+      "DisplayNameKey": "Format Case Reference",
+      "DescriptionKey": "Turns a case number into a reference such as CASE-000042.",
+      "CategoryKey": "Case Management",
+      "IconKey": "FormatCaseReference.svg",
+      "ViewModelType": "SampleCompany.Activities.ViewModels.FormatCaseReferenceViewModel"
+    }
+  ]
+}

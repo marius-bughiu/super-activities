@@ -1,0 +1,8 @@
+bin/
+obj/
+.nuget/
+artifacts/
+TestResults/
+*.nupkg
+*.user
+.vs/

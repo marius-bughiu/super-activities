@@ -488,6 +488,9 @@ and [FailureIsolationTests](https://github.com/marius-bughiu/super-activities/bl
 
 ## Building from source
 
+To build a separate UiPath activity library, try the [local activity package starter](samples/activity-package).
+It generates a C# activity, Studio designer, workflow tests and a package for a local feed.
+
 Install the .NET 10 SDK. The activity assemblies, Core and Abstractions target `net6.0`.
 The [Super CLI](docs/cli.md) bundles both portable libraries and runs separately as a .NET 10 tool.
 The SDK resolves package versions from `Directory.Packages.props` and uses a repository-local cache.

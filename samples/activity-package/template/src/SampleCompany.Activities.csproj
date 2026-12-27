@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>SampleCompany.Activities</PackageId>
+    <MinVerTagPrefix>$(PackageId)-v</MinVerTagPrefix>
+    <MinVerVersionOverride Condition="!Exists('$(MSBuildThisFileDirectory)../.git')">0.1.0-local</MinVerVersionOverride>
+    <Description>Format a case number as a six-digit reference in a UiPath workflow.</Description>
+    <PackageTags>UiPathActivities UiPath RPA</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="all" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/FormatCaseReference.svg" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Update="Documentation/overview.md" Pack="true" PackagePath="content/docs/overview.md" />
+    <None Update="Documentation/activities/*.md" Pack="true" PackagePath="content/docs/activities/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
