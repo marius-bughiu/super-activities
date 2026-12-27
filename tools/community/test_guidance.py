@@ -16,6 +16,23 @@ def read_yaml(path):
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_nuget_101_studio_items_link_to_their_upgrade_steps(self):
+        readme = Path("README.md").read_text(encoding="utf-8")
+        table = readme.partition("### NuGet 1.0.1\n")[2].partition("\n### ")[0]
+        for package, item, path, heading in (
+            ("M.Super.AppInsights.Activities", "App Insights", "app-insights-transactions", "Move from the events of version 1"),
+            ("M.Super.Extensions", "Super Initialize", "package-identity", "Upgrading existing projects"),
+            ("M.Super.Activities", "Write Message", "activities-charter", "Migrating from 1.0.1"),
+        ):
+            with self.subTest(package=package):
+                link = f"[{package}](https://www.nuget.org/packages/{package}/1.0.1)"
+                row = next((line for line in table.splitlines() if link in line), "")
+                self.assertIn(f"**{item}**", row)
+                anchor = heading.lower().replace(" ", "-").replace(".", "")
+                self.assertIn(f"](docs/{path}.md#{anchor})", row)
+                guide = Path(f"docs/{path}.md").read_text(encoding="utf-8")
+                self.assertIn(f"## {heading}", guide.splitlines())
+
     def test_published_getting_started_query_counts_only_the_sample_activity(self):
         readme = Path("README.md").read_text(encoding="utf-8")
         self.assertIn("](docs/getting-started.md)", readme.partition("## Packages")[0])
