@@ -18,6 +18,16 @@ On nuget.org, check both the exact package ID and the owner
 The [`M.Super.*` naming convention](https://github.com/marius-bughiu/super-activities/blob/main/docs/package-identity.md)
 alone cannot establish who published a package.
 
+### NuGet 1.0.1
+
+| Package | What you get in Studio | Before upgrading |
+| --- | --- | --- |
+| [M.Super.AppInsights.Activities](https://www.nuget.org/packages/M.Super.AppInsights.Activities/1.0.1) | **App Insights** in Project Settings. NuGet also installs M.Super.Extensions. | [Keep existing event queries working](docs/app-insights-transactions.md#move-from-the-events-of-version-1) |
+| [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/1.0.1) | **Super Initialize** connects installed extensions to your workflow. | [Upgrade Extensions and App Insights together](docs/package-identity.md#upgrading-existing-projects) |
+| [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/1.0.1) | This package contains only the **Write Message** sample. Retry With Backoff and Poll Until require a development build. | [Replace Write Message while 1.0.1 is still installed](docs/activities-charter.md#migrating-from-101) |
+
+### Packages built from source
+
 Development builds of packages with activities include Markdown reference pages under `content/docs/`.
 After package restore, [Studio Desktop 2025.10.16](https://docs.uipath.com/studio/standalone/2025.10/release-notes/2025-10-16)
 and [2026.10](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-automation-projects)
