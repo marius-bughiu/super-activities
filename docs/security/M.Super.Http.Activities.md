@@ -82,8 +82,9 @@ false and the claims are empty. Wrong settings and a failed download are errors 
 only the download fails.
 
 **Send GraphQL Request** fails before sending if a bound access token is missing,
-the profile is invalid or `SUPER_DISABLED=true`.
+the connection path or profile is invalid or `SUPER_DISABLED=true`.
 HTTP failures expose the status without response text. GraphQL errors on HTTP success raise
-`GraphQLException` with the failing page's details outside the exception message. A malformed reply,
-a repeated cursor needed for another page or an exceeded byte limit fails the step. A page or item
-limit can return a truncated array. Cancellation or timeout cannot undo a mutation already sent.
+`GraphQLException` with the failing page's details outside the exception message. A malformed reply
+or an exceeded byte limit fails the step. A page or item limit can return a truncated array.
+If `hasNextPage` is true, a repeated cursor fails the step even at a limit.
+Cancellation or timeout cannot undo a mutation already sent.

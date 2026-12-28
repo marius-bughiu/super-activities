@@ -28,9 +28,12 @@ This example shows the XAML escape for a leading brace. In a workflow, use
 The activity sends one POST and returns the `data` value as JSON.
 
 For a paged read, select `nodes` and `pageInfo { hasNextPage endCursor }`.
-Set **Connection path** relative to `data` and use the string variable `$after`
-in the query. **Data JSON** then holds an array. Check **Truncated** before
-using it as a complete result.
+Set **Connection path** to dot-separated GraphQL field names or aliases below
+`data`, such as `viewer.orders`. Omit spaces and array indexes. Use the string
+variable `$after` in the query. **Data JSON** then holds an array. Check
+**Truncated** before using it as a complete result. If `hasNextPage` is true,
+a repeated cursor fails the activity even at a limit. A cursor is required
+only to request another page.
 
 A nonempty `errors` array on HTTP success raises `GraphQLException`.
 Its `ErrorsJson` and `PartialDataJson` can contain private values. Keep both out

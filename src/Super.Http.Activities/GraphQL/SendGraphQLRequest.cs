@@ -65,9 +65,9 @@ public sealed partial class SendGraphQLRequest : AsyncCodeActivity, ISuppressArg
     [Description(TimeoutMsDescription)]
     public InArgument<int>? TimeoutMs { get; set; } = new();
 
-    internal const string ConnectionPathDescription = "To collect nodes, give a dot-separated path under data to a connection with nodes and pageInfo. Use $after for the cursor. Leave empty for a single request.";
+    internal const string ConnectionPathDescription = "To collect nodes, enter dot-separated GraphQL field names or aliases under data, such as viewer.orders. Select nodes and pageInfo and use $after for the cursor. Leave empty for a single request.";
 
-    /// <summary>To collect nodes, give a dot-separated path under data to a connection with nodes and pageInfo. Use $after for the cursor. Leave empty for a single request.</summary>
+    /// <summary>To collect nodes, enter dot-separated GraphQL field names or aliases under data, such as viewer.orders. Select nodes and pageInfo and use $after for the cursor. Leave empty for a single request.</summary>
     [Description(ConnectionPathDescription)]
     public InArgument<string>? ConnectionPath { get; set; } = new();
 

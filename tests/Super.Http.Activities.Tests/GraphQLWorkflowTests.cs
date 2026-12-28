@@ -173,13 +173,96 @@ public sealed class GraphQLWorkflowTests : IDisposable
     }
 
     [Theory]
+    [InlineData(2, 10, false)]
+    [InlineData(10, 4, false)]
+    [InlineData(10, 3, false)]
+    [InlineData(1, 10, true)]
+    public async Task RejectsRepeatedCursorsEvenAtALimit(int pages, int items, bool supplied)
+    {
+        var replies = new OutboundTestServer.Replies((200, First), (200, First), (200, Last));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var step = Request(server, pages: true);
+        step.MaxPages = pages;
+        step.MaxItems = items;
+        if (supplied) step.VariablesJson = """{"after":"a\"雪"}""";
+        var error = Assert.Throws<GraphQLResponseException>(() => Invoke(step));
+        Assert.Contains("repeated cursor", error.Message);
+        Assert.DoesNotContain("雪", error.ToString());
+        Assert.Equal(supplied ? 1 : 2, replies.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"hasNextPage":true}""", "start", true)]
+    [InlineData("""{"hasNextPage":true,"endCursor":null}""", "start", true)]
+    [InlineData("""{"hasNextPage":true,"endCursor":""}""", "", true)]
+    [InlineData("""{"hasNextPage":false,"endCursor":"start"}""", "start", false)]
+    public async Task NeedsNoContinuationAtALimitOrOnTheFinalPage(string info, string after, bool truncated)
+    {
+        string body = """{"data":{"_Viewer2":{"Orders_1":{"nodes":[{"id":1}],"pageInfo":""" + info + "}}}}";
+        var replies = new OutboundTestServer.Replies((200, body));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var step = Request(server, pages: true);
+        step.Query = Operation.Replace("viewer", "_Viewer2: viewer").Replace("orders", "Orders_1: orders");
+        step.ConnectionPath = "_Viewer2.Orders_1";
+        step.VariablesJson = JsonSerializer.Serialize(new { after });
+        step.MaxPages = 1;
+        step.MaxItems = 1;
+        var result = Invoke(step);
+        Assert.Equal("""[{"id":1}]""", result["DataJson"]);
+        Assert.Equal(truncated, result["Truncated"]);
+        Assert.Single(replies.Requests);
+    }
+
+    [Theory]
+    [InlineData("viewer.orders[0]")]
+    [InlineData("viewer. orders")]
+    [InlineData("viewer.0orders")]
+    [InlineData("viewer.ordérs")]
+    [InlineData("viewer.orders\n")]
+    [InlineData("synthetic-value.orders")]
+    public async Task RejectsInvalidFieldNamesBeforePosting(string path)
+    {
+        var replies = new OutboundTestServer.Replies((200, Last));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var step = Request(server, pages: true);
+        step.ConnectionPath = path;
+        var error = Record.Exception(() => Invoke(step));
+        Assert.Empty(replies.Requests);
+        Assert.IsType<GraphQLInputException>(error);
+        Assert.DoesNotContain(path, error.ToString());
+    }
+
+    [Theory]
+    [InlineData("null", "connection path")]
+    [InlineData("""{"viewer":null}""", "connection path")]
+    [InlineData("""{"viewer":{"synthetic-field":1}}""", "connection path")]
+    [InlineData("""{"viewer":{"orders":null}}""", "connection path")]
+    [InlineData("""{"viewer":{"orders":{}}}""", "nodes")]
+    [InlineData("""{"viewer":{"orders":{"nodes":"synthetic-value"}}}""", "nodes")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[]}}}""", "pageInfo")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[],"pageInfo":null}}}""", "pageInfo")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[],"pageInfo":{}}}}""", "hasNextPage")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[],"pageInfo":{"hasNextPage":"synthetic-value"}}}}""", "hasNextPage")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[],"pageInfo":{"hasNextPage":true}}}}""", "endCursor")]
+    [InlineData("""{"viewer":{"orders":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":null}}}}""", "endCursor")]
+    public async Task IdentifiesInvalidConnectionFieldsWithoutEchoingTheResponse(string data, string field)
+    {
+        var replies = new OutboundTestServer.Replies((200, "{\"data\":" + data + ",\"extensions\":\"synthetic-value\"}"));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var error = Assert.ThrowsAny<InvalidOperationException>(() => Invoke(Request(server, pages: true)));
+        Assert.Contains(field, error.Message);
+        Assert.DoesNotContain("viewer", error.Message);
+        Assert.DoesNotContain("synthetic-", error.ToString());
+        Assert.Null(error.InnerException);
+        Assert.Single(replies.Requests);
+    }
+
+    [Theory]
     [InlineData("synthetic-malformed")]
     [InlineData("""{"errors":"synthetic-error"}""")]
     [InlineData("""{"data":{},"data":null}""")]
     [InlineData("""{"extensions":{}}""")]
-    [InlineData("""{"data":{"viewer":null}}""")]
-    [InlineData("""{"data":{"viewer":{"orders":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":null}}}}}""")]
-    public async Task RejectsInvalidEnvelopesOrConnectionsWithoutContinuing(string body)
+    public async Task RejectsInvalidEnvelopesWithoutContinuing(string body)
     {
         var replies = new OutboundTestServer.Replies((200, body));
         await using var server = new OutboundTestServer { Reply = replies.Send };
@@ -209,6 +292,7 @@ public sealed class GraphQLWorkflowTests : IDisposable
         Reject(step => step.Query = " ");
         Reject(step => step.VariablesJson = """{"key":"synthetic-secret","key":null}""");
         Reject(step => step.VariablesJson = "[]");
+        Reject(step => step.ConnectionPath = " ");
         Reject(step => step.ConnectionPath = "viewer..orders");
         Reject(step => step.VariablesJson = """{"after":42}""");
         Reject(step => { step.Variables = new(_ => variables); step.VariablesJson = "{}"; });

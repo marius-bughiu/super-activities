@@ -38,10 +38,11 @@ internal sealed class GraphQLRequest
         if (!string.IsNullOrWhiteSpace(operationName)) _body["operationName"] = operationName;
 
         var values = ReadVariables(variables, variablesJson);
-        if (!string.IsNullOrWhiteSpace(connectionPath))
+        if (!string.IsNullOrEmpty(connectionPath))
         {
             _path = connectionPath.Split('.');
-            if (_path.Any(string.IsNullOrWhiteSpace)) throw new GraphQLInputException("The connection path contains an empty field.");
+            if (!_path.All(IsFieldName))
+                throw new GraphQLInputException("Use GraphQL field names or aliases separated by dots in the connection path.");
             if (maxPages is < 1 or > 100 || maxItems is < 1 or > 100000)
                 throw new GraphQLInputException("Set maximum pages from 1 to 100 and maximum items from 1 to 100000.");
             (_maxPages, _maxItems) = (maxPages, maxItems);
@@ -51,6 +52,12 @@ internal sealed class GraphQLRequest
         }
         if (values != null) _body["variables"] = values;
         ReadHeaders(headers, accessToken);
+    }
+
+    private static bool IsFieldName(string name)
+    {
+        static bool IsNameStart(char c) => c is '_' or >= 'A' and <= 'Z' or >= 'a' and <= 'z';
+        return name.Length > 0 && IsNameStart(name[0]) && name.All(c => IsNameStart(c) || c is >= '0' and <= '9');
     }
 
     private static JsonObject? ReadVariables(Dictionary<string, object>? variables, string? json)
@@ -114,22 +121,42 @@ internal sealed class GraphQLRequest
             var data = Data(document.RootElement);
             if (_path == null) return new(data.GetRawText(), false);
 
-            var connection = data;
-            foreach (var field in _path) connection = connection.GetProperty(field);
-            var items = connection.GetProperty("nodes");
-            var info = connection.GetProperty("pageInfo");
-            bool more = info.GetProperty("hasNextPage").GetBoolean();
+            var (items, more, next) = ReadPage(data, _path);
+            if (next != null && !seen.Add(next))
+                throw new GraphQLResponseException("The GraphQL connection returned a repeated cursor.");
+
             int take = Math.Min(items.GetArrayLength(), _maxItems - nodes.Count);
             foreach (var node in items.EnumerateArray().Take(take)) nodes.Add(node.GetRawText());
             bool omitted = take < items.GetArrayLength();
             if (!more || page == _maxPages || nodes.Count == _maxItems)
                 return new("[" + string.Join(",", nodes) + "]", more || omitted);
 
-            string? next = info.GetProperty("endCursor").GetString();
-            if (string.IsNullOrWhiteSpace(next) || !seen.Add(next))
-                throw new GraphQLResponseException("The GraphQL connection returned an empty or repeated cursor.");
+            if (next == null)
+                throw new GraphQLResponseException("The GraphQL connection needs a nonempty pageInfo.endCursor to request another page.");
             _body["variables"]!["after"] = next;
         }
+    }
+
+    private static (JsonElement Nodes, bool More, string? Next) ReadPage(JsonElement connection, string[] path)
+    {
+        foreach (var field in path)
+        {
+            if (connection.ValueKind != JsonValueKind.Object || !connection.TryGetProperty(field, out var child) ||
+                child.ValueKind != JsonValueKind.Object)
+                throw new GraphQLResponseException("The GraphQL connection path must lead to an object under data.");
+            connection = child;
+        }
+        if (!connection.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
+            throw new GraphQLResponseException("The GraphQL connection must contain a nodes array.");
+        if (!connection.TryGetProperty("pageInfo", out var info) || info.ValueKind != JsonValueKind.Object)
+            throw new GraphQLResponseException("The GraphQL connection must contain a pageInfo object.");
+        if (!info.TryGetProperty("hasNextPage", out var flag) || flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new GraphQLResponseException("The GraphQL connection must contain a boolean pageInfo.hasNextPage.");
+
+        bool more = flag.GetBoolean();
+        string? next = more && info.TryGetProperty("endCursor", out var cursor) && cursor.ValueKind == JsonValueKind.String
+            ? cursor.GetString() : null;
+        return (nodes, more, string.IsNullOrWhiteSpace(next) ? null : next);
     }
 
     private async Task<byte[]> PostAsync(HttpClient client, int remaining, CancellationToken cancellation)

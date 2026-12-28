@@ -35,14 +35,22 @@ the activity returns the entire `data` value as **Data JSON**, even when
 
 ## Collect nodes from a connection
 
-For the example above, set **Connection path** to `viewer.orders`. The path
-uses field names or aliases below `data`, separated by dots. The activity
-collects the `nodes` arrays in order, preserving nulls. On each next request
-it sets `variables.after` to the previous `pageInfo.endCursor` in a private
-copy. It accepts a starting string cursor. When `hasNextPage` is false,
-the collection is complete. A missing, empty or repeated cursor when another
-request is needed fails the step. Use paging only for reads that accept
-`$after`. The activity does not parse the document or prevent repeated mutations.
+For the example above, set **Connection path** to `viewer.orders`. Use the
+field names or aliases below `data`, separated by dots. Each name must match
+`[A-Za-z_][A-Za-z0-9_]*`. Spaces, array indexes and empty segments fail
+before the first POST. Leave the path empty for a single request.
+
+The path must lead to an object with a `nodes` array and a `pageInfo` object
+with a boolean `hasNextPage`. The activity collects nodes in order, preserving
+nulls. It accepts a starting string cursor in `variables.after` and updates a
+private copy with `pageInfo.endCursor` for each next request. Use paging only
+for reads that accept `$after`. The activity does not parse the document or
+prevent repeated mutations.
+
+When `hasNextPage` is true, a cursor that repeats any earlier cursor, including
+the starting cursor, fails the step even at a page or item limit. A missing or
+empty cursor only fails when another request is needed. When `hasNextPage` is
+false, the activity ignores the cursor.
 
 **Maximum pages** defaults to 10 (1–100) and **Maximum items** to 1,000
 (1–100,000). The query controls the size of each page. For two pages with
