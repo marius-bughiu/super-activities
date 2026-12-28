@@ -3,8 +3,8 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Http.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Http.Activities-v</MinVerTagPrefix>
-    <Description>Acquire OAuth 2.0 tokens for UiPath HTTP Request, create and validate JSON Web Tokens, sign AWS requests and verify webhook signatures.</Description>
-    <PackageTags>UiPathActivities UiPath RPA REST HTTP OAuth OAuth2 authentication JWT webhook signature HMAC AWS SigV4</PackageTags>
+    <Description>Send GraphQL requests, acquire OAuth 2.0 tokens, create and validate JSON Web Tokens, sign AWS requests and verify webhook signatures.</Description>
+    <PackageTags>UiPathActivities UiPath RPA REST HTTP GraphQL OAuth OAuth2 authentication JWT webhook signature HMAC AWS SigV4</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/OAuth/*.cs" LinkBase="OAuth" />

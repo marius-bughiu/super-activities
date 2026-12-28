@@ -160,9 +160,10 @@ The fixture itself enables no target.
 **Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
 The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](oauth.md)
 with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
-It also compiles the four [signature activities](signing.md) in the same branch, which never runs.
+The same branch contains the four [signature activities](signing.md) and
+[Send GraphQL Request](graphql.md) with a secure input and JSON output. It never runs.
 CI restores, analyzes and packs this project without executing it. These checks
-provide no evidence of a token exchange with a live identity provider.
+cannot establish Studio behavior, token exchange or GraphQL service compatibility.
 
 **Mcp** (`SuperMcp{platform}{major}`) references only `M.Super.Mcp.Activities`. It compiles all six
 [MCP activities](mcp.md) with a local and a remote server in a branch that never runs, so it starts no program

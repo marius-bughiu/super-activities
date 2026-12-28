@@ -188,12 +188,15 @@ def project(output, kind, target, platform, version):
     elif kind == "Http":
         main.set("xmlns:http", "clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities")
         main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")
-        steps = compile_only(main, root, clientSecret="sec:SecureString", valid="x:Boolean",
-                             headers="scg:Dictionary(x:String, x:String)")
+        steps = compile_only(main, root, clientSecret="sec:SecureString", accessToken="sec:SecureString",
+                             valid="x:Boolean", data="x:String", headers="scg:Dictionary(x:String, x:String)")
         reference_assemblies(main, "Super.Http.Activities")
         ET.SubElement(steps, "http:GetOAuthToken", DisplayName="Private: Check token binding",
                       TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
-                      ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
+                      ClientSecret="[clientSecret]", Authentication="ClientSecretPost", AccessToken="[accessToken]")
+        ET.SubElement(steps, "http:SendGraphQLRequest", DisplayName="Private: Check GraphQL binding",
+                      Endpoint="https://example.invalid/graphql", Query="query Probe { viewer { id } }",
+                      OperationName="Probe", Headers="[headers]", AccessToken="[accessToken]", DataJson="[data]")
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
         ET.SubElement(steps, "http:CreateJwt", Algorithm="ES256", Issuer="probe", Audience="probe",
                       PrivateKey="[clientSecret]", Token="[clientSecret]")

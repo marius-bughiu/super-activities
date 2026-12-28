@@ -30,8 +30,11 @@ For deployments that prohibit independent SDK traffic, set
 [Get OAuth Token](oauth.md#network-settings) uses the separate identity
 connection for token and device requests. Its own **Mutual TLS** option opens
 a new connection for each request with the certificate from that activity.
-The API call that uses the token follows the settings of UiPath's HTTP Request.
+When UiPath's HTTP Request uses the token, that activity controls its own network settings.
 [Validate JWT](signing.md#keys) uses the same identity connection to download a key set.
+[Send GraphQL Request](graphql.md) uses the identity connection for each HTTPS POST.
+It bypasses proxies for loopback and does not present the collector certificate.
+Its optional **Timeout in milliseconds** replaces `requestTimeoutMs` for each page, including its body.
 
 [MCP Client Scope](mcp.md#connect-to-a-remote-server) uses this profile for remote servers and the separate
 identity connection for its access tokens. It connects to a loopback address without any proxy. Its own

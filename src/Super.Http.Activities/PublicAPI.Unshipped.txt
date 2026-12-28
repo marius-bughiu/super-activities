@@ -95,6 +95,9 @@ Super.Http.Activities.GetOAuthToken.UseMachineStore.get -> System.Activities.InA
 Super.Http.Activities.GetOAuthToken.UseMachineStore.set -> void
 Super.Http.Activities.GetOAuthToken.UseMutualTls.get -> System.Activities.InArgument<bool>?
 Super.Http.Activities.GetOAuthToken.UseMutualTls.set -> void
+Super.Http.Activities.GraphQLException
+Super.Http.Activities.GraphQLException.ErrorsJson.get -> string!
+Super.Http.Activities.GraphQLException.PartialDataJson.get -> string?
 Super.Http.Activities.JwtAlgorithm
 Super.Http.Activities.JwtAlgorithm.ES256 = 6 -> Super.Http.Activities.JwtAlgorithm
 Super.Http.Activities.JwtAlgorithm.ES384 = 7 -> Super.Http.Activities.JwtAlgorithm
@@ -126,6 +129,34 @@ Super.Http.Activities.SecretEncoding.Base64 = 1 -> Super.Http.Activities.SecretE
 Super.Http.Activities.SecretEncoding.Base64Url = 2 -> Super.Http.Activities.SecretEncoding
 Super.Http.Activities.SecretEncoding.Hex = 3 -> Super.Http.Activities.SecretEncoding
 Super.Http.Activities.SecretEncoding.Utf8 = 0 -> Super.Http.Activities.SecretEncoding
+Super.Http.Activities.SendGraphQLRequest
+Super.Http.Activities.SendGraphQLRequest.AccessToken.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.SendGraphQLRequest.AccessToken.set -> void
+Super.Http.Activities.SendGraphQLRequest.ConnectionPath.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.SendGraphQLRequest.ConnectionPath.set -> void
+Super.Http.Activities.SendGraphQLRequest.DataJson.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.SendGraphQLRequest.DataJson.set -> void
+Super.Http.Activities.SendGraphQLRequest.Endpoint.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SendGraphQLRequest.Endpoint.set -> void
+Super.Http.Activities.SendGraphQLRequest.Headers.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Http.Activities.SendGraphQLRequest.Headers.set -> void
+Super.Http.Activities.SendGraphQLRequest.MaxItems.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.SendGraphQLRequest.MaxItems.set -> void
+Super.Http.Activities.SendGraphQLRequest.MaxPages.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.SendGraphQLRequest.MaxPages.set -> void
+Super.Http.Activities.SendGraphQLRequest.OperationName.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.SendGraphQLRequest.OperationName.set -> void
+Super.Http.Activities.SendGraphQLRequest.Query.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.SendGraphQLRequest.Query.set -> void
+Super.Http.Activities.SendGraphQLRequest.SendGraphQLRequest() -> void
+Super.Http.Activities.SendGraphQLRequest.TimeoutMs.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.SendGraphQLRequest.TimeoutMs.set -> void
+Super.Http.Activities.SendGraphQLRequest.Truncated.get -> System.Activities.OutArgument<bool>?
+Super.Http.Activities.SendGraphQLRequest.Truncated.set -> void
+Super.Http.Activities.SendGraphQLRequest.Variables.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Http.Activities.SendGraphQLRequest.Variables.set -> void
+Super.Http.Activities.SendGraphQLRequest.VariablesJson.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.SendGraphQLRequest.VariablesJson.set -> void
 Super.Http.Activities.SignAwsRequest
 Super.Http.Activities.SignAwsRequest.AccessKeyId.get -> System.Activities.InArgument<string!>!
 Super.Http.Activities.SignAwsRequest.AccessKeyId.set -> void
@@ -314,6 +345,34 @@ Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.get -> S
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.AccessToken.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.AccessToken.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.ConnectionPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.ConnectionPath.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.DataJson.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.DataJson.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Endpoint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Endpoint.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Headers.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Headers.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.MaxItems.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.MaxItems.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.MaxPages.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.MaxPages.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.OperationName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.OperationName.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Query.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Query.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.SendGraphQLRequestViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.TimeoutMs.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.TimeoutMs.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Truncated.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Truncated.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Variables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.Variables.set -> void
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.VariablesJson.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel.VariablesJson.set -> void
 Super.Http.Activities.ViewModels.SignAwsRequestViewModel
 Super.Http.Activities.ViewModels.SignAwsRequestViewModel.AccessKeyId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Http.Activities.ViewModels.SignAwsRequestViewModel.AccessKeyId.set -> void

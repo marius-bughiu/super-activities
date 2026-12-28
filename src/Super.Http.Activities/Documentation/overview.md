@@ -10,6 +10,10 @@ party. Device code requires a local attended Windows Robot. **Clear Token
 Cache** removes reusable tokens from executor memory and optionally the
 Windows user cache. Disk storage starts off.
 
+**Send GraphQL Request** accepts the secure token directly. It sends a document and
+variables, returns JSON and can collect nodes with page and item limits. The
+workflow tests use a local HTTPS server. Studio and Robot checks are pending.
+
 **Create JWT** and **Validate JWT** sign and check JSON Web Tokens. **Sign AWS
 Request** makes the headers for a request to AWS. **Verify Webhook Signature**
 checks requests of GitHub, Stripe, Slack, Shopify, Standard Webhooks and other
