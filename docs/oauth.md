@@ -8,8 +8,8 @@ for the API call. This workflow needs no Integration Service connection.
 
 1. Install **M.Super.Http.Activities** in a Windows or cross-platform project.
    Add **UiPath.WebAPI.Activities** if you need HTTP Request. Place
-   **Super Initialize** first in the entry sequence for SUPER-001. Both
-   HTTP activities can also run without an installed tracking participant.
+   **Super Initialize** first in the entry sequence for SUPER-001. The
+   OAuth activities can also run without an installed tracking participant.
 2. Set **Token endpoint** to the exact HTTPS URL from the trusted provider.
    Fix the tenant, client ID, token endpoint and resource host in reviewed
    deployment configuration. Never select them from queue items, email or
@@ -30,6 +30,11 @@ for the API call. This workflow needs no Integration Service connection.
 5. Call **Get OAuth Token** again when the next API call needs a token.
    It reuses a matching, sufficiently fresh entry. It does not keep a timer
    running or replay a failed business operation.
+
+### Hand off to Send GraphQL Request
+
+Bind **Access token** directly to **Access token** on [Send GraphQL Request](graphql.md).
+Leave **Allow plain text output** off. The activity adds the bearer prefix.
 
 ### Hand off to HTTP Request
 

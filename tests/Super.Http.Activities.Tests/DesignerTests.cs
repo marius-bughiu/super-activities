@@ -69,6 +69,23 @@ public sealed class DesignerTests
             new("ClearDisk", "Clear Windows disk cache", Input<bool>("clearFiles"), Principal: true),
             new("Cleared", "Cleared", Output<bool>("cleared"), Principal: true));
 
+    [Fact]
+    public Task GraphQLBindsTheRequestLimitsAndResults() =>
+        Verify<SendGraphQLRequestViewModel>(new SendGraphQLRequest(), "Send GraphQL Request",
+            new("Endpoint", "Endpoint", Input<string>("vEndpoint"), Principal: true, Required: true),
+            new("Query", "Query", Input<string>("vQuery"), Principal: true, Required: true),
+            new("OperationName", "Operation name", Input<string>("vOperationName")),
+            new("Variables", "Variables", Input<Dictionary<string, object>>("vVariables"), Principal: true),
+            new("VariablesJson", "Variables JSON", Input<string>("vVariablesJson")),
+            new("AccessToken", "Access token", Input<SecureString>("vAccessToken")),
+            new("Headers", "Headers", Input<Dictionary<string, string>>("vHeaders")),
+            new("TimeoutMs", "Timeout in milliseconds", Input<int>("vTimeoutMs")),
+            new("ConnectionPath", "Connection path", Input<string>("vConnectionPath")),
+            new("MaxPages", "Maximum pages", Input<int>("vMaxPages")),
+            new("MaxItems", "Maximum items", Input<int>("vMaxItems")),
+            new("DataJson", "Data JSON", Output<string>("vDataJson"), Principal: true),
+            new("Truncated", "Truncated", Output<bool>("vTruncated")));
+
     // Signature activities
     [Fact]
     public Task CreateJwtBindsEachProperty() =>

@@ -185,6 +185,9 @@ for affected and patched versions.
   share a rate limit and the state of a failing system between all robots. Try the
   [sample](samples/coordination/README.md).
 
+- [Send GraphQL Request](docs/graphql.md) in M.Super.Http.Activities sends variables separately,
+  keeps partial data on GraphQL errors and can collect a limited number of pages.
+
 - [M.Super.Http.Activities](docs/signing.md) adds **Create JWT**, **Validate JWT**,
   **Sign AWS Request** and **Verify Webhook Signature** with presets for Standard Webhooks,
   GitHub, Stripe, Slack and Shopify.

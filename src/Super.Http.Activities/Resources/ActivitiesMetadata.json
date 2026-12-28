@@ -20,6 +20,15 @@
       "ViewModelType": "Super.Http.Activities.ViewModels.ClearTokenCacheViewModel"
     },
     {
+      "FullName": "Super.Http.Activities.SendGraphQLRequest",
+      "ShortName": "SendGraphQLRequest",
+      "DisplayNameKey": "Send GraphQL Request",
+      "DescriptionKey": "Sends a GraphQL operation over HTTPS and returns JSON, optionally collecting nodes from a Relay connection.",
+      "CategoryKey": "HTTP",
+      "IconKey": "SendGraphQLRequest.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.SendGraphQLRequestViewModel"
+    },
+    {
       "FullName": "Super.Http.Activities.CreateJwt",
       "ShortName": "CreateJwt",
       "DisplayNameKey": "Create JWT",

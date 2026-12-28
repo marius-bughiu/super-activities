@@ -7,6 +7,9 @@
 - Add [Get OAuth Token](https://github.com/marius-bughiu/super-activities/blob/main/docs/oauth.md)
   for client credentials, refresh tokens, JWT bearer and attended device code.
 - Add **Clear Token Cache** for executor memory and the optional Windows user cache.
+- Add [Send GraphQL Request](https://github.com/marius-bughiu/super-activities/blob/main/docs/graphql.md)
+  with dictionary or JSON variables, secure bearer tokens, partial data on GraphQL errors and optional
+  bounded pagination. Document the new HTTPS destination and error properties in the security review.
 - Add [Create JWT and Validate JWT](https://github.com/marius-bughiu/super-activities/blob/main/docs/signing.md)
   with an allow-list of algorithms and public keys from a key set, a PEM text or a shared secret.
 - Add [Sign AWS Request](https://github.com/marius-bughiu/super-activities/blob/main/docs/signing.md#sign-an-aws-request)

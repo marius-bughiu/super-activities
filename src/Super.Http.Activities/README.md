@@ -14,6 +14,11 @@ party. Device code requires a local attended Windows Robot. **Clear Token
 Cache** removes reusable tokens from executor memory and optionally the
 Windows user cache. Disk storage starts off.
 
+[Send GraphQL Request](https://github.com/marius-bughiu/super-activities/blob/main/docs/graphql.md)
+accepts the secure token directly. Send variables as a dictionary or JSON object.
+Read the data as JSON or collect nodes from a connection with page and item limits.
+On GraphQL errors, catch `GraphQLException` to inspect partial data privately.
+
 **Create JWT** and **Validate JWT** sign and check JSON Web Tokens. **Sign AWS
 Request** makes the headers for a request to AWS. **Verify Webhook Signature**
 checks requests of GitHub, Stripe, Slack, Shopify, Standard Webhooks and other

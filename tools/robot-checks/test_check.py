@@ -858,6 +858,11 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
+                    graphql = main.find(".//{*}If/{*}If.Then/{*}Sequence/{*}SendGraphQLRequest")
+                    self.assertEqual(graphql.get("Endpoint"), "https://example.invalid/graphql")
+                    self.assertEqual(graphql.get("AccessToken"), "[accessToken]")
+                    self.assertEqual(token.get("AccessToken"), graphql.get("AccessToken"))
+                    self.assertEqual(graphql.get("DataJson"), "[data]")
                     for name in ("CreateJwt", "ValidateJwt", "SignAwsRequest", "VerifyWebhookSignature"):
                         self.assertIsNotNone(main.find(f".//{{*}}{name}"))
                 if folder.name.startswith("SuperOpenTelemetry"):
