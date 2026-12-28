@@ -2,6 +2,9 @@
   <Folder Name="/bench/">
     <Project Path="bench/Super.Benchmarks/Super.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/completion-observer/CompletionProbe.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Super.Activities/Super.Activities.csproj" />
     <Project Path="src/Super.AppInsights.Activities/Super.AppInsights.Activities.csproj" />
