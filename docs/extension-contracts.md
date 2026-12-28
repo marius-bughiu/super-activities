@@ -3,7 +3,8 @@
 Reference **M.Super.Extensions.Abstractions** in a plain `net6.0` class library.
 The contracts use `Super.Extensions` and have no NuGet runtime dependencies.
 [The sample](../tests/Super.ContractSample/CompletionObserver.cs) builds with that
-reference alone. The [host test](../tests/Super.Extensions.Tests/ContractTests.cs)
+reference alone. [Run it offline](../samples/completion-observer) with a synthetic
+completion and an in-memory callback. The [host test](../tests/Super.Extensions.Tests/ContractTests.cs)
 runs the sample inside a workflow and checks delivery through the runtime queue.
 For trace correlation, use the [schema field](telemetry/1.2.0.md)
 `io.github.marius_bughiu.super.trace.id` with the run's 32-digit hexadecimal trace ID.
@@ -55,8 +56,8 @@ For project discovery, ship a public concrete class with a public parameterless
 constructor in the declaring assembly. Install the plugin as a direct project
 dependency with a matching assembly name. For `M.Super.*` package IDs omit the
 `M.` prefix on the assembly. Install the runtime and place **Super Initialize**
-first. Select **Lifecycle** under **Additional events** for this example.
-Select **Hierarchy** too if requesting parent and depth data. The runtime has
+first. Select **Run lifecycle** under **Additional events** for this example.
+Select **Activity hierarchy** too if requesting parent and depth data. The runtime has
 to choose its [tracking profile](workflow-events.md) before discovering plugins.
 
 Use a unique name. The first valid registration for a name wins. Activation reads

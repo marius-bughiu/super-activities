@@ -32,6 +32,7 @@
     <Compile Include="../../src/Super.Cli/Policies/PolicySigner.cs" Link="PolicySigner.cs" />
     <Compile Include="../../src/Super.Cli/Policies/ActivityRuleCheck.cs" Link="ActivityRuleCheck.cs" />
     <Compile Include="../../samples/coded-workflow/*.cs" Link="Samples/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/completion-observer/CompletionProbe.cs" Link="Samples/CompletionProbe.cs" />
   </ItemGroup>
 
   <ItemGroup>
