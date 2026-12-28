@@ -74,8 +74,12 @@ For a security review, start with the [security review pack](docs/security/READM
 local files and permissions of each package. It also has a threat model, a [hardening checklist](docs/security/host-hardening.md)
 for Robot machines and a [control mapping](docs/security/control-mapping.md) for SOC 2, ISO/IEC 27001, NIST SP 800-53 and PCI DSS.
 
-If you work with a coding agent, install the [skills](docs/agent-skills.md) for adding Super to a project, choosing a destination
-and finding the cause of a failed job.
+## Local Agent Skills
+
+[Review the three skills and project-local installation steps](docs/agent-skills.md).
+[Preview adoption](skills/super-adopt/SKILL.md), [plan a sink](skills/super-configure-sink/SKILL.md) or
+[diagnose a failure from local snapshots](skills/super-diagnose-job/SKILL.md). Adoption starts with a read-only
+inventory even without the unreleased CLI. Project edits require explicit approval.
 
 ## Quick start
 

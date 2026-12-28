@@ -1,7 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Super.Cli.AgentDocs;
-using Super.Cli.Guard;
 using Super.Cli.Tests.Dependencies;
 using Super.Cli.Tests.Review;
 using Super.Cli.Tests.Trace;
@@ -16,7 +17,6 @@ public sealed class SkillsTests
     private static readonly string Files = Path.Combine(Content, "files");
     private static readonly string[] Names = [.. Directory.GetDirectories(Files).Select(folder => Path.GetFileName(folder)!).Order(StringComparer.Ordinal)];
     private static readonly string Source = string.Concat(Directory.GetFiles(Path.Combine(Content, "source"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
-    private static readonly UipCommands Uip = UipCommands.Load();
 
     public static TheoryData<string> Skills => [.. Names];
 
@@ -69,11 +69,50 @@ public sealed class SkillsTests
     [MemberData(nameof(Skills))]
     public async Task EveryCommandExists(string skill)
     {
-        var commands = Commands(Read(skill));
+        string text = Read(skill);
+        var commands = Commands(text);
         Assert.NotEmpty(commands);
-        Assert.Null(Unchecked(Read(skill)));
-        foreach (string command in commands) Assert.Equal((command, null), (command, await ProblemAsync(command)));
+        Assert.Null(Unchecked(text));
+        Assert.All(Blocks(text), line => Assert.True(InScope(skill, line), line));
+        foreach (string command in commands)
+        {
+            if (skill == "super-adopt" && command == "dotnet tool run super") continue; // Inline prefix only.
+            Assert.True(InScope(skill, command), command);
+            Assert.Equal((command, null), (command, await ProblemAsync(command)));
+        }
     }
+
+    // The distributed skills take the user's selected local paths. Tests run only the exact
+    // examples below in isolated synthetic projects, never a path or backend supplied by prose.
+    private static bool InScope(string skill, string command) => (skill, command) switch
+    {
+        ("super-adopt" or "super-configure-sink", "super verify ./Orders --json") => true,
+        ("super-adopt", "super inject ./Orders --dry-run" or "super inject ./Orders --version VERSION --dry-run") => true,
+        ("super-adopt", "super diff HEAD ./Orders") => true,
+        ("super-diagnose-job", "super digest ./Orders/Main.xaml --max-size 8000") => true,
+        ("super-diagnose-job", "super trace failure --job-key JOB_GUID --backend snapshots --source ./snapshots --project ./Orders --json"
+            or "super trace get --job-key JOB_GUID --backend snapshots --source ./snapshots --project ./Orders --json"
+            or "super trace slowest --job-key JOB_GUID --backend snapshots --source ./snapshots --project ./Orders --json") => true,
+        _ => false
+    };
+
+    [Theory]
+    [InlineData("super-adopt", "super inject ./Orders --version VERSION")]
+    [InlineData("super-adopt", "super inject ../Orders --dry-run")]
+    [InlineData("super-adopt", "super diff HEAD ../Orders")]
+    [InlineData("super-adopt", "super verify --tree . --json")]
+    [InlineData("super-adopt", "uip rpa analyze ./Orders --stop-on-rule-violation")]
+    [InlineData("super-adopt", "dotnet tool restore")]
+    [InlineData("super-configure-sink", "super inject ./Orders --dry-run")]
+    [InlineData("super-configure-sink", "super scan ./Orders")]
+    [InlineData("super-diagnose-job", "super digest ./Orders/../Main.xaml --max-size 8000")]
+    [InlineData("super-diagnose-job", "super trace failure --job-key JOB_GUID --project ./Orders --json")]
+    [InlineData("super-diagnose-job", "super trace failure --job-key JOB_GUID --backend tempo --source ./snapshots --project ./Orders --json")]
+    [InlineData("super-diagnose-job", "super trace failure --job-key JOB_GUID --backend snapshots --source ../snapshots --project ./Orders --json")]
+    [InlineData("super-diagnose-job", "super trace failure --job-key JOB_GUID --backend snapshots --source ./snapshots --project ../Orders --json")]
+    [InlineData("super-diagnose-job", "uip rpa debug start")]
+    [InlineData("super-diagnose-job", "git worktree add --detach ../orders-of-job HEAD")]
+    public void CommandsOutsideTheFixtureAreRejected(string skill, string command) => Assert.False(InScope(skill, command));
 
     // Shows that the check above can fail.
     [Theory]
@@ -83,11 +122,10 @@ public sealed class SkillsTests
     [InlineData("super verify ./Orders --dry-run", "--dry-run")]
     [InlineData("super inject ./Orders --json", "--json")]
     [InlineData("super diff HEAD ./Orders --formats text", "--formats")]
-    [InlineData("uip rpa analyse ./Orders", "The table of known commands does not")]
-    [InlineData("uip rpa publish", "rpa publish")]
-    [InlineData("uip or jobs start x", "or jobs start")]
-    [InlineData("uip or assets get-asset-value x", "or assets get-asset-value")]
-    [InlineData("uip skills install", "skills install")]
+    [InlineData("uip rpa publish", "no command for a skill")]
+    [InlineData("uip or jobs start x", "no command for a skill")]
+    [InlineData("uip or assets get-asset-value x", "no command for a skill")]
+    [InlineData("uip skills install", "no command for a skill")]
     [InlineData("git push", "no command for a skill")]
     [InlineData("rm -rf ./Orders", "no command for a skill")]
     [InlineData("$ super verify ./Orders", "no command for a skill")]
@@ -97,8 +135,8 @@ public sealed class SkillsTests
     [InlineData("super verify ./Orders; uip rpa publish", "';'")]
     [InlineData("super verify (uip rpa publish)", "'('")]
     [InlineData("super verify ./Orders | uip rpa publish", "'|'")]
-    [InlineData("uip rpa analyze ./Orders > ./Orders/project.json", "'>'")]
-    [InlineData("uip rpa analyze ./Orders <Orders >project.json", "'<'")]
+    [InlineData("super verify ./Orders > ./Orders/project.json", "'>'")]
+    [InlineData("super verify ./Orders <Orders >project.json", "'<'")]
     public async Task AWrongOrHarmfulCommandIsFound(string command, string expected)
     {
         string? problem = await ProblemAsync(command);
@@ -139,27 +177,80 @@ public sealed class SkillsTests
     public void AdoptNamesThePackagesThatCanSendBeforeTheUserAgrees()
     {
         string text = Read("super-adopt");
-        string before = text[..text.IndexOf("Continue when they agree", StringComparison.Ordinal)];
+        Assert.Contains("explicit user approval", text);
+        string before = text[..text.IndexOf("explicit user approval", StringComparison.Ordinal)];
         string[] destinations = [.. Regex.Matches(Read("super-configure-sink"), @"\| `(M\.Super\.\w+\.Activities)` \|").Select(row => row.Groups[1].Value)];
         Assert.NotEmpty(destinations);
         Assert.All(destinations.Append("M.Super.Siem.Activities").Append("M.Super.Audit.Activities"), package => Assert.Contains($"`{package}`", before));
         // Super starts the extensions of every direct dependency.
-        Assert.Contains("A package that is not from Super can have such an extension too.", before);
+        Assert.Contains("third parties", before);
     }
 
-    // The command stops if the project has another version, so the skill has to say what to do before the preview.
     [Fact]
-    public async Task AdoptKeepsTheVersionThatAProjectHas()
+    public async Task InventoryPrecedesToolDiscoveryAndMatchesThePinnedOrdersSample()
     {
-        string text = Read("super-adopt"), preview = Assert.Single(Blocks(text), line => line.EndsWith(" --dry-run", StringComparison.Ordinal));
+        string skill = Read("super-adopt");
+        Assert.Contains("`M.Super.Cli`", skill);
+        string inventory = skill[..skill.IndexOf("`M.Super.Cli`", StringComparison.Ordinal)];
+        foreach (string field in new[] { "project.json", "targetFramework", "M.Super.Extensions", "main", "entryPoints[].filePath", "testCaseId" })
+            Assert.Contains($"`{field}`", inventory);
+        Assert.Contains("unverified", inventory);
+        Assert.Empty(Commands(inventory));
+
         using var fixture = new ReviewFixture();
-        WriteOrders(fixture, """{"M.Super.Extensions":"[1.9.0]"}""");
-        var (code, output) = await ReviewFixture.ProcessAsync(fixture.Root, preview.Replace("<version>", "2.0.0").Split(' ')[1..]);
+        string sample = Path.Combine(AppContext.BaseDirectory, "agent-guardrails", "Orders");
+        string manifest = File.ReadAllText(Path.Combine(sample, "project.json"));
+        string xaml = File.ReadAllText(Path.Combine(sample, "Main.xaml"));
+        fixture.Write("Orders/project.json", manifest);
+        fixture.Write("Orders/Main.xaml", xaml);
+        using var project = JsonDocument.Parse(manifest);
+        Assert.Equal("Portable", project.RootElement.GetProperty("targetFramework").GetString());
+        Assert.Equal("Main.xaml", project.RootElement.GetProperty("main").GetString());
+        string? pin = project.RootElement.GetProperty("dependencies").GetProperty("M.Super.Extensions").GetString();
+        Assert.Equal("[2.0.0]", pin);
+        var activity = Assert.Single(XDocument.Parse(xaml, LoadOptions.SetLineInfo)
+            .Descendants(XName.Get("SuperInitialize", "clr-namespace:Super.Extensions;assembly=Super.Extensions")));
+        int line = ((IXmlLineInfo)activity).LineNumber;
+        Assert.Equal(6, line);
+
+        // Cross-check the inventory independently with the built DLL. Do not execute anything from the sample.
+        var (code, output) = await ExampleAsync(fixture, "super-adopt", "verify");
+        Assert.Equal(0, code);
+        using var report = JsonDocument.Parse(output);
+        var result = Assert.Single(report.RootElement.GetProperty("projects").EnumerateArray());
+        Assert.Equal(pin, result.GetProperty("dependency").GetString());
+        var file = Assert.Single(result.GetProperty("files").EnumerateArray());
+        Assert.Equal("Main.xaml", file.GetProperty("path").GetString());
+        Assert.True(file.GetProperty("isInitialized").GetBoolean());
+        var initializer = Assert.Single(file.GetProperty("activities").EnumerateArray(),
+            item => item.GetProperty("type").GetString() == "Super.Extensions.SuperInitialize");
+        Assert.Equal(line, initializer.GetProperty("line").GetInt32());
+
+        (code, output) = await ExampleAsync(fixture, "super-adopt", "inject", version: "1.0.0");
         Assert.Equal(2, code);
         Assert.Contains("omit --version", output);
-        Assert.InRange(text.IndexOf("Leave `--version` out", StringComparison.Ordinal), 0, text.IndexOf(preview, StringComparison.Ordinal));
-        (code, _) = await ReviewFixture.ProcessAsync(fixture.Root, preview.Replace(" --version <version>", "").Split(' ')[1..]);
+        (code, output) = await ExampleAsync(fixture, "super-adopt", "inject");
         Assert.Equal(0, code);
+        Assert.DoesNotContain("@@", output);
+        Assert.Equal(manifest, File.ReadAllText(Path.Combine(fixture.Root, "Orders", "project.json")));
+        Assert.Equal(xaml, File.ReadAllText(Path.Combine(fixture.Root, "Orders", "Main.xaml")));
+    }
+
+    [Fact]
+    public async Task FindingAnInitializerInTheTextDoesNotVerifyADisabledEntry()
+    {
+        using var fixture = new ReviewFixture();
+        WriteOrders(fixture, """{"M.Super.Extensions":"[2.0.0]"}""");
+        string disabled = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AnalyzerFixtures", "Disabled.xaml"));
+        Assert.Contains("SuperInitialize", disabled);
+        string path = fixture.Write("Orders/Main.xaml", disabled);
+        var (code, output) = await ExampleAsync(fixture, "super-adopt", "verify");
+        Assert.Equal(1, code);
+        Assert.Contains("SUPER-001", output);
+        (code, output) = await ExampleAsync(fixture, "super-adopt", "inject");
+        Assert.Equal(0, code);
+        Assert.Contains("SuperInitialize", output);
+        Assert.Equal(disabled, File.ReadAllText(path));
     }
 
     // Studio saves them in .settings, which the agent must not open.
@@ -183,80 +274,80 @@ public sealed class SkillsTests
     }
 
     [Fact]
-    public void OnlyThePersonStartsTheDebugger()
-    {
-        foreach (string name in Names)
-        {
-            string text = Read(name);
-            foreach (Match use in Regex.Matches(text, "rpa debug"))
-                Assert.Contains("so the user decides about it and starts it", text[text.LastIndexOf("\n## ", use.Index, StringComparison.Ordinal)..use.Index]);
-        }
-    }
-
-    [Fact]
-    public async Task TheCommandsWorkOnASampleProject()
+    public async Task PreviewLeavesTheProjectUntouchedUntilTheApprovedEdit()
     {
         using var fixture = new ReviewFixture();
         WriteOrders(fixture, "{}");
         fixture.Git("init", "--quiet", "--initial-branch=main");
         fixture.Commit("Start");
+        string folder = Path.Combine(fixture.Root, "Orders");
+        string manifest = File.ReadAllText(Path.Combine(folder, "project.json"));
+        string xaml = File.ReadAllText(Path.Combine(folder, "Main.xaml"));
+        var (code, output) = await ExampleAsync(fixture, "super-adopt", "verify");
+        Assert.Equal(1, code);
+        Assert.Contains("SUPER-001", output);
+        (code, output) = await ExampleAsync(fixture, "super-adopt", "inject", version: "2.0.0");
+        Assert.Equal(0, code);
+        Assert.Contains("M.Super.Extensions", output);
+        Assert.Contains("SuperInitialize", output);
+        Assert.Equal(manifest, File.ReadAllText(Path.Combine(folder, "project.json")));
+        Assert.Equal(xaml, File.ReadAllText(Path.Combine(folder, "Main.xaml")));
+        Assert.Equal(0, (await ExampleAsync(fixture, "super-adopt", "diff")).Exit);
 
-        string changed = await RunAsync(fixture.Root, "super-adopt", 1, 0, 0, 0, 1);
-        Assert.Contains("SUPER-001", changed);
-        Assert.Contains("Added dependency 'M.Super.Extensions'", changed);
-        // One of the printed steps is for the user, because the agent must not open .settings.
-        Assert.Contains("review Project Settings", changed);
-        Assert.Contains("Do the manual steps that it prints, except for the project settings.", Read("super-adopt"));
-        Assert.Contains("<super:SuperInitialize", File.ReadAllText(Path.Combine(fixture.Root, "Orders", "Main.xaml")));
-        await RunAsync(fixture.Root, "super-configure-sink", 0, 0);
+        (code, output) = await ExampleAsync(fixture, "super-adopt", "inject", version: "2.0.0", apply: true);
+        Assert.Equal(0, code);
+        using var updated = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "project.json")));
+        Assert.Equal("[2.0.0]", updated.RootElement.GetProperty("dependencies").GetProperty("M.Super.Extensions").GetString());
+        Assert.Contains("review Project Settings", output);
+        Assert.Contains("<super:SuperInitialize", File.ReadAllText(Path.Combine(folder, "Main.xaml")));
+        Assert.Equal(0, (await ExampleAsync(fixture, "super-adopt", "verify")).Exit);
+        Assert.Equal(1, (await ExampleAsync(fixture, "super-adopt", "diff")).Exit);
+        Assert.Equal(0, (await ExampleAsync(fixture, "super-configure-sink", "verify")).Exit);
+        Assert.False(Directory.Exists(Path.Combine(folder, ".settings")));
     }
 
     [Fact]
-    public async Task TheCommandsFindTheCauseOfASampleJob()
+    public async Task SnapshotExamplesUseOnlyTheSuppliedFixture()
     {
         using var fixture = new ReviewFixture();
-        string repository = Path.Combine(fixture.Root, "repository"), skill = Read("super-diagnose-job");
-        void Copy(string from, string to)
+        foreach (string file in new[] { "project.json", "Main.xaml", "Workflows/Post.xaml" })
+            fixture.Write("Orders/" + file, File.ReadAllText(Path.Combine(TraceData.Project, file)));
+        fixture.Write("snapshots/failure.json", File.ReadAllText(Path.Combine(TraceData.Snapshots, "failure.json")));
+
+        foreach (string view in new[] { "trace failure", "trace get", "trace slowest" })
         {
-            foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) fixture.Write(Path.Combine(repository, to, Path.GetRelativePath(from, file)), File.ReadAllText(file));
+            var (code, output) = await ExampleAsync(fixture, "super-diagnose-job", view);
+            Assert.Equal(1, code);
+            using var json = JsonDocument.Parse(output);
+            var report = json.RootElement;
+            Assert.Equal("snapshots", report.GetProperty("backend").GetString());
+            Assert.Equal(view.Split(' ')[1], report.GetProperty("view").GetString());
+            Assert.NotEmpty(report.GetProperty("activities").EnumerateArray());
+            if (view != "trace failure") continue;
+            var fault = Assert.Single(report.GetProperty("faults").EnumerateArray());
+            var location = fault.GetProperty("location");
+            Assert.Equal("confirmed", location.GetProperty("basis").GetString());
+            Assert.Equal("Workflows/Post.xaml", location.GetProperty("file").GetString());
+            Assert.Equal(8, location.GetProperty("line").GetInt32());
+            Assert.Equal("Throw_1", location.GetProperty("idRef").GetString());
+            Assert.Contains(report.GetProperty("notes").EnumerateArray(), note => note.GetString()!.Contains("one workflow run"));
         }
-        Copy(TraceData.Project, "Orders");
-        ReviewFixture.GitIn(repository, "init", "--quiet", "--initial-branch=main");
-        ReviewFixture.GitIn(repository, "add", "--all");
-        ReviewFixture.GitIn(repository, "commit", "--quiet", "--message", "Version of the job");
-        ReviewFixture.GitIn(repository, "tag", "v1");
-        // The user goes on working, so only the version of the job has the activity.
-        string post = Path.Combine(repository, "Orders", "Workflows", "Post.xaml"), work = File.ReadAllText(post).Replace("Throw_1", "Throw_9");
-        File.WriteAllText(post, work);
-        Copy(TraceData.Snapshots, "snapshots");
+        Assert.Equal(0, (await ExampleAsync(fixture, "super-diagnose-job", "digest")).Exit);
+        Assert.Equal(2, (await ExampleAsync(fixture, "super-diagnose-job", "trace failure", job: "invalid")).Exit);
+        Assert.Equal(3, (await ExampleAsync(fixture, "super-diagnose-job", "trace failure", job: "11111111-1111-1111-1111-111111111111")).Exit);
+    }
 
-        // The folder with the version of the job is there for every command, also for the one that the user starts.
-        string[] lines = [.. Blocks(skill)];
-        Assert.StartsWith("git worktree add ", lines[0]);
-        Assert.StartsWith("git worktree remove ", lines[^1]);
-        ReviewFixture.GitIn(repository, lines[0].Replace("<tag or commit>", "v1").Split(' ')[1..]);
-        Assert.Equal(("main", work), (ReviewFixture.GitIn(repository, "branch", "--show-current"), File.ReadAllText(post)));
-
-        // The user can have another backend, and the options in the commands win over the variables.
-        Assert.InRange(skill.IndexOf("The commands below read snapshots of the project `./Orders`.", StringComparison.Ordinal), 0, skill.IndexOf("super trace ", StringComparison.Ordinal));
-        string output = await RunAsync(repository, "super-diagnose-job", 1, 1, 1, 0);
-        // The skill names this line and, for the debugger, the one with the breakpoint.
-        Assert.Matches(@"\n  Basis +confirmed\b", output);
-        // Exit code 1 is about a workflow run, and the skill must say so as the command does.
-        Assert.Contains("A snapshot describes one workflow run.", output);
-        Assert.Matches(@"With `snapshots`, 1 only means that one workflow run of the job failed\.[\s\S]*Ask the user for the state of the job in Orchestrator", skill);
-
-        // The debugger gets the breakpoint of the output and the same version. Its two files are relative to the project folder.
-        var debug = Regex.Match(Assert.Single(lines, line => line.StartsWith("uip ", StringComparison.Ordinal)),
-            "^uip rpa debug start --project-dir (.+) --file-path (.+) --breakpoints '(workflowFile=(.+),activityIdRef=(.+))'$");
-        Assert.True(debug.Success);
-        Assert.Contains($"\n  Breakpoint {debug.Groups[3].Value}\n", output);
-        string project = Path.Combine(repository, debug.Groups[1].Value);
-        Assert.True(File.Exists(Path.Combine(project, debug.Groups[2].Value)));
-        Assert.Contains($"IdRef=\"{debug.Groups[5].Value}\"", File.ReadAllText(Path.Combine(project, debug.Groups[4].Value)));
-
-        ReviewFixture.GitIn(repository, lines[^1].Split(' ')[1..]);
-        Assert.Equal(["repository"], Directory.GetDirectories(fixture.Root).Select(Path.GetFileName));
+    [Fact]
+    public async Task SnapshotWithoutAnApprovedProjectCannotConfirmALocation()
+    {
+        using var fixture = new ReviewFixture();
+        fixture.Write("snapshots/failure.json", File.ReadAllText(Path.Combine(TraceData.Snapshots, "failure.json")));
+        var (code, output) = await ExampleAsync(fixture, "super-diagnose-job", "trace failure", omitProject: true);
+        Assert.Equal(1, code);
+        using var json = JsonDocument.Parse(output);
+        var fault = Assert.Single(json.RootElement.GetProperty("faults").EnumerateArray());
+        Assert.Equal("recorded", fault.GetProperty("location").GetProperty("basis").GetString());
+        Assert.False(fault.TryGetProperty("breakpoint", out _));
     }
 
     [Theory]
@@ -272,11 +363,10 @@ public sealed class SkillsTests
         Assert.All(Regex.Matches(text, @"\bM\.Super(?:\.[A-Z]\w*)+").Select(match => match.Value), package => Assert.Contains($"\"{package}\"", release.RootElement.GetRawText()));
         foreach (Match type in Regex.Matches(text, @"`(Super(?:\.\w+)+)\.(\w+Extension)`"))
             Assert.Matches($@"namespace {Regex.Escape(type.Groups[1].Value)};[\s\S]*class {type.Groups[2].Value}\b", Source);
-        // Texts of Orchestrator, Studio and the trace report, whose own test is above.
-        string[] others = ["Environment Configuration", "Project Settings", "Basis", "Breakpoint"];
+        string[] others = ["Project Settings"];
         Assert.All(Regex.Matches(text, @"\*\*([^*]+)\*\*").Select(match => match.Groups[1].Value).Except(others), label => Assert.Contains($"\"{label}\"", Source));
-        foreach (Match preset in Regex.Matches(text, "SUPER_OPENTELEMETRY_PRESET=(\\w+)")) Assert.Contains($"SUPER_OPENTELEMETRY_PRESET={preset.Groups[1].Value}\n", Doc("opentelemetry-backends.md"));
-        Assert.DoesNotMatch(@"[A-Za-z0-9+/]{40}|(?i)https://(?!github\.com/|\w+\.example\.com/)", text);
+        Assert.DoesNotMatch(@"[A-Za-z0-9+/]{40}|(?i)https?://(?!github\.com/)", text);
+        Assert.DoesNotMatch(@"\bSUPER_[A-Z_]+=(?!true\b|false\b)", text);
     }
 
     [Theory]
@@ -307,41 +397,29 @@ public sealed class SkillsTests
             """);
     }
 
-    // Runs the lines of a skill in the order in which it has them.
-    private static async Task<string> RunAsync(string folder, string skill, params int[] codes)
+    private static Task<(int Exit, string Text)> ExampleAsync(ReviewFixture fixture, string skill, string command,
+        string? version = null, bool apply = false, string job = TraceData.Job, bool omitProject = false)
     {
-        string text = Read(skill);
-        string[] lines = [.. Blocks(text).Where(line => line.StartsWith("super ", StringComparison.Ordinal))];
-        Assert.Equal(codes.Length, lines.Length);
-        string all = "";
-        foreach (var (line, expected) in lines.Zip(codes))
+        string example = Assert.Single(Blocks(Read(skill)), line => line.StartsWith($"super {command} ", StringComparison.Ordinal)
+            && line.Contains("--version", StringComparison.Ordinal) == (version != null));
+        Assert.True(InScope(skill, example), example);
+        if (omitProject) example = example.Replace(" --project ./Orders", "");
+        string[] args = example.Replace("JOB_GUID", job).Replace("VERSION", version).Split(' ')[1..];
+        if (apply)
         {
-            var (code, output) = await ReviewFixture.ProcessAsync(folder, line.Replace("<version>", "2.0.0").Replace("<job key>", TraceData.Job).Split(' ')[1..]);
-            Assert.True(code == expected, $"{line}: exit code {code}, expected {expected}. {output}");
-            all += output.ReplaceLineEndings("\n");
+            Assert.Equal("--dry-run", args[^1]);
+            args = args[..^1];
         }
-        return all;
+        return ReviewFixture.ProcessAsync(fixture.Root, args);
     }
 
     /// <summary>What is wrong with a command line, or null.</summary>
     private static async Task<string?> ProblemAsync(string command)
     {
-        // Nothing here knows the options of Git, so the skills can have these commands only.
-        if (command is "git status" or "git worktree add --detach ../orders-of-job <tag or commit>" or "git worktree remove ../orders-of-job") return null;
-        if (!Regex.IsMatch(command, "^(?:super|uip) ")) return $"\"{command}\" is no command for a skill.";
-        // Quotes and placeholders can hold blanks. Outside of them, another character can start a second command or a redirection.
-        string plain = Regex.Replace(command, "'[^']*'|<(?:version|job key)>", "x");
-        var other = Regex.Match(plain, @"[^\w ./-]");
+        if (!command.StartsWith("super ", StringComparison.Ordinal)) return $"\"{command}\" is no command for a skill.";
+        var other = Regex.Match(command, @"[^\w ./-]");
         if (other.Success) return $"'{other.Value}' can have a meaning for the shell.";
-        string[] words = plain.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words[0] == "uip")
-        {
-            var call = Uip.Resolve(words[1..]);
-            if (call.Class is CommandClass.Local or CommandClass.Read) return null;
-            // The skill gives this command to the user, and a test shows where.
-            return call.Path == "rpa debug start" ? null : $"{call.Path} {call.Class} {call.Problem}";
-        }
-
+        string[] words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var (_, help) = await ReviewFixture.ProcessAsync(AppContext.BaseDirectory, [words[1], "--help"]);
         string[] lines = help.ReplaceLineEndings("\n").Split('\n');
         // A group such as "trace" has only lines with a second word.
@@ -384,7 +462,7 @@ public sealed class SkillsTests
         string? line = Blocks(text, "text").FirstOrDefault(line => !Regex.IsMatch(line, @"^\w+=[\w./:%-]+$"));
         if (line != null) return line;
         // Leaves out only what Commands returns. "The super command" in a sentence is no command.
-        var command = Regex.Match(Inline.Replace(prose, match => IsCommand(match.Groups[1].Value) ? "" : match.Value), @"\b(?:super|uip|git)(?!\s+command\b)\s.*");
+        var command = Regex.Match(Inline.Replace(prose, match => IsCommand(match.Groups[1].Value) ? "" : match.Value), @"\b(?:super|uip|git|dotnet)(?!\s+command\b)\s.*");
         return command.Success ? command.Value : null;
     }
 
