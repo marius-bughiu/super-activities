@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SuperSourceAvailable)' == 'true'">
+    <ProjectReference Include="$(SuperActivitiesRoot)/src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

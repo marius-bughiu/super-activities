@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <SuperSourceAvailable Condition="$([System.IO.Path]::IsPathFullyQualified('$(SuperActivitiesRoot)'))
+        and Exists('$(SuperActivitiesRoot)/src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj')
+        and Exists('$(SuperActivitiesRoot)/src/Super.Extensions/Super.Extensions.csproj')">true</SuperSourceAvailable>
+    <DefineConstants Condition="'$(SuperSourceAvailable)' != 'true'">$(DefineConstants);MISSING_SUPER_SOURCE</DefineConstants>
+  </PropertyGroup>
+</Project>

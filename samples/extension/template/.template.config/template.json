@@ -1,0 +1,29 @@
+{
+  "author": "Super Activities contributors",
+  "identity": "Super.Sample.Extension.CSharp",
+  "name": "Portable Super observer with workflow tests",
+  "shortName": "super-extension",
+  "sourceName": "SampleCompany.Observer",
+  "preferNameDirectory": true,
+  "defaultName": "Example.Observer",
+  "classifications": [ "UiPath", "Library" ],
+  "tags": { "language": "C#", "type": "project" },
+  "sources": [
+    {
+      "include": [
+        ".gitignore", "README.md", "Directory.Build.props",
+        "src/*.csproj", "src/*.cs", "src/packages.lock.json",
+        "tests/*.csproj", "tests/*.cs", "tests/packages.lock.json"
+      ],
+      "exclude": [ ".template.config/**" ]
+    }
+  ],
+  "symbols": {
+    "lockFileProjectId": {
+      "type": "generated",
+      "generator": "casing",
+      "parameters": { "source": "name", "toLower": true },
+      "replaces": "samplecompany.observer"
+    }
+  }
+}
