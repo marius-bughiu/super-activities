@@ -5,17 +5,44 @@
 Check UiPath XAML entry points and test cases for Super Initialize from a terminal or CI.
 The `super` .NET 10 tool runs on Windows, Linux and macOS without Studio.
 
+## Try a preview from source
+
+With the .NET 10 SDK, open a POSIX shell at the
+[repository root](https://github.com/marius-bughiu/super-activities).
+Use a fresh `artifacts/cli-tools` directory. For each rebuild, replace
+`2.0.0-preview.1` throughout with a new preview version to avoid cached packages.
+
 ```sh
-dotnet tool install --global M.Super.Cli
-super verify ./Orders --json
-super inject ./Orders --version 2.0.0 --dry-run
+dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+dotnet pack -c Release --no-restore -o artifacts/cli-feed -p:MinVerVersionOverride=2.0.0-preview.1
+dotnet tool install M.Super.Cli --version 2.0.0-preview.1 --tool-path artifacts/cli-tools --source artifacts/cli-feed
+export PATH="$PWD/artifacts/cli-tools:$PATH"
 ```
 
-Replace the example version with the **M.Super.Extensions** version available on your
-feed. Review the diff before removing `--dry-run`. Run verification again and use
-UiPath's analyzer and build tools to check the edited project.
+On `dotnet tool install`, `--version` selects the **M.Super.Cli** tool. On
+`super inject`, it selects the project's **M.Super.Extensions** dependency.
+These versions are independent. This build puts both packages in `artifacts/cli-feed`
+at `2.0.0-preview.1`. For another feed, choose an extension version it provides.
+Omit `--version` on `super inject` to keep an existing version or range.
+
+Replace `./Orders` with your UiPath project directory. Check it and preview
+changes without writing files. Keep the diff out of shared logs.
+
+```sh
+super verify ./Orders --json
+super inject ./Orders --version 2.0.0-preview.1 --dry-run
+```
+
+Review the diff before removing `--dry-run`. After editing, configure
+the local feed and the UiPath Official feed in Studio and restore dependencies.
+Run verification again and check the project with UiPath's analyzer and build tools.
 Read the [CLI guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md)
-for batch operations, exit codes, settings and supported entry points.
+for the full setup, batch operations, exit codes, settings and supported entry points.
+
+If the tool version you want is published on NuGet.org, you can install
+`M.Super.Cli` from there with `--version` set to that exact release.
+
+## Other commands
 
 Convert Workflow Analyzer results with
 `super sarif ./Orders --input analysis.json --repository . --output orders.sarif`.

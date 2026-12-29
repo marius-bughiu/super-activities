@@ -21,6 +21,41 @@ def sends_telemetry(package):
     return package == EXTENSIONS or any(map(sends_telemetry, PACKAGES[package]))
 
 
+def check_cli_readme(package, markdown, prose):
+    # Keep options on the command they belong to, including inline examples and POSIX continuations.
+    examples = re.sub(r"\\\r?\n", " ", markdown)
+
+    def commands(name):
+        prefix = name.replace(" ", r"[ \t]+")
+        return re.findall(rf"\b{prefix}[ \t]+[^`\r\n#;&|]+", examples, re.IGNORECASE)
+
+    def option(command, flag):
+        match = re.search(rf"\s{flag}(?:=|\s+)(\S+)", command)
+        return match[1] if match else ""
+
+    installs = [line for line in commands("dotnet tool install") if "m.super.cli" in line.lower().split()]
+    pins = [option(line, "--version") for line in installs]
+    if not pins or any(not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?", pin) for pin in pins):
+        raise SystemExit(f"{package.name} README must pin --version on each M.Super.Cli tool install")
+
+    # This local build supplies both packages. Later public installs can use other versions.
+    preview = pins[0]
+    if ("-preview." not in preview or {"--global", "-g"}.intersection(installs[0].split())
+            or option(installs[0], "--source").removeprefix("./") != "artifacts/cli-feed"
+            or option(installs[0], "--tool-path").removeprefix("./") != "artifacts/cli-tools"):
+        raise SystemExit(f"{package.name} README must install the locally built preview from artifacts/cli-feed first")
+    packs = commands("dotnet pack")
+    if (not packs or f"-p:MinVerVersionOverride={preview}" not in packs[0].split()
+            or option(packs[0], r"(?:-o|--output)").removeprefix("./") != "artifacts/cli-feed"):
+        raise SystemExit(f"{package.name} README must pack {preview} into artifacts/cli-feed")
+    inject = commands("super inject")
+    if not inject or "--dry-run" not in inject[0].split() or option(inject[0], "--version") != preview:
+        raise SystemExit(f"{package.name} README must show super inject --version {preview} --dry-run")
+    guide = f"{REPO}/blob/main/docs/cli.md"
+    if f"]({guide})" not in prose:
+        raise SystemExit(f"{package.name} README must link to {guide}")
+
+
 def check(package, root=ROOT):
     with ZipFile(package) as archive:
         manifest, = (name for name in archive.namelist() if name.endswith(".nuspec"))
@@ -56,6 +91,8 @@ def check(package, root=ROOT):
         review = f"{REPO}/blob/main/docs/security/{package_id}.md"
         if f"]({review})" not in prose:
             raise SystemExit(f"{package.name} README must link to its page in the security review pack: {review}")
+        if package_id == "M.Super.Cli":
+            check_cli_readme(package, markdown, prose)
         if sends_telemetry(package_id):
             notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:
