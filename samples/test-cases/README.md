@@ -12,14 +12,15 @@ rule SUPER-001 checks test cases too.
 
 ## Run them
 
-1. Create a Visual Basic project. Install `UiPath.Testing.Activities`, `M.Super.Testing.Activities`,
-   `M.Super.Diagnostics.Activities` and `M.Super.Activities`.
+1. [Set up the local build](../README.md) of `M.Super.Testing.Activities`. For `RetryOrder.xaml`,
+   add `M.Super.Diagnostics.Activities` and `M.Super.Activities` from the same build.
+   **Verify Expression** requires a compatible `UiPath.Testing.Activities`.
 2. Copy the three workflows and the folder `Snapshots` into the project. Turn each workflow into a test case with
    **Convert to Test Case** in the [Project panel](https://docs.uipath.com/studio/standalone/latest/user-guide/application-testing-test-cases).
 3. Turn on **Project Settings > Super Extensions > Test profile** for RetryOrder. Without it the test case fails with the
    message that there is no recording.
 4. Run the test cases. Change a value in `Snapshots/invoice.json` and run CheckInvoice again to see a diff.
-5. Turn the test profile off before you publish the project as a process.
+5. Turn the test profile off after the checks. Keep this local build out of production.
 
 In your own test case, replace the step that begins with "When" with **Invoke Workflow File** and your workflow.
 

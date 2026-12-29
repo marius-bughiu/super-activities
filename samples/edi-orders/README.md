@@ -14,8 +14,8 @@ and codes. Write your maps from the guide of your partner.
 
 ## Run it
 
-1. Create a Visual Basic project for Windows or cross-platform. Install `M.Super.Edi.Activities`
-   and `UiPath.System.Activities`. Copy the workflow, the order and both maps into it.
+1. [Set up the local build](../README.md) of `M.Super.Edi.Activities` alongside `UiPath.System.Activities`.
+   Copy the workflow, the order and both maps into the project.
 2. In Main, read both maps with **Read Text File** into String variables.
 3. Call `AnswerOrder.xaml` with **Invoke Workflow File**. Pass `order.x12` as `in_OrderFile`, the maps, and 100 as
    `in_ControlNumber`. The workflow uses this number and the next one. Bind the three outputs to String variables.

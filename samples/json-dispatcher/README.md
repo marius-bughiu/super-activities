@@ -4,7 +4,7 @@
 Its schema uses the default JSON Schema draft-07. It requires a nonempty string
 `orderId` and an integer `quantity` of at least one.
 
-1. Install `M.Super.Json.Activities` in a Visual Basic UiPath project. Copy
+1. [Set up the local build](../README.md) of `M.Super.Json.Activities`. Copy
    `Dispatch.xaml` into the project and call it with **Invoke Workflow File**.
 2. Import the arguments. Pass the dictionary you plan to enqueue as
    `SpecificContent`. For an existing queue item, use `item.SpecificContent`.

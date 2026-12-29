@@ -3,7 +3,7 @@
 [UpdateOrder.xaml](UpdateOrder.xaml) applies the changes of an API response to an order. It needs
 no connection. The [JSON guide](../../docs/json-activities.md) describes each activity.
 
-1. Install `M.Super.Json.Activities` in a Visual Basic UiPath project. Copy `UpdateOrder.xaml`
+1. [Set up the local build](../README.md) of `M.Super.Json.Activities`. Copy `UpdateOrder.xaml`
    into the project and call it with **Invoke Workflow File**.
 2. Import the arguments. Pass the order as `in_Order` and the changes as `in_Changes`, both as
    JSON text. Bind `out_Order` to a `Newtonsoft.Json.Linq.JToken`, `out_LargeLines` to an array of

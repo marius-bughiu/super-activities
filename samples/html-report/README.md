@@ -4,8 +4,9 @@
 [Render Template File](../../src/Super.Activities/Documentation/activities/RenderTemplateFile.md) adds one table row for each
 data row and includes [footer.html](Templates/parts/footer.html). The text can be the body of an email.
 
-1. Create a Visual Basic process in Studio and install `M.Super.Activities`.
-2. Copy **Main.xaml** and the folder **Templates** into the project and run it.
+1. [Set up the local build](../README.md) of `M.Super.Activities`.
+2. Copy the supplied **Main.xaml** and **Templates** folder to the project root.
+   Run **Main.xaml** as the entry point.
 3. Compare the text in the Output panel.
 
    ```html

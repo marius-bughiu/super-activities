@@ -15,8 +15,9 @@ comes first and ends the transaction. Any other exception allows one more attemp
 
 ## Run it
 
-1. Create a test process in Studio with Visual Basic expressions. Install
-   `M.Super.Activities` and `UiPath.System.Activities`, which contains the exception type.
+1. [Set up the local build](../README.md) of `M.Super.Activities`. The typed Catch
+   also needs `UiPath.System.Activities` for `UiPath.Core.BusinessRuleException`.
+   The [in-process checks](../../docs/robot-compatibility.md) include version 24.10.11.
 2. Use the supplied **Main.xaml** as the entry point and run it. It simulates the file and
    the customer system.
 3. Compare the lines in the Output panel.
