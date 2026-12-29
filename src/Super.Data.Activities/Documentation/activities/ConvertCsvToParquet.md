@@ -22,7 +22,11 @@ group is in memory, and it also ends after 256 MiB of compressed data.
 
 ## Minimal XAML
 
+Copy the sample [orders.csv](https://github.com/marius-bughiu/super-activities/blob/main/samples/data-files/orders.csv)
+into the project folder. Keep the default comma delimiter. This example writes four rows and five text columns
+to `orders.parquet`. The quoted name `Fabrikam, Inc.` stays in one field.
+
 ```xml
-<super:ConvertCsvToParquet SourceFile="orders.csv" TargetFile="orders.parquet" Delimiter=";"
+<super:ConvertCsvToParquet SourceFile="orders.csv" TargetFile="orders.parquet"
     xmlns:super="clr-namespace:Super.Data.Activities;assembly=Super.Data.Activities" />
 ```
