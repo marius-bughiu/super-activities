@@ -210,22 +210,45 @@ public sealed class BackendTests(ITestOutputHelper output)
     public async Task TestOfAKilledJobIsTakenOver(CoordinationProvider provider)
     {
         const int lease = 5;
-        Assert.Throws<DependencyException>(() => WorkflowInvoker.Invoke(Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => throw new DependencyException()))));
-        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        var first = Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => throw new DependencyException()));
+        Assert.Throws<DependencyException>(() => WorkflowInvoker.Invoke(first, Job.Limit));
+        var get = Backend.GetCircuit(provider, _resource);
+        await Backend.WaitForHalfOpen(get, Clock.System);
         using var tester = Backend.StartCircuit(provider, _resource, hold: 600_000, 0, 0);
-        await tester.Enters();
+        await tester.Enters(requireTest: true);
+
+        // Check the claim during the original wait, without delaying the competing call for another read.
+        var interval = TimeSpan.FromSeconds(lease + 1);
+        var renewal = Task.Delay(interval);
+        var (state, retry) = Backend.ReadCircuit(get, interval);
+        output.WriteLine($"{provider}: matched the child's half-open test and entry. State {state}, RetryAfter {retry}, lease {lease} s.");
+        Assert.Equal(CircuitState.HalfOpen, state);
+        Assert.True(retry > TimeSpan.Zero, "The confirmed tester had no active lease at the first state check.");
+        await renewal;
+        Assert.False(tester.HasExited, "The confirmed half-open tester exited before the renewal check.");
+
         var ran = false;
-        void Next() => WorkflowInvoker.Invoke(Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => ran = true)));
+        void Next(TimeSpan timeout) =>
+            WorkflowInvoker.Invoke(Backend.Circuit(provider, _resource, threshold: 1, Make.Step(() => ran = true)), timeout);
         // The other process renews its test, so its long body keeps everybody else out.
-        await Task.Delay(TimeSpan.FromSeconds(lease + 1));
-        Assert.InRange(Assert.Throws<CircuitOpenException>(Next).RetryAfter.TotalSeconds, 0.1, lease);
+        output.WriteLine($"{provider}: checking exclusivity with the tester still running after {interval.TotalSeconds} s.");
+        Assert.InRange(Assert.Throws<CircuitOpenException>(() => Next(Job.Limit)).RetryAfter.TotalSeconds, 0.1, lease);
+        Assert.False(ran);
+
         tester.Kill();
         var time = Stopwatch.StartNew();
-        while (!ran)
+        var bound = TimeSpan.FromSeconds(lease + 2);
+        var poll = TimeSpan.FromMilliseconds(100);
+        for (var left = bound - time.Elapsed; left > TimeSpan.Zero; left = bound - time.Elapsed)
         {
-            try { Next(); }
-            catch (CircuitOpenException) { await Task.Delay(100); }
+            try { Next(left); break; }
+            catch (CircuitOpenException) when (!ran)
+            {
+                if (time.Elapsed + poll >= bound) break;
+                await Task.Delay(poll);
+            }
         }
+        Assert.True(ran, $"{provider}: no takeover within {bound.TotalSeconds} s after killing the tester.");
         output.WriteLine($"{provider}: next test {time.Elapsed.TotalSeconds:0.0} s after the tester was killed (lease {lease} s).");
         Assert.InRange(time.Elapsed.TotalSeconds, 0, lease + 2);
     }
