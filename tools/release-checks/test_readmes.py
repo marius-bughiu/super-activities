@@ -14,6 +14,18 @@ support = checker["SUPPORT"]
 packages = checker["PACKAGES"]
 telemetry = [package for package in packages if checker["sends_telemetry"](package)]
 logo = f'![Super]({checker["RAW"]}assets/super-activities.png)'
+guide = f'{checker["REPO"]}/blob/main/docs/cli.md'
+preview = f"""Build a local preview from the repository root with the .NET 10 SDK.
+See the [CLI guide]({guide}) for setup. `super inject` selects the independent M.Super.Extensions version.
+
+```sh
+dotnet pack -o artifacts/cli-feed -p:MinVerVersionOverride=2.0.0-preview.1
+dotnet tool install M.Super.Cli --version 2.0.0-preview.1 --tool-path artifacts/cli-tools --source artifacts/cli-feed
+export PATH="$PWD/artifacts/cli-tools:$PATH"
+super verify ./Orders --json
+super inject ./Orders --version 2.0.0-preview.1 --dry-run
+```
+"""
 
 
 class PackageReadmeTests(unittest.TestCase):
@@ -50,7 +62,39 @@ class PackageReadmeTests(unittest.TestCase):
                     self.verify(package_id)
                     self.verify(package_id, notes="\n".join(support))
                 else:
-                    self.verify(package_id, links=(), notes="")
+                    self.verify(package_id, links=(), notes="", sample=preview if package_id == "M.Super.Cli" else "")
+
+    def test_cli_install_needs_its_own_version(self):
+        original = f"""```sh
+dotnet tool install --global M.Super.Cli
+super verify ./Orders --json
+super inject ./Orders --version 2.0.0 --dry-run
+```
+Use the M.Super.Extensions version on your feed. Read the [CLI guide]({guide}).
+"""
+        with self.assertRaisesRegex(SystemExit, r"M\.Super\.Cli.*--version"):
+            self.verify("M.Super.Cli", sample=original)
+        self.verify("M.Super.Activities", sample=original)
+
+    def test_cli_can_also_show_a_versioned_public_install_after_release(self):
+        public = "\nIf this version is published, use `dotnet tool install M.Super.Cli -g --version 3.1.0`.\n"
+        self.verify("M.Super.Cli", sample=preview + public)
+        with self.assertRaisesRegex(SystemExit, "local.*first"):
+            self.verify("M.Super.Cli", sample=public + preview)
+        with self.assertRaisesRegex(SystemExit, "--version"):
+            self.verify("M.Super.Cli", sample=preview + public.replace(" --version 3.1.0", ""))
+
+    def test_cli_preview_needs_local_install_matching_dry_run_and_guide(self):
+        for old, new in (("MinVerVersionOverride=2.0.0-preview.1", "MinVerVersionOverride=2.0.0-preview.2"),
+                         ("-o artifacts/cli-feed", "-o elsewhere"),
+                         ("--source artifacts/cli-feed", "--source elsewhere"),
+                         ("--tool-path artifacts/cli-tools", "--global"),
+                         ("--tool-path", "--global --tool-path"),
+                         ("M.Super.Cli --version 2.0.0-preview.1", "M.Super.Cli --version 2.0.0"),
+                         ("2.0.0-preview.1 --dry-run", "2.0.0 --dry-run"),
+                         ("--dry-run", ""), (guide, guide.replace("cli.md", "other.md"))):
+            with self.subTest(old=old), self.assertRaisesRegex(SystemExit, r"M\.Super\.Cli"):
+                self.verify("M.Super.Cli", sample=preview.replace(old, new))
 
     def test_packages_that_use_the_framework_send_telemetry(self):
         self.assertIn("M.Super.Extensions", telemetry)
