@@ -10,8 +10,8 @@ credentials. All names, accounts and amounts are invented.
 
 ## Run it
 
-1. Create a Visual Basic project for Windows or cross-platform. Install `M.Super.Banking.Activities`. Copy the three
-   files into it.
+1. [Set up the local build](../README.md) of `M.Super.Banking.Activities`. Copy the workflow and both statements
+   into the project.
 2. Call `CheckStatement.xaml` with **Invoke Workflow File**. Pass one of the statements as `in_StatementFile` and
    `INV-2026-001` as `in_Reference`.
 3. Bind `out_Paid` and `out_ClosingBalance` to Decimal variables. Both files give 1250.00 and 1884.55.

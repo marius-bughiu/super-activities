@@ -12,9 +12,9 @@ They only write text, so you can run them before you add your own steps.
 
 ## Set up a test process
 
-1. Create a Visual Basic project for Windows or cross-platform. Install
-   `M.Super.Coordination.Activities` and `UiPath.System.Activities`, and copy the files into it.
-   `CallApi.xaml` also needs `M.Super.Activities`.
+1. [Set up the local build](../README.md) of `M.Super.Coordination.Activities`.
+   Only `CallApi.xaml` also needs `M.Super.Activities` from the same build.
+   Check for `UiPath.System.Activities` and copy the workflows into the project.
 2. The files use Redis. For another server change **Provider** in all activities. SQL Server
    and PostgreSQL also need [a driver](../../docs/coordination.md#sql-server). For
    `PostQueueItem.xaml` and `CallApi.xaml` they need [the table](../../docs/run-once.md#prepare-the-server) too.

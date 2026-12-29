@@ -12,8 +12,8 @@ It needs no network and no credentials.
 
 ## Run it
 
-1. Create a Visual Basic project for Windows or cross-platform. Install `M.Super.SecOps.Activities`
-   and `UiPath.System.Activities`. Copy both files into it.
+1. [Set up the local build](../README.md) of `M.Super.SecOps.Activities` alongside `UiPath.System.Activities`.
+   Copy both files into the project.
 2. In Main, read `report.txt` with **Read Text File** into a String variable.
 3. Add **Build Data Table** with a String column `Value` and the rows `203.0.113.0/24` and
    `*.example.net`.

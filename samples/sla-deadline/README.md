@@ -5,7 +5,7 @@ office in Berlin is open Monday to Friday from 09:00 to 17:00 and answers within
 business hours. [Create Business Calendar](../../src/Super.Calendar.Activities/Documentation/activities/CreateBusinessCalendar.md)
 reads the holidays from a file. The other two steps share its calendar.
 
-1. Install `M.Super.Calendar.Activities` in a Visual Basic UiPath project. Copy
+1. [Set up the local build](../README.md) of the unreleased `M.Super.Calendar.Activities`. Copy
    `SlaDeadline.xaml` and [holidays.csv](holidays.csv) into the project and call the
    workflow with **Invoke Workflow File**.
 2. Import the arguments. Pass the full path of the file as `in_HolidayFile` and the time

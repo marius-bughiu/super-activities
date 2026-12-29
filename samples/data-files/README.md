@@ -11,8 +11,8 @@ network and no credentials.
 
 ## Run it
 
-1. Create a Visual Basic project for Windows or cross-platform. Install `M.Super.Data.Activities`. Copy the three
-   files into it.
+1. [Set up the local build](../README.md) of `M.Super.Data.Activities`. Copy the workflow, CSV and YAML files
+   into the project.
 2. Call `LoadOrders.xaml` with **Invoke Workflow File**. Pass `orders.csv` as `in_CsvFile`, `settings.yaml` as
    `in_SettingsFile` and `orders.parquet` as `in_ParquetFile`.
 3. Bind `out_Total` to a Decimal and `out_Rows` to an Int64 variable. The total is 3250.50 and the file has four rows.

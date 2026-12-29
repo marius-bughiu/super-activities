@@ -3,7 +3,7 @@
 [FilterExport.xaml](FilterExport.xaml) copies the open orders of an export to a second file. It reads
 2,000 records at a time, so the size of the file does not matter. Both files stay on the local machine.
 
-1. Install `M.Super.Json.Activities` in a Visual Basic UiPath project. Copy `FilterExport.xaml`
+1. [Set up the local build](../README.md) of `M.Super.Json.Activities`. Copy `FilterExport.xaml`
    into the project and call it with **Invoke Workflow File**.
 2. Import the arguments. Pass two different full paths as `in_InputFile` and `in_OutputFile`. Bind
    `out_Read` and `out_Written` to `Int64` variables.

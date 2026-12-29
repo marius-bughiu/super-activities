@@ -5,8 +5,8 @@ job ends. It combines [Poll Until](../../src/Super.Activities/Documentation/acti
 with UiPath's **HTTP Request** and expects a JSON answer such as `{"status":"Running"}`.
 The address in the sample is a placeholder that cannot be reached.
 
-1. Install `M.Super.Activities` and `UiPath.WebAPI.Activities` 2.5.3 in a Visual Basic
-   UiPath project. Copy `WaitForJob.xaml` into the project.
+1. [Set up the local build](../README.md) of `M.Super.Activities` in a Windows project.
+   **HTTP Request** also needs `UiPath.WebAPI.Activities` 2.5.3. Copy `WaitForJob.xaml` into the project.
 2. In **Request the job**, replace `https://jobs.example.invalid/v1/jobs/` with the
    address of your service. Keep it fixed in the workflow. The sample escapes the job ID
    before it adds the ID to the address.
@@ -22,7 +22,7 @@ The address in the sample is a placeholder that cannot be reached.
 | `429`, a `5xx` status or a failed connection | Raises an `HttpRequestException` in the body. **Not ready on** lists it, so the next check follows. HTTP Request reports a failed connection as `503`. |
 | No answer within 10 seconds | HTTP Request raises a cancellation error, which would end the wait. The Try Catch around it raises an `HttpRequestException` instead, so the next check follows. |
 | Any other status, such as `404` | Ends the wait at once and names the HTTP status. |
-| No final status within 10 minutes | Raises `System.TimeoutException` with the number of attempts. |
+| The ten-minute budget runs out and the last check finishes without a final status | Raises `System.TimeoutException` with the number of attempts. |
 
 [HTTP Request](https://docs.uipath.com/activities/other/latest/developer/http-request)
 waits 10 seconds for the response headers by default. Keep that limit, because Poll Until
