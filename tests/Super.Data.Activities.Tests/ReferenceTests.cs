@@ -16,7 +16,7 @@ public sealed class ReferenceTests : Folder
     [InlineData("ReadAvro", "Table", "sd:DataTable", "1")]
     [InlineData("WriteAvro", "RowCount", "x:Int64", "1")]
     [InlineData("ForEachDataBatch", "RowCount", "x:Int64", "1")]
-    [InlineData("ConvertCsvToParquet", "RowCount", "x:Int64", "1")]
+    [InlineData("ConvertCsvToParquet", "RowCount", "x:Int64", "4")]
     [InlineData("ConvertParquetToCsv", "RowCount", "x:Int64", "1")]
     [InlineData("ReadYaml", "Result", "linq:JToken", """{"queue":"Invoices"}""")]
     [InlineData("WriteYaml", "Text", "x:String", "- 1\n- 2\n")]
@@ -26,7 +26,8 @@ public sealed class ReferenceTests : Folder
         var table = Make.Column<int>("Id", 1);
         TableWriter.ToParquet(At("orders.parquet"), table, null, default, 10, default);
         TableWriter.ToAvro(At("orders.avro"), table, null, null, default, default);
-        File.WriteAllText(At("orders.csv"), "Id;Name\n1;A\n");
+        if (name == "ConvertCsvToParquet")
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Sample", "orders.csv"), At("orders.csv"));
         var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Reference", name + ".md"));
         foreach (bool csharp in new[] { false, true })
         {
@@ -61,6 +62,16 @@ public sealed class ReferenceTests : Folder
                 DataTable rows => rows.Rows.Count.ToString(),
                 _ => result.ToString()
             });
+            if (name == "ConvertCsvToParquet")
+            {
+                using var file = new ParquetSource(At("orders.parquet"));
+                var orders = file.ReadAll(4, default);
+                Assert.Equal(5, orders.Columns.Count);
+                Assert.All(orders.Columns.Cast<DataColumn>(), column => Assert.Equal(typeof(string), column.DataType));
+                Assert.Equal("0002", orders.Rows[1]["OrderId"]);
+                Assert.Equal("Fabrikam, Inc.", orders.Rows[1]["Customer"]);
+                Assert.True(orders.Rows[2].IsNull("Amount"));
+            }
         }
     }
 
