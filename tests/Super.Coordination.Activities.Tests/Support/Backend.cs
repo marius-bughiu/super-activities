@@ -53,6 +53,48 @@ internal static class Backend
     internal static Holder StartCircuit(CoordinationProvider provider, string resource, int hold, long repaired, long end) =>
         new(["circuit", provider.ToString(), resource, $"{hold}", $"{repaired}", $"{end}"]);
 
+    internal static WorkflowInvoker GetCircuit(CoordinationProvider provider, string resource) => new(new GetCircuitState
+    {
+        Provider = provider,
+        Resource = resource,
+        ConnectionString = new InArgument<SecureString>(_ => Make.Secret(Connection(provider)))
+    });
+
+    internal static (CircuitState State, TimeSpan RetryAfter) ReadCircuit(WorkflowInvoker get, TimeSpan timeout)
+    {
+        IDictionary<string, object> values;
+        try { values = get.Invoke(timeout); }
+        catch (Exception error)
+        {
+            // A driver or workflow exception can include the connection or the resource.
+            throw new InvalidOperationException($"Takeover circuit state read failed ({error.GetType().Name}).");
+        }
+        return ((CircuitState)values["State"], (TimeSpan)values["RetryAfter"]);
+    }
+
+    // The dependency exception survives a failed report. Wait only for a break the server actually recorded.
+    internal static async Task WaitForHalfOpen(WorkflowInvoker get, Clock clock)
+    {
+        var end = clock.Now + Job.Limit;
+        var (state, retry) = ReadCircuit(get, Job.Limit);
+        for (var reads = 1; state == CircuitState.Open && reads < 5; reads++)
+        {
+            // The server clock can still be a tick short at the end of the break.
+            var delay = TimeSpan.FromMilliseconds(Math.Max(50, retry.TotalMilliseconds));
+            if (delay >= end - clock.Now) break;
+            await clock.Delay(delay, default);
+            var left = end - clock.Now;
+            if (left <= TimeSpan.Zero) break;
+            (state, retry) = ReadCircuit(get, left);
+        }
+        if (state == CircuitState.HalfOpen && retry == TimeSpan.Zero) return;
+        if (state == CircuitState.HalfOpen)
+            throw new InvalidOperationException($"Takeover setup found another half-open tester. RetryAfter {retry}.");
+        if (state == CircuitState.Open)
+            throw new TimeoutException($"Takeover setup still found the circuit Open. RetryAfter {retry}.");
+        throw new InvalidOperationException($"Takeover setup found the circuit {state}. No break was observed after the dependency failure.");
+    }
+
     internal static RateLimitScope Limit(CoordinationProvider provider, string resource, Activity body) => new()
     {
         Provider = provider,
@@ -98,9 +140,7 @@ internal sealed class BackendAttribute : DataAttribute
 internal sealed class Holder : IDisposable
 {
     private readonly Process _process;
-    private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly List<(bool Enter, long Time)> _events = [];
-    private readonly List<string> _errors = [];
+    private readonly JobOutput _output = new();
 
     internal Holder(string[] arguments)
     {
@@ -108,42 +148,60 @@ internal sealed class Holder : IDisposable
         start.ArgumentList.Add(typeof(Holder).Assembly.Location);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         _process = new Process { StartInfo = start };
-        _process.OutputDataReceived += (_, line) => Read(line.Data);
-        _process.ErrorDataReceived += (_, line) => { lock (_errors) if (line.Data is not null) _errors.Add(line.Data); };
+        _process.OutputDataReceived += (_, line) => _output.Read(line.Data);
         _process.Start();
         _process.BeginOutputReadLine();
+        // Drain stderr, but never include arbitrary child or driver messages in a test failure.
         _process.BeginErrorReadLine();
     }
 
-    /// <summary>Waits until the body runs. Fails with the error of the process when that ends first.</summary>
-    internal async Task Enters() => await await Task.WhenAny(_entered.Task, Finishes());
+    internal Task Enters(bool requireTest = false) => _output.Enters(requireTest);
+
+    internal bool HasExited => _process.HasExited;
 
     /// <summary>Start times of the calls that tested the dependency behind an open circuit.</summary>
-    internal HashSet<long> Tests { get; } = [];
+    internal HashSet<long> Tests => _output.Tests;
 
     internal void Kill() => _process.Kill();
 
     internal async Task<IReadOnlyList<(bool Enter, long Time)>> Finishes()
     {
         await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(3));
-        return _process.ExitCode == 0 ? _events : throw new InvalidOperationException(string.Join('\n', _errors));
-    }
-
-    private void Read(string? line)
-    {
-        if (line?.Split(' ') is not [var what, var time]) return;
-        if (what == "test")
-        {
-            Tests.Add(long.Parse(time));
-            return;
-        }
-        lock (_events) _events.Add((what == "enter", long.Parse(time)));
-        _entered.TrySetResult();
+        return _process.ExitCode == 0 ? _output.Events : throw new InvalidOperationException($"Child exited with code {_process.ExitCode}.");
     }
 
     public void Dispose()
     {
         if (!_process.HasExited) _process.Kill();
         _process.Dispose();
+    }
+}
+
+/// <summary>Program writes "test" immediately before "enter" with the same timestamp for a half-open call.</summary>
+internal sealed class JobOutput
+{
+    private enum Entry { None, Body, Test }
+    private readonly TaskCompletionSource<Entry> _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal List<(bool Enter, long Time)> Events { get; } = [];
+    internal HashSet<long> Tests { get; } = [];
+
+    internal void Read(string? line)
+    {
+        if (line is null) _entered.TrySetResult(Entry.None);
+        if (line?.Split(' ') is not [var what, var value] || !long.TryParse(value, out var time)) return;
+        if (what == "test") Tests.Add(time);
+        if (what is not ("enter" or "exit")) return;
+        Events.Add((what == "enter", time));
+        if (what == "enter") _entered.TrySetResult(Tests.Contains(time) ? Entry.Test : Entry.Body);
+    }
+
+    internal async Task Enters(bool requireTest = false)
+    {
+        Entry entry;
+        try { entry = await _entered.Task.WaitAsync(Job.Limit); }
+        catch (TimeoutException) { throw new TimeoutException($"Child did not enter its body within {Job.Limit.TotalSeconds} s."); }
+        if (entry == Entry.None) throw new InvalidOperationException("Child output ended before body entry.");
+        if (requireTest && entry != Entry.Test)
+            throw new InvalidOperationException("Takeover setup failed. The child entered without a matching half-open test marker.");
     }
 }
