@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <Compile Include="../Super.Extensions.Abstractions/ExperimentalAttribute.cs" Link="ExperimentalAttribute.cs" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Analyzer/*.cs" Link="Shared/Analyzer/%(Filename)%(Extension)" />
