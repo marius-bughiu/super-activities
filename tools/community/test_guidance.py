@@ -17,6 +17,26 @@ def read_yaml(path):
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_offline_sample_choices_link_to_matching_setup_instructions(self):
+        samples = Path("samples/README.md")
+        heading = "Choose an offline sample"
+        anchor = heading.lower().replace(" ", "-")
+        for page, prefix in (("README.md", ""), ("docs/getting-started.md", "../")):
+            intro = Path(page).read_text(encoding="utf-8").partition("\n## ")[0]
+            self.assertIn(f"]({prefix}samples/README.md#{anchor})", intro)
+
+        guide = samples.read_text(encoding="utf-8").partition(f"## {heading}\n")[2].partition("\n## ")[0]
+        rows = [line for line in guide.splitlines() if line.startswith("| ") and ("](" in line or "M.Super." in line)]
+        self.assertGreaterEqual(len(rows), 5)
+        package = re.compile(r"`M\.Super\.[\w.]+`")
+        for row in rows:
+            with self.subTest(row=row):
+                link = re.search(r"\]\(([\w-]+/README\.md)\)", row)
+                self.assertIsNotNone(link)
+                instructions = (samples.parent / link[1]).read_text(encoding="utf-8")
+                setup = instructions.partition("\n1. ")[2].partition("\n2. ")[0]
+                self.assertEqual(package.findall(row), package.findall(setup))
+
     def test_local_sample_setup_matches_the_pack_script(self):
         setup = Path("samples/README.md").read_text(encoding="utf-8")
         contributing = Path("CONTRIBUTING.md").read_text(encoding="utf-8")

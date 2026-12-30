@@ -11,6 +11,9 @@ as one trace to a collector. Argument capture is off by default.
 Check loading without Azure. If you connect a test resource, look for an `Activity` event.
 For packages built from this repository, use the [source quick start](#quick-start).
 
+[Choose an offline Studio sample](samples/README.md#choose-an-offline-sample) to make an HTML report
+or validate orders without a service account. These examples use packages built from source.
+
 ## Packages
 
 On nuget.org, check both the exact package ID and the owner
