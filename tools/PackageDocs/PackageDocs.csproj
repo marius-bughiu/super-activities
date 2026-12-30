@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Supply Studio services to the design registrations and ViewModels during pack only. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="UiPath.Workflow" />
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.ViewModels" />
