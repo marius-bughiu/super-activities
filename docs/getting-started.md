@@ -8,6 +8,9 @@ and loading before deciding whether to send anything to Application Insights.
 | NuGet 1.0.1 | **Instrumentation Key** | `Activity` in `customEvents` |
 | [Built from this repository](../README.md#quick-start) | **Connection string** | Job in `requests` with the default settings |
 
+The [offline Studio samples](../samples/README.md#choose-an-offline-sample) run without App Insights
+or a service account. They use packages built from source in a separate project.
+
 ## Install in Studio
 
 1. In a new Windows process, open [Manage Packages](https://docs.uipath.com/studio/standalone/latest/user-guide/managing-activities-packages).
